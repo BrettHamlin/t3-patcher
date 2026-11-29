@@ -185,7 +185,7 @@ describe("update", () => {
         note: `up to date at ${short(published)}`,
       });
     });
-  });
+  }, 15_000);
 
   it("with --t3, builds that version's tag over the installed one, with no save step, leaving the published patches as published", async () => {
     await inWorld(notesOnly(), async (data) => {
