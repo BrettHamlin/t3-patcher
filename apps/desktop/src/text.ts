@@ -10,7 +10,7 @@ export interface Line {
 
 /** Options that take a value: `--name value`. Anything else starting with `--` is a flag. */
 const valued = (word: string): boolean =>
-  ["--userdata", "--data", "--patches", "--work", "--title", "--summary", "--t3", "--relaunch"].includes(word);
+  ["--userdata", "--data", "--patches", "--work", "--title", "--summary", "--t3", "--relaunch", "--platform", "--device"].includes(word);
 
 export const parse = (argv: ReadonlyArray<string>): Line => {
   const words: Array<string> = [];
@@ -18,8 +18,16 @@ export const parse = (argv: ReadonlyArray<string>): Line => {
   const flags = new Set<string>();
   for (let at = 0; at < argv.length; at += 1) {
     const word = argv[at] ?? "";
+    const eq = word.startsWith("--") ? word.indexOf("=") : -1;
+    if (eq > 2 && valued(word.slice(0, eq))) {
+      const name = word.slice(2, eq);
+      const inline = word.slice(eq + 1);
+      if (inline.length > 0) options.set(name, inline);
+      else flags.add(name);
+      continue;
+    }
     const value = argv[at + 1];
-    if (valued(word) && value !== undefined) {
+    if (valued(word) && value !== undefined && !value.startsWith("--")) {
       options.set(word.slice(2), value);
       at += 1;
     } else if (word.startsWith("--")) {

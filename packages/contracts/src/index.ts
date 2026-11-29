@@ -55,6 +55,21 @@ export type StackEntry = typeof StackEntry.Type;
 export const Stack = Schema.Struct({ entries: Schema.Array(StackEntry) });
 export type Stack = typeof Stack.Type;
 
+export const MobilePlatform = Schema.Literals(["ios", "android"]);
+export type MobilePlatform = typeof MobilePlatform.Type;
+
+export const BuildPlatform = Schema.Literals(["desktop", "ios", "android"]);
+export type BuildPlatform = typeof BuildPlatform.Type;
+
+/** Mobile build, check and install commands for one platform (iOS or Android), run in the patched source folder. */
+export const MobileTarget = Schema.Struct({
+  checks: Schema.Array(Command).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+  build: Schema.Array(Command),
+  install: Schema.Array(Command),
+  env: Schema.Record(Schema.String, Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
+});
+export type MobileTarget = typeof MobileTarget.Type;
+
 /** The app being patched: where its source is, how an installed version names its tag, how to check and build it. */
 export const Target = Schema.Struct({
   name: Text,
@@ -76,6 +91,13 @@ export const Target = Schema.Struct({
   checks: Schema.Array(Command),
   /** Build steps, in order. `{version}` is replaced in each. */
   build: Schema.Array(Command),
+  /** Optional mobile build and install targets (iOS and Android). */
+  mobile: Schema.optionalKey(
+    Schema.Struct({
+      ios: Schema.optionalKey(MobileTarget),
+      android: Schema.optionalKey(MobileTarget),
+    }),
+  ),
   /** Added to every command's environment. */
   env: Schema.Record(Schema.String, Schema.String),
 });
@@ -122,6 +144,7 @@ export type UpdateItem = typeof UpdateItem.Type;
 export const RunReport = Schema.Struct({
   version: Schema.String,
   install: Schema.Boolean,
+  platform: Schema.optionalKey(BuildPlatform),
   updating: Schema.optionalKey(Schema.Array(UpdateItem)),
   steps: Schema.Array(Step),
 });

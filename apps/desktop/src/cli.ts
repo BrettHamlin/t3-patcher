@@ -1,6 +1,7 @@
 // The window's operations without a window, for agents. Usage: node apps/desktop/dist/cli.cjs <command> [--userdata <folder>]
 import { Progress } from "@app/apply";
 import {
+  BuildPlatform,
   CaptureRequest,
   FEED_URL,
   type PatchId,
@@ -59,7 +60,7 @@ import {
 const USAGE = `usage: t3-patcher <command> [--userdata <folder>]
   init [--patches <folder>] [--work <folder>] [--force]
   status
-  apply [--install]
+  apply [--install] [--platform desktop|ios|android] [--device <id>]
   update [--t3 <version>] [--relaunch <pid>]
   index [--patches <folder>]
   workspace <id>
@@ -258,9 +259,36 @@ const command = Effect.fn("command")(function* (argv: ReadonlyArray<string>) {
       yield* status(userdata, settings);
       return 0;
     case "apply": {
-      const report = yield* applyStack(userdata, settings, line.flags.has("install"), yield* recordSource(settings, userdata)).pipe(
-        Effect.provide(Layer.merge(services, printer)),
-      );
+      if (line.flags.has("platform")) {
+        return yield* new Usage({ what: "--platform needs desktop, ios or android" });
+      }
+      const rawPlatform = line.options.get("platform");
+      const platform =
+        rawPlatform === undefined
+          ? undefined
+          : yield* Schema.decodeUnknownEffect(BuildPlatform)(rawPlatform).pipe(
+              Effect.mapError(() => new Usage({ what: `--platform must be desktop, ios or android, not ${rawPlatform}` })),
+            );
+      if (line.flags.has("device")) {
+        return yield* new Usage({ what: "--device needs a device id" });
+      }
+      const device = line.options.get("device");
+      if (device !== undefined && device.trim() === "") {
+        return yield* new Usage({ what: "--device needs a non-empty device id" });
+      }
+      if (device !== undefined && (platform === undefined || platform === "desktop")) {
+        return yield* new Usage({ what: "--device is only supported with --platform ios or --platform android" });
+      }
+      const report = yield* applyStack(
+        userdata,
+        settings,
+        line.flags.has("install"),
+        yield* recordSource(settings, userdata),
+        {
+          ...(platform === undefined ? {} : { platform }),
+          ...(device === undefined ? {} : { device }),
+        },
+      ).pipe(Effect.provide(Layer.merge(services, printer)));
       yield* Console.log(outcome(report));
       return report.steps.some((step) => step.status === "failed") ? 1 : 0;
     }

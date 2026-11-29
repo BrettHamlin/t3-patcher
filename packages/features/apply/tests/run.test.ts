@@ -757,6 +757,110 @@ describe("run", () => {
         [],
       ]);
     }));
+
+  it.effect("runs mobile checks, build and install commands with platform and device env, skipping desktop journeys and rebase saves", () =>
+    Effect.gen(function* () {
+      const fake = yield* fakes();
+      const patches = yield* twoPatches();
+      const mobileTarget = target({
+        mobile: {
+          android: {
+            checks: [{ name: "mobile typecheck", run: "bun mobile:typecheck" }],
+            build: [{ name: "android release", run: "gradle --no-daemon assembleRelease {version}" }],
+            install: [{ name: "adb install", run: `adb -s "$T3_PATCHER_DEVICE" install -r app.apk` }],
+            env: { ANDROID_BUILD: "1" },
+          },
+        },
+      });
+      const report = yield* run(mobileTarget, patches, true, folders, {
+        platform: "android",
+        device: "emulator-5558",
+      }).pipe(Effect.provide(fake.layer));
+      expect(report).toEqual({
+        version: "0.1.11",
+        install: true,
+        platform: "android",
+        steps: [
+          { kind: "source", name: "T3 Code source", status: "passed", note: "0.1.11 (v0.1.11)" },
+          { kind: "patch", name: "a", status: "passed", note: "applied" },
+          { kind: "patch", name: "b", status: "passed", note: "applied" },
+          { kind: "check", name: "typecheck", status: "passed", note: "" },
+          { kind: "check", name: "mobile typecheck", status: "passed", note: "" },
+          { kind: "check", name: "a: unit", status: "passed", note: "" },
+          { kind: "build", name: "android release", status: "passed", note: "" },
+          { kind: "install", name: "adb install", status: "passed", note: "" },
+        ],
+      });
+      const env = {
+        CI: "1",
+        ANDROID_BUILD: "1",
+        T3_PATCHER_VERSION: "0.1.11",
+        T3_PATCHER_SOURCE: "/work/stack",
+        T3_PATCHER_PATCHES: JSON.stringify([
+          { id: "a", title: "Title a", summary: "Summary a", version: 1 },
+          { id: "b", title: "Title b", summary: "Summary b", version: 1 },
+        ]),
+        T3_PATCHER_PLATFORM: "android",
+        T3_PATCHER_DEVICE: "emulator-5558",
+      };
+      expect(yield* Ref.get(fake.shellCalls)).toEqual([
+        { folder: "/work/stack", command: { name: "typecheck", run: "bun typecheck --tag 0.1.11" }, env },
+        { folder: "/work/stack", command: { name: "mobile typecheck", run: "bun mobile:typecheck" }, env },
+        { folder: "/work/stack", command: { name: "unit", run: "bun test a" }, env },
+        { folder: "/work/stack", command: { name: "android release", run: "gradle --no-daemon assembleRelease 0.1.11" }, env },
+        { folder: "/work/stack", command: { name: "adb install", run: `adb -s "$T3_PATCHER_DEVICE" install -r app.apk` }, env },
+      ]);
+      expect(yield* Ref.get(fake.installed)).toEqual([]);
+      expect(yield* Ref.get(fake.written)).toEqual([]);
+    }));
+
+  it.effect("fails cleanly when a mobile platform is missing or has empty build/install commands", () =>
+    Effect.gen(function* () {
+      const fake = yield* fakes();
+      const patches = yield* twoPatches();
+      const missingReport = yield* run(target(), patches, false, folders, { platform: "ios" }).pipe(
+        Effect.provide(fake.layer),
+      );
+      const emptyBuildTarget = target({
+        mobile: { ios: { checks: [], build: [], install: [], env: {} } },
+      });
+      const emptyBuildReport = yield* run(emptyBuildTarget, patches, false, folders, { platform: "ios" }).pipe(
+        Effect.provide(fake.layer),
+      );
+      const emptyInstallTarget = target({
+        mobile: { ios: { checks: [], build: [{ name: "b", run: "true" }], install: [], env: {} } },
+      });
+      const emptyInstallReport = yield* run(emptyInstallTarget, patches, true, folders, { platform: "ios" }).pipe(
+        Effect.provide(fake.layer),
+      );
+      expect([missingReport, emptyBuildReport, emptyInstallReport]).toEqual([
+        {
+          version: "",
+          install: false,
+          platform: "ios",
+          steps: [
+            { kind: "build", name: "ios target", status: "failed", note: "no ios mobile target configured in settings.json" },
+          ],
+        },
+        {
+          version: "",
+          install: false,
+          platform: "ios",
+          steps: [
+            { kind: "build", name: "ios target", status: "failed", note: "no ios build commands configured in settings.json" },
+          ],
+        },
+        {
+          version: "",
+          install: true,
+          platform: "ios",
+          steps: [
+            { kind: "build", name: "ios target", status: "failed", note: "no ios install commands configured in settings.json" },
+          ],
+        },
+      ]);
+      expect(yield* Ref.get(fake.events)).toEqual([]);
+    }));
 });
 
 const update = {
