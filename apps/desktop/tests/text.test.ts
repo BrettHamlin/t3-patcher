@@ -67,16 +67,42 @@ describe("text", () => {
     ]);
   });
 
-  it("reads --t3 and --relaunch as valued options", () => {
-    const line = parse(["update", "--t3", "0.1.12", "--relaunch", "42", "--userdata", "/u"]);
+  it("reads --t3, --relaunch, --platform and --device as valued options", () => {
+    const line = parse([
+      "apply",
+      "--t3",
+      "0.1.12",
+      "--relaunch",
+      "42",
+      "--platform",
+      "android",
+      "--device",
+      "emulator-5558",
+      "--userdata",
+      "/u",
+    ]);
     expect({ words: line.words, options: [...line.options], flags: [...line.flags] }).toEqual({
-      words: ["update"],
+      words: ["apply"],
       options: [
         ["t3", "0.1.12"],
         ["relaunch", "42"],
+        ["platform", "android"],
+        ["device", "emulator-5558"],
         ["userdata", "/u"],
       ],
       flags: [],
+    });
+    const missing = parse(["apply", "--device", "--install", "--platform"]);
+    expect({ words: missing.words, options: [...missing.options], flags: [...missing.flags] }).toEqual({
+      words: ["apply"],
+      options: [],
+      flags: ["device", "install", "platform"],
+    });
+    const inline = parse(["apply", "--install", "--platform=android", "--device="]);
+    expect({ words: inline.words, options: [...inline.options], flags: [...inline.flags] }).toEqual({
+      words: ["apply"],
+      options: [["platform", "android"]],
+      flags: ["install", "device"],
     });
   });
 

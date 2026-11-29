@@ -225,6 +225,40 @@ export const defaultSettings = (input: { readonly patches: string; readonly work
     ],
     checks: [{ name: "changed files", run: `. "$T3_PATCHER_ENV" && pnpm exec vp run check:changed v{version}` }],
     build: [{ name: "app", run: `. "$T3_PATCHER_ENV" && if ${splitBuild}; then ${desktopArtifact} --skip-build; fi` }],
+    mobile: {
+      ios: {
+        checks: [{ name: "mobile typecheck", run: `. "$T3_PATCHER_ENV" && pnpm --dir apps/mobile run typecheck` }],
+        build: [
+          {
+            name: "ios build",
+            run: `. "$T3_PATCHER_ENV" && APP_VARIANT=production EXPO_NO_GIT_STATUS=1 pnpm --dir apps/mobile exec expo prebuild --clean --platform ios && (cd apps/mobile/ios && SCHEME="$(ls -d *.xcodeproj | head -n1 | sed 's/\\.xcodeproj$//')" && xcodebuild -workspace "$SCHEME.xcworkspace" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO build)`,
+          },
+        ],
+        install: [
+          {
+            name: "ios install",
+            run: `. "$T3_PATCHER_ENV" && APP_VARIANT=production pnpm --dir apps/mobile exec expo run:ios --configuration Release --no-bundler \${T3_PATCHER_DEVICE:+--device "$T3_PATCHER_DEVICE"}`,
+          },
+        ],
+        env: {},
+      },
+      android: {
+        checks: [{ name: "mobile typecheck", run: `. "$T3_PATCHER_ENV" && pnpm --dir apps/mobile run typecheck` }],
+        build: [
+          {
+            name: "android apk",
+            run: `. "$T3_PATCHER_ENV" && APP_VARIANT=production EXPO_NO_GIT_STATUS=1 pnpm --dir apps/mobile exec expo prebuild --clean --platform android && (cd apps/mobile/android && ./gradlew --no-daemon assembleRelease)`,
+          },
+        ],
+        install: [
+          {
+            name: "android install",
+            run: `. "$T3_PATCHER_ENV" && ADB="$(command -v adb || echo "\${ANDROID_HOME:-\${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}/platform-tools/adb")" && "$ADB" \${T3_PATCHER_DEVICE:+-s "$T3_PATCHER_DEVICE"} install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk`,
+          },
+        ],
+        env: {},
+      },
+    },
     env: { T3_PATCHER_ENV: `${input.work}/build-env/env.sh` },
   },
 });

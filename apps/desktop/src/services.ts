@@ -19,6 +19,7 @@ import {
   FEED_BRANCH,
   PatchManifest,
   StepFailed,
+  type BuildPlatform,
   type CaptureRequest,
   type InstalledRecord,
   type Patch,
@@ -273,6 +274,7 @@ export const applyStack = Effect.fn("applyStack")(function* (
   settings: Settings,
   install: boolean,
   source: RecordSource,
+  options?: { readonly platform?: BuildPlatform; readonly device?: string },
 ) {
   const evidence = (yield* Path.Path).join(settings.work, "evidence");
   return yield* locked(
@@ -283,6 +285,8 @@ export const applyStack = Effect.fn("applyStack")(function* (
       const chosen = selected(stack, patches);
       const report: RunReport = yield* run(settings.target, chosen, install, { evidence }, {
         record: recorder(userdata, source),
+        ...(options?.platform === undefined ? {} : { platform: options.platform }),
+        ...(options?.device === undefined ? {} : { device: options.device }),
       });
       yield* saveReport(userdata, report);
       return report;

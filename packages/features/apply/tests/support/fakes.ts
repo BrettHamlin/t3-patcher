@@ -81,7 +81,7 @@ export const patch = Effect.fn("patch")(function* (
   return made;
 });
 
-export const target = (overrides: Partial<Pick<Target, "setup" | "checks" | "build">> = {}): Target => ({
+export const target = (overrides: Partial<Pick<Target, "setup" | "checks" | "build" | "mobile">> = {}): Target => ({
   name: "T3 Code",
   repository: "https://example.com/t3code.git",
   tag: "v{version}",
@@ -90,6 +90,7 @@ export const target = (overrides: Partial<Pick<Target, "setup" | "checks" | "bui
   setup: overrides.setup ?? [],
   checks: overrides.checks ?? [{ name: "typecheck", run: "bun typecheck --tag {version}" }],
   build: overrides.build ?? [{ name: "build", run: "bun build {version}" }],
+  ...(overrides.mobile === undefined ? {} : { mobile: overrides.mobile }),
   env: { CI: "1" },
 });
 

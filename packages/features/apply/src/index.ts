@@ -1,8 +1,10 @@
 import {
+  type BuildPlatform,
   type CaptureRequest,
   type Command,
   type InstalledRecord,
   type Journey,
+  type MobileTarget,
   type Patch,
   type PatchManifest,
   type RunReport,
@@ -29,6 +31,10 @@ export interface RunFolders {
 export interface RunOptions {
   /** The app version to build, when it isn't the installed one (a new release). */
   readonly version?: string;
+  /** The platform to build and optionally install (default "desktop"). */
+  readonly platform?: BuildPlatform;
+  /** Optional mobile device identifier (iOS simulator UDID or Android emulator/device serial). */
+  readonly device?: string;
   /** The pid of the running app, which the install step quits and opens again. */
   readonly relaunch?: number;
   /** What the run updates, for its report. */
@@ -49,8 +55,13 @@ const slot = (id: string): string => `workspace-${id}`;
 const builtApp = (workspace: Workspace, target: Target): string => `${workspace.path}/${target.built}`;
 
 /** A clean checkout in `name` of the tag for `wanted`, or for the installed version when none is wanted. */
-const openInstalled = Effect.fn("openInstalled")(function* (target: Target, name: string, wanted?: string) {
-  const installed = yield* (yield* Installation).version;
+const openInstalled = Effect.fn("openInstalled")(function* (
+  target: Target,
+  name: string,
+  wanted?: string,
+  platform: BuildPlatform = "desktop",
+) {
+  const installed = platform !== "desktop" && wanted !== undefined ? wanted : yield* (yield* Installation).version;
   const version = wanted ?? installed;
   const tag = withVersion(target.tag, version);
   const workspace = yield* (yield* Source).open(tag, name);
@@ -112,11 +123,17 @@ const commandEnv = (
   target: Target,
   opened: Opened,
   patches: ReadonlyArray<Patch>,
+  platform: BuildPlatform = "desktop",
+  mobileTarget?: MobileTarget,
+  device?: string,
 ): Readonly<Record<string, string>> => ({
   ...target.env,
+  ...mobileTarget?.env,
   T3_PATCHER_VERSION: opened.version,
   T3_PATCHER_SOURCE: opened.workspace.path,
   T3_PATCHER_PATCHES: appliedPatchesJson(patches),
+  ...(platform === "desktop" ? {} : { T3_PATCHER_PLATFORM: platform }),
+  ...(device === undefined ? {} : { T3_PATCHER_DEVICE: device }),
 });
 
 const shellStep = (
@@ -268,11 +285,18 @@ const phases = (
   install: boolean,
   folders: RunFolders,
   options: RunOptions,
+  mobileTarget?: MobileTarget,
 ): ReadonlyArray<Phase> => {
-  const save = options.save ?? true;
-  const env = (opened: Opened) => commandEnv(target, opened, patches);
-  const shell = (kind: StepKind) => (command: Command) => shellStep(kind, command.name, targetCommand(command), env);
-  const checks: Stage = { atOnce: 1, actions: target.checks.map(shell("check")) };
+  const platform = options.platform ?? "desktop";
+  // Mobile runs skip desktop journeys, so never persist shared patch rebases from a mobile run.
+  const save = (options.save ?? true) && platform === "desktop";
+  const env = (opened: Opened) => commandEnv(target, opened, patches, platform, mobileTarget, options.device);
+  const shell = (kind: StepKind) => (command: Command) =>
+    shellStep(kind, command.name, targetCommand(command), env);
+  const checks: Stage = {
+    atOnce: 1,
+    actions: [...target.checks, ...(mobileTarget?.checks ?? [])].map(shell("check")),
+  };
   const patchChecks: Stage = {
     atOnce: CHECKS_AT_ONCE,
     actions: patches.flatMap((patch) =>
@@ -281,22 +305,38 @@ const phases = (
       ),
     ),
   };
-  const build: Stage = { atOnce: 1, actions: target.build.map(shell("build")) };
+  const build: Stage = {
+    atOnce: 1,
+    actions: (mobileTarget !== undefined ? mobileTarget.build : target.build).map(shell("build")),
+  };
   const journeys: Stage = {
     atOnce: JOURNEYS_AT_ONCE,
-    actions: patches.flatMap((patch) =>
-      patch.manifest.journeys.map((journey) => journeyStep(target, folders, patches, patch, journey)),
-    ),
+    actions:
+      platform !== "desktop"
+        ? []
+        : patches.flatMap((patch) =>
+            patch.manifest.journeys.map((journey) => journeyStep(target, folders, patches, patch, journey)),
+          ),
   };
+  const setupCommands =
+    platform === "desktop"
+      ? target.setup
+      : target.setup.filter((cmd) => cmd.name !== "test browser" && cmd.name !== "bundles");
   const verified: ReadonlyArray<Phase> =
-    target.setup.length === 0
+    setupCommands.length === 0
       ? [inTurn([checks, patchChecks, build, journeys].flatMap((stage) => stage.actions))]
-      : [inTurn(target.setup.map(shell("setup"))), { lanes: [[checks, patchChecks], [build, journeys]] }];
+      : [inTurn(setupCommands.map(shell("setup"))), { lanes: [[checks, patchChecks], [build, journeys]] }];
+  const installActions: ReadonlyArray<Action> =
+    !install
+      ? []
+      : mobileTarget !== undefined
+        ? mobileTarget.install.map(shell("install"))
+        : [installStep(target, patches, options)];
   return [
     inTurn(patches.map((patch) => patchStep(patch, save))),
     ...verified,
     ...(save ? [inTurn([saveStep()])] : []),
-    ...(install ? [inTurn([installStep(target, patches, options)])] : []),
+    ...(installActions.length > 0 ? [inTurn(installActions)] : []),
   ];
 };
 
@@ -322,14 +362,46 @@ export const run: (
 ) => Effect.Effect<RunReport, never, Installation | Source | Resolver | Shell | PatchWriter | Progress> = Effect.fn("run")(
   function* (target, patches, install, folders, options = {}) {
     const progress = yield* Progress;
-    const planPhases = phases(target, patches, install, folders, options);
+    const platform = options.platform ?? "desktop";
+    const mobileTarget = platform === "desktop" ? undefined : target.mobile?.[platform];
+    const mobileError =
+      platform === "desktop"
+        ? undefined
+        : mobileTarget === undefined
+          ? `no ${platform} mobile target configured in settings.json`
+          : mobileTarget.build.length === 0
+            ? `no ${platform} build commands configured in settings.json`
+            : install && mobileTarget.install.length === 0
+              ? `no ${platform} install commands configured in settings.json`
+              : undefined;
+    if (platform !== "desktop" && mobileError !== undefined) {
+      const failedReport: RunReport = {
+        version: "",
+        install,
+        platform,
+        ...(options.updating === undefined ? {} : { updating: options.updating }),
+        steps: [
+          {
+            kind: "build",
+            name: `${platform} target`,
+            status: "failed",
+            note: mobileError,
+          },
+        ],
+      };
+      yield* progress.report(failedReport);
+      return failedReport;
+    }
+    const planPhases = phases(target, patches, install, folders, options, mobileTarget);
     const rest = planPhases.flatMap(phaseActions);
     const steps = [planned("source", `${target.name} source`), ...rest.map((action) => planned(action.kind, action.name))];
-    const report = yield* Ref.make<RunReport>(
-      options.updating === undefined
-        ? { version: "", install, steps }
-        : { version: "", install, updating: options.updating, steps },
-    );
+    const report = yield* Ref.make<RunReport>({
+      version: "",
+      install,
+      ...(platform === "desktop" ? {} : { platform }),
+      ...(options.updating === undefined ? {} : { updating: options.updating }),
+      steps,
+    });
     // Lanes update the report side by side: reports go to Progress one at a time, and one that a newer report has
     // overtaken is dropped.
     let made = 0;
@@ -474,7 +546,7 @@ export const run: (
     yield* Effect.gen(function* () {
       const source = yield* perform(
         0,
-        openInstalled(target, "stack", options.version).pipe(
+        openInstalled(target, "stack", options.version, platform).pipe(
           Effect.tap(({ version }) => Ref.update(report, (current) => ({ ...current, version }))),
         ),
         ({ version, tag }) => `${version} (${tag})`,
