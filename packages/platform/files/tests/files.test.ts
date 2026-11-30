@@ -294,6 +294,10 @@ describe("settings", () => {
           ],
           checks: [{ name: "changed files", run: `. "$T3_PATCHER_ENV" && pnpm exec vp run check:changed v{version}` }],
           build: [{ name: "app", run: `. "$T3_PATCHER_ENV" && if grep -q '"bundles-only"' scripts/build-desktop-artifact.ts; then node scripts/build-desktop-artifact.ts --platform mac --target dir --arch arm64 --build-version {version} --skip-build; fi` }],
+          format: {
+            name: "format",
+            run: `. "$T3_PATCHER_ENV" && if [ -x node_modules/.bin/vp ]; then files="$(git diff --name-only --diff-filter=ACMR HEAD; git ls-files --others --exclude-standard)" && if [ -n "$files" ]; then { git diff --name-only --diff-filter=ACMR -z HEAD; git ls-files --others --exclude-standard -z; } | xargs -0 pnpm exec vp fmt --no-error-on-unmatched-pattern; fi; fi`,
+          },
           mobile: {
             ios: {
               checks: [{ name: "mobile typecheck", run: `. "$T3_PATCHER_ENV" && pnpm --dir apps/mobile run typecheck` }],

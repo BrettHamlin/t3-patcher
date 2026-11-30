@@ -246,4 +246,47 @@ describe("capture", () => {
       expect(failed).toEqual(new StepFailed({ reason: "nothing changed in the workspace for a" }));
       expect(yield* Ref.get(fake.written)).toEqual([]);
     }));
+
+  it.effect("runs target.format before capturing when configured and changes exist", () =>
+    Effect.gen(function* () {
+      const fake = yield* fakes({ existing: new Map([["workspace-a", { version: "0.1.13", pending: "diff:a" }]]) });
+      const formattedTarget = { ...target(), format: { name: "format", run: "vp fmt v{version}" } };
+      const saved = yield* capture(formattedTarget, yield* request("a"), undefined).pipe(Effect.provide(fake.layer));
+      expect(saved.diff).toBe("diff:a");
+      expect(yield* Ref.get(fake.events)).toEqual(["existing workspace-a", "run format", "write a"]);
+      expect(yield* Ref.get(fake.shellCalls)).toEqual([
+        {
+          folder: "/work/workspace-a",
+          command: { name: "format", run: "vp fmt v0.1.13" },
+          env: { CI: "1" },
+        },
+      ]);
+    }));
+
+  it.effect("skips target.format when nothing changed in the workspace", () =>
+    Effect.gen(function* () {
+      const fake = yield* fakes({ existing: new Map([["workspace-a", { version: "0.1.13", pending: "" }]]) });
+      const formattedTarget = { ...target(), format: { name: "format", run: "vp fmt" } };
+      const failed = yield* capture(formattedTarget, yield* request("a"), undefined).pipe(
+        Effect.provide(fake.layer),
+        Effect.flip,
+      );
+      expect(failed).toEqual(new StepFailed({ reason: "nothing changed in the workspace for a" }));
+      expect(yield* Ref.get(fake.events)).toEqual(["existing workspace-a"]);
+    }));
+
+  it.effect("fails without writing when target.format fails", () =>
+    Effect.gen(function* () {
+      const fake = yield* fakes({
+        existing: new Map([["workspace-a", { version: "0.1.13", pending: "diff:a" }]]),
+        failing: new Set(["format"]),
+      });
+      const formattedTarget = { ...target(), format: { name: "format", run: "vp fmt" } };
+      const failed = yield* capture(formattedTarget, yield* request("a"), undefined).pipe(
+        Effect.provide(fake.layer),
+        Effect.flip,
+      );
+      expect(failed).toEqual(new StepFailed({ reason: "format exited 1" }));
+      expect(yield* Ref.get(fake.written)).toEqual([]);
+    }));
 });

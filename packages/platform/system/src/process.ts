@@ -14,6 +14,59 @@ export const stepFailed = (reason: string): StepFailed => new StepFailed({ reaso
 /** The last `count` lines of `text`, without trailing blank lines. */
 export const lastLines = (text: string, count = 20): string => text.trimEnd().split("\n").slice(-count).join("\n");
 
+const stripAnsi = (line: string): string => {
+  let out = "";
+  for (let i = 0; i < line.length; i++) {
+    if (line.charCodeAt(i) === 0x1b && line[i + 1] === "[") {
+      i += 2;
+      while (i < line.length && !/[A-Za-z]/.test(line[i] ?? "")) i += 1;
+      continue;
+    }
+    out += line[i] ?? "";
+  }
+  return out;
+};
+
+/**
+ * Extracts failing sub-check sections (e.g. `> vp format  FAIL  0.2s` from `check:changed`) plus any trailing summary,
+ * falling back to `lastLines` when no structured sub-check headers are present.
+ */
+export const failureSummary = (text: string, count = 20): string => {
+  const lines = text.trimEnd().split("\n");
+  const failing: Array<string> = [];
+  let inFailing = false;
+  let sectionLines = 0;
+  let summaryIndex = -1;
+
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i] ?? "";
+    const plain = stripAnsi(raw);
+    if (plain.startsWith("check:changed summary")) {
+      summaryIndex = i;
+      inFailing = false;
+      continue;
+    }
+    if (plain.startsWith("> ")) {
+      if (/\bFAIL\b/.test(plain)) {
+        inFailing = true;
+        sectionLines = 1;
+        failing.push(raw);
+      } else {
+        inFailing = false;
+      }
+      continue;
+    }
+    if (inFailing && sectionLines < count) {
+      failing.push(raw);
+      sectionLines += 1;
+    }
+  }
+
+  if (failing.length === 0) return lastLines(text, count);
+  const summary = summaryIndex === -1 ? [] : lines.slice(summaryIndex);
+  return [...failing, ...summary].join("\n").trimEnd();
+};
+
 export interface Output {
   readonly code: number;
   readonly stdout: string;

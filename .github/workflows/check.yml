@@ -75,6 +75,66 @@ jobs:
           path: .build/evidence/
           if-no-files-found: ignore
 
+  patches:
+    # Applies every patch in patches/ to upstream T3 Code and checks formatting and lint on all patched files.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Clone upstream T3 Code and apply patch stack
+        id: apply
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE_VERSION=$(python3 -c '
+          import glob, json
+          versions = [json.load(open(p))["base"]["version"] for p in sorted(glob.glob("patches/*/patch.json"))]
+          assert versions, "no patches found"
+          print(max(versions, key=lambda v: [int(x) for x in v.split(".")]))
+          ')
+          echo "base_version=$BASE_VERSION" >> "$GITHUB_OUTPUT"
+          PATCH_IDS=$(python3 -c '
+          import glob, pathlib
+          ids = sorted(pathlib.Path(p).parent.name for p in glob.glob("patches/*/patch.json"))
+          if "journey-kit" in ids:
+            ids.remove("journey-kit")
+            ids.insert(0, "journey-kit")
+          print("\n".join(ids))
+          ')
+          git clone --depth 1 --branch "v$BASE_VERSION" https://github.com/pingdotgg/t3code.git "$RUNNER_TEMP/t3code"
+          cd "$RUNNER_TEMP/t3code"
+          git config user.name "t3-patcher-ci"
+          git config user.email "ci@t3-patcher.local"
+          for id in $PATCH_IDS; do
+            echo "Applying $id..."
+            git apply --3way --whitespace=nowarn "$GITHUB_WORKSPACE/patches/$id/changes.patch"
+            git add -A
+            git commit -q --no-verify -m "patch: $id"
+          done
+          NODE_VERSION=$(python3 -c 'import json; print(json.load(open("package.json"))["engines"]["node"])')
+          echo "node_version=$NODE_VERSION" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: ${{ steps.apply.outputs.node_version }}
+      - name: Install upstream dependencies and check patched files (format + lint)
+        shell: bash
+        working-directory: ${{ runner.temp }}/t3code
+        run: |
+          set -euo pipefail
+          corepack enable
+          pnpm install --frozen-lockfile --ignore-scripts
+          mapfile -t CHANGED < <(git diff --name-only --diff-filter=ACMR "v${{ steps.apply.outputs.base_version }}" HEAD)
+          if [ "${#CHANGED[@]}" -gt 0 ]; then
+            pnpm exec vp fmt --check --no-error-on-unmatched-pattern "${CHANGED[@]}"
+          fi
+          mapfile -t CODE < <(printf '%s\n' "${CHANGED[@]}" | grep -E '\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$' || true)
+          if [ "${#CODE[@]}" -gt 0 ]; then
+            pnpm exec vp lint --no-error-on-unmatched-pattern "${CODE[@]}"
+          fi
+
   installers:
     # Each Windows and Linux installer installed the way a user would, on its own system, then smoke-tested.
     needs: check

@@ -6,7 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 
-import { couldnt, lastLines, runLogged, stepFailed } from "./process.ts";
+import { couldnt, failureSummary, lastLines, runLogged, stepFailed } from "./process.ts";
 
 const fileName = (name: string): string => name.replace(/[^A-Za-z0-9._-]+/g, "-");
 
@@ -26,7 +26,7 @@ export const commandShell = (
           const log = path.join(logs, `${fileName(command.name)}.log`);
           const result = yield* runLogged(spawner, fs, { folder, script: command.run, env, defaults, log });
           if (result.code !== 0) {
-            return yield* stepFailed(`${command.name} failed (exit ${result.code}; log ${log}): ${lastLines(result.output)}`);
+            return yield* stepFailed(`${command.name} failed (exit ${result.code}; log ${log}): ${failureSummary(result.output)}`);
           }
         }),
       };

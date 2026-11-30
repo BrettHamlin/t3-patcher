@@ -85,6 +85,34 @@ describe("commandShell", () => {
       expect(yield* read(path.join(logs, "count.log"))).toBe(`${numbers(1, 25)}\n`);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
+  it.live("surfaces earlier failing sub-check sections ahead of a long trailing log", () =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      const root = yield* temporary;
+      const logs = path.join(root, "logs");
+      const shell = yield* shellIn(logs);
+      const script = [
+        'printf "> vp format  FAIL  0.2s\\napps/mobile/PickBatchScreen.tsx\\nFormat issues found\\n"',
+        'printf "> vp typecheck  pass  17.5s\\n"',
+        "seq 1 40",
+        'printf "check:changed summary\\n  FAIL  format  0.2s\\n  pass  typecheck  17.5s\\n"',
+        "exit 1",
+      ].join("; ");
+      const failed = yield* Effect.flip(shell.run(root, { name: "changed files", run: script }, {}));
+      expect(failed).toEqual(
+        new StepFailed({
+          reason: [
+            `changed files failed (exit 1; log ${path.join(logs, "changed-files.log")}): > vp format  FAIL  0.2s`,
+            "apps/mobile/PickBatchScreen.tsx",
+            "Format issues found",
+            "check:changed summary",
+            "  FAIL  format  0.2s",
+            "  pass  typecheck  17.5s",
+          ].join("\n"),
+        }),
+      );
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+
   it.live("clears inherited ELECTRON_RUN_AS_NODE and VITEST_MAX_WORKERS unless explicitly given", () =>
     Effect.gen(function* () {
       const path = yield* Path.Path;
