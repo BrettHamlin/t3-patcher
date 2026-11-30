@@ -1,0 +1,3379 @@
+diff --git a/apps/web/src/appInit.tsx b/apps/web/src/appInit.tsx
+index df7cd77df41150627f937ffc4657a18a7d21788a..9395fceb9f09d988cdcb0ea21e8c58523d5f71b8 100644
+--- a/apps/web/src/appInit.tsx
++++ b/apps/web/src/appInit.tsx
+@@ -26,6 +26,7 @@ import { startAgentOpenedPreviews } from "./components/preview/agentOpenedPrevie
+ import { startMainAppLocationTracking } from "./components/sidebar/mainAppLocation";
+ import { startDesktopUpdateLaunchNotice } from "./components/sidebar/updateEverythingRun";
+ import { startSlowRpcRequestToasts } from "./components/SlowRpcRequestToastCoordinator";
++import { startPicksNotifications } from "./components/PicksNotificationCoordinator";
+ import { startThreadNotifications } from "./components/ThreadNotificationCoordinator";
+ import { startGuideRunNotifications } from "./components/pullRequest/guide/PullRequestGuideRunCoordinator";
+ import { APP_BASE_NAME, APP_DISPLAY_NAME, APP_STAGE_LABEL } from "./branding";
+@@ -320,6 +321,7 @@ export function startAppServices(): AppRouter {
+   startPermissionUpdateNotices(router);
+   startThreadNotifications(appAtomRegistry, router);
+   startGuideRunNotifications(appAtomRegistry, router);
++  startPicksNotifications(appAtomRegistry, router);
+   if (isElectron) startDesktopUpdateLaunchNotice();
+ 
+   return router;
+diff --git a/apps/web/src/components/AppSidebarLayout.browser.test.tsx b/apps/web/src/components/AppSidebarLayout.browser.test.tsx
+index c97ea5e6412aa03730e1c7eeec996e57b18359d3..7ccbd1451f4617ad1cd893279de2ebe3155962b9 100644
+--- a/apps/web/src/components/AppSidebarLayout.browser.test.tsx
++++ b/apps/web/src/components/AppSidebarLayout.browser.test.tsx
+@@ -38,5 +38,6 @@ describe("sidebar toggle shortcut", () => {
+     await userEvent.click(screen.getByRole("button", { name: "Outside" }));
+     await userEvent.keyboard("{Control>}b{/Control}");
+     await vi.waitFor(() => expect(wrapper.getAttribute("data-sidebar-state")).toBe("collapsed"));
++    await expect.element(screen.getByTestId("notification-center-trigger")).toBeVisible();
+   });
+ });
+diff --git a/apps/web/src/components/AppSidebarLayout.tsx b/apps/web/src/components/AppSidebarLayout.tsx
+index d8a748b8797bb597e9ac1c9af0f927c3f50a87e0..1f67373dcddf9400d9905b4f38e8d960e21a7379 100644
+--- a/apps/web/src/components/AppSidebarLayout.tsx
++++ b/apps/web/src/components/AppSidebarLayout.tsx
+@@ -41,6 +41,7 @@ import {
+ } from "../panelAnimations";
+ import { BackgroundThreadAnnouncer } from "./BackgroundThreadAnnouncer";
+ import { HistorySwipeNavigation } from "./HistorySwipeNavigation";
++import { NotificationCenterButton } from "./NotificationCenterPopover";
+ import ThreadSidebar from "./Sidebar";
+ import { SidebarBrandWidthProbe } from "./sidebar/SidebarChrome";
+ import { isAppModalPage } from "./sidebar/mainAppLocation";
+@@ -387,30 +388,37 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
+     <div
+       ref={appShellCommandsRef}
+       className={cn(
+-        "pointer-events-none fixed left-[var(--workspace-controls-left)] top-[var(--workspace-controls-top)] z-50 ml-px flex h-[var(--workspace-topbar-height)] items-center",
++        "pointer-events-none fixed left-[var(--workspace-controls-left)] top-[var(--workspace-controls-top)] z-50 ml-px flex h-[var(--workspace-topbar-height)] items-center gap-1",
+         mobileSidebarSheetMounted && "hidden",
+       )}
+       data-sidebar-control=""
+     >
+       {showSidebar ? (
+-        <SharedTooltipTrigger
+-          render={
+-            <SidebarTrigger
+-              variant={isSidebarVisible && stageBackdropVariant ? "media-navigation" : "ghost"}
+-              className={cn(
+-                "pointer-events-auto",
+-                isSidebarVisible && stageBackdropVariant && "relative top-auto translate-y-0",
+-              )}
+-              aria-label={gt("Toggle main sidebar")}
+-            />
+-          }
+-          label={
+-            shortcutLabel
+-              ? gt("Toggle main sidebar ({shortcut})", { shortcut: shortcutLabel })
+-              : gt("Toggle main sidebar")
+-          }
+-          side="bottom"
+-        />
++        <>
++          <SharedTooltipTrigger
++            render={
++              <SidebarTrigger
++                variant={isSidebarVisible && stageBackdropVariant ? "media-navigation" : "ghost"}
++                className={cn(
++                  "pointer-events-auto",
++                  isSidebarVisible && stageBackdropVariant && "relative top-auto translate-y-0",
++                )}
++                aria-label={gt("Toggle main sidebar")}
++              />
++            }
++            label={
++              shortcutLabel
++                ? gt("Toggle main sidebar ({shortcut})", { shortcut: shortcutLabel })
++                : gt("Toggle main sidebar")
++            }
++            side="bottom"
++          />
++          {!isSidebarVisible ? (
++            <div className="pointer-events-auto">
++              <NotificationCenterButton />
++            </div>
++          ) : null}
++        </>
+       ) : null}
+     </div>
+   );
+@@ -467,7 +475,11 @@ export function AppSidebarLayout({
+   return (
+     <PanelAnimationSuppressionProvider value={panelAnimationsSuppressed}>
+       <SidebarProvider
+-        className="h-dvh! min-h-0!"
++        className={cn(
++          "h-dvh! min-h-0!",
++          showSidebar &&
++            "data-[sidebar-state=collapsed]:[--workspace-titlebar-content-left:calc(var(--workspace-controls-left)+2*var(--workspace-titlebar-control-size)+0.25rem+var(--workspace-titlebar-control-gap))]! max-md:[--workspace-titlebar-content-left:calc(var(--workspace-controls-left)+2*var(--workspace-titlebar-control-size)+0.25rem+var(--workspace-titlebar-control-gap))]!",
++        )}
+         data-panel-animations={routePanelAnimationsActive ? "true" : "false"}
+         storageKey="chat_thread_sidebar_open"
+         style={sidebarProviderStyle}
+diff --git a/apps/web/src/components/NotificationCenterPopover.browser.test.tsx b/apps/web/src/components/NotificationCenterPopover.browser.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..18cc6a146d9fe6290a2f2062447bfbe0d13f5ca5
+--- /dev/null
++++ b/apps/web/src/components/NotificationCenterPopover.browser.test.tsx
+@@ -0,0 +1,272 @@
++import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
++import { EnvironmentId, ProjectId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts";
++import { page, userEvent } from "vite-plus/test/browser";
++import { describe, expect, it, vi } from "vite-plus/test";
++
++import { render } from "../../test/render";
++import { readLocalStorageValue } from "../hooks/useLocalStorage";
++import {
++  clearNotificationTimelineReveals,
++  NOTIFICATION_CENTER_STORAGE_KEY,
++  NotificationCenterItemsSchema,
++  peekNotificationTimelineReveal,
++  recordNotificationCenterItem,
++} from "../notificationCenter";
++import { useRightPanelStore } from "../rightPanelStore";
++import {
++  forgetTimelinePosition,
++  readTimelinePosition,
++  rememberTimelinePosition,
++} from "./chat/timelineScrollAnchoring";
++import { NotificationCenterButton } from "./NotificationCenterPopover";
++import { useGuideRunStore } from "./pullRequest/guide/guideRunStore";
++import { SharedTooltipProvider } from "./ui/shared-tooltip";
++
++const ENV_ONE = EnvironmentId.make("env-1");
++const PROJECT_ONE = ProjectId.make("proj-1");
++const THREAD_ALPHA = ThreadId.make("thread-alpha");
++const THREAD_BETA = ThreadId.make("thread-beta");
++const THREAD_SUBAGENT = ThreadId.make("thread-subagent");
++const RUN_BETA = RunId.make("run-beta");
++const BATCH_ICONS = TurnItemId.make("batch-icons");
++
++function isolatedNotificationStorage(): Disposable {
++  window.localStorage.removeItem(NOTIFICATION_CENTER_STORAGE_KEY);
++  clearNotificationTimelineReveals();
++  forgetTimelinePosition("env-1:thread-beta");
++  forgetTimelinePosition("env-1:thread-subagent");
++  return {
++    [Symbol.dispose]() {
++      window.localStorage.removeItem(NOTIFICATION_CENTER_STORAGE_KEY);
++      clearNotificationTimelineReveals();
++      forgetTimelinePosition("env-1:thread-beta");
++      forgetTimelinePosition("env-1:thread-subagent");
++    },
++  };
++}
++
++describe("NotificationCenterPopover", () => {
++  it("shows empty state when quiet, badges unread count, clears stale scroll positions, and supports mark-all-read and clear-all", async () => {
++    using _storage = isolatedNotificationStorage();
++    await page.viewport(1024, 768);
++    await using screen = await render(
++      <SharedTooltipProvider>
++        <NotificationCenterButton />
++      </SharedTooltipProvider>,
++    );
++
++    const trigger = screen.getByTestId("notification-center-trigger");
++    await expect.element(trigger).toHaveAttribute("aria-label", "Notifications");
++    expect(screen.container.querySelector('[data-testid="notification-center-badge"]')).toBeNull();
++
++    await userEvent.click(trigger);
++    await expect.element(page.getByTestId("notification-center-empty")).toBeVisible();
++    await expect.element(page.getByText("No notifications yet")).toBeVisible();
++    await userEvent.click(trigger);
++
++    rememberTimelinePosition(
++      "env-1:thread-beta",
++      {
++        rowId: "old-row",
++        offsetWithinRow: 10,
++        scrollOffset: 300,
++        atEnd: false,
++      },
++      false,
++    );
++
++    recordNotificationCenterItem({
++      id: "env-1:thread-alpha:completion:run-1",
++      environmentId: ENV_ONE,
++      threadId: THREAD_ALPHA,
++      projectId: PROJECT_ONE,
++      threadTitle: "Refactor auth middleware",
++      category: "completion",
++      createdAt: "2026-11-30T10:00:00.000Z",
++      readAt: null,
++    });
++    recordNotificationCenterItem({
++      id: "env-1:thread-beta:attention:approval:req-1",
++      environmentId: ENV_ONE,
++      threadId: THREAD_BETA,
++      projectId: PROJECT_ONE,
++      threadTitle: "Deploy staging migration",
++      category: "approval",
++      createdAt: "2026-11-30T10:02:00.000Z",
++      readAt: null,
++      target: {
++        kind: "thread",
++        runId: RUN_BETA,
++        childThread: null,
++      },
++    });
++
++    await expect.element(trigger).toHaveAttribute("aria-label", "Notifications, 2 unread");
++    await expect.element(screen.getByTestId("notification-center-badge")).toHaveTextContent("2");
++
++    await userEvent.click(trigger);
++    await expect.element(page.getByTestId("notification-center-popover")).toBeVisible();
++    const rows = page.getByTestId("notification-center-item");
++    await vi.waitFor(() => expect(rows.elements()).toHaveLength(2));
++    expect(rows.elements()[0]?.textContent).toContain("Approval needed");
++    expect(rows.elements()[0]?.textContent).toContain("Deploy staging migration");
++    expect(rows.elements()[1]?.textContent).toContain("Thread completed");
++    expect(rows.elements()[1]?.textContent).toContain("Refactor auth middleware");
++
++    await userEvent.click(rows.first());
++    await vi.waitFor(() => {
++      expect(screen.router?.state.location.pathname).toBe("/env-1/thread-beta");
++    });
++    expect(readTimelinePosition("env-1:thread-beta")).toBeUndefined();
++    expect(peekNotificationTimelineReveal("env-1:thread-beta")?.runId).toBe(RUN_BETA);
++    await expect.element(trigger).toHaveAttribute("aria-label", "Notifications, 1 unread");
++    await expect.element(screen.getByTestId("notification-center-badge")).toHaveTextContent("1");
++
++    await userEvent.click(trigger);
++    await vi.waitFor(() =>
++      expect(page.getByTestId("notification-center-item").elements()).toHaveLength(2),
++    );
++    expect(
++      page.getByTestId("notification-center-item").elements()[0]?.getAttribute("data-unread"),
++    ).toBe("false");
++    expect(
++      page.getByTestId("notification-center-item").elements()[1]?.getAttribute("data-unread"),
++    ).toBe("true");
++
++    await userEvent.click(page.getByTestId("notification-center-mark-all-read"));
++    await expect.element(trigger).toHaveAttribute("aria-label", "Notifications");
++    expect(screen.container.querySelector('[data-testid="notification-center-badge"]')).toBeNull();
++    expect(
++      readLocalStorageValue(
++        NOTIFICATION_CENTER_STORAGE_KEY,
++        [],
++        NotificationCenterItemsSchema,
++      ).every((item) => item.readAt !== null),
++    ).toBe(true);
++
++    await userEvent.click(page.getByTestId("notification-center-dismiss").first());
++    await vi.waitFor(() =>
++      expect(page.getByTestId("notification-center-item").elements()).toHaveLength(1),
++    );
++
++    await userEvent.click(page.getByTestId("notification-center-clear-all"));
++    await expect.element(page.getByTestId("notification-center-empty")).toBeVisible();
++    expect(
++      readLocalStorageValue(NOTIFICATION_CENTER_STORAGE_KEY, [], NotificationCenterItemsSchema),
++    ).toEqual([]);
++  });
++
++  it("deep-links subagent requests into the right panel, review guides to the PR guide tab, and picks to the batch darkroom", async () => {
++    using _storage = isolatedNotificationStorage();
++    await page.viewport(1024, 768);
++    await using screen = await render(
++      <SharedTooltipProvider>
++        <NotificationCenterButton />
++      </SharedTooltipProvider>,
++    );
++
++    const trigger = screen.getByTestId("notification-center-trigger");
++
++    recordNotificationCenterItem({
++      id: "env-1:thread-alpha:attention:input:subagent-q1",
++      environmentId: ENV_ONE,
++      threadId: THREAD_ALPHA,
++      projectId: PROJECT_ONE,
++      threadTitle: "Parent feature branch",
++      category: "input",
++      createdAt: "2026-11-30T10:05:00.000Z",
++      readAt: null,
++      target: {
++        kind: "thread",
++        runId: RUN_BETA,
++        childThread: {
++          environmentId: ENV_ONE,
++          threadId: THREAD_SUBAGENT,
++          title: "Schema audit subagent",
++          sideChat: false,
++        },
++      },
++    });
++    recordNotificationCenterItem({
++      id: "guide:env-1:acme/web#42:ready:1",
++      environmentId: ENV_ONE,
++      threadId: null,
++      projectId: PROJECT_ONE,
++      threadTitle: "Tighten CSP headers",
++      category: "guide-ready",
++      createdAt: "2026-11-30T10:06:00.000Z",
++      readAt: null,
++      target: {
++        kind: "pull-request-guide",
++        runKey: "env-1:acme/web#42",
++        repository: "acme/web",
++        number: 42,
++        host: null,
++      },
++    });
++    recordNotificationCenterItem({
++      id: "env-1:picks:batch-icons",
++      environmentId: ENV_ONE,
++      threadId: THREAD_ALPHA,
++      projectId: PROJECT_ONE,
++      threadTitle: "Parent feature branch",
++      category: "picks",
++      createdAt: "2026-11-30T10:07:00.000Z",
++      readAt: null,
++      target: {
++        kind: "picks",
++        batchId: BATCH_ICONS,
++        batchTitle: "App icon candidates",
++        firstPrompt: "Which icon reads clearest?",
++      },
++    });
++
++    await userEvent.click(trigger);
++    const items = page.getByTestId("notification-center-item");
++    await vi.waitFor(() => expect(items.elements()).toHaveLength(3));
++    expect(items.elements()[0]?.textContent).toContain("Picks requested");
++    expect(items.elements()[0]?.textContent).toContain("App icon candidates");
++    expect(items.elements()[1]?.textContent).toContain("Review guide ready");
++    expect(items.elements()[1]?.textContent).toContain("Tighten CSP headers");
++    expect(items.elements()[2]?.textContent).toContain("Schema audit subagent");
++
++    await userEvent.click(items.nth(0));
++    await vi.waitFor(() => {
++      expect(screen.router?.state.location.pathname).toBe("/picks");
++    });
++    expect(screen.router?.state.location.search).toMatchObject({
++      environmentId: ENV_ONE,
++      threadId: THREAD_ALPHA,
++      batchId: BATCH_ICONS,
++    });
++
++    await userEvent.click(trigger);
++    await vi.waitFor(() =>
++      expect(page.getByTestId("notification-center-item").elements()).toHaveLength(3),
++    );
++    await userEvent.click(page.getByTestId("notification-center-item").nth(1));
++    await vi.waitFor(() => {
++      expect(screen.router?.state.location.pathname).toBe("/pull-requests");
++    });
++    expect(useGuideRunStore.getState().pageDetailTab).toEqual({
++      key: "env-1:acme/web#42",
++      tab: "guide",
++    });
++
++    await userEvent.click(trigger);
++    await vi.waitFor(() =>
++      expect(page.getByTestId("notification-center-item").elements()).toHaveLength(3),
++    );
++    await userEvent.click(page.getByTestId("notification-center-item").nth(2));
++    await vi.waitFor(() => {
++      expect(screen.router?.state.location.pathname).toBe("/env-1/thread-alpha");
++    });
++    const parentPanel =
++      useRightPanelStore.getState().byThreadKey[
++        scopedThreadKey(scopeThreadRef(ENV_ONE, THREAD_ALPHA))
++      ];
++    expect(parentPanel?.isOpen).toBe(true);
++    expect(parentPanel?.activeSurfaceId).toBe("thread:thread-subagent");
++    expect(peekNotificationTimelineReveal("env-1:thread-subagent")?.runId).toBe(RUN_BETA);
++  });
++});
+diff --git a/apps/web/src/components/NotificationCenterPopover.tsx b/apps/web/src/components/NotificationCenterPopover.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..77a1ec30bf519f8d8901e83dd7c68eba92d30016
+--- /dev/null
++++ b/apps/web/src/components/NotificationCenterPopover.tsx
+@@ -0,0 +1,527 @@
++import { RegistryContext } from "@effect/atom-react";
++import {
++  scopedThreadKey,
++  scopeProjectRef,
++  scopeThreadRef,
++} from "@t3tools/client-runtime/environment";
++import { useNavigate } from "@tanstack/react-router";
++import { msg, T, useGT, useMessages } from "gt-react";
++import {
++  BellIcon,
++  BookOpenIcon,
++  CircleAlertIcon,
++  CircleCheckIcon,
++  MessageCircleQuestionIcon,
++  ScaleIcon,
++  ShieldQuestionIcon,
++  XIcon,
++} from "lucide-react";
++import { memo, useContext, useState } from "react";
++
++import { useNowMinute } from "../hooks/useNowMinute";
++import type { MessageResolver } from "../i18n/messages";
++import { openSideThread } from "../lib/sideChatPane";
++import { cn } from "../lib/utils";
++import {
++  type NotificationCategory,
++  type NotificationCenterItem,
++  type NotificationChildThread,
++  type NotificationTarget,
++  requestNotificationTimelineReveal,
++  useNotificationCenter,
++} from "../notificationCenter";
++import { useProject, useQuietThreadShell } from "../state/entities";
++import { environmentThreadShells } from "../state/threads";
++import { textDirection } from "../textDirection";
++import { formatRelativeTimeLabel } from "../timestampFormat";
++import { forgetTimelinePosition } from "./chat/timelineScrollAnchoring";
++import { ProjectFavicon } from "./ProjectFavicon";
++import { useGuideRunStore } from "./pullRequest/guide/guideRunStore";
++import { readPullRequestListPreferences } from "./pullRequest/pullRequestListPreferences";
++import { Button } from "./ui/button";
++import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "./ui/popover";
++import { SharedTooltipTrigger } from "./ui/shared-tooltip";
++
++function categoryLabel(category: NotificationCategory, resolve: MessageResolver): string {
++  switch (category) {
++    case "completion":
++      return resolve(msg("Thread completed"));
++    case "approval":
++      return resolve(msg("Approval needed"));
++    case "limited":
++      return resolve(msg("Usage limit reached"));
++    case "failed":
++      return resolve(msg("Thread failed"));
++    case "request":
++      return resolve(msg("Guest request"));
++    case "input":
++      return resolve(msg("Input needed"));
++    case "guide-ready":
++      return resolve(msg("Review guide ready"));
++    case "guide-failed":
++      return resolve(msg("Review guide failed"));
++    case "picks":
++      return resolve(msg("Picks requested"));
++  }
++}
++
++function CategoryGlyph({ category }: { readonly category: NotificationCategory }) {
++  switch (category) {
++    case "completion":
++      return (
++        <span
++          aria-hidden
++          className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-success/15 text-success-foreground"
++        >
++          <CircleCheckIcon className="size-3.5" />
++        </span>
++      );
++    case "guide-ready":
++      return (
++        <span
++          aria-hidden
++          className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-success/15 text-success-foreground"
++        >
++          <BookOpenIcon className="size-3.5" />
++        </span>
++      );
++    case "guide-failed":
++      return (
++        <span
++          aria-hidden
++          className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-error-surface text-error-foreground"
++        >
++          <BookOpenIcon className="size-3.5" />
++        </span>
++      );
++    case "picks":
++      return (
++        <span
++          aria-hidden
++          className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-info/15 text-info-foreground"
++        >
++          <ScaleIcon className="size-3.5" />
++        </span>
++      );
++    case "approval":
++      return (
++        <span
++          aria-hidden
++          className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-warning-surface text-warning-foreground"
++        >
++          <ShieldQuestionIcon className="size-3.5" />
++        </span>
++      );
++    case "limited":
++      return (
++        <span
++          aria-hidden
++          className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-warning-surface text-warning-foreground"
++        >
++          <CircleAlertIcon className="size-3.5" />
++        </span>
++      );
++    case "failed":
++      return (
++        <span
++          aria-hidden
++          className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-error-surface text-error-foreground"
++        >
++          <CircleAlertIcon className="size-3.5" />
++        </span>
++      );
++    case "request":
++    case "input":
++      return (
++        <span
++          aria-hidden
++          className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-info/15 text-info-foreground"
++        >
++          <MessageCircleQuestionIcon className="size-3.5" />
++        </span>
++      );
++  }
++}
++
++function rowSubjectAndDetail(
++  item: NotificationCenterItem,
++  liveThreadTitle: string | null,
++  target: NotificationTarget | undefined,
++): { readonly subject: string; readonly detail: string | null } {
++  const threadTitle = liveThreadTitle ?? item.threadTitle;
++  if (target?.kind === "picks") {
++    return {
++      subject: target.batchTitle,
++      detail: threadTitle,
++    };
++  }
++  if (target?.kind === "pull-request-guide") {
++    return {
++      subject: item.threadTitle,
++      detail: `#${target.number}`,
++    };
++  }
++  if (target?.kind === "thread" && target.childThread !== null) {
++    return {
++      subject: threadTitle,
++      detail: target.childThread.title,
++    };
++  }
++  return {
++    subject: threadTitle,
++    detail: null,
++  };
++}
++
++const NotificationRelativeAge = memo(function NotificationRelativeAge({
++  isoDate,
++}: {
++  readonly isoDate: string;
++}) {
++  // Subscribe to the minute clock so relative ages advance without re-rendering the whole popover.
++  const nowMinute = useNowMinute();
++  const messages = useMessages();
++  const nowMs = Date.parse(`${nowMinute}:59.999Z`);
++  return (
++    <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">
++      {formatRelativeTimeLabel(isoDate, nowMs, messages)}
++    </span>
++  );
++});
++
++const NotificationCenterRow = memo(function NotificationCenterRow({
++  item,
++  onSelect,
++  onDismiss,
++}: {
++  readonly item: NotificationCenterItem;
++  readonly onSelect: (item: NotificationCenterItem) => void;
++  readonly onDismiss: (id: string) => void;
++}) {
++  const gt = useGT();
++  const messages = useMessages();
++  const liveThread = useQuietThreadShell(
++    item.threadId === null ? null : scopeThreadRef(item.environmentId, item.threadId),
++  );
++  const project = useProject(scopeProjectRef(item.environmentId, item.projectId));
++  const { subject, detail } = rowSubjectAndDetail(item, liveThread?.title ?? null, item.target);
++  const unread = item.readAt === null;
++  const statusText = categoryLabel(item.category, messages);
++
++  return (
++    <li className="group/notif-row relative flex items-stretch">
++      <button
++        type="button"
++        data-testid="notification-center-item"
++        data-unread={unread ? "true" : "false"}
++        onClick={() => onSelect(item)}
++        className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 px-3 py-2.5 pr-8 text-left outline-none transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
++      >
++        <CategoryGlyph category={item.category} />
++        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
++          <span className="flex items-center justify-between gap-2">
++            <span
++              className={cn(
++                "truncate text-xs",
++                unread ? "font-semibold text-foreground" : "font-medium text-muted-foreground",
++              )}
++            >
++              {statusText}
++            </span>
++            <NotificationRelativeAge isoDate={item.createdAt} />
++          </span>
++          <span
++            dir={textDirection(subject)}
++            className={cn(
++              "truncate text-xs",
++              unread ? "font-medium text-foreground" : "text-muted-foreground",
++            )}
++          >
++            {subject}
++          </span>
++          {project || detail !== null ? (
++            <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-2xs text-muted-foreground">
++              {project ? (
++                <>
++                  <ProjectFavicon project={project} className="size-3 shrink-0" />
++                  <span className="truncate">{project.title}</span>
++                </>
++              ) : null}
++              {project && detail !== null ? <span aria-hidden>·</span> : null}
++              {detail !== null ? <span className="truncate">{detail}</span> : null}
++            </span>
++          ) : null}
++        </span>
++      </button>
++      {unread ? (
++        <span
++          aria-hidden
++          data-testid="notification-center-unread-dot"
++          className="pointer-events-none absolute top-1/2 right-3 size-2 -translate-y-1/2 rounded-full bg-primary transition-opacity group-hover/notif-row:opacity-0 group-focus-within/notif-row:opacity-0"
++        />
++      ) : null}
++      <button
++        type="button"
++        data-testid="notification-center-dismiss"
++        aria-label={gt("Dismiss notification")}
++        onClick={(event) => {
++          event.stopPropagation();
++          onDismiss(item.id);
++        }}
++        className="absolute top-1/2 right-1.5 inline-flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-sm text-muted-foreground opacity-0 outline-none transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring group-hover/notif-row:opacity-100"
++      >
++        <XIcon className="size-3" />
++      </button>
++    </li>
++  );
++});
++
++export const NotificationCenterButton = memo(function NotificationCenterButton({
++  onBackdrop = false,
++  onNavigate,
++  className,
++}: {
++  readonly onBackdrop?: boolean;
++  readonly onNavigate?: () => void;
++  readonly className?: string;
++}) {
++  const gt = useGT();
++  const navigate = useNavigate();
++  const registry = useContext(RegistryContext);
++  const [open, setOpen] = useState(false);
++  const {
++    items,
++    unreadCount,
++    markRead,
++    markThreadRead,
++    markGuideRead,
++    markPickBatchRead,
++    markAllRead,
++    dismiss,
++    clearAll,
++  } = useNotificationCenter();
++
++  const label =
++    unreadCount === 0
++      ? gt("Notifications")
++      : gt("Notifications, {count} unread", { count: unreadCount });
++
++  const handleSelect = (item: NotificationCenterItem) => {
++    setOpen(false);
++    onNavigate?.();
++
++    if (item.target?.kind === "pull-request-guide") {
++      const { runKey, repository, number, host } = item.target;
++      markGuideRead(runKey);
++      useGuideRunStore.getState().showPageDetailTab(runKey, "guide");
++      void navigate({
++        to: "/pull-requests",
++        search: {
++          ...readPullRequestListPreferences(),
++          repository,
++          number,
++          selectedProjectId: item.projectId,
++          selectedEnvironmentId: item.environmentId,
++          ...(host === null ? {} : { selectedHost: host }),
++        },
++      });
++      return;
++    }
++
++    if (item.target?.kind === "picks") {
++      markPickBatchRead(item.environmentId, item.target.batchId);
++      void navigate({
++        to: "/picks",
++        search:
++          item.threadId === null
++            ? {}
++            : {
++                environmentId: item.environmentId,
++                threadId: item.threadId,
++                batchId: item.target.batchId,
++              },
++      });
++      return;
++    }
++
++    if (item.threadId === null) {
++      markRead(item.id);
++      return;
++    }
++
++    const parentRef = scopeThreadRef(item.environmentId, item.threadId);
++    markThreadRead(item.environmentId, item.threadId);
++
++    const storedChild: NotificationChildThread | null =
++      item.target?.kind === "thread" ? item.target.childThread : null;
++    const liveAskingChild =
++      item.category === "approval" || item.category === "input" || item.category === "request"
++        ? (registry.get(environmentThreadShells.childThreadInputsAtom(parentRef))[0] ?? null)
++        : null;
++    const resolvedChild =
++      liveAskingChild !== null
++        ? {
++            environmentId: liveAskingChild.environmentId,
++            threadId: liveAskingChild.id,
++          }
++        : storedChild !== null
++          ? {
++              environmentId: storedChild.environmentId,
++              threadId: storedChild.threadId,
++            }
++          : null;
++    const runId = item.target?.kind === "thread" ? item.target.runId : null;
++
++    if (resolvedChild !== null) {
++      const childRef = scopeThreadRef(resolvedChild.environmentId, resolvedChild.threadId);
++      const childKey = scopedThreadKey(childRef);
++      forgetTimelinePosition(childKey);
++      requestNotificationTimelineReveal({ threadKey: childKey, runId });
++      if (childRef.environmentId === parentRef.environmentId) {
++        const place = openSideThread({
++          threadRef: childRef,
++          panelRef: parentRef,
++          intent: "primary",
++          navigate: (ref) => {
++            void navigate({
++              to: "/$environmentId/$threadId",
++              params: { environmentId: ref.environmentId, threadId: ref.threadId },
++            });
++          },
++        });
++        if (place === "panel") {
++          void navigate({
++            to: "/$environmentId/$threadId",
++            params: { environmentId: parentRef.environmentId, threadId: parentRef.threadId },
++          });
++        }
++        return;
++      }
++      void navigate({
++        to: "/$environmentId/$threadId",
++        params: { environmentId: childRef.environmentId, threadId: childRef.threadId },
++      });
++      return;
++    }
++
++    const parentKey = scopedThreadKey(parentRef);
++    forgetTimelinePosition(parentKey);
++    requestNotificationTimelineReveal({ threadKey: parentKey, runId });
++    void navigate({
++      to: "/$environmentId/$threadId",
++      params: { environmentId: parentRef.environmentId, threadId: parentRef.threadId },
++    });
++  };
++
++  return (
++    <Popover open={open} onOpenChange={setOpen}>
++      <div className="relative inline-flex shrink-0 [-webkit-app-region:no-drag]">
++        <SharedTooltipTrigger
++          render={
++            <PopoverTrigger
++              render={
++                <Button
++                  aria-label={label}
++                  data-testid="notification-center-trigger"
++                  size="icon-sm"
++                  variant={onBackdrop ? "media-navigation" : "ghost"}
++                  className={cn(
++                    "size-[var(--workspace-titlebar-control-size)]! [-webkit-app-region:no-drag]",
++                    onBackdrop && "relative top-auto translate-y-0",
++                    className,
++                  )}
++                />
++              }
++            />
++          }
++          label={label}
++          side="bottom"
++        >
++          <BellIcon className="size-3.5" />
++        </SharedTooltipTrigger>
++        {unreadCount > 0 ? (
++          <span
++            aria-hidden
++            data-testid="notification-center-badge"
++            className="pointer-events-none absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-primary px-1 text-center text-3xs leading-4 font-medium text-primary-foreground tabular-nums"
++          >
++            {unreadCount > 99 ? "99+" : unreadCount}
++          </span>
++        ) : null}
++      </div>
++      <PopoverPopup
++        align="start"
++        padding="none"
++        side="bottom"
++        sideOffset={6}
++        width="md"
++        data-testid="notification-center-popover"
++      >
++        <div className="bg-popover/95">
++          <div className="flex items-center justify-between gap-2 border-b border-border/60 px-3 py-2">
++            <div className="flex min-w-0 items-center gap-1.5">
++              <PopoverTitle>
++                <T>Notifications</T>
++              </PopoverTitle>
++              {unreadCount > 0 ? (
++                <span className="rounded-full bg-primary/15 px-1.5 py-0.5 text-3xs leading-none font-semibold text-primary tabular-nums">
++                  {unreadCount}
++                </span>
++              ) : null}
++            </div>
++            {items.length > 0 ? (
++              <div className="flex shrink-0 items-center gap-1">
++                {unreadCount > 0 ? (
++                  <button
++                    type="button"
++                    data-testid="notification-center-mark-all-read"
++                    onClick={() => markAllRead()}
++                    className="cursor-pointer rounded-sm px-1.5 py-0.5 text-2xs font-medium text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
++                  >
++                    <T>Mark all read</T>
++                  </button>
++                ) : null}
++                <button
++                  type="button"
++                  data-testid="notification-center-clear-all"
++                  onClick={() => clearAll()}
++                  className="cursor-pointer rounded-sm px-1.5 py-0.5 text-2xs font-medium text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
++                >
++                  <T>Clear all</T>
++                </button>
++              </div>
++            ) : null}
++          </div>
++          {items.length === 0 ? (
++            <div
++              data-testid="notification-center-empty"
++              className="flex flex-col items-center justify-center px-4 py-8 text-center"
++            >
++              <BellIcon aria-hidden className="mb-2 size-5 text-muted-foreground/60" />
++              <p className="text-xs font-medium text-foreground">
++                <T>No notifications yet</T>
++              </p>
++              <p className="mt-0.5 max-w-56 text-2xs text-muted-foreground">
++                <T>Alerts appear here when another thread finishes, fails, or needs input.</T>
++              </p>
++            </div>
++          ) : (
++            <ul
++              data-testid="notification-center-list"
++              className="max-h-96 divide-y divide-border/50 overflow-y-auto"
++            >
++              {items.map((item) => (
++                <NotificationCenterRow
++                  key={item.id}
++                  item={item}
++                  onSelect={handleSelect}
++                  onDismiss={dismiss}
++                />
++              ))}
++            </ul>
++          )}
++        </div>
++      </PopoverPopup>
++    </Popover>
++  );
++});
+diff --git a/apps/web/src/components/PicksNotificationCoordinator.ts b/apps/web/src/components/PicksNotificationCoordinator.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ee4702c4ebff0596fe3047bbd6990e2108fd58b5
+--- /dev/null
++++ b/apps/web/src/components/PicksNotificationCoordinator.ts
+@@ -0,0 +1,225 @@
++import type { AnyRouter } from "@tanstack/react-router";
++import { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts";
++import * as DateTime from "effect/DateTime";
++import * as Option from "effect/Option";
++import { AsyncResult, type Atom, type AtomRegistry } from "effect/reactivity";
++import * as Schema from "effect/Schema";
++
++import {
++  markStoredPickBatchNotificationsRead,
++  recordNotificationCenterItem,
++} from "../notificationCenter";
++import { environmentSummaries } from "../state/presentation";
++import { environmentShell } from "../state/shell";
++
++interface ObservedPickBatch {
++  readonly threadId: ThreadId;
++  readonly batchId: TurnItemId;
++  readonly title: string;
++  readonly threadTitle: string;
++  readonly firstPrompt: string;
++  readonly createdAt: DateTime.Utc;
++}
++
++interface PicksEnvironmentAtoms {
++  readonly list: (args: {
++    readonly environmentId: EnvironmentId;
++    readonly input: Record<string, never>;
++  }) => Atom.Atom<
++    AsyncResult.AsyncResult<{ readonly batches: ReadonlyArray<ObservedPickBatch> }, unknown>
++  >;
++}
++
++const optionalPicksModules = import.meta.glob<{
++  readonly picksEnvironment?: PicksEnvironmentAtoms;
++}>("../state/picks.ts");
++
++const decodeEnvironmentId = Schema.decodeUnknownOption(EnvironmentId);
++const decodeTurnItemId = Schema.decodeUnknownOption(TurnItemId);
++
++function activePickBatchRoute(
++  router: AnyRouter,
++): { readonly environmentId: EnvironmentId; readonly batchId: TurnItemId } | null {
++  if (router.state.location.pathname !== "/picks") return null;
++  const search: Record<string, unknown> = router.state.location.search;
++  const environmentId = Option.getOrUndefined(decodeEnvironmentId(search.environmentId));
++  const batchId = Option.getOrUndefined(decodeTurnItemId(search.batchId));
++  if (environmentId === undefined || batchId === undefined) return null;
++  return { environmentId, batchId };
++}
++
++/**
++ * Observes open Picks batches across connected environments when the Picks patch is installed,
++ * adds newly requested batches to the Notification Center, and marks them read when viewed or closed.
++ */
++export function startPicksNotifications(
++  registry: AtomRegistry.AtomRegistry,
++  router: AnyRouter,
++): () => void {
++  const loader = optionalPicksModules["../state/picks.ts"];
++  if (!loader) return () => {};
++
++  const startedAt = Date.now();
++  const watched = new Map<EnvironmentId, () => void>();
++  let disposed = false;
++  let picksAtoms: PicksEnvironmentAtoms | null = null;
++
++  const markViewedBatchRead = () => {
++    if (typeof document === "undefined" || document.visibilityState !== "visible") return;
++    const active = activePickBatchRoute(router);
++    if (!active) return;
++    markStoredPickBatchNotificationsRead(
++      active.environmentId,
++      active.batchId,
++      new Date().toISOString(),
++    );
++  };
++
++  const watchEnvironment = (
++    atoms: PicksEnvironmentAtoms,
++    environmentId: EnvironmentId,
++  ): (() => void) => {
++    const listAtom = atoms.list({ environmentId, input: {} });
++    const shellAtom = environmentShell.stateValueAtom(environmentId);
++    const knownBatchIds = new Set<TurnItemId>();
++    let baselineLoaded = false;
++    let lastTotalItemCount: number | null = null;
++
++    const observeBatches = (batches: ReadonlyArray<ObservedPickBatch>) => {
++      const currentIds = new Set(batches.map((batch) => batch.batchId));
++      const nowIso = new Date().toISOString();
++      for (const previousId of knownBatchIds) {
++        if (!currentIds.has(previousId)) {
++          knownBatchIds.delete(previousId);
++          markStoredPickBatchNotificationsRead(environmentId, previousId, nowIso);
++        }
++      }
++      const shell = registry.get(shellAtom);
++      const threads =
++        shell.status === "live" && Option.isSome(shell.snapshot)
++          ? shell.snapshot.value.threads
++          : null;
++      const active = activePickBatchRoute(router);
++      const windowFocusedAndVisible =
++        typeof document !== "undefined" &&
++        document.visibilityState === "visible" &&
++        document.hasFocus();
++
++      for (const batch of batches) {
++        if (knownBatchIds.has(batch.batchId)) continue;
++        const createdMs = DateTime.toEpochMillis(batch.createdAt);
++        if (!baselineLoaded && createdMs < startedAt) {
++          knownBatchIds.add(batch.batchId);
++          continue;
++        }
++        const askingThread = threads?.find((thread) => thread.id === batch.threadId);
++        if (!askingThread) continue;
++        knownBatchIds.add(batch.batchId);
++        const viewingBatch =
++          windowFocusedAndVisible &&
++          active?.environmentId === environmentId &&
++          active.batchId === batch.batchId;
++        if (viewingBatch) continue;
++        recordNotificationCenterItem({
++          id: `${environmentId}:picks:${batch.batchId}`,
++          environmentId,
++          threadId: batch.threadId,
++          projectId: askingThread.projectId,
++          threadTitle: batch.threadTitle,
++          category: "picks",
++          createdAt: DateTime.formatIso(batch.createdAt),
++          readAt: null,
++          target: {
++            kind: "picks",
++            batchId: batch.batchId,
++            batchTitle: batch.title,
++            firstPrompt: batch.firstPrompt,
++          },
++        });
++      }
++      baselineLoaded = true;
++    };
++
++    const unsubscribeList = registry.subscribe(
++      listAtom,
++      (result) => {
++        if (!AsyncResult.isSuccess(result)) return;
++        observeBatches(result.value.batches);
++      },
++      { immediate: true },
++    );
++
++    const unsubscribeShell = registry.subscribe(
++      shellAtom,
++      (shell) => {
++        if (shell.status !== "live" || Option.isNone(shell.snapshot)) {
++          lastTotalItemCount = null;
++          return;
++        }
++        let totalItemCount = 0;
++        for (const thread of shell.snapshot.value.threads) {
++          totalItemCount += thread.itemCount;
++        }
++        if (lastTotalItemCount !== null && totalItemCount > lastTotalItemCount) {
++          registry.refresh(listAtom);
++        }
++        lastTotalItemCount = totalItemCount;
++        const currentList = registry.get(listAtom);
++        if (AsyncResult.isSuccess(currentList)) {
++          observeBatches(currentList.value.batches);
++        }
++      },
++      { immediate: true },
++    );
++
++    return () => {
++      unsubscribeList();
++      unsubscribeShell();
++    };
++  };
++
++  const syncEnvironments = () => {
++    if (disposed || !picksAtoms) return;
++    const environmentIds = registry.get(environmentSummaries.environmentIdsAtom);
++    const activeIds = new Set(environmentIds);
++    for (const [environmentId, stop] of watched) {
++      if (activeIds.has(environmentId)) continue;
++      stop();
++      watched.delete(environmentId);
++    }
++    for (const environmentId of environmentIds) {
++      if (!watched.has(environmentId)) {
++        watched.set(environmentId, watchEnvironment(picksAtoms, environmentId));
++      }
++    }
++  };
++
++  const unsubscribeEnvironments = registry.subscribe(
++    environmentSummaries.environmentIdsAtom,
++    syncEnvironments,
++  );
++  const unsubscribeRoute =
++    typeof router.subscribe === "function"
++      ? router.subscribe("onResolved", markViewedBatchRead)
++      : undefined;
++  if (typeof window !== "undefined") {
++    window.addEventListener("focus", markViewedBatchRead);
++  }
++
++  void loader().then((loaded) => {
++    if (disposed || !loaded.picksEnvironment) return;
++    picksAtoms = loaded.picksEnvironment;
++    syncEnvironments();
++  });
++
++  return () => {
++    disposed = true;
++    if (typeof window !== "undefined") {
++      window.removeEventListener("focus", markViewedBatchRead);
++    }
++    unsubscribeRoute?.();
++    unsubscribeEnvironments();
++    for (const stop of watched.values()) stop();
++    watched.clear();
++  };
++}
+diff --git a/apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts b/apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts
+index 6b2414dfaf38bd9784dab7092ae7bfdcc887a232..be9e9dee600505177b163b4db5de4d76c768f0d0 100644
+--- a/apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts
++++ b/apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts
+@@ -6,6 +6,11 @@ import { Atom, AtomRegistry } from "effect/reactivity";
+ import { expect, it, vi } from "vite-plus/test";
+ 
+ import { fakeTimers, stubGlobal } from "../../test/render";
++import { readLocalStorageValue } from "../hooks/useLocalStorage";
++import {
++  NOTIFICATION_CENTER_STORAGE_KEY,
++  NotificationCenterItemsSchema,
++} from "../notificationCenter";
+ import { RELEASED_COMPLETION_GRACE_MS } from "./ThreadNotificationCoordinator.logic";
+ 
+ const state = vi.hoisted(() => ({
+@@ -193,6 +198,7 @@ function shell(overrides: Partial<typeof thread> = {}, ...others: Partial<typeof
+ // starting the service.
+ function setup() {
+   vi.clearAllMocks();
++  window.localStorage.removeItem(NOTIFICATION_CENTER_STORAGE_KEY);
+   const stack = new AsyncDisposableStack();
+   registry = AtomRegistry.make();
+   const testRegistry = registry;
+@@ -467,3 +473,53 @@ it("opening a thread or removing its environment closes only its in-app toasts,
+   app.changeSettings();
+   expect(state.closeToast.mock.calls.slice(3)).toEqual([["one-other"]]);
+ });
++
++it("records background alerts in the notification center even when OS/toast alerts are off, skips the focused active thread, marks opened threads read, and prunes removed environments", async () => {
++  await using app = setup();
++  state.mode = "off";
++  state.inApp = false;
++  focused = true;
++  state.shells.set(
++    "one",
++    shell({ id: "viewed", title: "Viewed" }, { id: "bg", title: "Background" }),
++  );
++  state.shells.set("two", shell({ id: "remote", title: "Remote" }));
++  app.openThread("one", "viewed");
++  app.start();
++
++  const completed = {
++    latestTurn: { turnId: "turn-done", state: "completed", completedAt: "2026-09-13T07:02:00Z" },
++  };
++  state.shells.set(
++    "one",
++    shell(
++      { id: "viewed", title: "Viewed", ...completed },
++      { id: "bg", title: "Background", ...completed },
++    ),
++  );
++  state.shells.set("two", shell({ id: "remote", title: "Remote", hasPendingApprovals: true }));
++
++  const stored = () =>
++    readLocalStorageValue(NOTIFICATION_CENTER_STORAGE_KEY, [], NotificationCenterItemsSchema);
++  expect(
++    stored().map((item) => ({
++      threadId: item.threadId,
++      category: item.category,
++      unread: item.readAt === null,
++    })),
++  ).toEqual([
++    { threadId: "remote", category: "approval", unread: true },
++    { threadId: "bg", category: "completion", unread: true },
++  ]);
++
++  app.openThread("one", "bg");
++  expect(
++    stored().map((item) => ({ threadId: item.threadId, unread: item.readAt === null })),
++  ).toEqual([
++    { threadId: "remote", unread: true },
++    { threadId: "bg", unread: false },
++  ]);
++
++  app.setEnvironmentIds(["one"]);
++  expect(stored().map((item) => item.threadId)).toEqual(["bg"]);
++});
+diff --git a/apps/web/src/components/ThreadNotificationCoordinator.tsx b/apps/web/src/components/ThreadNotificationCoordinator.tsx
+index 7f91d48643bbf21b17abbbd5f8ddf075bb2d83bf..3af151229582f0442a1e92210d4979c65f243813 100644
+--- a/apps/web/src/components/ThreadNotificationCoordinator.tsx
++++ b/apps/web/src/components/ThreadNotificationCoordinator.tsx
+@@ -7,8 +7,14 @@ import {
+ } from "@t3tools/client-runtime/state/models";
+ import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
+ import type { AnyRouter } from "@tanstack/react-router";
++import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+ import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
+-import type { EnvironmentId, OrchestrationV2ThreadShell, ThreadId } from "@t3tools/contracts";
++import type {
++  EnvironmentId,
++  OrchestrationV2ThreadShell,
++  RunId,
++  ThreadId,
++} from "@t3tools/contracts";
+ import { monitorHoldsWakeCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+ import type { ClientSettings } from "@t3tools/contracts/settings";
+ import * as Option from "effect/Option";
+@@ -21,7 +27,18 @@ import {
+ } from "lucide-react";
+ 
+ import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings";
++import { openSideThread } from "../lib/sideChatPane";
+ import { isWindowsPlatform } from "../lib/utils";
++import {
++  buildNotificationCenterItemId,
++  markStoredThreadNotificationsRead,
++  type NotificationChildThread,
++  pruneStoredNotifications,
++  recordNotificationCenterItem,
++  requestNotificationTimelineReveal,
++  resolveNotificationCategory,
++} from "../notificationCenter";
++import { forgetTimelinePosition } from "./chat/timelineScrollAnchoring";
+ import { environmentSummaries } from "../state/presentation";
+ import { environmentShell } from "../state/shell";
+ import { environmentThreadShells } from "../state/threads";
+@@ -101,11 +118,18 @@ export function startThreadNotifications(
+       environmentId?: EnvironmentId;
+       threadId?: ThreadId;
+     };
++  const markActiveThreadRead = () => {
++    if (document.visibilityState !== "visible") return;
++    const { environmentId, threadId } = activeThread();
++    if (environmentId === undefined || threadId === undefined) return;
++    markStoredThreadNotificationsRead(environmentId, threadId, new Date().toISOString());
++  };
+   const closeOpenedThreadToasts = () => {
+     const { environmentId, threadId } = activeThread();
+     if (environmentId === undefined || threadId === undefined) return;
+     const opened = threadKey({ environmentId, threadId });
+     closeToasts((key) => key === opened);
++    markActiveThreadRead();
+   };
+   // A notification shown before the tag filter turned on must not stay on screen. While hiding,
+   // one whose thread left the live list (archived) cannot be judged, so it closes too.
+@@ -116,6 +140,11 @@ export function startThreadNotifications(
+       : null;
+     const shouldClose = (key: string) => hidden.has(key) || (live !== null && !live.has(key));
+     closeToasts(shouldClose);
++    pruneStoredNotifications(
++      (item) =>
++        item.threadId !== null &&
++        shouldClose(threadKey({ environmentId: item.environmentId, threadId: item.threadId })),
++    );
+     const count = pending.size;
+     for (const [tag, entry] of pending) {
+       if (!shouldClose(threadKey(entry))) continue;
+@@ -130,6 +159,53 @@ export function startThreadNotifications(
+     setNotificationBadge(0);
+   };
+ 
++  const openNotifiedThread = (
++    environmentId: EnvironmentId,
++    threadId: ThreadId,
++    childThread: NotificationChildThread | null,
++    runId: RunId | null,
++  ) => {
++    const parentRef = scopeThreadRef(environmentId, threadId);
++    if (childThread !== null) {
++      const childRef = scopeThreadRef(childThread.environmentId, childThread.threadId);
++      const childKey = scopedThreadKey(childRef);
++      forgetTimelinePosition(childKey);
++      requestNotificationTimelineReveal({ threadKey: childKey, runId });
++      if (childRef.environmentId === parentRef.environmentId) {
++        const place = openSideThread({
++          threadRef: childRef,
++          panelRef: parentRef,
++          intent: "primary",
++          navigate: (ref) => {
++            void router.navigate({
++              to: "/$environmentId/$threadId",
++              params: { environmentId: ref.environmentId, threadId: ref.threadId },
++            });
++          },
++        });
++        if (place === "panel") {
++          void router.navigate({
++            to: "/$environmentId/$threadId",
++            params: { environmentId: parentRef.environmentId, threadId: parentRef.threadId },
++          });
++        }
++        return;
++      }
++      void router.navigate({
++        to: "/$environmentId/$threadId",
++        params: { environmentId: childRef.environmentId, threadId: childRef.threadId },
++      });
++      return;
++    }
++    const parentKey = scopedThreadKey(parentRef);
++    forgetTimelinePosition(parentKey);
++    requestNotificationTimelineReveal({ threadKey: parentKey, runId });
++    void router.navigate({
++      to: "/$environmentId/$threadId",
++      params: { environmentId, threadId },
++    });
++  };
++
+   const present = (
+     environmentId: EnvironmentId,
+     state: NotificationState,
+@@ -142,8 +218,58 @@ export function startThreadNotifications(
+         .has(threadKey({ environmentId, threadId: thread.id }))
+     )
+       return;
++    const askingChild =
++      kind === "input" && state.subagentRequest !== null
++        ? (registry.get(
++            environmentThreadShells.childThreadInputsAtom({
++              environmentId,
++              threadId: thread.id,
++            }),
++          )[0] ?? null)
++        : null;
++    const childThread: NotificationChildThread | null =
++      askingChild === null
++        ? null
++        : {
++            environmentId: askingChild.environmentId,
++            threadId: askingChild.id,
++            title: askingChild.title,
++            sideChat: askingChild.lineage.sideChat === true,
++          };
++    const targetRunId = askingChild?.latestRun?.runId ?? thread.latestRun?.runId ?? null;
+     const { notificationMode: mode, inAppNotificationsEnabled } = getClientSettings();
+     const active = activeThread();
++    const windowFocusedAndVisible = document.visibilityState === "visible" && document.hasFocus();
++    const viewingActiveThread =
++      windowFocusedAndVisible &&
++      active.environmentId === environmentId &&
++      active.threadId === thread.id;
++    if (!viewingActiveThread) {
++      const createdAt = new Date().toISOString();
++      recordNotificationCenterItem({
++        id: buildNotificationCenterItemId({
++          environmentId,
++          threadId: thread.id,
++          kind,
++          attention: state.attention,
++          latestRunId: thread.latestRun?.runId,
++          completedAt: state.completedAt,
++          createdAt,
++        }),
++        environmentId,
++        threadId: thread.id,
++        projectId: thread.projectId,
++        threadTitle: thread.title,
++        category: resolveNotificationCategory(kind, status),
++        createdAt,
++        readAt: null,
++        target: {
++          kind: "thread",
++          runId: targetRunId,
++          childThread,
++        },
++      });
++    }
+     const title =
+       kind === "completion"
+         ? m(msg("Thread completed"))
+@@ -192,10 +318,7 @@ export function startThreadNotifications(
+           children: m(msg("Open thread")),
+           onClick: () => {
+             toastManager.close(toastId);
+-            void router.navigate({
+-              to: "/$environmentId/$threadId",
+-              params: { environmentId, threadId: thread.id },
+-            });
++            openNotifiedThread(environmentId, thread.id, childThread, targetRunId);
+           },
+         },
+       });
+@@ -222,10 +345,7 @@ export function startThreadNotifications(
+         notification.close();
+         window.focus();
+         void window.desktopBridge?.revealWindow().catch(() => undefined);
+-        void router.navigate({
+-          to: "/$environmentId/$threadId",
+-          params: { environmentId, threadId: thread.id },
+-        });
++        openNotifiedThread(environmentId, thread.id, childThread, targetRunId);
+       });
+     } catch {
+       // Some browsers expose Notification but reject desktop presentation.
+@@ -360,12 +480,17 @@ export function startThreadNotifications(
+     return entry;
+   };
+ 
++  const seenEnvironmentIds = new Set<EnvironmentId>();
++
+   const syncEnvironments = () => {
+     const { notificationMode, inAppNotificationsEnabled } = getClientSettings();
+-    const enabled = notificationMode !== "off" || inAppNotificationsEnabled;
+-    if (!enabled) closeToasts(() => true);
+-    const environmentIds = enabled ? registry.get(environmentSummaries.environmentIdsAtom) : [];
++    const alertsEnabled = notificationMode !== "off" || inAppNotificationsEnabled;
++    if (!alertsEnabled) closeToasts(() => true);
++    const environmentIds = registry.get(environmentSummaries.environmentIdsAtom);
+     const activeIds = new Set(environmentIds);
++    for (const environmentId of environmentIds) {
++      seenEnvironmentIds.add(environmentId);
++    }
+     for (const [environmentId, entry] of watched) {
+       if (activeIds.has(environmentId)) continue;
+       entry.unsubscribe();
+@@ -379,6 +504,12 @@ export function startThreadNotifications(
+   const pruneRemovedEnvironments = () => {
+     const activeIds = new Set(registry.get(environmentSummaries.environmentIdsAtom));
+     closeToasts((key) => !activeIds.has(parseThreadKey(key).environmentId));
++    pruneStoredNotifications(
++      (item) => seenEnvironmentIds.has(item.environmentId) && !activeIds.has(item.environmentId),
++    );
++    for (const environmentId of seenEnvironmentIds) {
++      if (!activeIds.has(environmentId)) seenEnvironmentIds.delete(environmentId);
++    }
+     const count = pending.size;
+     for (const [tag, entry] of pending) {
+       if (activeIds.has(entry.environmentId)) continue;
+@@ -426,6 +557,7 @@ export function startThreadNotifications(
+     applyMode();
+     syncEnvironments();
+   };
++  window.addEventListener("focus", markActiveThreadRead);
+   const unsubscribeSettings = subscribeClientSettings(onSettings);
+   const unsubscribeEnvironmentIds = registry.subscribe(
+     environmentSummaries.environmentIdsAtom,
+@@ -443,6 +575,7 @@ export function startThreadNotifications(
+   onSettings();
+ 
+   return () => {
++    window.removeEventListener("focus", markActiveThreadRead);
+     unsubscribeSettings();
+     unsubscribeEnvironmentIds();
+     for (const unsubscribe of unsubscribeHidden) unsubscribe();
+diff --git a/apps/web/src/components/chat/MessagesTimeline.logic.ts b/apps/web/src/components/chat/MessagesTimeline.logic.ts
+index 4c565738dfebbacc7cf8661df541f56ababef882..2429da4940a240c9f9b4b7a5def2c06c549b6d2f 100644
+--- a/apps/web/src/components/chat/MessagesTimeline.logic.ts
++++ b/apps/web/src/components/chat/MessagesTimeline.logic.ts
+@@ -2993,3 +2993,48 @@ export function sameRowsInput(
+   }
+   return Object.keys(left).length === Object.keys(right).length;
+ }
++
++export function findTimelineRowIndexForRunId(
++  rows: ReadonlyArray<MessagesTimelineRow>,
++  runId: RunId,
++): number {
++  for (let index = rows.length - 1; index >= 0; index -= 1) {
++    const row = rows[index];
++    if (
++      row?.kind === "message" &&
++      row.message.role === "assistant" &&
++      (row.message.runId === runId || row.projectedItem?.item.runId === runId)
++    ) {
++      return index;
++    }
++    if (row?.kind === "proposed-plan" && row.proposedPlan.runId === runId) {
++      return index;
++    }
++  }
++  for (let index = rows.length - 1; index >= 0; index -= 1) {
++    const row = rows[index];
++    if (!row) continue;
++    if (
++      row.kind === "message" &&
++      (row.message.runId === runId || row.projectedItem?.item.runId === runId)
++    ) {
++      return index;
++    }
++    if ((row.kind === "turn-fold" || row.kind === "attempt-fold") && row.runId === runId) {
++      return index;
++    }
++    if (row.kind === "work-toggle" && row.runId === runId) {
++      return index;
++    }
++    if (row.kind === "work" && row.groupedEntries.some((entry) => entry.runId === runId)) {
++      return index;
++    }
++    if (row.kind === "work-live" && row.entry.runId === runId) {
++      return index;
++    }
++    if (row.kind === "event" && row.projectedItem.item.runId === runId) {
++      return index;
++    }
++  }
++  return -1;
++}
+diff --git a/apps/web/src/components/chat/MessagesTimeline.tsx b/apps/web/src/components/chat/MessagesTimeline.tsx
+index 3b50c6368181119ae32bc6a66780c84c78e8957b..7ac8a72941489edfeaec7f783ea507bca735711e 100644
+--- a/apps/web/src/components/chat/MessagesTimeline.tsx
++++ b/apps/web/src/components/chat/MessagesTimeline.tsx
+@@ -83,6 +83,12 @@ import { useAssistantCitationTarget } from "./useAssistantCitationTarget";
+ import { worktreeSetupAgentStarted } from "@t3tools/client-runtime/worktree-setup";
+ import { resolveCitationPhase, type CitedHistory } from "./citationProcedure";
+ import {
++  consumeNotificationTimelineReveal,
++  peekNotificationTimelineReveal,
++  subscribeNotificationTimelineReveal,
++} from "~/notificationCenter";
++import {
++  findTimelineRowIndexForRunId,
+   resolveTimelineIsAtEnd,
+   resolveTimelineMinimapHasPersistentGutter,
+   resolveTimelineMinimapCurrentIndex,
+@@ -135,7 +141,11 @@ import {
+   McpAppTimelineRow,
+ } from "./TimelineAssistantRows";
+ import { V2EventTimelineRow } from "./TimelineV2EventRow";
+-import { startTimelinePositionRestore } from "./useTimelinePositionRestore";
++import {
++  measuredEndOffset,
++  settleListScroll,
++  startTimelinePositionRestore,
++} from "./useTimelinePositionRestore";
+ import {
+   attachTimelineViewport,
+   nextListOpening,
+@@ -1005,6 +1015,42 @@ const ConversationTimeline = memo(function ConversationTimeline({
+     );
+   });
+ 
++  const applyPendingNotificationReveal = useStableCallback(() => {
++    const pending = peekNotificationTimelineReveal(listIdentityKey);
++    if (!pending) return;
++    const list = listRef.current;
++    if (!list || restoringThreadPosition || list.getState().data !== rows) return;
++    const isEarlierRun =
++      pending.runId !== null && latestRun !== null && latestRun.runId !== pending.runId;
++    if (isEarlierRun && pending.runId !== null) {
++      if (rows.length === 0) return;
++      const targetIndex = findTimelineRowIndexForRunId(rows, pending.runId);
++      if (targetIndex >= 0) {
++        consumeNotificationTimelineReveal(listIdentityKey, pending.requestId);
++        navigateTimeline();
++        void list.scrollToIndex({
++          index: targetIndex,
++          animated: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
++          viewOffset: TIMELINE_MINIMAP_TARGET_OFFSET,
++        });
++        return;
++      }
++      if (syncing || detailBehindShell) return;
++    }
++    if (rows.length === 0 && unmatchedPendingApprovals.length === 0 && footer === null) return;
++    consumeNotificationTimelineReveal(listIdentityKey, pending.requestId);
++    viewportRef.current?.navigate({ releasesFollow: false });
++    onIsAtEndChange(true);
++    const animated = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
++    requestAnimationFrame(() => {
++      const currentList = listRef.current;
++      if (!currentList) return;
++      void Promise.resolve(currentList.scrollToEnd?.({ animated })).then(() =>
++        settleListScroll(currentList, measuredEndOffset, () => listRef.current !== currentList),
++      );
++    });
++  });
++
+   const minimapRefreshFrameRef = useRef<number | null>(null);
+   const scheduleMinimapRefresh = useStableCallback(() => {
+     if (minimapRefreshFrameRef.current !== null) return;
+@@ -1012,6 +1058,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
+     minimapRefreshFrameRef.current = requestAnimationFrame(() => {
+       minimapRefreshFrameRef.current = null;
+       refreshMinimap();
++      applyPendingNotificationReveal();
+     });
+   });
+ 
+@@ -1315,6 +1362,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
+     const stopDisclosureReveal = viewport?.subscribe(() => {
+       disclosureRevealRef.current = null;
+     });
++    const stopNotificationReveal = subscribeNotificationTimelineReveal(() => {
++      applyPendingNotificationReveal();
++    });
+     let contentSizeFrame: number | null = null;
+     // LegendList lays rows out from layout effects; the next frame sees them settled.
+     let scheduledData: unknown = null;
+@@ -1341,6 +1391,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
+       stopPreservingReadingPosition?.();
+       stopRememberingRelease?.();
+       stopDisclosureReveal?.();
++      stopNotificationReveal();
+       if (contentSizeFrame !== null) cancelAnimationFrame(contentSizeFrame);
+       if (disclosureRevealFrameRef.current !== null) {
+         cancelAnimationFrame(disclosureRevealFrameRef.current);
+diff --git a/apps/web/src/components/chat/timelineScrollAnchoring.ts b/apps/web/src/components/chat/timelineScrollAnchoring.ts
+index 50ac2cbe7d24d3b25e31d65bc24c934ac49babf1..e1e52c79b88ae50bcf5ef885b3c38266bb786969 100644
+--- a/apps/web/src/components/chat/timelineScrollAnchoring.ts
++++ b/apps/web/src/components/chat/timelineScrollAnchoring.ts
+@@ -134,6 +134,10 @@ export function readTimelinePosition(threadKey: string) {
+   return rememberedTimelinePositions.get(threadKey);
+ }
+ 
++export function forgetTimelinePosition(threadKey: string): void {
++  rememberedTimelinePositions.delete(threadKey);
++}
++
+ export function rememberTimelinePosition(
+   threadKey: string,
+   position: RememberedTimelinePosition,
+diff --git a/apps/web/src/components/pullRequest/guide/PullRequestGuideRunCoordinator.tsx b/apps/web/src/components/pullRequest/guide/PullRequestGuideRunCoordinator.tsx
+index 9c4099a9591ec76684ff8ae8e66cc1c342fadf05..320d4d9dff650d1c0784c8cdd24a190c3d5a47f6 100644
+--- a/apps/web/src/components/pullRequest/guide/PullRequestGuideRunCoordinator.tsx
++++ b/apps/web/src/components/pullRequest/guide/PullRequestGuideRunCoordinator.tsx
+@@ -5,6 +5,10 @@ import { CircleAlertIcon, CircleCheckIcon } from "lucide-react";
+ import { AsyncResult, type AtomRegistry } from "effect/reactivity";
+ 
+ import { getClientSettings } from "~/hooks/useSettings";
++import {
++  markStoredGuideNotificationsRead,
++  recordNotificationCenterItem,
++} from "~/notificationCenter";
+ import { observedPullRequestTitle, pullRequestEnvironment } from "~/state/pullRequests";
+ import {
+   hasDesktopNotifications,
+@@ -45,11 +49,35 @@ export function startGuideRunNotifications(
+       else stop();
+     }
+   };
++  const markShownGuidesRead = () => {
++    if (typeof document === "undefined" || document.visibilityState !== "visible") return;
++    const now = new Date().toISOString();
++    const chosen = useGuideRunStore.getState().pageDetailTab;
++    if (chosen?.tab === "guide" && isGuideShown(chosen.key)) {
++      markStoredGuideNotificationsRead(chosen.key, now);
++    }
++    for (const element of document.querySelectorAll<HTMLElement>("[data-guide-shown]")) {
++      const shownKey = element.dataset.guideShown;
++      if (shownKey) markStoredGuideNotificationsRead(shownKey, now);
++    }
++  };
+   sync(useGuideRunStore.getState().watches);
+   const unsubscribe = useGuideRunStore.subscribe((state, previous) => {
+     if (state.watches !== previous.watches) sync(state.watches);
++    if (state.pageDetailTab !== previous.pageDetailTab) markShownGuidesRead();
+   });
++  const unsubscribeRoute =
++    typeof router.subscribe === "function"
++      ? router.subscribe("onResolved", markShownGuidesRead)
++      : undefined;
++  if (typeof window !== "undefined") {
++    window.addEventListener("focus", markShownGuidesRead);
++  }
+   return () => {
++    if (typeof window !== "undefined") {
++      window.removeEventListener("focus", markShownGuidesRead);
++    }
++    unsubscribeRoute?.();
+     unsubscribe();
+     for (const stop of running.values()) stop();
+     running.clear();
+@@ -96,7 +124,32 @@ function watchGuideRun(
+       watch.title ??
+       observedPullRequestTitle(registry, watch.environmentId, watch.reference) ??
+       `${watch.reference.repository} #${watch.reference.number}`;
++    const createdAt = new Date().toISOString();
++    const outcomeStamp =
++      failure !== null
++        ? data.run?._tag === "Failed"
++          ? data.run.failedAt
++          : createdAt
++        : (data.guide?.generatedAt ?? createdAt);
++    recordNotificationCenterItem({
++      id: `guide:${runKey}:${failure === null ? "ready" : "failed"}:${outcomeStamp}`,
++      environmentId: watch.environmentId,
++      threadId: null,
++      projectId: watch.reference.projectId,
++      threadTitle: body,
++      category: failure === null ? "guide-ready" : "guide-failed",
++      createdAt,
++      readAt: null,
++      target: {
++        kind: "pull-request-guide",
++        runKey,
++        repository: watch.reference.repository,
++        number: watch.reference.number,
++        host: watch.reference.host ?? null,
++      },
++    });
+     const open = () => {
++      markStoredGuideNotificationsRead(runKey, new Date().toISOString());
+       useGuideRunStore.getState().showPageDetailTab(runKey, "guide");
+       void router.navigate({
+         to: "/pull-requests",
+diff --git a/apps/web/src/components/sidebar/SidebarChrome.tsx b/apps/web/src/components/sidebar/SidebarChrome.tsx
+index a333e10ad239651a48a0b2fe0cde2a0026e1d5d3..f4ff04d7ff87e3643182650d827fb09bce4aeee7 100644
+--- a/apps/web/src/components/sidebar/SidebarChrome.tsx
++++ b/apps/web/src/components/sidebar/SidebarChrome.tsx
+@@ -38,7 +38,9 @@ import {
+   SidebarMenuItem,
+   SidebarTrigger,
+   useSidebar,
++  useSidebarVisibility,
+ } from "../ui/sidebar";
++import { NotificationCenterButton } from "../NotificationCenterPopover";
+ import { readPullRequestListPreferences } from "../pullRequest/pullRequestListPreferences";
+ import { readIssueListPreferences } from "../issue/issueListPreferences";
+ import { IssueGlyph } from "../issue/issuePresentation";
+@@ -57,6 +59,8 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
+ }) {
+   const stageLabel = useEnvironmentStageLabel();
+   const environmentIdentificationMode = useEnvironmentIdentificationMode();
++  const { isMobile, setOpenMobile } = useSidebar();
++  const isSidebarVisible = useSidebarVisibility();
+   const gt = useGT();
+   const backdropVariant = resolveSidebarStageBackdropVariant(
+     stageLabel,
+@@ -100,6 +104,16 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
+           </div>
+         ) : null}
+       </div>
++      {isSidebarVisible ? (
++        <div className="relative z-10 ml-auto flex shrink-0 items-center">
++          <NotificationCenterButton
++            onBackdrop={backdropVariant !== null}
++            onNavigate={() => {
++              if (isMobile) setOpenMobile(false);
++            }}
++          />
++        </div>
++      ) : null}
+     </div>
+   );
+ });
+@@ -126,6 +140,7 @@ export function SidebarBrandWidthProbe({
+       <div className="ml-[var(--workspace-titlebar-content-left)] flex gap-1">
+         <SidebarBrandMark onBackdrop={false} />
+         {isElectron ? <div className="w-[calc(2*var(--workspace-titlebar-control-size))]" /> : null}
++        <div className="ml-1 w-[var(--workspace-titlebar-control-size)]" />
+       </div>
+     </div>
+   );
+diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
+index a9e146f4d98adcb07b05032fbf48cdb0f0f45073..4762fed2b4127f158c1e3310af8eca04215bf0f9 100644
+--- a/apps/web/src/i18n/translations/de.json
++++ b/apps/web/src/i18n/translations/de.json
+@@ -2648,6 +2648,13 @@
+   "a3178769f8308cbc": "Thread fehlgeschlagen",
+   "89b5e8f3887812da": "Gastanfrage",
+   "62e626804919b294": "Eingabe nötig",
++  "ddc1610bf9a193bd": "Auswahl angefordert",
++  "adb5e112c1f39cdc": "Benachrichtigungen, {count} ungelesen",
++  "87ff2a59e13f8485": "Benachrichtigungen",
++  "01e0499110394de2": "Alle als gelesen markieren",
++  "7f485d3cbfd284c9": "Alle löschen",
++  "43818b2cd4cc9e86": "Noch keine Benachrichtigungen",
++  "5d84e5d629a61e37": "Hinweise erscheinen hier, wenn ein anderer Thread fertig wird, fehlschlägt oder eine Eingabe benötigt.",
+   "c6196d99000642b4": "Thread öffnen",
+   "70bdebaa3d291d3b": "Thread nicht verfügbar",
+   "a351ebbdcf1a3f7a": "Dieser Thread liegt in einer Umgebung, mit der diese App nicht verbunden ist.",
+diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
+index 383c06e77179eb93ddc2e3d5beaf12f567a1edcb..d456a597b1776236fcf998bd4eeabb8b4d5efa87 100644
+--- a/apps/web/src/i18n/translations/en.json
++++ b/apps/web/src/i18n/translations/en.json
+@@ -2647,6 +2647,13 @@
+   "a3178769f8308cbc": "Thread failed",
+   "89b5e8f3887812da": "Guest request",
+   "62e626804919b294": "Input needed",
++  "ddc1610bf9a193bd": "Picks requested",
++  "adb5e112c1f39cdc": "Notifications, {count} unread",
++  "87ff2a59e13f8485": "Notifications",
++  "01e0499110394de2": "Mark all read",
++  "7f485d3cbfd284c9": "Clear all",
++  "43818b2cd4cc9e86": "No notifications yet",
++  "5d84e5d629a61e37": "Alerts appear here when another thread finishes, fails, or needs input.",
+   "c6196d99000642b4": "Open thread",
+   "70bdebaa3d291d3b": "Thread unavailable",
+   "a351ebbdcf1a3f7a": "This thread is on an environment this app is not connected to.",
+diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
+index cc6983fd750ccaebb79810ed7a48a802b2aa100e..e4b8863c3de6411e819581ea2a4ab41200ec9c52 100644
+--- a/apps/web/src/i18n/translations/es.json
++++ b/apps/web/src/i18n/translations/es.json
+@@ -2647,6 +2647,13 @@
+   "a3178769f8308cbc": "El hilo falló",
+   "89b5e8f3887812da": "Solicitud de invitado",
+   "62e626804919b294": "Se necesita una respuesta",
++  "ddc1610bf9a193bd": "Selecciones solicitadas",
++  "adb5e112c1f39cdc": "Notificaciones, {count} sin leer",
++  "87ff2a59e13f8485": "Notificaciones",
++  "01e0499110394de2": "Marcar todo como leído",
++  "7f485d3cbfd284c9": "Borrar todo",
++  "43818b2cd4cc9e86": "Aún no hay notificaciones",
++  "5d84e5d629a61e37": "Las alertas aparecen aquí cuando otro hilo termina, falla o necesita respuesta.",
+   "c6196d99000642b4": "Abrir hilo",
+   "70bdebaa3d291d3b": "Hilo no disponible",
+   "a351ebbdcf1a3f7a": "Este hilo está en un entorno al que esta app no está conectada.",
+diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
+index 15d723f2be270cff4bc0240b6671ee457bae852a..e711a9d78fae71178c885d6f5c3a22af7f76915e 100644
+--- a/apps/web/src/i18n/translations/fr.json
++++ b/apps/web/src/i18n/translations/fr.json
+@@ -2647,6 +2647,13 @@
+   "a3178769f8308cbc": "Échec du fil",
+   "89b5e8f3887812da": "Demande d’invité",
+   "62e626804919b294": "Réponse requise",
++  "ddc1610bf9a193bd": "Choix demandés",
++  "adb5e112c1f39cdc": "Notifications, {count} non lues",
++  "87ff2a59e13f8485": "Notifications",
++  "01e0499110394de2": "Tout marquer comme lu",
++  "7f485d3cbfd284c9": "Tout effacer",
++  "43818b2cd4cc9e86": "Aucune notification pour le moment",
++  "5d84e5d629a61e37": "Les alertes s’affichent ici lorsqu’un autre fil se termine, échoue ou attend une réponse.",
+   "c6196d99000642b4": "Ouvrir le fil",
+   "70bdebaa3d291d3b": "Fil indisponible",
+   "a351ebbdcf1a3f7a": "Ce fil se trouve dans un environnement auquel cette app n’est pas connectée.",
+diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
+index f39948da7bf3d9cb3720238dc437c3aecf00c67f..fcba4ab63fd2a2c502b13ec4cb39bbf7a0af3885 100644
+--- a/apps/web/src/i18n/translations/ja.json
++++ b/apps/web/src/i18n/translations/ja.json
+@@ -2645,6 +2645,13 @@
+   "a3178769f8308cbc": "スレッドが失敗しました",
+   "89b5e8f3887812da": "ゲストのリクエスト",
+   "62e626804919b294": "入力が必要です",
++  "ddc1610bf9a193bd": "選択リクエスト",
++  "adb5e112c1f39cdc": "通知（未読 {count} 件）",
++  "87ff2a59e13f8485": "通知",
++  "01e0499110394de2": "すべて既読にする",
++  "7f485d3cbfd284c9": "すべて消去",
++  "43818b2cd4cc9e86": "通知はまだありません",
++  "5d84e5d629a61e37": "別のスレッドが完了・失敗したときや入力が必要なときにここへ表示されます。",
+   "c6196d99000642b4": "スレッドを開く",
+   "70bdebaa3d291d3b": "スレッドを利用できません",
+   "a351ebbdcf1a3f7a": "このスレッドは、このアプリが接続していない環境にあります。",
+diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
+index 232845de8aab6d4ff3ed03dc589b36e57d3a8152..1dcdb7a9b8bbd86169ea2551191484f25a99cbb3 100644
+--- a/apps/web/src/i18n/translations/ko.json
++++ b/apps/web/src/i18n/translations/ko.json
+@@ -2646,6 +2646,13 @@
+   "a3178769f8308cbc": "스레드 실패",
+   "89b5e8f3887812da": "게스트 요청",
+   "62e626804919b294": "입력 필요",
++  "ddc1610bf9a193bd": "선택 요청됨",
++  "adb5e112c1f39cdc": "알림, 읽지 않음 {count}개",
++  "87ff2a59e13f8485": "알림",
++  "01e0499110394de2": "모두 읽음으로 표시",
++  "7f485d3cbfd284c9": "모두 지우기",
++  "43818b2cd4cc9e86": "아직 알림이 없습니다",
++  "5d84e5d629a61e37": "다른 스레드가 완료되거나 실패하거나 입력이 필요할 때 여기에 알림이 표시됩니다.",
+   "c6196d99000642b4": "스레드 열기",
+   "70bdebaa3d291d3b": "스레드를 사용할 수 없음",
+   "a351ebbdcf1a3f7a": "이 스레드는 이 앱이 연결되어 있지 않은 환경에 있습니다.",
+diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
+index ed0984de97f1b597e0e074483e97f09b8a04595a..5766ad43026e2fc9bc0fd78f1134870c5a990b30 100644
+--- a/apps/web/src/i18n/translations/pt-BR.json
++++ b/apps/web/src/i18n/translations/pt-BR.json
+@@ -2647,6 +2647,13 @@
+   "a3178769f8308cbc": "A thread falhou",
+   "89b5e8f3887812da": "Pedido de convidado",
+   "62e626804919b294": "Resposta necessária",
++  "ddc1610bf9a193bd": "Escolhas solicitadas",
++  "adb5e112c1f39cdc": "Notificações, {count} não lidas",
++  "87ff2a59e13f8485": "Notificações",
++  "01e0499110394de2": "Marcar todas como lidas",
++  "7f485d3cbfd284c9": "Limpar tudo",
++  "43818b2cd4cc9e86": "Nenhuma notificação ainda",
++  "5d84e5d629a61e37": "Os alertas aparecem aqui quando outra conversa termina, falha ou precisa de resposta.",
+   "c6196d99000642b4": "Abrir thread",
+   "70bdebaa3d291d3b": "Thread indisponível",
+   "a351ebbdcf1a3f7a": "Esta thread está em um ambiente ao qual este app não está conectado.",
+diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
+index 5f3f1ec32d4bf00e434d63fd99deb0c2f6e252e9..6a768a0ee1cce8f0c5d47e40f5e3807e7a51e070 100644
+--- a/apps/web/src/i18n/translations/ru.json
++++ b/apps/web/src/i18n/translations/ru.json
+@@ -2647,6 +2647,13 @@
+   "a3178769f8308cbc": "Ошибка в треде",
+   "89b5e8f3887812da": "Запрос гостя",
+   "62e626804919b294": "Нужен ввод",
++  "ddc1610bf9a193bd": "Запрошен выбор",
++  "adb5e112c1f39cdc": "Уведомления, непрочитанных: {count}",
++  "87ff2a59e13f8485": "Уведомления",
++  "01e0499110394de2": "Отметить все как прочитанные",
++  "7f485d3cbfd284c9": "Очистить все",
++  "43818b2cd4cc9e86": "Уведомлений пока нет",
++  "5d84e5d629a61e37": "Оповещения появляются здесь, когда другой тред завершается, завершается с ошибкой или ждёт ввода.",
+   "c6196d99000642b4": "Открыть тред",
+   "70bdebaa3d291d3b": "Тред недоступен",
+   "a351ebbdcf1a3f7a": "Этот тред находится в окружении, к которому это приложение не подключено.",
+diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
+index baa4ffc18c30ea0aaf273fa11b420e48814c10e6..93271f886832a8702b3108f2ed01b0a59f83c74c 100644
+--- a/apps/web/src/i18n/translations/sv.json
++++ b/apps/web/src/i18n/translations/sv.json
+@@ -2647,6 +2647,13 @@
+   "a3178769f8308cbc": "Tråden misslyckades",
+   "89b5e8f3887812da": "Gästbegäran",
+   "62e626804919b294": "Input behövs",
++  "ddc1610bf9a193bd": "Val begärda",
++  "adb5e112c1f39cdc": "Aviseringar, {count} olästa",
++  "87ff2a59e13f8485": "Aviseringar",
++  "01e0499110394de2": "Markera alla som lästa",
++  "7f485d3cbfd284c9": "Rensa alla",
++  "43818b2cd4cc9e86": "Inga aviseringar ännu",
++  "5d84e5d629a61e37": "Notiser visas här när en annan tråd blir klar, misslyckas eller behöver indata.",
+   "c6196d99000642b4": "Öppna tråd",
+   "70bdebaa3d291d3b": "Tråden är inte tillgänglig",
+   "a351ebbdcf1a3f7a": "Den här tråden finns i en miljö som den här appen inte är ansluten till.",
+diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
+index fb9d3b0df8f298c6872b25edfcb9b716893b8eff..13e3d9a54e8debfb84f0ed7062c27f6836eeddd0 100644
+--- a/apps/web/src/i18n/translations/zh.json
++++ b/apps/web/src/i18n/translations/zh.json
+@@ -2651,6 +2651,13 @@
+   "a3178769f8308cbc": "会话失败",
+   "89b5e8f3887812da": "访客请求",
+   "62e626804919b294": "需要输入",
++  "ddc1610bf9a193bd": "已请求选择",
++  "adb5e112c1f39cdc": "通知，{count} 条未读",
++  "87ff2a59e13f8485": "通知",
++  "01e0499110394de2": "全部标为已读",
++  "7f485d3cbfd284c9": "全部清除",
++  "43818b2cd4cc9e86": "暂无通知",
++  "5d84e5d629a61e37": "当其他会话完成、失败或需要输入时，提醒会显示在这里。",
+   "c6196d99000642b4": "打开会话",
+   "70bdebaa3d291d3b": "会话不可用",
+   "a351ebbdcf1a3f7a": "此会话位于本应用未连接的环境中。",
+diff --git a/apps/web/src/notificationCenter.test.ts b/apps/web/src/notificationCenter.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..be5b7b2ef64d7b871fa53140364596811db03c3c
+--- /dev/null
++++ b/apps/web/src/notificationCenter.test.ts
+@@ -0,0 +1,374 @@
++import {
++  EnvironmentId,
++  MessageId,
++  ProjectId,
++  RunId,
++  ThreadId,
++  TurnItemId,
++} from "@t3tools/contracts";
++import { describe, expect, it, vi } from "vite-plus/test";
++
++import {
++  findTimelineRowIndexForRunId,
++  type MessagesTimelineRow,
++} from "./components/chat/MessagesTimeline.logic";
++import {
++  forgetTimelinePosition,
++  readTimelinePosition,
++  rememberTimelinePosition,
++} from "./components/chat/timelineScrollAnchoring";
++import {
++  buildNotificationCenterItemId,
++  clearNotificationTimelineReveals,
++  consumeNotificationTimelineReveal,
++  countUnreadNotifications,
++  dismissNotificationById,
++  markAllNotificationsRead,
++  markGuideNotificationsRead,
++  markNotificationReadById,
++  markPickBatchNotificationsRead,
++  markThreadNotificationsRead,
++  type NotificationCenterItem,
++  peekNotificationTimelineReveal,
++  pruneNotificationItems,
++  requestNotificationTimelineReveal,
++  resolveNotificationCategory,
++  subscribeNotificationTimelineReveal,
++  upsertNotificationCenterItem,
++} from "./notificationCenter";
++
++const ENV_ONE = EnvironmentId.make("env-1");
++const ENV_TWO = EnvironmentId.make("env-2");
++const PROJECT_ONE = ProjectId.make("proj-1");
++const THREAD_A = ThreadId.make("thread-a");
++const THREAD_B = ThreadId.make("thread-b");
++const THREAD_CHILD = ThreadId.make("thread-child");
++const RUN_ONE = RunId.make("run-1");
++const RUN_TWO = RunId.make("run-2");
++const BATCH_ONE = TurnItemId.make("batch-1");
++
++function makeItem(overrides: Partial<NotificationCenterItem> = {}): NotificationCenterItem {
++  return {
++    id: "env-1:thread-a:completion:run-1",
++    environmentId: ENV_ONE,
++    threadId: THREAD_A,
++    projectId: PROJECT_ONE,
++    threadTitle: "Alpha thread",
++    category: "completion",
++    createdAt: "2026-11-30T10:00:00.000Z",
++    readAt: null,
++    ...overrides,
++  };
++}
++
++describe("resolveNotificationCategory", () => {
++  it("maps completion and every attention status to its category", () => {
++    expect(resolveNotificationCategory("completion", "ready")).toBe("completion");
++    expect(resolveNotificationCategory("input", "approval")).toBe("approval");
++    expect(resolveNotificationCategory("input", "limited")).toBe("limited");
++    expect(resolveNotificationCategory("input", "failed")).toBe("failed");
++    expect(resolveNotificationCategory("input", "request")).toBe("request");
++    expect(resolveNotificationCategory("input", "input")).toBe("input");
++  });
++});
++
++describe("buildNotificationCenterItemId", () => {
++  it("keys completions by run id and attention alerts by attention key", () => {
++    expect(
++      buildNotificationCenterItemId({
++        environmentId: ENV_ONE,
++        threadId: THREAD_A,
++        kind: "completion",
++        attention: null,
++        latestRunId: "run-42",
++        completedAt: 1234,
++        createdAt: "2026-11-30T10:00:00.000Z",
++      }),
++    ).toBe("env-1:thread-a:completion:run-42");
++
++    expect(
++      buildNotificationCenterItemId({
++        environmentId: ENV_ONE,
++        threadId: THREAD_A,
++        kind: "input",
++        attention: "approval:req-9",
++        latestRunId: "run-42",
++        completedAt: null,
++        createdAt: "2026-11-30T10:00:00.000Z",
++      }),
++    ).toBe("env-1:thread-a:attention:approval:req-9");
++  });
++});
++
++describe("notification center state transitions", () => {
++  it("prepends new items, deduplicates matching ids, supersedes prior unread attention on completion without touching picks, and caps length", () => {
++    const approval = makeItem({
++      id: "env-1:thread-a:attention:approval:req-1",
++      category: "approval",
++      createdAt: "2026-11-30T10:00:00.000Z",
++      target: { kind: "thread", runId: RUN_ONE, childThread: null },
++    });
++    const picksOnSameThread = makeItem({
++      id: "env-1:picks:batch-1",
++      threadId: THREAD_A,
++      category: "picks",
++      createdAt: "2026-11-30T10:00:30.000Z",
++      target: {
++        kind: "picks",
++        batchId: BATCH_ONE,
++        batchTitle: "Icon picks",
++        firstPrompt: "Which icon reads best?",
++      },
++    });
++    const otherUnread = makeItem({
++      id: "env-1:thread-b:attention:input:req-2",
++      threadId: THREAD_B,
++      threadTitle: "Beta thread",
++      category: "input",
++      createdAt: "2026-11-30T10:01:00.000Z",
++    });
++    const completed = makeItem({
++      id: "env-1:thread-a:completion:run-1",
++      category: "completion",
++      createdAt: "2026-11-30T10:02:00.000Z",
++      target: { kind: "thread", runId: RUN_ONE, childThread: null },
++    });
++
++    const list = upsertNotificationCenterItem(
++      [otherUnread, picksOnSameThread, approval],
++      completed,
++    );
++    expect(list).toEqual([
++      completed,
++      otherUnread,
++      picksOnSameThread,
++      { ...approval, readAt: "2026-11-30T10:02:00.000Z" },
++    ]);
++    expect(countUnreadNotifications(list)).toBe(3);
++
++    const deduped = upsertNotificationCenterItem(list, {
++      ...otherUnread,
++      threadTitle: "Beta thread renamed",
++      createdAt: "2026-11-30T10:03:00.000Z",
++    });
++    expect(deduped.map((item) => item.id)).toEqual([
++      otherUnread.id,
++      completed.id,
++      picksOnSameThread.id,
++      approval.id,
++    ]);
++    expect(deduped[0]?.threadTitle).toBe("Beta thread renamed");
++
++    const capped = upsertNotificationCenterItem(deduped, makeItem({ id: "extra" }), 2);
++    expect(capped.map((item) => item.id)).toEqual(["extra", otherUnread.id]);
++  });
++
++  it("marks notifications read by parent thread, child subagent thread, guide runKey, or pick batchId", () => {
++    const subagentAlert = makeItem({
++      id: "subagent-1",
++      threadId: THREAD_A,
++      category: "approval",
++      target: {
++        kind: "thread",
++        runId: RUN_ONE,
++        childThread: {
++          environmentId: ENV_ONE,
++          threadId: THREAD_CHILD,
++          title: "Database reviewer",
++          sideChat: false,
++        },
++      },
++    });
++    const guideFailed = makeItem({
++      id: "guide:env-1:org/repo#12:failed:1",
++      threadId: null,
++      threadTitle: "Add retry policy",
++      category: "guide-failed",
++      target: {
++        kind: "pull-request-guide",
++        runKey: "env-1:org/repo#12",
++        repository: "org/repo",
++        number: 12,
++        host: null,
++      },
++    });
++    const guideReady = makeItem({
++      id: "guide:env-1:org/repo#12:ready:2",
++      threadId: null,
++      threadTitle: "Add retry policy",
++      category: "guide-ready",
++      createdAt: "2026-11-30T10:04:00.000Z",
++      target: {
++        kind: "pull-request-guide",
++        runKey: "env-1:org/repo#12",
++        repository: "org/repo",
++        number: 12,
++        host: null,
++      },
++    });
++    const pickAlert = makeItem({
++      id: "env-1:picks:batch-1",
++      threadId: THREAD_A,
++      category: "picks",
++      target: {
++        kind: "picks",
++        batchId: BATCH_ONE,
++        batchTitle: "Logo options",
++        firstPrompt: "Which logo feels cleaner?",
++      },
++    });
++
++    const supersededGuides = upsertNotificationCenterItem([guideFailed], guideReady);
++    expect(supersededGuides).toEqual([
++      guideReady,
++      { ...guideFailed, readAt: "2026-11-30T10:04:00.000Z" },
++    ]);
++
++    const initial = [subagentAlert, guideReady, pickAlert];
++    const afterChildOpen = markThreadNotificationsRead(
++      initial,
++      ENV_ONE,
++      THREAD_CHILD,
++      "2026-11-30T10:05:00.000Z",
++    );
++    expect(afterChildOpen).toEqual([
++      { ...subagentAlert, readAt: "2026-11-30T10:05:00.000Z" },
++      guideReady,
++      pickAlert,
++    ]);
++
++    const afterGuideRead = markGuideNotificationsRead(
++      afterChildOpen,
++      "env-1:org/repo#12",
++      "2026-11-30T10:06:00.000Z",
++    );
++    expect(afterGuideRead).toEqual([
++      { ...subagentAlert, readAt: "2026-11-30T10:05:00.000Z" },
++      { ...guideReady, readAt: "2026-11-30T10:06:00.000Z" },
++      pickAlert,
++    ]);
++
++    const afterPicksRead = markPickBatchNotificationsRead(
++      afterGuideRead,
++      ENV_ONE,
++      BATCH_ONE,
++      "2026-11-30T10:07:00.000Z",
++    );
++    expect(countUnreadNotifications(afterPicksRead)).toBe(0);
++    expect(markNotificationReadById(afterPicksRead, "subagent-1", "2026-11-30T10:08:00.000Z")).toBe(
++      afterPicksRead,
++    );
++    expect(markAllNotificationsRead(afterPicksRead, "2026-11-30T10:08:00.000Z")).toBe(
++      afterPicksRead,
++    );
++  });
++
++  it("dismisses individual items and prunes matching environments", () => {
++    const one = makeItem({ id: "one", environmentId: ENV_ONE });
++    const two = makeItem({ id: "two", environmentId: ENV_TWO });
++    const items = [one, two];
++
++    expect(dismissNotificationById(items, "missing")).toBe(items);
++    expect(dismissNotificationById(items, "one")).toEqual([two]);
++    expect(pruneNotificationItems(items, (item) => item.environmentId === ENV_TWO)).toEqual([one]);
++  });
++});
++
++describe("timeline reveal and scroll target helpers", () => {
++  it("publishes, peeks, and consumes timeline reveal requests by thread key", () => {
++    clearNotificationTimelineReveals();
++    const seen: Array<{ threadKey: string; runId: RunId | null }> = [];
++    const unsubscribe = subscribeNotificationTimelineReveal((request) => {
++      seen.push({ threadKey: request.threadKey, runId: request.runId });
++    });
++
++    const published = requestNotificationTimelineReveal({
++      threadKey: "env-1:thread-a",
++      runId: RUN_ONE,
++    });
++    expect(seen).toEqual([{ threadKey: "env-1:thread-a", runId: RUN_ONE }]);
++    expect(peekNotificationTimelineReveal("env-1:thread-a")).toEqual(published);
++
++    consumeNotificationTimelineReveal("env-1:thread-a", published.requestId + 99);
++    expect(peekNotificationTimelineReveal("env-1:thread-a")).toEqual(published);
++
++    consumeNotificationTimelineReveal("env-1:thread-a", published.requestId);
++    expect(peekNotificationTimelineReveal("env-1:thread-a")).toBeNull();
++    unsubscribe();
++  });
++
++  it("forgets saved mid-thread scroll positions and locates the assistant reply row for an earlier runId", () => {
++    rememberTimelinePosition(
++      "env-1:thread-a",
++      {
++        rowId: "msg-1",
++        offsetWithinRow: 12,
++        scrollOffset: 240,
++        atEnd: false,
++      },
++      false,
++    );
++    expect(readTimelinePosition("env-1:thread-a")?.atEnd).toBe(false);
++    forgetTimelinePosition("env-1:thread-a");
++    expect(readTimelinePosition("env-1:thread-a")).toBeUndefined();
++
++    const rows: ReadonlyArray<MessagesTimelineRow> = [
++      {
++        kind: "message",
++        id: "user-1",
++        createdAt: "2026-11-30T10:00:00.000Z",
++        message: {
++          id: MessageId.make("user-1"),
++          role: "user",
++          text: "First prompt",
++          runId: RUN_ONE,
++          createdAt: "2026-11-30T10:00:00.000Z",
++          updatedAt: "2026-11-30T10:00:00.000Z",
++          streaming: false,
++        },
++        showAssistantMeta: false,
++        showAssistantCopyButton: false,
++        assistantCopyStreaming: false,
++      },
++      {
++        kind: "message",
++        id: "assistant-1",
++        createdAt: "2026-11-30T10:00:05.000Z",
++        message: {
++          id: MessageId.make("assistant-1"),
++          role: "assistant",
++          text: "First answer",
++          runId: RUN_ONE,
++          createdAt: "2026-11-30T10:00:05.000Z",
++          updatedAt: "2026-11-30T10:00:05.000Z",
++          streaming: false,
++        },
++        showAssistantMeta: true,
++        showAssistantCopyButton: true,
++        assistantCopyStreaming: false,
++      },
++      {
++        kind: "message",
++        id: "assistant-2",
++        createdAt: "2026-11-30T10:01:05.000Z",
++        message: {
++          id: MessageId.make("assistant-2"),
++          role: "assistant",
++          text: "Second answer",
++          runId: RUN_TWO,
++          createdAt: "2026-11-30T10:01:05.000Z",
++          updatedAt: "2026-11-30T10:01:05.000Z",
++          streaming: false,
++        },
++        showAssistantMeta: true,
++        showAssistantCopyButton: true,
++        assistantCopyStreaming: false,
++      },
++    ];
++
++    expect(findTimelineRowIndexForRunId(rows, RUN_ONE)).toBe(1);
++    expect(findTimelineRowIndexForRunId(rows, RUN_TWO)).toBe(2);
++    expect(findTimelineRowIndexForRunId(rows, RunId.make("missing"))).toBe(-1);
++    expect(vi.isMockFunction(findTimelineRowIndexForRunId)).toBe(false);
++  });
++});
+diff --git a/apps/web/src/notificationCenter.ts b/apps/web/src/notificationCenter.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b8c844ae5ae7a0ad0bc46a82e84c2a6799fd7454
+--- /dev/null
++++ b/apps/web/src/notificationCenter.ts
+@@ -0,0 +1,426 @@
++import { EnvironmentId, ProjectId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts";
++import * as Schema from "effect/Schema";
++
++import type { SidebarThreadStatus } from "./components/Sidebar.logic";
++import type { ThreadNotificationKind } from "./components/ThreadNotificationCoordinator.logic";
++import {
++  readLocalStorageValue,
++  useLocalStorage,
++  writeLocalStorageValue,
++} from "./hooks/useLocalStorage";
++
++export const NOTIFICATION_CENTER_STORAGE_KEY = "t3code:notification-center:v1";
++const MAX_NOTIFICATION_CENTER_ITEMS = 50;
++
++const NotificationCategorySchema = Schema.Literals([
++  "approval",
++  "input",
++  "request",
++  "limited",
++  "failed",
++  "completion",
++  "guide-ready",
++  "guide-failed",
++  "picks",
++]);
++export type NotificationCategory = typeof NotificationCategorySchema.Type;
++
++const NotificationChildThreadSchema = Schema.Struct({
++  environmentId: EnvironmentId,
++  threadId: ThreadId,
++  title: Schema.String,
++  sideChat: Schema.Boolean,
++});
++export type NotificationChildThread = typeof NotificationChildThreadSchema.Type;
++
++const ThreadNotificationTargetSchema = Schema.Struct({
++  kind: Schema.Literal("thread"),
++  runId: Schema.NullOr(RunId),
++  childThread: Schema.NullOr(NotificationChildThreadSchema),
++});
++
++const PullRequestGuideNotificationTargetSchema = Schema.Struct({
++  kind: Schema.Literal("pull-request-guide"),
++  runKey: Schema.String,
++  repository: Schema.String,
++  number: Schema.Number,
++  host: Schema.NullOr(Schema.String),
++});
++
++const PicksNotificationTargetSchema = Schema.Struct({
++  kind: Schema.Literal("picks"),
++  batchId: TurnItemId,
++  batchTitle: Schema.String,
++  firstPrompt: Schema.String,
++});
++
++const NotificationTargetSchema = Schema.Union([
++  ThreadNotificationTargetSchema,
++  PullRequestGuideNotificationTargetSchema,
++  PicksNotificationTargetSchema,
++]);
++export type NotificationTarget = typeof NotificationTargetSchema.Type;
++
++const NotificationCenterItemSchema = Schema.Struct({
++  id: Schema.String,
++  environmentId: EnvironmentId,
++  threadId: Schema.NullOr(ThreadId),
++  projectId: ProjectId,
++  threadTitle: Schema.String,
++  category: NotificationCategorySchema,
++  createdAt: Schema.String,
++  readAt: Schema.NullOr(Schema.String),
++  target: Schema.optionalKey(NotificationTargetSchema),
++});
++export type NotificationCenterItem = typeof NotificationCenterItemSchema.Type;
++
++export const NotificationCenterItemsSchema = Schema.Array(NotificationCenterItemSchema);
++
++const EMPTY_NOTIFICATION_CENTER_ITEMS: ReadonlyArray<NotificationCenterItem> = [];
++
++export interface NotificationTimelineRevealRequest {
++  readonly requestId: number;
++  readonly threadKey: string;
++  readonly runId: RunId | null;
++}
++
++let nextRevealRequestId = 0;
++const pendingTimelineReveals = new Map<string, NotificationTimelineRevealRequest>();
++const timelineRevealListeners = new Set<(request: NotificationTimelineRevealRequest) => void>();
++
++export function requestNotificationTimelineReveal(input: {
++  readonly threadKey: string;
++  readonly runId: RunId | null;
++}): NotificationTimelineRevealRequest {
++  nextRevealRequestId += 1;
++  const request: NotificationTimelineRevealRequest = {
++    requestId: nextRevealRequestId,
++    threadKey: input.threadKey,
++    runId: input.runId,
++  };
++  pendingTimelineReveals.set(input.threadKey, request);
++  for (const listener of timelineRevealListeners) listener(request);
++  return request;
++}
++
++export function peekNotificationTimelineReveal(
++  threadKey: string,
++): NotificationTimelineRevealRequest | null {
++  return pendingTimelineReveals.get(threadKey) ?? null;
++}
++
++export function consumeNotificationTimelineReveal(threadKey: string, requestId: number): void {
++  const existing = pendingTimelineReveals.get(threadKey);
++  if (existing?.requestId === requestId) {
++    pendingTimelineReveals.delete(threadKey);
++  }
++}
++
++export function subscribeNotificationTimelineReveal(
++  listener: (request: NotificationTimelineRevealRequest) => void,
++): () => void {
++  timelineRevealListeners.add(listener);
++  return () => {
++    timelineRevealListeners.delete(listener);
++  };
++}
++
++export function clearNotificationTimelineReveals(): void {
++  pendingTimelineReveals.clear();
++}
++
++function isThreadTargetItem(item: NotificationCenterItem): boolean {
++  return item.target === undefined || item.target.kind === "thread";
++}
++
++export function resolveNotificationCategory(
++  kind: ThreadNotificationKind,
++  status: SidebarThreadStatus,
++): NotificationCategory {
++  if (kind === "completion") return "completion";
++  switch (status) {
++    case "approval":
++      return "approval";
++    case "limited":
++      return "limited";
++    case "failed":
++      return "failed";
++    case "request":
++      return "request";
++    default:
++      return "input";
++  }
++}
++
++export function buildNotificationCenterItemId(input: {
++  readonly environmentId: EnvironmentId;
++  readonly threadId: ThreadId;
++  readonly kind: ThreadNotificationKind;
++  readonly attention: string | null;
++  readonly latestRunId: string | null | undefined;
++  readonly completedAt: number | null;
++  readonly createdAt: string;
++}): string {
++  const base = `${input.environmentId}:${input.threadId}`;
++  if (input.kind === "completion") {
++    const token =
++      input.latestRunId ??
++      (input.completedAt !== null ? String(input.completedAt) : input.createdAt);
++    return `${base}:completion:${token}`;
++  }
++  return `${base}:attention:${input.attention ?? input.createdAt}`;
++}
++
++export function upsertNotificationCenterItem(
++  items: ReadonlyArray<NotificationCenterItem>,
++  next: NotificationCenterItem,
++  maxItems = MAX_NOTIFICATION_CENTER_ITEMS,
++): ReadonlyArray<NotificationCenterItem> {
++  const updated: NotificationCenterItem[] = [next];
++  for (const existing of items) {
++    if (existing.id === next.id) continue;
++    const supersedesThreadAttention =
++      next.category === "completion" &&
++      next.threadId !== null &&
++      isThreadTargetItem(existing) &&
++      existing.environmentId === next.environmentId &&
++      existing.threadId === next.threadId &&
++      existing.category !== "completion" &&
++      existing.readAt === null;
++    const supersedesGuideFailure =
++      next.category === "guide-ready" &&
++      next.target?.kind === "pull-request-guide" &&
++      existing.target?.kind === "pull-request-guide" &&
++      existing.target.runKey === next.target.runKey &&
++      existing.readAt === null;
++    if (supersedesThreadAttention || supersedesGuideFailure) {
++      updated.push({ ...existing, readAt: next.createdAt });
++    } else {
++      updated.push(existing);
++    }
++    if (updated.length >= maxItems) break;
++  }
++  return updated.slice(0, maxItems);
++}
++
++export function markThreadNotificationsRead(
++  items: ReadonlyArray<NotificationCenterItem>,
++  environmentId: EnvironmentId,
++  threadId: ThreadId,
++  readAt: string,
++): ReadonlyArray<NotificationCenterItem> {
++  let changed = false;
++  const next = items.map((item) => {
++    if (item.readAt !== null || !isThreadTargetItem(item)) {
++      return item;
++    }
++    const matchesParent = item.environmentId === environmentId && item.threadId === threadId;
++    const matchesChild =
++      item.target?.kind === "thread" &&
++      item.target.childThread?.environmentId === environmentId &&
++      item.target.childThread.threadId === threadId;
++    if (matchesParent || matchesChild) {
++      changed = true;
++      return { ...item, readAt };
++    }
++    return item;
++  });
++  return changed ? next : items;
++}
++
++export function markGuideNotificationsRead(
++  items: ReadonlyArray<NotificationCenterItem>,
++  runKey: string,
++  readAt: string,
++): ReadonlyArray<NotificationCenterItem> {
++  let changed = false;
++  const next = items.map((item) => {
++    if (
++      item.readAt === null &&
++      item.target?.kind === "pull-request-guide" &&
++      item.target.runKey === runKey
++    ) {
++      changed = true;
++      return { ...item, readAt };
++    }
++    return item;
++  });
++  return changed ? next : items;
++}
++
++export function markPickBatchNotificationsRead(
++  items: ReadonlyArray<NotificationCenterItem>,
++  environmentId: EnvironmentId,
++  batchId: TurnItemId,
++  readAt: string,
++): ReadonlyArray<NotificationCenterItem> {
++  let changed = false;
++  const next = items.map((item) => {
++    if (
++      item.readAt === null &&
++      item.environmentId === environmentId &&
++      item.target?.kind === "picks" &&
++      item.target.batchId === batchId
++    ) {
++      changed = true;
++      return { ...item, readAt };
++    }
++    return item;
++  });
++  return changed ? next : items;
++}
++
++export function markNotificationReadById(
++  items: ReadonlyArray<NotificationCenterItem>,
++  id: string,
++  readAt: string,
++): ReadonlyArray<NotificationCenterItem> {
++  let changed = false;
++  const next = items.map((item) => {
++    if (item.id === id && item.readAt === null) {
++      changed = true;
++      return { ...item, readAt };
++    }
++    return item;
++  });
++  return changed ? next : items;
++}
++
++export function markAllNotificationsRead(
++  items: ReadonlyArray<NotificationCenterItem>,
++  readAt: string,
++): ReadonlyArray<NotificationCenterItem> {
++  let changed = false;
++  const next = items.map((item) => {
++    if (item.readAt === null) {
++      changed = true;
++      return { ...item, readAt };
++    }
++    return item;
++  });
++  return changed ? next : items;
++}
++
++export function dismissNotificationById(
++  items: ReadonlyArray<NotificationCenterItem>,
++  id: string,
++): ReadonlyArray<NotificationCenterItem> {
++  const next = items.filter((item) => item.id !== id);
++  return next.length === items.length ? items : next;
++}
++
++export function pruneNotificationItems(
++  items: ReadonlyArray<NotificationCenterItem>,
++  shouldRemove: (item: NotificationCenterItem) => boolean,
++): ReadonlyArray<NotificationCenterItem> {
++  const next = items.filter((item) => !shouldRemove(item));
++  return next.length === items.length ? items : next;
++}
++
++export function countUnreadNotifications(items: ReadonlyArray<NotificationCenterItem>): number {
++  let count = 0;
++  for (const item of items) {
++    if (item.readAt === null) count += 1;
++  }
++  return count;
++}
++
++function updateStoredNotifications(
++  updater: (
++    current: ReadonlyArray<NotificationCenterItem>,
++  ) => ReadonlyArray<NotificationCenterItem>,
++): void {
++  const current = readLocalStorageValue(
++    NOTIFICATION_CENTER_STORAGE_KEY,
++    EMPTY_NOTIFICATION_CENTER_ITEMS,
++    NotificationCenterItemsSchema,
++  );
++  const next = updater(current);
++  if (next !== current) {
++    writeLocalStorageValue(
++      NOTIFICATION_CENTER_STORAGE_KEY,
++      next,
++      EMPTY_NOTIFICATION_CENTER_ITEMS,
++      NotificationCenterItemsSchema,
++    );
++  }
++}
++
++export function recordNotificationCenterItem(item: NotificationCenterItem): void {
++  writeLocalStorageValue(
++    NOTIFICATION_CENTER_STORAGE_KEY,
++    (current) => upsertNotificationCenterItem(current, item),
++    EMPTY_NOTIFICATION_CENTER_ITEMS,
++    NotificationCenterItemsSchema,
++  );
++}
++
++export function markStoredThreadNotificationsRead(
++  environmentId: EnvironmentId,
++  threadId: ThreadId,
++  readAt: string,
++): void {
++  updateStoredNotifications((current) =>
++    markThreadNotificationsRead(current, environmentId, threadId, readAt),
++  );
++}
++
++export function markStoredGuideNotificationsRead(runKey: string, readAt: string): void {
++  updateStoredNotifications((current) => markGuideNotificationsRead(current, runKey, readAt));
++}
++
++export function markStoredPickBatchNotificationsRead(
++  environmentId: EnvironmentId,
++  batchId: TurnItemId,
++  readAt: string,
++): void {
++  updateStoredNotifications((current) =>
++    markPickBatchNotificationsRead(current, environmentId, batchId, readAt),
++  );
++}
++
++export function pruneStoredNotifications(
++  shouldRemove: (item: NotificationCenterItem) => boolean,
++): void {
++  updateStoredNotifications((current) => pruneNotificationItems(current, shouldRemove));
++}
++
++export function useNotificationCenter() {
++  const [items, setItems] = useLocalStorage(
++    NOTIFICATION_CENTER_STORAGE_KEY,
++    EMPTY_NOTIFICATION_CENTER_ITEMS,
++    NotificationCenterItemsSchema,
++  );
++  const unreadCount = countUnreadNotifications(items);
++
++  return {
++    items,
++    unreadCount,
++    markRead: (id: string, readAt?: string) => {
++      const stamp = readAt ?? new Date().toISOString();
++      setItems((current) => markNotificationReadById(current, id, stamp));
++    },
++    markThreadRead: (environmentId: EnvironmentId, threadId: ThreadId, readAt?: string) => {
++      const stamp = readAt ?? new Date().toISOString();
++      setItems((current) => markThreadNotificationsRead(current, environmentId, threadId, stamp));
++    },
++    markGuideRead: (runKey: string, readAt?: string) => {
++      const stamp = readAt ?? new Date().toISOString();
++      setItems((current) => markGuideNotificationsRead(current, runKey, stamp));
++    },
++    markPickBatchRead: (environmentId: EnvironmentId, batchId: TurnItemId, readAt?: string) => {
++      const stamp = readAt ?? new Date().toISOString();
++      setItems((current) => markPickBatchNotificationsRead(current, environmentId, batchId, stamp));
++    },
++    markAllRead: (readAt?: string) => {
++      const stamp = readAt ?? new Date().toISOString();
++      setItems((current) => markAllNotificationsRead(current, stamp));
++    },
++    dismiss: (id: string) => {
++      setItems((current) => dismissNotificationById(current, id));
++    },
++    clearAll: () => {
++      setItems(EMPTY_NOTIFICATION_CENTER_ITEMS);
++    },
++  };
++}
+diff --git a/patcher/journeys/fixtures/notification-center-agent.mjs b/patcher/journeys/fixtures/notification-center-agent.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..478d9271e9269ebd2bef18b66cb8b51e82fae38d
+--- /dev/null
++++ b/patcher/journeys/fixtures/notification-center-agent.mjs
+@@ -0,0 +1,249 @@
++// Minimal ACP agent for the notification-center journey: supports background completions,
++// failures ([fail-turn]), scrollable multi-section replies ([long-turn]), and MCP Picks batches ([request-picks]).
++import * as NodeCrypto from "node:crypto";
++import * as NodeFS from "node:fs";
++import * as NodeOS from "node:os";
++import * as NodePath from "node:path";
++import * as NodeReadline from "node:readline";
++import * as NodeZlib from "node:zlib";
++
++const send = (message) =>
++  process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
++
++const sessions = new Map();
++
++function makeSolidPng(r, g, b) {
++  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
++  const crcTable = new Uint32Array(256);
++  for (let n = 0; n < 256; n += 1) {
++    let c = n;
++    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
++    crcTable[n] = c >>> 0;
++  }
++  const chunk = (type, data) => {
++    const typeBuf = Buffer.from(type, "ascii");
++    const len = Buffer.alloc(4);
++    len.writeUInt32BE(data.length, 0);
++    let crc = 0xffffffff;
++    for (const byte of Buffer.concat([typeBuf, data])) {
++      crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8);
++    }
++    const crcBuf = Buffer.alloc(4);
++    crcBuf.writeUInt32BE((crc ^ 0xffffffff) >>> 0, 0);
++    return Buffer.concat([len, typeBuf, data, crcBuf]);
++  };
++  const width = 48;
++  const height = 48;
++  const ihdr = Buffer.alloc(13);
++  ihdr.writeUInt32BE(width, 0);
++  ihdr.writeUInt32BE(height, 4);
++  ihdr[8] = 8;
++  ihdr[9] = 2;
++  const raw = Buffer.alloc(height * (1 + width * 3));
++  for (let y = 0; y < height; y += 1) {
++    const rowStart = y * (1 + width * 3);
++    raw[rowStart] = 0;
++    for (let x = 0; x < width; x += 1) {
++      const px = rowStart + 1 + x * 3;
++      raw[px] = r;
++      raw[px + 1] = g;
++      raw[px + 2] = b;
++    }
++  }
++  return Buffer.concat([
++    signature,
++    chunk("IHDR", ihdr),
++    chunk("IDAT", NodeZlib.deflateSync(raw)),
++    chunk("IEND", Buffer.alloc(0)),
++  ]);
++}
++
++function mcpTarget(mcpServers) {
++  for (const server of mcpServers ?? []) {
++    const env = Object.fromEntries((server.env ?? []).map(({ name, value }) => [name, value]));
++    const headers = Object.fromEntries(
++      (server.headers ?? []).map(({ name, value }) => [name, value]),
++    );
++    if (env.T3_ACP_MCP_ENDPOINT) {
++      return { url: env.T3_ACP_MCP_ENDPOINT, authorization: env.T3_ACP_MCP_AUTHORIZATION };
++    }
++    if (server.url && headers.Authorization) {
++      return { url: server.url, authorization: headers.Authorization };
++    }
++  }
++  return process.env.T3_ACP_MCP_ENDPOINT
++    ? { url: process.env.T3_ACP_MCP_ENDPOINT, authorization: process.env.T3_ACP_MCP_AUTHORIZATION }
++    : undefined;
++}
++
++async function mcpPost(target, sessionId, body) {
++  const response = await fetch(target.url, {
++    method: "POST",
++    headers: {
++      authorization: target.authorization,
++      "content-type": "application/json",
++      accept: "application/json, text/event-stream",
++      "mcp-protocol-version": "2025-06-18",
++      ...(sessionId ? { "mcp-session-id": sessionId } : {}),
++    },
++    body: JSON.stringify(body),
++  });
++  const text = await response.text();
++  if (!response.ok) throw new Error(`MCP ${body.method} answered ${response.status}: ${text}`);
++  const json = response.headers.get("content-type")?.includes("text/event-stream")
++    ? text
++        .split("\n")
++        .filter((line) => line.startsWith("data:"))
++        .map((line) => JSON.parse(line.slice(5)))
++        .find((message) => message.id === body.id)
++    : text
++      ? JSON.parse(text)
++      : undefined;
++  return { sessionId: response.headers.get("mcp-session-id") ?? sessionId, json };
++}
++
++async function requestPicks(target) {
++  const mediaDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-notif-picks-"));
++  const optA = NodePath.join(mediaDir, "badge-a.png");
++  const optB = NodePath.join(mediaDir, "badge-b.png");
++  NodeFS.writeFileSync(optA, makeSolidPng(52, 120, 246));
++  NodeFS.writeFileSync(optB, makeSolidPng(40, 180, 130));
++  const init = await mcpPost(target, undefined, {
++    jsonrpc: "2.0",
++    id: 1,
++    method: "initialize",
++    params: {
++      protocolVersion: "2025-06-18",
++      capabilities: {},
++      clientInfo: { name: "notification-center-journey-agent", version: "1" },
++    },
++  });
++  await mcpPost(target, init.sessionId, { jsonrpc: "2.0", method: "notifications/initialized" });
++  const call = await mcpPost(target, init.sessionId, {
++    jsonrpc: "2.0",
++    id: 2,
++    method: "tools/call",
++    params: {
++      name: "request_picks",
++      arguments: {
++        title: "Badge palette options",
++        clientRequestId: "notif-journey-picks",
++        questions: [
++          {
++            id: "palette",
++            prompt: "Which badge accent reads cleaner in the titlebar?",
++            options: [
++              { id: "cobalt", path: optA },
++              { id: "emerald", path: optB },
++            ],
++          },
++        ],
++      },
++    },
++  });
++  if (!call.json?.result || call.json.result.isError) {
++    throw new Error(`request_picks failed: ${JSON.stringify(call.json)}`);
++  }
++}
++
++function extractPromptText(params) {
++  const blocks = Array.isArray(params.prompt) ? params.prompt : [];
++  return blocks.map((block) => (typeof block?.text === "string" ? block.text : "")).join("\n");
++}
++
++async function prompt(params) {
++  const session = sessions.get(String(params.sessionId));
++  const text = extractPromptText(params);
++  const update = (body) =>
++    send({ method: "session/update", params: { sessionId: params.sessionId, update: body } });
++  const say = (chunk) =>
++    update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: chunk } });
++
++  const toolCallId = NodeCrypto.randomUUID();
++  update({
++    sessionUpdate: "tool_call",
++    toolCallId,
++    title: "Run task",
++    kind: "execute",
++    status: "in_progress",
++  });
++  await new Promise((resolve) => setTimeout(resolve, 900));
++
++  if (text.includes("[fail-turn]")) {
++    update({ sessionUpdate: "tool_call_update", toolCallId, status: "failed" });
++    throw Object.assign(new Error("Database migration check failed."), { code: -32000 });
++  }
++
++  if (text.includes("[request-picks]") && session?.target) {
++    await requestPicks(session.target);
++    update({ sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
++    say("Requested badge palette picks.");
++    return { stopReason: "end_turn" };
++  }
++
++  update({ sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
++  if (text.includes("[long-turn]")) {
++    const sections = Array.from(
++      { length: 18 },
++      (_, index) =>
++        `### Audit section ${index + 1}\nVerified webhook signature validation, idempotency keys, and retry backoff behavior for step ${index + 1}.`,
++    ).join("\n\n");
++    say(`${sections}\n\nRefactored the billing webhook.`);
++  } else if (text.includes("[followup-turn]")) {
++    say("Completed final webhook rollout verification at bottom.");
++  } else {
++    say("Refactored the billing webhook.");
++  }
++  return { stopReason: "end_turn" };
++}
++
++async function handle(message) {
++  const params = message.params ?? {};
++  switch (message.method) {
++    case "initialize":
++      return {
++        protocolVersion: 1,
++        agentCapabilities: {
++          loadSession: true,
++          promptCapabilities: { image: false, audio: false, embeddedContext: true },
++          mcpCapabilities: { http: true, sse: false },
++        },
++        authMethods: [],
++        agentInfo: { name: "notification-center-journey-agent", version: "1" },
++      };
++    case "session/new":
++    case "session/load": {
++      const sessionId =
++        message.method === "session/load" ? String(params.sessionId) : NodeCrypto.randomUUID();
++      sessions.set(sessionId, { target: mcpTarget(params.mcpServers) });
++      return {
++        ...(message.method === "session/new" ? { sessionId } : {}),
++        models: {
++          currentModelId: "default",
++          availableModels: [{ modelId: "default", name: "Default" }],
++        },
++      };
++    }
++    case "session/set_model":
++    case "session/set_mode":
++      return {};
++    case "session/prompt":
++      return prompt(params);
++    default:
++      throw Object.assign(new Error(`Method not found: ${message.method}`), { code: -32601 });
++  }
++}
++
++NodeReadline.createInterface({ input: process.stdin }).on("line", (line) => {
++  if (line.trim() === "") return;
++  const message = JSON.parse(line);
++  if (message.method === undefined || message.id === undefined) return;
++  handle(message).then(
++    (result) => send({ id: message.id, result }),
++    (error) =>
++      send({
++        id: message.id,
++        error: { code: error.code ?? -32603, message: String(error.message) },
++      }),
++  );
++});
+diff --git a/patcher/journeys/notification-center.mjs b/patcher/journeys/notification-center.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..423e770cfd01f0b24f71ac2489ca585776713f94
+--- /dev/null
++++ b/patcher/journeys/notification-center.mjs
+@@ -0,0 +1,337 @@
++// Journey: background threads finish, fail, and request Picks; tapping notifications deep-links
++// to the exact scrolled target or Picks batch darkroom, works collapsed, and persists on reload.
++//   T3_PATCHER_APP=<built .app> T3_PATCHER_EVIDENCE=<dir> node patcher/journeys/notification-center.mjs
++import * as NodeChildProcess from "node:child_process";
++import * as NodeFS from "node:fs";
++import * as NodeOS from "node:os";
++import * as NodePath from "node:path";
++
++import { FIXTURE_DB, STEP_TIMEOUT_MS, journey, journeyCliEnv, serverBinPath } from "./support.mjs";
++
++const repoRoot = NodePath.resolve(import.meta.dirname, "../..");
++const agent = NodePath.join(import.meta.dirname, "fixtures/notification-center-agent.mjs");
++const ACTIVE_TITLE = "Current feature work";
++const COMPLETED_TITLE = "Refactor billing webhook";
++const FAILED_TITLE = "Deploy database migration";
++const PICKS_THREAD_TITLE = "Design badge palette";
++const PICKS_BATCH_TITLE = "Badge palette options";
++
++const parent = process.env.T3_PATCHER_TMP || process.env.TMPDIR || NodeOS.tmpdir();
++NodeFS.mkdirSync(parent, { recursive: true });
++const base = NodeFS.mkdtempSync(NodePath.join(parent, "t3-notification-center-"));
++const t3Home = NodePath.join(base, "t3");
++const workspace = NodePath.join(base, "workspace");
++NodeFS.mkdirSync(NodePath.join(t3Home, "userdata"), { recursive: true });
++NodeFS.copyFileSync(FIXTURE_DB, NodePath.join(t3Home, "userdata/statev2.sqlite"));
++NodeFS.writeFileSync(
++  NodePath.join(t3Home, "userdata/settings.json"),
++  JSON.stringify({
++    providerInstances: {
++      notifAgent: {
++        displayName: "Notification agent",
++        driver: "acpRegistry",
++        config: { source: "local", commandPath: process.execPath, commandArgs: [agent] },
++      },
++    },
++  }),
++);
++NodeFS.mkdirSync(workspace);
++NodeFS.writeFileSync(NodePath.join(workspace, "README.md"), "Notification center journey\n");
++const git = (...args) =>
++  NodeChildProcess.execFileSync("git", args, { cwd: workspace, stdio: "ignore" });
++git("init", "--quiet", "--initial-branch=main");
++git("add", "--all");
++git("-c", "user.name=Journey", "-c", "user.email=journey@example.invalid", "commit", "-qm", "init");
++
++function cli(...args) {
++  return NodeChildProcess.execFileSync(
++    process.execPath,
++    [serverBinPath(), ...args, "--base-dir", t3Home],
++    { cwd: repoRoot, env: journeyCliEnv(), encoding: "utf8", timeout: STEP_TIMEOUT_MS * 2 },
++  );
++}
++
++async function untilServerListens() {
++  const runtime = NodePath.join(t3Home, "userdata/server-runtime.json");
++  const deadline = Date.now() + STEP_TIMEOUT_MS;
++  while (!NodeFS.existsSync(runtime)) {
++    if (Date.now() > deadline) throw new Error("the app's server never wrote server-runtime.json");
++    await new Promise((resolve) => setTimeout(resolve, 50));
++  }
++}
++
++async function settleAnimations(page) {
++  await page.evaluate(async () => {
++    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
++    await Promise.all(
++      document.getAnimations({ subtree: true }).map((anim) => anim.finished.catch(() => undefined)),
++    );
++  });
++}
++
++async function waitForBadgeText(badge, expected) {
++  await badge.waitFor({ timeout: STEP_TIMEOUT_MS });
++  const deadline = Date.now() + STEP_TIMEOUT_MS;
++  while ((await badge.textContent())?.trim() !== expected) {
++    if (Date.now() > deadline) {
++      throw new Error(
++        `expected badge to reach ${expected}, got ${JSON.stringify(await badge.textContent())}`,
++      );
++    }
++    await new Promise((resolve) => setTimeout(resolve, 100));
++  }
++}
++
++try {
++  await journey(
++    "notification-center",
++    async ({ page, screenshot }, step) => {
++      await page.setViewportSize({ width: 1180, height: 780 });
++      step("waiting for the app's server");
++      await untilServerListens();
++
++      step("adding project and opening an active thread so background alerts target other threads");
++      cli("project", "add", workspace, "--title", "Notification center");
++      cli(
++        "thread",
++        "start",
++        workspace,
++        "Prepare active workspace.",
++        "--title",
++        ACTIVE_TITLE,
++        "--provider",
++        "notifAgent",
++        "--model",
++        "default",
++        "--wait",
++        "--json",
++      );
++      const activeRow = page.getByTestId("sidebar-row-card").filter({ hasText: ACTIVE_TITLE });
++      await activeRow.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await activeRow.press("Enter");
++      await page
++        .getByText("Refactored the billing webhook.")
++        .first()
++        .waitFor({ timeout: STEP_TIMEOUT_MS });
++
++      const trigger = page.getByTestId("notification-center-trigger");
++      await trigger.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await trigger.click();
++      const popover = page.getByTestId("notification-center-popover");
++      await popover.waitFor({ timeout: STEP_TIMEOUT_MS });
++      if ((await popover.getByTestId("notification-center-clear-all").count()) > 0) {
++        await popover.getByTestId("notification-center-clear-all").click();
++      }
++      await popover.getByTestId("notification-center-empty").waitFor({ timeout: STEP_TIMEOUT_MS });
++      await trigger.click();
++      await popover.waitFor({ state: "hidden", timeout: STEP_TIMEOUT_MS });
++
++      step("starting background threads that complete, fail, and request Picks");
++      const completedStarted = JSON.parse(
++        cli(
++          "thread",
++          "start",
++          workspace,
++          "Refactor the webhook handler [long-turn]",
++          "--title",
++          COMPLETED_TITLE,
++          "--provider",
++          "notifAgent",
++          "--model",
++          "default",
++          "--json",
++        ),
++      );
++      cli(
++        "thread",
++        "start",
++        workspace,
++        "Run migration check [fail-turn]",
++        "--title",
++        FAILED_TITLE,
++        "--provider",
++        "notifAgent",
++        "--model",
++        "default",
++        "--json",
++      );
++      cli(
++        "thread",
++        "start",
++        workspace,
++        "Ask for badge options [request-picks]",
++        "--title",
++        PICKS_THREAD_TITLE,
++        "--provider",
++        "notifAgent",
++        "--model",
++        "default",
++        "--json",
++      );
++
++      step(
++        "waiting for the bell badge to count all 4 alerts (2 completions + 1 failure + 1 Picks)",
++      );
++      const badge = page.getByTestId("notification-center-badge");
++      await waitForBadgeText(badge, "4");
++      await settleAnimations(page);
++      console.log(await screenshot("notification-center-badged"));
++
++      step("tapping the bell to inspect thread and Picks alerts in the popover");
++      await trigger.click();
++      await popover.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await settleAnimations(page);
++      const items = popover.getByTestId("notification-center-item");
++      if ((await items.count()) !== 4) {
++        throw new Error(`expected 4 notification items, got ${await items.count()}`);
++      }
++      const popoverText = (await popover.textContent()) ?? "";
++      for (const expected of [
++        "Thread completed",
++        COMPLETED_TITLE,
++        "Thread failed",
++        FAILED_TITLE,
++        "Picks requested",
++        PICKS_BATCH_TITLE,
++        "Notification center",
++      ]) {
++        if (!popoverText.includes(expected)) {
++          throw new Error(
++            `popover text missing ${JSON.stringify(expected)}: ${JSON.stringify(popoverText)}`,
++          );
++        }
++      }
++      console.log(await screenshot("notification-center-popover"));
++
++      step(
++        "clicking the completed thread notification, scrolling to top, then verifying follow-up notification scrolls back to the bottom",
++      );
++      await items.filter({ hasText: COMPLETED_TITLE }).click();
++      await popover.waitFor({ state: "hidden", timeout: STEP_TIMEOUT_MS });
++      await page
++        .getByText("Refactored the billing webhook.")
++        .first()
++        .waitFor({ timeout: STEP_TIMEOUT_MS });
++      await waitForBadgeText(badge, "3");
++
++      // Scroll all the way to the top of this tall thread so mid-thread position is saved at top.
++      await page.evaluate(() => {
++        const scroller = document.querySelector(".messages-timeline-scroll");
++        if (!scroller) throw new Error("missing .messages-timeline-scroll");
++        scroller.scrollTop = 0;
++        scroller.dispatchEvent(new Event("scroll"));
++      });
++      await page.waitForFunction(
++        () => {
++          const scroller = document.querySelector(".messages-timeline-scroll");
++          return (
++            scroller !== null &&
++            scroller.scrollHeight > scroller.clientHeight + 150 &&
++            scroller.scrollTop < 20
++          );
++        },
++        undefined,
++        { timeout: STEP_TIMEOUT_MS },
++      );
++
++      // Switch back to the active thread, send a follow-up turn to the scrolled-up thread, and tap its new notification.
++      await activeRow.press("Enter");
++      cli(
++        "thread",
++        "send",
++        completedStarted.threadId,
++        "Run final rollout check [followup-turn]",
++        "--json",
++      );
++      await waitForBadgeText(badge, "4");
++      await trigger.click();
++      await popover.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await items.filter({ hasText: COMPLETED_TITLE }).first().click();
++      await popover.waitFor({ state: "hidden", timeout: STEP_TIMEOUT_MS });
++      await page
++        .getByText("Completed final webhook rollout verification at bottom.")
++        .first()
++        .waitFor({ timeout: STEP_TIMEOUT_MS });
++      await page.waitForFunction(
++        () => {
++          const scroller = document.querySelector(".messages-timeline-scroll");
++          return (
++            scroller !== null &&
++            scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 64
++          );
++        },
++        undefined,
++        { timeout: STEP_TIMEOUT_MS },
++      );
++      await settleAnimations(page);
++      console.log(await screenshot("notification-center-jumped"));
++
++      step("tapping the Picks notification to jump straight into the batch darkroom");
++      await trigger.click();
++      await popover.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await items.filter({ hasText: PICKS_BATCH_TITLE }).click();
++      await popover.waitFor({ state: "hidden", timeout: STEP_TIMEOUT_MS });
++      await page
++        .getByTestId("picker-progress")
++        .getByText("Question 1 of 1", { exact: true })
++        .waitFor({ timeout: STEP_TIMEOUT_MS });
++      await page
++        .getByTestId("picker-stage-1")
++        .waitFor({ state: "visible", timeout: STEP_TIMEOUT_MS });
++      await waitForBadgeText(badge, "2");
++      await settleAnimations(page);
++      console.log(await screenshot("notification-center-picks-jump"));
++
++      // Leave the darkroom back to the main workspace and verify collapsed sidebar mode.
++      await page.getByRole("link", { name: "Picks", exact: true }).click();
++      await activeRow.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await activeRow.press("Enter");
++
++      step("collapsing the sidebar and opening the bell beside the sidebar toggle");
++      await page.keyboard.press("Meta+b");
++      await page
++        .locator('[data-slot="sidebar-wrapper"][data-sidebar-state="collapsed"]')
++        .waitFor({ timeout: STEP_TIMEOUT_MS });
++      await trigger.waitFor({ state: "visible", timeout: STEP_TIMEOUT_MS });
++      await trigger.click();
++      await popover.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await settleAnimations(page);
++      const picksItem = items.filter({ hasText: PICKS_BATCH_TITLE });
++      const failedItem = items.filter({ hasText: FAILED_TITLE });
++      if ((await picksItem.getAttribute("data-unread")) !== "false") {
++        throw new Error("expected opened Picks notification to stay in history marked read");
++      }
++      if ((await failedItem.getAttribute("data-unread")) !== "true") {
++        throw new Error("expected unvisited failed thread notification to remain unread");
++      }
++      console.log(await screenshot("notification-center-collapsed"));
++
++      step("marking all read, verifying persistence across reload, and clearing all");
++      await popover.getByTestId("notification-center-mark-all-read").click();
++      if ((await page.getByTestId("notification-center-badge").count()) !== 0) {
++        throw new Error("expected badge to disappear after Mark all read");
++      }
++
++      await page.reload();
++      await trigger.waitFor({ state: "visible", timeout: STEP_TIMEOUT_MS });
++      await trigger.click();
++      await popover.waitFor({ timeout: STEP_TIMEOUT_MS });
++      if ((await items.count()) < 4) {
++        throw new Error(
++          `expected notifications persisted across reload, got ${await items.count()}`,
++        );
++      }
++
++      await popover.getByTestId("notification-center-clear-all").click();
++      await popover.getByTestId("notification-center-empty").waitFor({ timeout: STEP_TIMEOUT_MS });
++    },
++    { seed: false, env: { T3CODE_HOME: t3Home } },
++  );
++} finally {
++  const logs = NodePath.join(t3Home, "userdata/logs");
++  const evidence = process.env.T3_PATCHER_EVIDENCE;
++  if (evidence && NodeFS.existsSync(logs)) {
++    NodeFS.cpSync(logs, NodePath.join(evidence, "notification-center-logs"), { recursive: true });
++  }
++  NodeFS.rmSync(base, { recursive: true, force: true, maxRetries: 5 });
++}
