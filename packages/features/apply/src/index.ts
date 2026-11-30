@@ -629,12 +629,23 @@ export const capture: (
   target: Target,
   request: CaptureRequest,
   existing: Patch | undefined,
-) => Effect.Effect<Patch, StepFailed, Source | PatchWriter> = Effect.fn("capture")(
-  function* (_target, request, existing) {
+) => Effect.Effect<Patch, StepFailed, Source | PatchWriter | Shell> = Effect.fn("capture")(
+  function* (target, request, existing) {
     const { workspace, version } = yield* (yield* Source).existing(slot(request.id));
     const left = yield* workspace.conflicts;
     if (left.length > 0) {
       return yield* new StepFailed({ reason: `conflicts left in ${left.join(", ")}: resolve them before capturing` });
+    }
+    if (target.format !== undefined) {
+      const before = yield* workspace.pending;
+      if (before.trim() === "") {
+        return yield* new StepFailed({ reason: `nothing changed in the workspace for ${request.id}` });
+      }
+      yield* (yield* Shell).run(
+        workspace.path,
+        { name: target.format.name, run: withVersion(target.format.run, version) },
+        target.env,
+      );
     }
     const diff = yield* workspace.pending;
     if (diff.trim() === "") {

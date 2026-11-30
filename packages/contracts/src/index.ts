@@ -91,6 +91,8 @@ export const Target = Schema.Struct({
   checks: Schema.Array(Command),
   /** Build steps, in order. `{version}` is replaced in each. */
   build: Schema.Array(Command),
+  /** Optional command run in a patch workspace right before capturing its diff (e.g. to format changed files). */
+  format: Schema.optionalKey(Command),
   /** Optional mobile build and install targets (iOS and Android). */
   mobile: Schema.optionalKey(
     Schema.Struct({
