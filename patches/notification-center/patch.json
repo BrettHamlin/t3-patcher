@@ -1,0 +1,31 @@
+{
+  "id": "notification-center",
+  "title": "Notification center",
+  "summary": "Adds a persistent notification bell in the top-right of the sidebar titlebar (moving beside the sidebar toggle when collapsed) with a live unread count badge and floating popover for background thread completions, failures, input or approval requests, subagent/side-chat prompts, PR review guides, and Picks batches. Tapping any notification marks it read and deep-links to the exact target: clearing stale scroll positions and revealing the target run or bottom prompt in the timeline, opening asking child subagent/side-chat tabs in the right panel, jumping to a PR's Guide tab, or opening the Picks batch darkroom.",
+  "version": 1,
+  "base": {
+    "version": "0.1.13",
+    "commit": "bc0f04da94f64b5e487c598761a43b4cf06b2ac9"
+  },
+  "checks": [
+    {
+      "name": "notification center store, timeline reveal, and guide coordinator logic",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest apps/web/src/notificationCenter.test.ts apps/web/src/components/pullRequest/guide/PullRequestGuideRunCoordinator.test.ts"
+    },
+    {
+      "name": "notification center popover, deep links, coordinator, and collapsed sidebar",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest apps/web/src/components/NotificationCenterPopover.browser.test.tsx apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts apps/web/src/components/AppSidebarLayout.browser.test.tsx"
+    },
+    {
+      "name": "translations",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs i18n"
+    }
+  ],
+  "journeys": [
+    {
+      "name": "notification_center",
+      "proves": "With an active thread open in the built desktop app, a fixture ACP agent runs background threads that complete, fail, and request Picks; the sidebar titlebar bell badges 4 unread, opens a floating popover listing thread and Picks alerts with project context, scrolls past a saved mid-thread top scroll position back to the bottom reply when a follow-up completion notification is clicked, jumps straight into the Picks batch darkroom when a Picks notification is clicked, stays accessible beside the sidebar toggle when collapsed with Meta+B, marks all read, persists across reload, and clears all.",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/journeys/notification-center.mjs"
+    }
+  ]
+}
