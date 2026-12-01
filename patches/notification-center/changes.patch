@@ -15,7 +15,7 @@ index 0000000000000000000000000000000000000000..c699fb65c9d9f6c1adf141b02c91eb81
 +        android:pathData="M12,22C13.1,22 14,21.1 14,20H10C10,21.1 10.9,22 12,22ZM18,16V11C18,7.93 16.37,5.36 13.5,4.68V4C13.5,3.17 12.83,2.5 12,2.5C11.17,2.5 10.5,3.17 10.5,4V4.68C7.64,5.36 6,7.92 6,11V16L4,18V19H20V18L18,16ZM16,17H8V11C8,8.52 9.51,6.5 12,6.5C14.49,6.5 16,8.52 16,11V17Z" />
 +</vector>
 diff --git a/apps/mobile/modules/t3-native-controls/android/src/main/java/expo/modules/t3nativecontrols/T3WorkspaceNavigationModule.kt b/apps/mobile/modules/t3-native-controls/android/src/main/java/expo/modules/t3nativecontrols/T3WorkspaceNavigationModule.kt
-index ad87f2f745cbbcb41f96471cea74aea0abbf0fb0..7b7c882ac83c495e0b1915d3002b8ead02ab845d 100644
+index ad87f2f745cbbcb41f96471cea74aea0abbf0fb0..6fb258f49199a18c3689ff121a4141697ae58c7c 100644
 --- a/apps/mobile/modules/t3-native-controls/android/src/main/java/expo/modules/t3nativecontrols/T3WorkspaceNavigationModule.kt
 +++ b/apps/mobile/modules/t3-native-controls/android/src/main/java/expo/modules/t3nativecontrols/T3WorkspaceNavigationModule.kt
 @@ -124,7 +124,16 @@ class T3WorkspaceNavigationModule : Module() {
@@ -36,7 +36,7 @@ index ad87f2f745cbbcb41f96471cea74aea0abbf0fb0..7b7c882ac83c495e0b1915d3002b8ead
      }
    }
  }
-@@ -140,10 +149,14 @@ class T3WorkspaceNavigationView(
+@@ -140,6 +149,7 @@ class T3WorkspaceNavigationView(
    private val onTabSelected by EventDispatcher()
    private val onNewThread by EventDispatcher()
    private val onOverlayChange by EventDispatcher()
@@ -44,13 +44,16 @@ index ad87f2f745cbbcb41f96471cea74aea0abbf0fb0..7b7c882ac83c495e0b1915d3002b8ead
    var tabs by mutableStateOf(listOf("threads", "pullRequests", "issues", "usage", "settings"))
    var tabTitles by mutableStateOf(emptyMap<String, String>())
    var expandedTabTitles by mutableStateOf(emptyMap<String, String>())
-   var tabBadges by mutableStateOf(emptyMap<String, Int>())
+@@ -160,6 +170,9 @@ class T3WorkspaceNavigationView(
+   var unselectedColor by mutableStateOf(0)
+   var actionColor by mutableStateOf(0)
+   var actionContentColor by mutableStateOf(0)
 +  var notificationsTitle by mutableStateOf("Notifications")
 +  var notificationsUnreadCount by mutableStateOf(0)
 +  var notificationsSelected by mutableStateOf(false)
-   var newThreadTitle by mutableStateOf("New thread")
-   var selectedTab by mutableStateOf("threads")
-   var rail by mutableStateOf(false)
+ 
+   override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+     // Fabric measures the replacement bar before attaching it on a fold.
 @@ -350,6 +363,10 @@ class T3WorkspaceNavigationView(
            }
          }
@@ -86,9 +89,9 @@ index ad87f2f745cbbcb41f96471cea74aea0abbf0fb0..7b7c882ac83c495e0b1915d3002b8ead
 +        verticalAlignment = Alignment.CenterVertically,
 +      ) {
 +        if (count > 0) {
-+          BadgedBox(
++          androidx.compose.material3.BadgedBox(
 +            badge = {
-+              Badge {
++              androidx.compose.material3.Badge {
 +                Text(if (count > 99) "99+" else count.toString())
 +              }
 +            },
@@ -276,21 +279,18 @@ index 015d4641011e93dcf34398f3fd8e113556bd2bac..735512bd9e85b19100948b7155d2ee42
          // Its trailing inset clips the old rail as soon as Android fits the workspace to a cover display.
          <View
 diff --git a/apps/mobile/src/features/layout/workspace/AndroidWorkspaceNavigation.android.tsx b/apps/mobile/src/features/layout/workspace/AndroidWorkspaceNavigation.android.tsx
-index 34bb1895eea2082297c853201e0993d675c56d03..270db6cd1798d961c4f5122bc01e7ab345dd3226 100644
+index 34bb1895eea2082297c853201e0993d675c56d03..a473b31864a31238c3439194d5ef3f669fb0004b 100644
 --- a/apps/mobile/src/features/layout/workspace/AndroidWorkspaceNavigation.android.tsx
 +++ b/apps/mobile/src/features/layout/workspace/AndroidWorkspaceNavigation.android.tsx
-@@ -19,6 +19,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
- import { useAndroidControlSizing } from "../../../components/ui/useAndroidControlSizing";
- import { useToolbarLayout } from "../../../components/ui/useToolbarLayout";
- import { rootNavigationRef } from "../../../lib/rootNavigation";
+@@ -1,3 +1,8 @@
 +import {
 +  toggleNotificationCenter,
 +  useNotificationCenterOpen,
 +  useNotificationCenterUnreadCount,
 +} from "../../notifications/notificationCenter";
- import { useOpenPicksCount } from "../../../state/picks";
- import { useWorkspaceConnectionState } from "../../../state/workspace";
- import { androidWorkspaceNavigationColors } from "./android-workspace-navigation-colors";
+ import {
+   NAVIGATION_TAB_LABELS,
+   selectedNavigationTab,
 @@ -58,11 +63,15 @@ interface NativeNavigationProps extends ViewProps {
    readonly unselectedColor: number;
    readonly actionColor: number;
@@ -307,15 +307,15 @@ index 34bb1895eea2082297c853201e0993d675c56d03..270db6cd1798d961c4f5122bc01e7ab3
  }
  
  const TAB_TITLES = {
-@@ -99,6 +108,8 @@ export function AndroidWorkspaceNavigation(props: {
-   const toolbar = useToolbarLayout();
-   const connectionState = useWorkspaceConnectionState();
-   const openPicksCount = useOpenPicksCount();
-+  const unreadNotificationCount = useNotificationCenterUnreadCount();
-+  const notificationsOpen = useNotificationCenterOpen();
-   const keyboardVisible = useSoftKeyboardShowing();
+@@ -103,6 +112,8 @@ export function AndroidWorkspaceNavigation(props: {
    const { layout } = useAdaptiveWorkspaceLayout();
    const { themeAppearance, themeVariables: colors } = useAppearancePreferences();
+   const { scale, fabSize } = useAndroidControlSizing();
++  const unreadNotificationCount = useNotificationCenterUnreadCount();
++  const notificationsOpen = useNotificationCenterOpen();
+   const window = useWindowDimensions();
+   const rail = Boolean(props.rail);
+   const floating = !rail && Boolean(props.floating);
 @@ -156,6 +167,9 @@ export function AndroidWorkspaceNavigation(props: {
          unselectedColor={nativeColor(unselectedColor)}
          actionColor={nativeColor(colors["--color-primary"])}
@@ -2168,21 +2168,12 @@ index 0000000000000000000000000000000000000000..38aa60030c929390be324a4051c26020
 +  );
 +}
 diff --git a/apps/mobile/src/i18n/translations/de.json b/apps/mobile/src/i18n/translations/de.json
-index af8c2648cd76ba2004e97661fe06e342919f865a..46f94f53abbfcf1823c9f351d8abea5dd170975b 100644
+index af8c2648cd76ba2004e97661fe06e342919f865a..6275235f4f6d9d3421b776c7c24e1c843995e4d2 100644
 --- a/apps/mobile/src/i18n/translations/de.json
 +++ b/apps/mobile/src/i18n/translations/de.json
-@@ -1838,6 +1838,7 @@
-   "b6e901ff18c9870c": "Dieses Video konnte nicht geladen werden. Prüfe die Verbindung und versuch es erneut.",
-   "846a81c1af70b4d6": "Video konnte nicht geöffnet werden",
-   "3546993db5f4884d": "Dieses Video konnte nicht geladen oder abgespielt werden. Prüfe die Verbindung oder halte das Video gedrückt, um das Original zu speichern oder zu teilen.",
+@@ -1,4 +1,30 @@
+ {
 +  "adb5e112c1f39cdc": "Notifications, {count} unread",
-   "d7b190749dba3db4": "Benachrichtigungsberechtigungen konnten nicht gelesen werden.",
-   "773cbfec641ff5aa": "Benachrichtigungsberechtigungen konnten nicht angefordert werden.",
-   "2f43856cab225c65": "Agenten-Benachrichtigungen",
-@@ -2610,6 +2611,33 @@
-   "1e726fbe61076269": "Bereich verbreitern",
-   "4af8c6ef39e00592": "Bereich verschmälern",
-   "54940a3e03ca7fc7": "{width} Punkte breit",
 +  "dd52ffa80d5eff97": "Thread completed",
 +  "fd1316b1f627872b": "Approval needed",
 +  "a3178769f8308cbc": "Thread failed",
@@ -2196,7 +2187,6 @@ index af8c2648cd76ba2004e97661fe06e342919f865a..46f94f53abbfcf1823c9f351d8abea5d
 +  "df8cec3d87f13f5f": "Mark all read",
 +  "737f8ca94c376680": "Read all",
 +  "ce4ddc84d2146f5a": "Clear all",
-+  "5d0c71caa8f328b0": "Löschen",
 +  "5473a000cf549725": "Close notifications",
 +  "a0595175abd21469": "All ({count})",
 +  "37082f014a64b712": "Unread ({count})",
@@ -2205,62 +2195,20 @@ index af8c2648cd76ba2004e97661fe06e342919f865a..46f94f53abbfcf1823c9f351d8abea5d
 +  "5c8355c1b8581221": "All caught up",
 +  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
 +  "edc92d6eeca81785": "No notifications match this filter.",
-+  "aead644e2cf1233f": "Alle anzeigen",
 +  "5717fb8ba7e64068": "Today",
 +  "978ef7f2bcbed965": "Earlier",
 +  "f347f040b1e260a3": "Cleared all notifications",
 +  "98967be3fed274c4": "Notification dismissed",
-   "eb287395a09cd288": "Verbindungs-Traces senden",
-   "cba35505b38435d8": "Loading picks…",
-   "79a64375b97137f2": "Couldn't open picks batch",
-@@ -2632,6 +2660,7 @@
-   "b1b063c39a0ade40": "Toggle Detail Loupe",
-   "47d207cee1d48f6f": "Loupe",
-   "54e45777c8fe1bf7": "See option {n} before picking",
-+  "d6ab8ee39c365328": "Couldn't load option {n}",
-   "1f49f2de033b1723": "Inspect option",
-   "beb8ce04e6180e41": "Option {n} ✓",
-   "b7767bc7f6cb842f": "Your pick",
-@@ -2652,7 +2681,6 @@
-   "cc8cdd1ece34cd75": "Note",
-   "90d2d202109eff30": "Wird gesendet…",
-   "d2ef7b67aba6ebb5": "Send picks",
--  "d6ab8ee39c365328": "Couldn't load option {n}",
-   "15d4233c63395aa5": "Dismiss note sheet",
-   "4986198cc6aa0352": "Note for Q{n}",
-   "ac787be449bcdc32": "Batch has been sent. Notes are read-only.",
-@@ -4714,7 +4742,6 @@
-   "7917e738e8c3fd41": "Genehmigungsanfrage von {title} öffnen",
-   "54c8b8a3c6e6046b": "Frage von {title} öffnen",
-   "715be2d41b9f1b72": "Ziel fortsetzen",
--  "5d0c71caa8f328b0": "Löschen",
-   "efe8657d62633cd4": "Ziel löschen",
-   "cebceafe7ddc7d5d": "Feedback zur Genehmigung",
-   "0830bd81f19bb753": "Sende Feedback zur Genehmigung ohne Anhänge oder zusätzlichen Kontext.",
-@@ -5769,7 +5796,6 @@
-   "50b6f1a9a74ed187": "Darstellung {mode}",
-   "9dc52895a2561e0a": "Farbschema",
-   "d7bccc302862b538": "Designs",
--  "aead644e2cf1233f": "Alle anzeigen",
-   "f001fa7b329c8fbf": "Erfolgreiche ausblenden",
-   "ad208e3e32c85029": "Alle ausblenden",
-   "3328503592789bed": "Zen",
+   "4bcfa3b976a421cf": "Nebenchat",
+   "23be753133ae6950": "Thread",
+   "0001ae5846061bb6": "Thread auf {machine}",
 diff --git a/apps/mobile/src/i18n/translations/en.json b/apps/mobile/src/i18n/translations/en.json
-index 46d4a5d688e2dfbf9d9b24d4325b3dfda6301f69..2362011af320a6a1506337daaadd1d4db3d436a7 100644
+index 46d4a5d688e2dfbf9d9b24d4325b3dfda6301f69..8732b5d9a26d0a897cc0b411a2c58c1b495ce0ac 100644
 --- a/apps/mobile/src/i18n/translations/en.json
 +++ b/apps/mobile/src/i18n/translations/en.json
-@@ -1838,6 +1838,7 @@
-   "b6e901ff18c9870c": "Could not load this video. Check the connection and try again.",
-   "846a81c1af70b4d6": "Could not open video",
-   "3546993db5f4884d": "This video couldn't be loaded or played. Check the connection, or touch and hold the video to save or share the original.",
+@@ -1,4 +1,30 @@
+ {
 +  "adb5e112c1f39cdc": "Notifications, {count} unread",
-   "d7b190749dba3db4": "Failed to read notification permissions.",
-   "773cbfec641ff5aa": "Failed to request notification permissions.",
-   "2f43856cab225c65": "Agent alerts",
-@@ -2610,6 +2611,33 @@
-   "1e726fbe61076269": "Make pane wider",
-   "4af8c6ef39e00592": "Make pane narrower",
-   "54940a3e03ca7fc7": "{width} points wide",
 +  "dd52ffa80d5eff97": "Thread completed",
 +  "fd1316b1f627872b": "Approval needed",
 +  "a3178769f8308cbc": "Thread failed",
@@ -2274,7 +2222,6 @@ index 46d4a5d688e2dfbf9d9b24d4325b3dfda6301f69..2362011af320a6a1506337daaadd1d4d
 +  "df8cec3d87f13f5f": "Mark all read",
 +  "737f8ca94c376680": "Read all",
 +  "ce4ddc84d2146f5a": "Clear all",
-+  "5d0c71caa8f328b0": "Clear",
 +  "5473a000cf549725": "Close notifications",
 +  "a0595175abd21469": "All ({count})",
 +  "37082f014a64b712": "Unread ({count})",
@@ -2283,62 +2230,20 @@ index 46d4a5d688e2dfbf9d9b24d4325b3dfda6301f69..2362011af320a6a1506337daaadd1d4d
 +  "5c8355c1b8581221": "All caught up",
 +  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
 +  "edc92d6eeca81785": "No notifications match this filter.",
-+  "aead644e2cf1233f": "Show all",
 +  "5717fb8ba7e64068": "Today",
 +  "978ef7f2bcbed965": "Earlier",
 +  "f347f040b1e260a3": "Cleared all notifications",
 +  "98967be3fed274c4": "Notification dismissed",
-   "eb287395a09cd288": "Send connection traces",
-   "cba35505b38435d8": "Loading picks…",
-   "79a64375b97137f2": "Couldn't open picks batch",
-@@ -2632,6 +2660,7 @@
-   "b1b063c39a0ade40": "Toggle Detail Loupe",
-   "47d207cee1d48f6f": "Loupe",
-   "54e45777c8fe1bf7": "See option {n} before picking",
-+  "d6ab8ee39c365328": "Couldn't load option {n}",
-   "1f49f2de033b1723": "Inspect option",
-   "beb8ce04e6180e41": "Option {n} ✓",
-   "b7767bc7f6cb842f": "Your pick",
-@@ -2652,7 +2681,6 @@
-   "cc8cdd1ece34cd75": "Note",
-   "90d2d202109eff30": "Sending…",
-   "d2ef7b67aba6ebb5": "Send picks",
--  "d6ab8ee39c365328": "Couldn't load option {n}",
-   "15d4233c63395aa5": "Dismiss note sheet",
-   "4986198cc6aa0352": "Note for Q{n}",
-   "ac787be449bcdc32": "Batch has been sent. Notes are read-only.",
-@@ -4716,7 +4744,6 @@
-   "7917e738e8c3fd41": "Open approval from {title}",
-   "54c8b8a3c6e6046b": "Open question from {title}",
-   "715be2d41b9f1b72": "Resume goal",
--  "5d0c71caa8f328b0": "Clear",
-   "efe8657d62633cd4": "Clear goal",
-   "cebceafe7ddc7d5d": "Approval feedback",
-   "0830bd81f19bb753": "Send approval feedback without attachments or added context.",
-@@ -5771,7 +5798,6 @@
-   "50b6f1a9a74ed187": "{mode} appearance",
-   "9dc52895a2561e0a": "Color scheme",
-   "d7bccc302862b538": "Themes",
--  "aead644e2cf1233f": "Show all",
-   "f001fa7b329c8fbf": "Hide successful",
-   "ad208e3e32c85029": "Hide all",
-   "3328503592789bed": "Zen",
+   "4bcfa3b976a421cf": "Side chat",
+   "23be753133ae6950": "Thread",
+   "0001ae5846061bb6": "Thread on {machine}",
 diff --git a/apps/mobile/src/i18n/translations/es.json b/apps/mobile/src/i18n/translations/es.json
-index 25e083dae50dce71918c8752ee0e92c681f96cf2..4826ede1bd311b7bbea6794f2624d3445f25f722 100644
+index 25e083dae50dce71918c8752ee0e92c681f96cf2..0f6a46674cd3fc525e7888276a0557314352bfee 100644
 --- a/apps/mobile/src/i18n/translations/es.json
 +++ b/apps/mobile/src/i18n/translations/es.json
-@@ -1838,6 +1838,7 @@
-   "b6e901ff18c9870c": "No se pudo cargar este vídeo. Revisa la conexión e inténtalo de nuevo.",
-   "846a81c1af70b4d6": "No se pudo abrir el vídeo",
-   "3546993db5f4884d": "No se pudo cargar ni reproducir este vídeo. Revisa la conexión o mantén pulsado el vídeo para guardar o compartir el original.",
+@@ -1,4 +1,30 @@
+ {
 +  "adb5e112c1f39cdc": "Notifications, {count} unread",
-   "d7b190749dba3db4": "No se pudieron leer los permisos de notificaciones.",
-   "773cbfec641ff5aa": "No se pudieron solicitar los permisos de notificaciones.",
-   "2f43856cab225c65": "Alertas de agentes",
-@@ -2606,6 +2607,33 @@
-   "1e726fbe61076269": "Ensanchar panel",
-   "4af8c6ef39e00592": "Estrechar panel",
-   "54940a3e03ca7fc7": "{width} puntos de ancho",
 +  "dd52ffa80d5eff97": "Thread completed",
 +  "fd1316b1f627872b": "Approval needed",
 +  "a3178769f8308cbc": "Thread failed",
@@ -2352,7 +2257,6 @@ index 25e083dae50dce71918c8752ee0e92c681f96cf2..4826ede1bd311b7bbea6794f2624d344
 +  "df8cec3d87f13f5f": "Mark all read",
 +  "737f8ca94c376680": "Read all",
 +  "ce4ddc84d2146f5a": "Clear all",
-+  "5d0c71caa8f328b0": "Borrar",
 +  "5473a000cf549725": "Close notifications",
 +  "a0595175abd21469": "All ({count})",
 +  "37082f014a64b712": "Unread ({count})",
@@ -2361,62 +2265,20 @@ index 25e083dae50dce71918c8752ee0e92c681f96cf2..4826ede1bd311b7bbea6794f2624d344
 +  "5c8355c1b8581221": "All caught up",
 +  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
 +  "edc92d6eeca81785": "No notifications match this filter.",
-+  "aead644e2cf1233f": "Mostrar todo",
 +  "5717fb8ba7e64068": "Today",
 +  "978ef7f2bcbed965": "Earlier",
 +  "f347f040b1e260a3": "Cleared all notifications",
 +  "98967be3fed274c4": "Notification dismissed",
-   "eb287395a09cd288": "Enviar trazas de conexión",
-   "cba35505b38435d8": "Loading picks…",
-   "79a64375b97137f2": "Couldn't open picks batch",
-@@ -2628,6 +2656,7 @@
-   "b1b063c39a0ade40": "Toggle Detail Loupe",
-   "47d207cee1d48f6f": "Loupe",
-   "54e45777c8fe1bf7": "See option {n} before picking",
-+  "d6ab8ee39c365328": "Couldn't load option {n}",
-   "1f49f2de033b1723": "Inspect option",
-   "beb8ce04e6180e41": "Option {n} ✓",
-   "b7767bc7f6cb842f": "Your pick",
-@@ -2648,7 +2677,6 @@
-   "cc8cdd1ece34cd75": "Note",
-   "90d2d202109eff30": "Enviando…",
-   "d2ef7b67aba6ebb5": "Send picks",
--  "d6ab8ee39c365328": "Couldn't load option {n}",
-   "15d4233c63395aa5": "Dismiss note sheet",
-   "4986198cc6aa0352": "Note for Q{n}",
-   "ac787be449bcdc32": "Batch has been sent. Notes are read-only.",
-@@ -4707,7 +4735,6 @@
-   "7917e738e8c3fd41": "Abrir la aprobación de {title}",
-   "54c8b8a3c6e6046b": "Abrir la pregunta de {title}",
-   "715be2d41b9f1b72": "Reanudar objetivo",
--  "5d0c71caa8f328b0": "Borrar",
-   "efe8657d62633cd4": "Borrar objetivo",
-   "cebceafe7ddc7d5d": "Comentarios de la aprobación",
-   "0830bd81f19bb753": "Envía los comentarios de aprobación sin adjuntos ni contexto añadido.",
-@@ -5763,7 +5790,6 @@
-   "50b6f1a9a74ed187": "Apariencia {mode}",
-   "9dc52895a2561e0a": "Esquema de colores",
-   "d7bccc302862b538": "Temas",
--  "aead644e2cf1233f": "Mostrar todo",
-   "f001fa7b329c8fbf": "Ocultar las correctas",
-   "ad208e3e32c85029": "Ocultar todo",
-   "3328503592789bed": "Zen",
+   "4bcfa3b976a421cf": "Chat lateral",
+   "23be753133ae6950": "Hilo",
+   "0001ae5846061bb6": "Hilo en {machine}",
 diff --git a/apps/mobile/src/i18n/translations/fr.json b/apps/mobile/src/i18n/translations/fr.json
-index e43587bb714ca3796aeb68527fcdf732f891b0b3..8f35bb8b5661d36f04696f6ad7ba4b5150f67fed 100644
+index e43587bb714ca3796aeb68527fcdf732f891b0b3..81b13ac85f07b3716a349310d08bb5b0ce4a9ea0 100644
 --- a/apps/mobile/src/i18n/translations/fr.json
 +++ b/apps/mobile/src/i18n/translations/fr.json
-@@ -1838,6 +1838,7 @@
-   "b6e901ff18c9870c": "Impossible de charger cette vidéo. Vérifiez la connexion et réessayez.",
-   "846a81c1af70b4d6": "Impossible d’ouvrir la vidéo",
-   "3546993db5f4884d": "Cette vidéo n’a pas pu être chargée ou lue. Vérifiez la connexion, ou appuyez longuement sur la vidéo pour enregistrer ou partager l’original.",
+@@ -1,4 +1,30 @@
+ {
 +  "adb5e112c1f39cdc": "Notifications, {count} unread",
-   "d7b190749dba3db4": "Impossible de lire les autorisations de notification.",
-   "773cbfec641ff5aa": "Impossible de demander les autorisations de notification.",
-   "2f43856cab225c65": "Alertes des agents",
-@@ -2606,6 +2607,33 @@
-   "1e726fbe61076269": "Élargir le volet",
-   "4af8c6ef39e00592": "Rétrécir le volet",
-   "54940a3e03ca7fc7": "{width} points de large",
 +  "dd52ffa80d5eff97": "Thread completed",
 +  "fd1316b1f627872b": "Approval needed",
 +  "a3178769f8308cbc": "Thread failed",
@@ -2430,7 +2292,6 @@ index e43587bb714ca3796aeb68527fcdf732f891b0b3..8f35bb8b5661d36f04696f6ad7ba4b51
 +  "df8cec3d87f13f5f": "Mark all read",
 +  "737f8ca94c376680": "Read all",
 +  "ce4ddc84d2146f5a": "Clear all",
-+  "5d0c71caa8f328b0": "Effacer",
 +  "5473a000cf549725": "Close notifications",
 +  "a0595175abd21469": "All ({count})",
 +  "37082f014a64b712": "Unread ({count})",
@@ -2439,62 +2300,20 @@ index e43587bb714ca3796aeb68527fcdf732f891b0b3..8f35bb8b5661d36f04696f6ad7ba4b51
 +  "5c8355c1b8581221": "All caught up",
 +  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
 +  "edc92d6eeca81785": "No notifications match this filter.",
-+  "aead644e2cf1233f": "Tout afficher",
 +  "5717fb8ba7e64068": "Today",
 +  "978ef7f2bcbed965": "Earlier",
 +  "f347f040b1e260a3": "Cleared all notifications",
 +  "98967be3fed274c4": "Notification dismissed",
-   "eb287395a09cd288": "Envoyer les traces de connexion",
-   "cba35505b38435d8": "Loading picks…",
-   "79a64375b97137f2": "Couldn't open picks batch",
-@@ -2628,6 +2656,7 @@
-   "b1b063c39a0ade40": "Toggle Detail Loupe",
-   "47d207cee1d48f6f": "Loupe",
-   "54e45777c8fe1bf7": "See option {n} before picking",
-+  "d6ab8ee39c365328": "Couldn't load option {n}",
-   "1f49f2de033b1723": "Inspect option",
-   "beb8ce04e6180e41": "Option {n} ✓",
-   "b7767bc7f6cb842f": "Your pick",
-@@ -2648,7 +2677,6 @@
-   "cc8cdd1ece34cd75": "Note",
-   "90d2d202109eff30": "Envoi…",
-   "d2ef7b67aba6ebb5": "Send picks",
--  "d6ab8ee39c365328": "Couldn't load option {n}",
-   "15d4233c63395aa5": "Dismiss note sheet",
-   "4986198cc6aa0352": "Note for Q{n}",
-   "ac787be449bcdc32": "Batch has been sent. Notes are read-only.",
-@@ -4708,7 +4736,6 @@
-   "7917e738e8c3fd41": "Ouvrir l’approbation de {title}",
-   "54c8b8a3c6e6046b": "Ouvrir la question de {title}",
-   "715be2d41b9f1b72": "Reprendre l’objectif",
--  "5d0c71caa8f328b0": "Effacer",
-   "efe8657d62633cd4": "Effacer l’objectif",
-   "cebceafe7ddc7d5d": "Retour sur l’approbation",
-   "0830bd81f19bb753": "Envoyez votre réponse à l’approbation sans pièces jointes ni contexte ajouté.",
-@@ -5763,7 +5790,6 @@
-   "50b6f1a9a74ed187": "Apparence {mode}",
-   "9dc52895a2561e0a": "Jeu de couleurs",
-   "d7bccc302862b538": "Thèmes",
--  "aead644e2cf1233f": "Tout afficher",
-   "f001fa7b329c8fbf": "Masquer les réussis",
-   "ad208e3e32c85029": "Tout masquer",
-   "3328503592789bed": "Zen",
+   "4bcfa3b976a421cf": "Discussion annexe",
+   "23be753133ae6950": "Fil",
+   "0001ae5846061bb6": "Fil sur {machine}",
 diff --git a/apps/mobile/src/i18n/translations/ja.json b/apps/mobile/src/i18n/translations/ja.json
-index 8e9df66066f4544a6dfe9dc2f2504e073836dc19..f565cb98acec364db982d400a7167b4b0d41df62 100644
+index 8e9df66066f4544a6dfe9dc2f2504e073836dc19..448073c926891099c1a39b24f9eac30c80c62413 100644
 --- a/apps/mobile/src/i18n/translations/ja.json
 +++ b/apps/mobile/src/i18n/translations/ja.json
-@@ -1838,6 +1838,7 @@
-   "b6e901ff18c9870c": "この動画を読み込めませんでした。接続を確認して、もう一度お試しください。",
-   "846a81c1af70b4d6": "動画を開けませんでした",
-   "3546993db5f4884d": "この動画を読み込みまたは再生できませんでした。接続を確認するか、動画を長押ししてオリジナルを保存または共有してください。",
+@@ -1,4 +1,30 @@
+ {
 +  "adb5e112c1f39cdc": "Notifications, {count} unread",
-   "d7b190749dba3db4": "通知の権限を読み取れませんでした。",
-   "773cbfec641ff5aa": "通知の権限をリクエストできませんでした。",
-   "2f43856cab225c65": "エージェントのアラート",
-@@ -2603,6 +2604,33 @@
-   "1e726fbe61076269": "ペインを広げる",
-   "4af8c6ef39e00592": "ペインを狭める",
-   "54940a3e03ca7fc7": "幅 {width} ポイント",
 +  "dd52ffa80d5eff97": "Thread completed",
 +  "fd1316b1f627872b": "Approval needed",
 +  "a3178769f8308cbc": "Thread failed",
@@ -2508,7 +2327,6 @@ index 8e9df66066f4544a6dfe9dc2f2504e073836dc19..f565cb98acec364db982d400a7167b4b
 +  "df8cec3d87f13f5f": "Mark all read",
 +  "737f8ca94c376680": "Read all",
 +  "ce4ddc84d2146f5a": "Clear all",
-+  "5d0c71caa8f328b0": "クリア",
 +  "5473a000cf549725": "Close notifications",
 +  "a0595175abd21469": "All ({count})",
 +  "37082f014a64b712": "Unread ({count})",
@@ -2517,62 +2335,20 @@ index 8e9df66066f4544a6dfe9dc2f2504e073836dc19..f565cb98acec364db982d400a7167b4b
 +  "5c8355c1b8581221": "All caught up",
 +  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
 +  "edc92d6eeca81785": "No notifications match this filter.",
-+  "aead644e2cf1233f": "すべて表示",
 +  "5717fb8ba7e64068": "Today",
 +  "978ef7f2bcbed965": "Earlier",
 +  "f347f040b1e260a3": "Cleared all notifications",
 +  "98967be3fed274c4": "Notification dismissed",
-   "eb287395a09cd288": "接続トレースを送信",
-   "cba35505b38435d8": "Loading picks…",
-   "79a64375b97137f2": "Couldn't open picks batch",
-@@ -2625,6 +2653,7 @@
-   "b1b063c39a0ade40": "Toggle Detail Loupe",
-   "47d207cee1d48f6f": "Loupe",
-   "54e45777c8fe1bf7": "See option {n} before picking",
-+  "d6ab8ee39c365328": "Couldn't load option {n}",
-   "1f49f2de033b1723": "Inspect option",
-   "beb8ce04e6180e41": "Option {n} ✓",
-   "b7767bc7f6cb842f": "Your pick",
-@@ -2645,7 +2674,6 @@
-   "cc8cdd1ece34cd75": "Note",
-   "90d2d202109eff30": "送信しています…",
-   "d2ef7b67aba6ebb5": "Send picks",
--  "d6ab8ee39c365328": "Couldn't load option {n}",
-   "15d4233c63395aa5": "Dismiss note sheet",
-   "4986198cc6aa0352": "Note for Q{n}",
-   "ac787be449bcdc32": "Batch has been sent. Notes are read-only.",
-@@ -4687,7 +4715,6 @@
-   "7917e738e8c3fd41": "{title} からの承認を開く",
-   "54c8b8a3c6e6046b": "{title} からの質問を開く",
-   "715be2d41b9f1b72": "目標を再開",
--  "5d0c71caa8f328b0": "クリア",
-   "efe8657d62633cd4": "目標をクリア",
-   "cebceafe7ddc7d5d": "承認へのフィードバック",
-   "0830bd81f19bb753": "承認のフィードバックは、添付ファイルや追加のコンテキストなしで送信してください。",
-@@ -5740,7 +5767,6 @@
-   "50b6f1a9a74ed187": "{mode} の外観",
-   "9dc52895a2561e0a": "配色",
-   "d7bccc302862b538": "テーマ",
--  "aead644e2cf1233f": "すべて表示",
-   "f001fa7b329c8fbf": "成功したものを非表示",
-   "ad208e3e32c85029": "すべて非表示",
-   "3328503592789bed": "Zen",
+   "4bcfa3b976a421cf": "サイドチャット",
+   "23be753133ae6950": "スレッド",
+   "0001ae5846061bb6": "{machine} 上のスレッド",
 diff --git a/apps/mobile/src/i18n/translations/ko.json b/apps/mobile/src/i18n/translations/ko.json
-index e38de9b60eb79d01d51cfb54bb16a35dbf42a625..ae66eed0ac40da46f8d24653fe6bbd1a45d684aa 100644
+index e38de9b60eb79d01d51cfb54bb16a35dbf42a625..5fb6807bc256f33decd9408212427b1b76a1b483 100644
 --- a/apps/mobile/src/i18n/translations/ko.json
 +++ b/apps/mobile/src/i18n/translations/ko.json
-@@ -1838,6 +1838,7 @@
-   "b6e901ff18c9870c": "이 동영상을 불러올 수 없습니다. 연결을 확인하고 다시 시도하세요.",
-   "846a81c1af70b4d6": "동영상을 열 수 없습니다",
-   "3546993db5f4884d": "이 동영상을 불러오거나 재생할 수 없습니다. 연결을 확인하거나, 동영상을 길게 눌러 원본을 저장하거나 공유하세요.",
+@@ -1,4 +1,30 @@
+ {
 +  "adb5e112c1f39cdc": "Notifications, {count} unread",
-   "d7b190749dba3db4": "알림 권한을 읽지 못했습니다.",
-   "773cbfec641ff5aa": "알림 권한을 요청하지 못했습니다.",
-   "2f43856cab225c65": "에이전트 알림",
-@@ -2607,6 +2608,33 @@
-   "1e726fbe61076269": "창 넓히기",
-   "4af8c6ef39e00592": "창 좁히기",
-   "54940a3e03ca7fc7": "너비 {width}포인트",
 +  "dd52ffa80d5eff97": "Thread completed",
 +  "fd1316b1f627872b": "Approval needed",
 +  "a3178769f8308cbc": "Thread failed",
@@ -2586,7 +2362,6 @@ index e38de9b60eb79d01d51cfb54bb16a35dbf42a625..ae66eed0ac40da46f8d24653fe6bbd1a
 +  "df8cec3d87f13f5f": "Mark all read",
 +  "737f8ca94c376680": "Read all",
 +  "ce4ddc84d2146f5a": "Clear all",
-+  "5d0c71caa8f328b0": "지우기",
 +  "5473a000cf549725": "Close notifications",
 +  "a0595175abd21469": "All ({count})",
 +  "37082f014a64b712": "Unread ({count})",
@@ -2595,62 +2370,20 @@ index e38de9b60eb79d01d51cfb54bb16a35dbf42a625..ae66eed0ac40da46f8d24653fe6bbd1a
 +  "5c8355c1b8581221": "All caught up",
 +  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
 +  "edc92d6eeca81785": "No notifications match this filter.",
-+  "aead644e2cf1233f": "모두 표시",
 +  "5717fb8ba7e64068": "Today",
 +  "978ef7f2bcbed965": "Earlier",
 +  "f347f040b1e260a3": "Cleared all notifications",
 +  "98967be3fed274c4": "Notification dismissed",
-   "eb287395a09cd288": "연결 트레이스 보내기",
-   "cba35505b38435d8": "Loading picks…",
-   "79a64375b97137f2": "Couldn't open picks batch",
-@@ -2629,6 +2657,7 @@
-   "b1b063c39a0ade40": "Toggle Detail Loupe",
-   "47d207cee1d48f6f": "Loupe",
-   "54e45777c8fe1bf7": "See option {n} before picking",
-+  "d6ab8ee39c365328": "Couldn't load option {n}",
-   "1f49f2de033b1723": "Inspect option",
-   "beb8ce04e6180e41": "Option {n} ✓",
-   "b7767bc7f6cb842f": "Your pick",
-@@ -2649,7 +2678,6 @@
-   "cc8cdd1ece34cd75": "Note",
-   "90d2d202109eff30": "보내는 중…",
-   "d2ef7b67aba6ebb5": "Send picks",
--  "d6ab8ee39c365328": "Couldn't load option {n}",
-   "15d4233c63395aa5": "Dismiss note sheet",
-   "4986198cc6aa0352": "Note for Q{n}",
-   "ac787be449bcdc32": "Batch has been sent. Notes are read-only.",
-@@ -4692,7 +4720,6 @@
-   "7917e738e8c3fd41": "{title}의 승인 요청 열기",
-   "54c8b8a3c6e6046b": "{title}의 질문 열기",
-   "715be2d41b9f1b72": "목표 재개",
--  "5d0c71caa8f328b0": "지우기",
-   "efe8657d62633cd4": "목표 지우기",
-   "cebceafe7ddc7d5d": "승인 피드백",
-   "0830bd81f19bb753": "첨부 파일이나 추가 컨텍스트 없이 승인 피드백을 보내세요.",
-@@ -5747,7 +5774,6 @@
-   "50b6f1a9a74ed187": "{mode} 모양",
-   "9dc52895a2561e0a": "색 구성표",
-   "d7bccc302862b538": "테마",
--  "aead644e2cf1233f": "모두 표시",
-   "f001fa7b329c8fbf": "성공한 항목 숨기기",
-   "ad208e3e32c85029": "모두 숨기기",
-   "3328503592789bed": "Zen",
+   "4bcfa3b976a421cf": "사이드 채팅",
+   "23be753133ae6950": "스레드",
+   "0001ae5846061bb6": "{machine}의 스레드",
 diff --git a/apps/mobile/src/i18n/translations/pt-BR.json b/apps/mobile/src/i18n/translations/pt-BR.json
-index 5a6fe1502ca99845bed3db1164f72e5e0f253368..b15fb4aa052b6fab29790601987587560c69bd85 100644
+index 5a6fe1502ca99845bed3db1164f72e5e0f253368..fc5c04da39d3a11dec2f6a4b1cc0db0c945f538f 100644
 --- a/apps/mobile/src/i18n/translations/pt-BR.json
 +++ b/apps/mobile/src/i18n/translations/pt-BR.json
-@@ -1838,6 +1838,7 @@
-   "b6e901ff18c9870c": "Não foi possível carregar este vídeo. Verifique a conexão e tente novamente.",
-   "846a81c1af70b4d6": "Não foi possível abrir o vídeo",
-   "3546993db5f4884d": "Não foi possível carregar ou reproduzir este vídeo. Verifique a conexão ou toque e segure o vídeo para salvar ou compartilhar o original.",
+@@ -1,4 +1,30 @@
+ {
 +  "adb5e112c1f39cdc": "Notifications, {count} unread",
-   "d7b190749dba3db4": "Falha ao ler as permissões de notificação.",
-   "773cbfec641ff5aa": "Falha ao solicitar as permissões de notificação.",
-   "2f43856cab225c65": "Alertas de agentes",
-@@ -2606,6 +2607,33 @@
-   "1e726fbe61076269": "Alargar painel",
-   "4af8c6ef39e00592": "Estreitar painel",
-   "54940a3e03ca7fc7": "{width} pontos de largura",
 +  "dd52ffa80d5eff97": "Thread completed",
 +  "fd1316b1f627872b": "Approval needed",
 +  "a3178769f8308cbc": "Thread failed",
@@ -2664,7 +2397,6 @@ index 5a6fe1502ca99845bed3db1164f72e5e0f253368..b15fb4aa052b6fab2979060198758756
 +  "df8cec3d87f13f5f": "Mark all read",
 +  "737f8ca94c376680": "Read all",
 +  "ce4ddc84d2146f5a": "Clear all",
-+  "5d0c71caa8f328b0": "Limpar",
 +  "5473a000cf549725": "Close notifications",
 +  "a0595175abd21469": "All ({count})",
 +  "37082f014a64b712": "Unread ({count})",
@@ -2673,62 +2405,20 @@ index 5a6fe1502ca99845bed3db1164f72e5e0f253368..b15fb4aa052b6fab2979060198758756
 +  "5c8355c1b8581221": "All caught up",
 +  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
 +  "edc92d6eeca81785": "No notifications match this filter.",
-+  "aead644e2cf1233f": "Mostrar tudo",
 +  "5717fb8ba7e64068": "Today",
 +  "978ef7f2bcbed965": "Earlier",
 +  "f347f040b1e260a3": "Cleared all notifications",
 +  "98967be3fed274c4": "Notification dismissed",
-   "eb287395a09cd288": "Enviar traces de conexão",
-   "cba35505b38435d8": "Loading picks…",
-   "79a64375b97137f2": "Couldn't open picks batch",
-@@ -2628,6 +2656,7 @@
-   "b1b063c39a0ade40": "Toggle Detail Loupe",
-   "47d207cee1d48f6f": "Loupe",
-   "54e45777c8fe1bf7": "See option {n} before picking",
-+  "d6ab8ee39c365328": "Couldn't load option {n}",
-   "1f49f2de033b1723": "Inspect option",
-   "beb8ce04e6180e41": "Option {n} ✓",
-   "b7767bc7f6cb842f": "Your pick",
-@@ -2648,7 +2677,6 @@
-   "cc8cdd1ece34cd75": "Note",
-   "90d2d202109eff30": "Enviando…",
-   "d2ef7b67aba6ebb5": "Send picks",
--  "d6ab8ee39c365328": "Couldn't load option {n}",
-   "15d4233c63395aa5": "Dismiss note sheet",
-   "4986198cc6aa0352": "Note for Q{n}",
-   "ac787be449bcdc32": "Batch has been sent. Notes are read-only.",
-@@ -4708,7 +4736,6 @@
-   "7917e738e8c3fd41": "Abrir aprovação de {title}",
-   "54c8b8a3c6e6046b": "Abrir pergunta de {title}",
-   "715be2d41b9f1b72": "Retomar meta",
--  "5d0c71caa8f328b0": "Limpar",
-   "efe8657d62633cd4": "Limpar meta",
-   "cebceafe7ddc7d5d": "Feedback da aprovação",
-   "0830bd81f19bb753": "Envie o feedback da aprovação sem anexos nem contexto adicional.",
-@@ -5763,7 +5790,6 @@
-   "50b6f1a9a74ed187": "Aparência {mode}",
-   "9dc52895a2561e0a": "Esquema de cores",
-   "d7bccc302862b538": "Temas",
--  "aead644e2cf1233f": "Mostrar tudo",
-   "f001fa7b329c8fbf": "Ocultar bem-sucedidas",
-   "ad208e3e32c85029": "Ocultar todas",
-   "3328503592789bed": "Zen",
+   "4bcfa3b976a421cf": "Chat paralelo",
+   "23be753133ae6950": "Thread",
+   "0001ae5846061bb6": "Thread em {machine}",
 diff --git a/apps/mobile/src/i18n/translations/ru.json b/apps/mobile/src/i18n/translations/ru.json
-index e266df72690df21951294ac858f79347c555fd3d..635e7c42b9d0ced5eb7115994e0f1a473b578feb 100644
+index e266df72690df21951294ac858f79347c555fd3d..ff8d8753a720676cb81e5455b09496301f817cb7 100644
 --- a/apps/mobile/src/i18n/translations/ru.json
 +++ b/apps/mobile/src/i18n/translations/ru.json
-@@ -1838,6 +1838,7 @@
-   "b6e901ff18c9870c": "Не удалось загрузить это видео. Проверьте подключение и попробуйте ещё раз.",
-   "846a81c1af70b4d6": "Не удалось открыть видео",
-   "3546993db5f4884d": "Это видео не удалось загрузить или воспроизвести. Проверьте подключение или нажмите и удерживайте видео, чтобы сохранить оригинал или поделиться им.",
+@@ -1,4 +1,30 @@
+ {
 +  "adb5e112c1f39cdc": "Notifications, {count} unread",
-   "d7b190749dba3db4": "Не удалось прочитать разрешения на уведомления.",
-   "773cbfec641ff5aa": "Не удалось запросить разрешения на уведомления.",
-   "2f43856cab225c65": "Оповещения агентов",
-@@ -2658,6 +2659,33 @@
-   "1e726fbe61076269": "Сделать панель шире",
-   "4af8c6ef39e00592": "Сделать панель уже",
-   "54940a3e03ca7fc7": "Ширина {width} pt",
 +  "dd52ffa80d5eff97": "Thread completed",
 +  "fd1316b1f627872b": "Approval needed",
 +  "a3178769f8308cbc": "Thread failed",
@@ -2742,7 +2432,6 @@ index e266df72690df21951294ac858f79347c555fd3d..635e7c42b9d0ced5eb7115994e0f1a47
 +  "df8cec3d87f13f5f": "Mark all read",
 +  "737f8ca94c376680": "Read all",
 +  "ce4ddc84d2146f5a": "Clear all",
-+  "5d0c71caa8f328b0": "Очистить",
 +  "5473a000cf549725": "Close notifications",
 +  "a0595175abd21469": "All ({count})",
 +  "37082f014a64b712": "Unread ({count})",
@@ -2751,62 +2440,20 @@ index e266df72690df21951294ac858f79347c555fd3d..635e7c42b9d0ced5eb7115994e0f1a47
 +  "5c8355c1b8581221": "All caught up",
 +  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
 +  "edc92d6eeca81785": "No notifications match this filter.",
-+  "aead644e2cf1233f": "Показать все",
 +  "5717fb8ba7e64068": "Today",
 +  "978ef7f2bcbed965": "Earlier",
 +  "f347f040b1e260a3": "Cleared all notifications",
 +  "98967be3fed274c4": "Notification dismissed",
-   "eb287395a09cd288": "Отправлять трассировки подключения",
-   "cba35505b38435d8": "Loading picks…",
-   "79a64375b97137f2": "Couldn't open picks batch",
-@@ -2680,6 +2708,7 @@
-   "b1b063c39a0ade40": "Toggle Detail Loupe",
-   "47d207cee1d48f6f": "Loupe",
-   "54e45777c8fe1bf7": "See option {n} before picking",
-+  "d6ab8ee39c365328": "Couldn't load option {n}",
-   "1f49f2de033b1723": "Inspect option",
-   "beb8ce04e6180e41": "Option {n} ✓",
-   "b7767bc7f6cb842f": "Your pick",
-@@ -2700,7 +2729,6 @@
-   "cc8cdd1ece34cd75": "Note",
-   "90d2d202109eff30": "Отправка…",
-   "d2ef7b67aba6ebb5": "Send picks",
--  "d6ab8ee39c365328": "Couldn't load option {n}",
-   "15d4233c63395aa5": "Dismiss note sheet",
-   "4986198cc6aa0352": "Note for Q{n}",
-   "ac787be449bcdc32": "Batch has been sent. Notes are read-only.",
-@@ -4786,7 +4814,6 @@
-   "7917e738e8c3fd41": "Открыть запрос подтверждения из {title}",
-   "54c8b8a3c6e6046b": "Открыть вопрос из {title}",
-   "715be2d41b9f1b72": "Возобновить цель",
--  "5d0c71caa8f328b0": "Очистить",
-   "efe8657d62633cd4": "Очистить цель",
-   "cebceafe7ddc7d5d": "Отзыв на подтверждение",
-   "0830bd81f19bb753": "Отправьте отзыв на подтверждение без вложений и добавленного контекста.",
-@@ -5843,7 +5870,6 @@
-   "50b6f1a9a74ed187": "Оформление: {mode}",
-   "9dc52895a2561e0a": "Цветовая схема",
-   "d7bccc302862b538": "Темы",
--  "aead644e2cf1233f": "Показать все",
-   "f001fa7b329c8fbf": "Скрывать успешные",
-   "ad208e3e32c85029": "Скрывать все",
-   "3328503592789bed": "Дзен",
+   "4bcfa3b976a421cf": "Боковой чат",
+   "23be753133ae6950": "Тред",
+   "0001ae5846061bb6": "Тред на {machine}",
 diff --git a/apps/mobile/src/i18n/translations/sv.json b/apps/mobile/src/i18n/translations/sv.json
-index 51d4efa07c5d4d4f5c0c6d293c31079b8902b4ba..5b3ab5a3cce9471d01f708cf57399b60d15017cf 100644
+index 51d4efa07c5d4d4f5c0c6d293c31079b8902b4ba..11fa27d1a5cc1086424bcdb01a48127c657461b3 100644
 --- a/apps/mobile/src/i18n/translations/sv.json
 +++ b/apps/mobile/src/i18n/translations/sv.json
-@@ -1838,6 +1838,7 @@
-   "b6e901ff18c9870c": "Kunde inte läsa in videon. Kontrollera anslutningen och försök igen.",
-   "846a81c1af70b4d6": "Kunde inte öppna videon",
-   "3546993db5f4884d": "Videon kunde inte läsas in eller spelas upp. Kontrollera anslutningen, eller tryck och håll på videon för att spara eller dela originalet.",
+@@ -1,4 +1,30 @@
+ {
 +  "adb5e112c1f39cdc": "Notifications, {count} unread",
-   "d7b190749dba3db4": "Kunde inte läsa aviseringsbehörigheter.",
-   "773cbfec641ff5aa": "Kunde inte begära aviseringsbehörigheter.",
-   "2f43856cab225c65": "Agentaviseringar",
-@@ -2610,6 +2611,33 @@
-   "1e726fbe61076269": "Gör panelen bredare",
-   "4af8c6ef39e00592": "Gör panelen smalare",
-   "54940a3e03ca7fc7": "{width} punkter bred",
 +  "dd52ffa80d5eff97": "Thread completed",
 +  "fd1316b1f627872b": "Approval needed",
 +  "a3178769f8308cbc": "Thread failed",
@@ -2820,7 +2467,6 @@ index 51d4efa07c5d4d4f5c0c6d293c31079b8902b4ba..5b3ab5a3cce9471d01f708cf57399b60
 +  "df8cec3d87f13f5f": "Mark all read",
 +  "737f8ca94c376680": "Read all",
 +  "ce4ddc84d2146f5a": "Clear all",
-+  "5d0c71caa8f328b0": "Rensa",
 +  "5473a000cf549725": "Close notifications",
 +  "a0595175abd21469": "All ({count})",
 +  "37082f014a64b712": "Unread ({count})",
@@ -2829,62 +2475,20 @@ index 51d4efa07c5d4d4f5c0c6d293c31079b8902b4ba..5b3ab5a3cce9471d01f708cf57399b60
 +  "5c8355c1b8581221": "All caught up",
 +  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
 +  "edc92d6eeca81785": "No notifications match this filter.",
-+  "aead644e2cf1233f": "Visa alla",
 +  "5717fb8ba7e64068": "Today",
 +  "978ef7f2bcbed965": "Earlier",
 +  "f347f040b1e260a3": "Cleared all notifications",
 +  "98967be3fed274c4": "Notification dismissed",
-   "eb287395a09cd288": "Skicka anslutningsspårningar",
-   "cba35505b38435d8": "Loading picks…",
-   "79a64375b97137f2": "Couldn't open picks batch",
-@@ -2632,6 +2660,7 @@
-   "b1b063c39a0ade40": "Toggle Detail Loupe",
-   "47d207cee1d48f6f": "Loupe",
-   "54e45777c8fe1bf7": "See option {n} before picking",
-+  "d6ab8ee39c365328": "Couldn't load option {n}",
-   "1f49f2de033b1723": "Inspect option",
-   "beb8ce04e6180e41": "Option {n} ✓",
-   "b7767bc7f6cb842f": "Your pick",
-@@ -2652,7 +2681,6 @@
-   "cc8cdd1ece34cd75": "Note",
-   "90d2d202109eff30": "Skickar…",
-   "d2ef7b67aba6ebb5": "Send picks",
--  "d6ab8ee39c365328": "Couldn't load option {n}",
-   "15d4233c63395aa5": "Dismiss note sheet",
-   "4986198cc6aa0352": "Note for Q{n}",
-   "ac787be449bcdc32": "Batch has been sent. Notes are read-only.",
-@@ -4714,7 +4742,6 @@
-   "7917e738e8c3fd41": "Öppna godkännande från {title}",
-   "54c8b8a3c6e6046b": "Öppna fråga från {title}",
-   "715be2d41b9f1b72": "Återuppta mål",
--  "5d0c71caa8f328b0": "Rensa",
-   "efe8657d62633cd4": "Rensa mål",
-   "cebceafe7ddc7d5d": "Feedback på godkännande",
-   "0830bd81f19bb753": "Skicka feedback om godkännandet utan bilagor eller tillagd kontext.",
-@@ -5769,7 +5796,6 @@
-   "50b6f1a9a74ed187": "Utseende {mode}",
-   "9dc52895a2561e0a": "Färgschema",
-   "d7bccc302862b538": "Teman",
--  "aead644e2cf1233f": "Visa alla",
-   "f001fa7b329c8fbf": "Dölj lyckade",
-   "ad208e3e32c85029": "Dölj alla",
-   "3328503592789bed": "Zen",
+   "4bcfa3b976a421cf": "Sidochatt",
+   "23be753133ae6950": "Tråd",
+   "0001ae5846061bb6": "Tråd på {machine}",
 diff --git a/apps/mobile/src/i18n/translations/zh.json b/apps/mobile/src/i18n/translations/zh.json
-index b593db6fc1f2c8f604895c86e143c865b2524515..400ff6bae53d3316c5ac5284755df2d6afc5be7c 100644
+index b593db6fc1f2c8f604895c86e143c865b2524515..860dfc28251215441d2719d470ad1b572d1a0acd 100644
 --- a/apps/mobile/src/i18n/translations/zh.json
 +++ b/apps/mobile/src/i18n/translations/zh.json
-@@ -1839,6 +1839,7 @@
-   "b6e901ff18c9870c": "无法加载此视频。请检查连接后重试。",
-   "846a81c1af70b4d6": "无法打开视频",
-   "3546993db5f4884d": "无法加载或播放此视频。请检查连接，或长按视频以保存或分享原始文件。",
+@@ -1,4 +1,30 @@
+ {
 +  "adb5e112c1f39cdc": "Notifications, {count} unread",
-   "d7b190749dba3db4": "无法读取通知权限。",
-   "773cbfec641ff5aa": "无法请求通知权限。",
-   "2f43856cab225c65": "智能体提醒",
-@@ -2607,6 +2608,33 @@
-   "1e726fbe61076269": "加宽窗格",
-   "4af8c6ef39e00592": "缩窄窗格",
-   "54940a3e03ca7fc7": "宽 {width} 点",
 +  "dd52ffa80d5eff97": "Thread completed",
 +  "fd1316b1f627872b": "Approval needed",
 +  "a3178769f8308cbc": "Thread failed",
@@ -2898,7 +2502,6 @@ index b593db6fc1f2c8f604895c86e143c865b2524515..400ff6bae53d3316c5ac5284755df2d6
 +  "df8cec3d87f13f5f": "Mark all read",
 +  "737f8ca94c376680": "Read all",
 +  "ce4ddc84d2146f5a": "Clear all",
-+  "5d0c71caa8f328b0": "清除",
 +  "5473a000cf549725": "Close notifications",
 +  "a0595175abd21469": "All ({count})",
 +  "37082f014a64b712": "Unread ({count})",
@@ -2907,46 +2510,13 @@ index b593db6fc1f2c8f604895c86e143c865b2524515..400ff6bae53d3316c5ac5284755df2d6
 +  "5c8355c1b8581221": "All caught up",
 +  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
 +  "edc92d6eeca81785": "No notifications match this filter.",
-+  "aead644e2cf1233f": "全部显示",
 +  "5717fb8ba7e64068": "Today",
 +  "978ef7f2bcbed965": "Earlier",
 +  "f347f040b1e260a3": "Cleared all notifications",
 +  "98967be3fed274c4": "Notification dismissed",
-   "eb287395a09cd288": "发送连接追踪",
-   "cba35505b38435d8": "Loading picks…",
-   "79a64375b97137f2": "Couldn't open picks batch",
-@@ -2629,6 +2657,7 @@
-   "b1b063c39a0ade40": "Toggle Detail Loupe",
-   "47d207cee1d48f6f": "Loupe",
-   "54e45777c8fe1bf7": "See option {n} before picking",
-+  "d6ab8ee39c365328": "Couldn't load option {n}",
-   "1f49f2de033b1723": "Inspect option",
-   "beb8ce04e6180e41": "Option {n} ✓",
-   "b7767bc7f6cb842f": "Your pick",
-@@ -2649,7 +2678,6 @@
-   "cc8cdd1ece34cd75": "Note",
-   "90d2d202109eff30": "正在发送…",
-   "d2ef7b67aba6ebb5": "Send picks",
--  "d6ab8ee39c365328": "Couldn't load option {n}",
-   "15d4233c63395aa5": "Dismiss note sheet",
-   "4986198cc6aa0352": "Note for Q{n}",
-   "ac787be449bcdc32": "Batch has been sent. Notes are read-only.",
-@@ -4696,7 +4724,6 @@
-   "7917e738e8c3fd41": "打开来自 {title} 的批准请求",
-   "54c8b8a3c6e6046b": "打开来自 {title} 的问题",
-   "715be2d41b9f1b72": "恢复目标",
--  "5d0c71caa8f328b0": "清除",
-   "efe8657d62633cd4": "清除目标",
-   "cebceafe7ddc7d5d": "批准反馈",
-   "0830bd81f19bb753": "发送审批反馈时请不要带附件或额外上下文。",
-@@ -5750,7 +5777,6 @@
-   "50b6f1a9a74ed187": "{mode} 外观",
-   "9dc52895a2561e0a": "配色模式",
-   "d7bccc302862b538": "主题",
--  "aead644e2cf1233f": "全部显示",
-   "f001fa7b329c8fbf": "隐藏成功的调用",
-   "ad208e3e32c85029": "全部隐藏",
-   "3328503592789bed": "专注模式",
+   "4bcfa3b976a421cf": "侧聊",
+   "23be753133ae6950": "会话",
+   "0001ae5846061bb6": "{machine} 上的会话",
 diff --git a/apps/web/src/appInit.tsx b/apps/web/src/appInit.tsx
 index df7cd77df41150627f937ffc4657a18a7d21788a..9395fceb9f09d988cdcb0ea21e8c58523d5f71b8 100644
 --- a/apps/web/src/appInit.tsx
