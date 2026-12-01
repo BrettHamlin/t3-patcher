@@ -15,7 +15,7 @@ index 0000000000000000000000000000000000000000..c699fb65c9d9f6c1adf141b02c91eb81
 +        android:pathData="M12,22C13.1,22 14,21.1 14,20H10C10,21.1 10.9,22 12,22ZM18,16V11C18,7.93 16.37,5.36 13.5,4.68V4C13.5,3.17 12.83,2.5 12,2.5C11.17,2.5 10.5,3.17 10.5,4V4.68C7.64,5.36 6,7.92 6,11V16L4,18V19H20V18L18,16ZM16,17H8V11C8,8.52 9.51,6.5 12,6.5C14.49,6.5 16,8.52 16,11V17Z" />
 +</vector>
 diff --git a/apps/mobile/modules/t3-native-controls/android/src/main/java/expo/modules/t3nativecontrols/T3WorkspaceNavigationModule.kt b/apps/mobile/modules/t3-native-controls/android/src/main/java/expo/modules/t3nativecontrols/T3WorkspaceNavigationModule.kt
-index ad87f2f745cbbcb41f96471cea74aea0abbf0fb0..6fb258f49199a18c3689ff121a4141697ae58c7c 100644
+index ad87f2f745cbbcb41f96471cea74aea0abbf0fb0..f4ccae2a5345510cd225b87411728d40139e94d8 100644
 --- a/apps/mobile/modules/t3-native-controls/android/src/main/java/expo/modules/t3nativecontrols/T3WorkspaceNavigationModule.kt
 +++ b/apps/mobile/modules/t3-native-controls/android/src/main/java/expo/modules/t3nativecontrols/T3WorkspaceNavigationModule.kt
 @@ -124,7 +124,16 @@ class T3WorkspaceNavigationModule : Module() {
@@ -65,9 +65,9 @@ index ad87f2f745cbbcb41f96471cea74aea0abbf0fb0..6fb258f49199a18c3689ff121a414169
        }
      }
    }
-@@ -425,6 +442,59 @@ class T3WorkspaceNavigationView(
+@@ -475,6 +492,59 @@ class T3WorkspaceNavigationView(
      }
-   }
+   )
  
 +  @Composable
 +  private fun notificationsRailItem(fraction: Float, onClick: () -> Unit) {
@@ -122,9 +122,9 @@ index ad87f2f745cbbcb41f96471cea74aea0abbf0fb0..6fb258f49199a18c3689ff121a414169
 +    }
 +  }
 +
-   private fun tabTitle(tab: String) = tabTitles[tab] ?: when (tab) {
-     "threads" -> "Chats"
-     "picks" -> "Picks"
+   private companion object {
+     // Material's 80dp compact rail, minus 8dp: still a 48dp touch target with 12dp margins.
+     val RAIL_WIDTH = 72.dp
 diff --git a/apps/mobile/modules/t3-native-controls/android/src/main/res/drawable/t3_notifications.xml b/apps/mobile/modules/t3-native-controls/android/src/main/res/drawable/t3_notifications.xml
 new file mode 100644
 index 0000000000000000000000000000000000000000..b14d527175794d0d51532f5e26e0d54c02d1497c
