@@ -1915,6 +1915,1061 @@ index 5b55b3638ed5a8fcc78c71e18fa282a17e7d2a81..a39a94deaceab2211eee2b096fc29a42
      getState: Effect.die("unexpected getState"),
      isActionActive: Effect.succeed(false),
      isInstallActive: Effect.succeed(false),
+diff --git a/apps/mobile/app.config.ts b/apps/mobile/app.config.ts
+index 2a9fcfe5d7be8b6c96f09262ab9403d2ff23dee4..2fd0a3df280d3c6829abeb518825454bd1b20dad 100644
+--- a/apps/mobile/app.config.ts
++++ b/apps/mobile/app.config.ts
+@@ -301,6 +301,9 @@ const config: ExpoConfig = {
+   android: {
+     icon: variant.assets.appIcon,
+     package: variant.androidPackage,
++    ...(parsePositiveInteger(process.env.T3CODE_ANDROID_VERSION_CODE) !== undefined
++      ? { versionCode: parsePositiveInteger(process.env.T3CODE_ANDROID_VERSION_CODE) }
++      : {}),
+     ...(repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE
+       ? { googleServicesFile: repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE }
+       : {}),
+@@ -495,6 +498,11 @@ const config: ExpoConfig = {
+       projectId: "d763fcb8-d37c-41ea-a773-b54a0ab4a454",
+       observe: { endpointUrl: observeEndpointUrl },
+     },
++    androidSelfUpdate: {
++      manifestUrl:
++        process.env.T3CODE_ANDROID_UPDATE_MANIFEST_URL?.trim() ||
++        "https://github.com/BrettHamlin/t3-patcher/releases/download/android-latest/android-release.json",
++    },
+   },
+   owner: "pingdotgg",
+   experiments: {
+@@ -503,4 +511,12 @@ const config: ExpoConfig = {
+   },
+ };
+ 
++function parsePositiveInteger(value: string | undefined): number | undefined {
++  if (!value) return undefined;
++  const trimmed = value.trim();
++  if (!/^\d+$/.test(trimmed)) return undefined;
++  const parsed = Number.parseInt(trimmed, 10);
++  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
++}
++
+ export default config;
+diff --git a/apps/mobile/modules/t3-apk-updater/android/build.gradle b/apps/mobile/modules/t3-apk-updater/android/build.gradle
+new file mode 100644
+index 0000000000000000000000000000000000000000..7c16e1a96d2d70ec630bc402e6e144a79a1b6fb8
+--- /dev/null
++++ b/apps/mobile/modules/t3-apk-updater/android/build.gradle
+@@ -0,0 +1,19 @@
++plugins {
++  id 'com.android.library'
++  id 'expo-module-gradle-plugin'
++}
++
++group = 'com.t3tools.apkupdater'
++version = '0.0.0'
++
++android {
++  namespace 'expo.modules.t3apkupdater'
++  defaultConfig {
++    versionCode 1
++    versionName '0.0.0'
++  }
++}
++
++dependencies {
++  implementation 'androidx.core:core:1.17.0'
++}
+diff --git a/apps/mobile/modules/t3-apk-updater/android/src/main/AndroidManifest.xml b/apps/mobile/modules/t3-apk-updater/android/src/main/AndroidManifest.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..ec186ad68e3cc14541599f1e0ef17258df75975e
+--- /dev/null
++++ b/apps/mobile/modules/t3-apk-updater/android/src/main/AndroidManifest.xml
+@@ -0,0 +1,14 @@
++<manifest xmlns:android="http://schemas.android.com/apk/res/android">
++  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
++  <application>
++    <provider
++      android:name="androidx.core.content.FileProvider"
++      android:authorities="${applicationId}.t3apkupdater.fileprovider"
++      android:exported="false"
++      android:grantUriPermissions="true">
++      <meta-data
++        android:name="android.support.FILE_PROVIDER_PATHS"
++        android:resource="@xml/t3_apk_updater_paths" />
++    </provider>
++  </application>
++</manifest>
+diff --git a/apps/mobile/modules/t3-apk-updater/android/src/main/java/expo/modules/t3apkupdater/T3ApkUpdaterModule.kt b/apps/mobile/modules/t3-apk-updater/android/src/main/java/expo/modules/t3apkupdater/T3ApkUpdaterModule.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..0b24aec9784c48efc2a3f6d5d971344bf657408b
+--- /dev/null
++++ b/apps/mobile/modules/t3-apk-updater/android/src/main/java/expo/modules/t3apkupdater/T3ApkUpdaterModule.kt
+@@ -0,0 +1,177 @@
++package expo.modules.t3apkupdater
++
++import android.content.ActivityNotFoundException
++import android.content.Intent
++import android.net.Uri
++import android.os.Build
++import android.os.SystemClock
++import android.provider.Settings
++import androidx.core.content.FileProvider
++import expo.modules.kotlin.Promise
++import expo.modules.kotlin.modules.Module
++import expo.modules.kotlin.modules.ModuleDefinition
++import java.io.File
++import java.io.FileOutputStream
++import java.io.IOException
++import java.net.HttpURLConnection
++import java.net.URL
++import java.security.MessageDigest
++import java.util.concurrent.Executors
++
++private const val MAX_REDIRECTS = 10
++private const val CONNECT_TIMEOUT_MS = 20_000
++private const val READ_TIMEOUT_MS = 60_000
++private const val PROGRESS_INTERVAL_MS = 120L
++
++class T3ApkUpdaterModule : Module() {
++  private val downloadExecutor = Executors.newSingleThreadExecutor()
++
++  override fun definition() = ModuleDefinition {
++    Name("T3ApkUpdater")
++
++    Events("onDownloadProgress")
++
++    Function("canRequestPackageInstalls") {
++      val context = appContext.reactContext ?: return@Function false
++      Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
++        context.packageManager.canRequestPackageInstalls()
++    }
++
++    Function("openUnknownSourcesSettings") {
++      val context = appContext.reactContext ?: return@Function false
++      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return@Function true
++      try {
++        val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
++          data = Uri.parse("package:${context.packageName}")
++          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
++        }
++        context.startActivity(intent)
++        true
++      } catch (_: ActivityNotFoundException) {
++        false
++      }
++    }
++
++    AsyncFunction("downloadApk") { url: String, expectedSha256: String?, promise: Promise ->
++      val context = appContext.reactContext
++      if (context == null) {
++        promise.reject("E_NO_CONTEXT", "Android context is unavailable.", null)
++        return@AsyncFunction
++      }
++      downloadExecutor.execute {
++        val updatesDir = File(context.cacheDir, "t3-updates").apply { mkdirs() }
++        val partFile = File(updatesDir, "update.apk.part")
++        val finalFile = File(updatesDir, "update.apk")
++        var connection: HttpURLConnection? = null
++        try {
++          connection = openFollowingRedirects(url)
++          val statusCode = connection.responseCode
++          if (statusCode !in 200..299) {
++            throw IOException("Download failed with HTTP $statusCode.")
++          }
++          val totalBytes = connection.contentLengthLong
++          val digest = MessageDigest.getInstance("SHA-256")
++          var downloadedBytes = 0L
++          var lastEmitMs = 0L
++
++          connection.inputStream.use { input ->
++            FileOutputStream(partFile).use { output ->
++              val buffer = ByteArray(64 * 1024)
++              while (true) {
++                val read = input.read(buffer)
++                if (read <= 0) break
++                output.write(buffer, 0, read)
++                digest.update(buffer, 0, read)
++                downloadedBytes += read
++                val now = SystemClock.elapsedRealtime()
++                if (now - lastEmitMs >= PROGRESS_INTERVAL_MS) {
++                  lastEmitMs = now
++                  emitProgress(downloadedBytes, totalBytes)
++                }
++              }
++              output.fd.sync()
++            }
++          }
++          emitProgress(downloadedBytes, if (totalBytes > 0) totalBytes else downloadedBytes)
++
++          val normalizedExpected = expectedSha256?.trim()?.lowercase().orEmpty()
++          if (normalizedExpected.isNotEmpty()) {
++            val actualSha256 = digest.digest().joinToString("") { "%02x".format(it) }
++            if (actualSha256 != normalizedExpected) {
++              partFile.delete()
++              throw IOException("Downloaded APK checksum mismatch.")
++            }
++          }
++
++          if (finalFile.exists()) finalFile.delete()
++          if (!partFile.renameTo(finalFile)) {
++            throw IOException("Could not finalize downloaded APK.")
++          }
++          promise.resolve(finalFile.absolutePath)
++        } catch (error: Exception) {
++          partFile.delete()
++          promise.reject("E_DOWNLOAD_FAILED", error.message ?: "APK download failed.", error)
++        } finally {
++          connection?.disconnect()
++        }
++      }
++    }
++
++    Function("installApk") { filePath: String ->
++      val context = appContext.reactContext ?: return@Function false
++      val apkFile = File(filePath)
++      if (!apkFile.exists()) return@Function false
++      val uri = FileProvider.getUriForFile(
++        context,
++        "${context.packageName}.t3apkupdater.fileprovider",
++        apkFile,
++      )
++      val intent = Intent(Intent.ACTION_VIEW).apply {
++        setDataAndType(uri, "application/vnd.android.package-archive")
++        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
++        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
++      }
++      context.startActivity(intent)
++      true
++    }
++  }
++
++  private fun emitProgress(downloadedBytes: Long, totalBytes: Long) {
++    val progress =
++      if (totalBytes > 0L) (downloadedBytes.toDouble() / totalBytes.toDouble()).coerceIn(0.0, 1.0)
++      else -1.0
++    sendEvent(
++      "onDownloadProgress",
++      mapOf(
++        "downloadedBytes" to downloadedBytes.toDouble(),
++        "totalBytes" to totalBytes.toDouble(),
++        "progress" to progress,
++      ),
++    )
++  }
++
++  private fun openFollowingRedirects(initialUrl: String): HttpURLConnection {
++    var currentUrl = initialUrl
++    repeat(MAX_REDIRECTS) {
++      val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
++        instanceFollowRedirects = false
++        connectTimeout = CONNECT_TIMEOUT_MS
++        readTimeout = READ_TIMEOUT_MS
++        requestMethod = "GET"
++        setRequestProperty("Accept", "application/octet-stream")
++      }
++      val code = conn.responseCode
++      if (code in setOf(301, 302, 303, 307, 308)) {
++        val location = conn.getHeaderField("Location")
++        conn.disconnect()
++        if (location.isNullOrBlank()) {
++          throw IOException("Redirect without Location header (HTTP $code).")
++        }
++        currentUrl = URL(URL(currentUrl), location).toString()
++      } else {
++        return conn
++      }
++    }
++    throw IOException("Too many redirects while downloading APK.")
++  }
++}
+diff --git a/apps/mobile/modules/t3-apk-updater/android/src/main/res/xml/t3_apk_updater_paths.xml b/apps/mobile/modules/t3-apk-updater/android/src/main/res/xml/t3_apk_updater_paths.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..9a438be89b8f63175e2b85a6ee34f77ce277708c
+--- /dev/null
++++ b/apps/mobile/modules/t3-apk-updater/android/src/main/res/xml/t3_apk_updater_paths.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<paths>
++  <cache-path name="t3_apk_updates" path="t3-updates/" />
++</paths>
+diff --git a/apps/mobile/modules/t3-apk-updater/expo-module.config.json b/apps/mobile/modules/t3-apk-updater/expo-module.config.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..0e6f029b006037d92561fb17e4ddbf2ed6dcd591
+--- /dev/null
++++ b/apps/mobile/modules/t3-apk-updater/expo-module.config.json
+@@ -0,0 +1,6 @@
++{
++  "platforms": ["android"],
++  "android": {
++    "modules": ["expo.modules.t3apkupdater.T3ApkUpdaterModule"]
++  }
++}
+diff --git a/apps/mobile/src/App.tsx b/apps/mobile/src/App.tsx
+index 7193fcb9b7af8312261575b1ec999b63fbef72b4..42877e1e5d66cd990e02cb1e1ddc15161c6c7e76 100644
+--- a/apps/mobile/src/App.tsx
++++ b/apps/mobile/src/App.tsx
+@@ -109,6 +109,7 @@ import {
+ import { pruneNewTaskFlowStates } from "./features/threads/new-task-flow-state";
+ import { pruneNewTaskBranchCheckouts } from "./features/threads/NewTaskDraftRouteScreen";
+ import { installAppUpdateChecks } from "./features/updates/app-updates";
++import { installAndroidApkUpdateChecks } from "./features/updates/android-apk-updater";
+ import { perfProbe } from "./features/development/perf-probe-hooks";
+ 
+ import "../global.css";
+@@ -217,6 +218,7 @@ const appServiceDisposers = [
+   installAgentNotificationNavigation(linkToAppPath),
+   installAppShortcuts(linkToAppPath),
+   installAppUpdateChecks(),
++  installAndroidApkUpdateChecks(),
+   installShowcaseCapture(rootPathnameFromState),
+ ];
+ disposeOnFoundationReplace(typeof module === "undefined" ? undefined : module.hot, () => {
+diff --git a/apps/mobile/src/features/settings/SettingsAboutRouteScreen.tsx b/apps/mobile/src/features/settings/SettingsAboutRouteScreen.tsx
+index a830583b3742c3efccb54ee3a10a38913d82b1fa..3f691d1a8096f125a8d20a62edf96d994515faba 100644
+--- a/apps/mobile/src/features/settings/SettingsAboutRouteScreen.tsx
++++ b/apps/mobile/src/features/settings/SettingsAboutRouteScreen.tsx
+@@ -17,6 +17,13 @@ import {
+   registerHiddenUpdateTap,
+   runAppUpdateCheck,
+ } from "../updates/app-updates";
++import {
++  checkForAndroidApkUpdate,
++  downloadAndInstallAndroidApk,
++  formatDownloadProgress,
++  isAndroidSelfUpdateSupported,
++  useAndroidApkUpdateSnapshot,
++} from "../updates/android-apk-updater";
+ import { SettingsRow } from "./components/SettingsRow";
+ import { SettingsSection } from "./components/SettingsSection";
+ import { SettingsScreen } from "./components/SettingsScreen";
+@@ -127,6 +134,39 @@ function AppSettingsSection() {
+     </View>
+   );
+ 
++  const apkUpdate = useAndroidApkUpdateSnapshot();
++  const androidSelfUpdateSupported = isAndroidSelfUpdateSupported();
++  const apkBusy =
++    apkUpdate.state === "checking" ||
++    apkUpdate.state === "downloading" ||
++    apkUpdate.state === "installing";
++
++  function handleAndroidApkUpdatePress() {
++    if (apkBusy) return;
++    if (apkUpdate.state === "available" && apkUpdate.available) {
++      void downloadAndInstallAndroidApk(apkUpdate.available, { showErrors: true });
++      return;
++    }
++    void checkForAndroidApkUpdate({ promptIfAvailable: true, showErrors: true });
++  }
++
++  const apkRowLabel =
++    apkUpdate.state === "available" && apkUpdate.available
++      ? `${gt("Update ready")} · ${apkUpdate.available.versionName}`
++      : gt("Update ready");
++  const apkRowStatus =
++    apkUpdate.state === "checking"
++      ? gt("Checking…")
++      : apkUpdate.state === "downloading"
++        ? formatDownloadProgress(apkUpdate.progress)
++        : apkUpdate.state === "installing"
++          ? gt("Install Now")
++          : apkUpdate.state === "available" && apkUpdate.available
++            ? `#${apkUpdate.available.versionCode}`
++            : apkUpdate.state === "current"
++              ? gt("Up to date")
++              : gt("Install Now");
++
+   return (
+     <SettingsSection title={gt("App", { $context: "settings section about this mobile app" })}>
+       <SettingsRow
+@@ -141,6 +181,25 @@ function AppSettingsSection() {
+         target="SettingsOpenSourceLicenses"
+       />
+       <SettingsRow icon="doc.text" label={gt("Legal")} fullScreenTarget="SettingsLegal" />
++      {androidSelfUpdateSupported ? (
++        <Pressable
++          accessibilityRole="button"
++          disabled={apkBusy}
++          onPress={handleAndroidApkUpdatePress}
++        >
++          <View className="flex-row items-center gap-4 p-4">
++            <SymbolView
++              name="arrow.down.circle"
++              size={22}
++              tintColorClassName="accent-icon"
++              type="monochrome"
++              weight="regular"
++            />
++            <Text className="flex-1 text-lg text-foreground">{apkRowLabel}</Text>
++            <Text className="text-sm text-foreground-muted">{apkRowStatus}</Text>
++          </View>
++        </Pressable>
++      ) : null}
+       {updateCheckAvailable ? (
+         <Pressable
+           accessibilityLabel={gt("Version {version}", { version: versionLabel })}
+diff --git a/apps/mobile/src/features/updates/android-apk-updater.test.ts b/apps/mobile/src/features/updates/android-apk-updater.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..98446b5abe62bcec4663b2650f74f108c2edffe6
+--- /dev/null
++++ b/apps/mobile/src/features/updates/android-apk-updater.test.ts
+@@ -0,0 +1,203 @@
++import { afterEach, describe, expect, it, vi } from "vite-plus/test";
++
++vi.mock("expo-application", () => ({
++  nativeBuildVersion: "100",
++}));
++
++vi.mock("expo-constants", () => ({
++  default: { expoConfig: { extra: {} } },
++}));
++
++vi.mock("expo", () => ({
++  requireOptionalNativeModule: () => null,
++}));
++
++vi.mock("react-native", () => ({
++  AppState: {
++    addEventListener: () => ({ remove: () => {} }),
++  },
++  Platform: { OS: "android" },
++}));
++
++vi.mock("gt-react-native", () => ({
++  msg: (value: string) => value,
++}));
++
++vi.mock("../../i18n/messages", () => ({
++  m: (value: string) => value,
++}));
++
++import {
++  type AndroidApkReleaseManifest,
++  type AndroidApkUpdaterNativeModule,
++  checkForAndroidApkUpdate,
++  downloadAndInstallAndroidApk,
++  formatDownloadProgress,
++  getAndroidApkUpdateSnapshot,
++  isAndroidApkUpdateNewer,
++  parseAndroidApkReleaseManifest,
++  parseInstalledVersionCode,
++  resetAndroidApkUpdateStateForTests,
++} from "./android-apk-updater";
++
++afterEach(() => {
++  resetAndroidApkUpdateStateForTests();
++});
++
++describe("android-apk-updater parsing and version comparison", () => {
++  it("parses valid manifests and rejects malformed or non-HTTPS ones", () => {
++    expect(
++      parseAndroidApkReleaseManifest({
++        versionCode: 29935001,
++        versionName: "0.1.13",
++        apkUrl:
++          "https://github.com/BrettHamlin/t3-patcher/releases/download/android-latest/t3-code-android.apk",
++        sha256: "ABCDEF0123456789",
++        notes: "Includes mobile notification center",
++      }),
++    ).toEqual({
++      versionCode: 29935001,
++      versionName: "0.1.13",
++      apkUrl:
++        "https://github.com/BrettHamlin/t3-patcher/releases/download/android-latest/t3-code-android.apk",
++      sha256: "abcdef0123456789",
++      notes: "Includes mobile notification center",
++    });
++
++    expect(
++      parseAndroidApkReleaseManifest({
++        versionCode: 10,
++        versionName: "0.1.13",
++        apkUrl: "http://insecure.example/app.apk",
++      }),
++    ).toBeNull();
++
++    expect(
++      parseAndroidApkReleaseManifest({
++        versionCode: 0,
++        versionName: "0.1.13",
++        apkUrl: "https://example.com/app.apk",
++      }),
++    ).toBeNull();
++  });
++
++  it("parses installed version codes and compares monotonically", () => {
++    expect(parseInstalledVersionCode("29935000")).toBe(29935000);
++    expect(parseInstalledVersionCode("abc")).toBe(0);
++    expect(parseInstalledVersionCode(null)).toBe(0);
++
++    const manifest: AndroidApkReleaseManifest = {
++      versionCode: 29935001,
++      versionName: "0.1.13",
++      apkUrl: "https://example.com/app.apk",
++    };
++    expect(isAndroidApkUpdateNewer(manifest, 29935000)).toBe(true);
++    expect(isAndroidApkUpdateNewer(manifest, 29935001)).toBe(false);
++    expect(isAndroidApkUpdateNewer(manifest, 29935002)).toBe(false);
++  });
++
++  it("formats download progress cleanly", () => {
++    expect(formatDownloadProgress(null)).toBe("Downloading…");
++    expect(formatDownloadProgress(0)).toBe("Downloading… 0%");
++    expect(formatDownloadProgress(0.424)).toBe("Downloading… 42%");
++    expect(formatDownloadProgress(1)).toBe("Downloading… 100%");
++  });
++});
++
++describe("android-apk-updater flow", () => {
++  function createNativeModule(
++    overrides: Partial<AndroidApkUpdaterNativeModule> = {},
++  ): AndroidApkUpdaterNativeModule {
++    return {
++      canRequestPackageInstalls: vi.fn(() => true),
++      openUnknownSourcesSettings: vi.fn(() => true),
++      downloadApk: vi.fn(async () => "/cache/t3-updates/update.apk"),
++      installApk: vi.fn(() => true),
++      ...overrides,
++    };
++  }
++
++  it("reports current when installed build is up to date", async () => {
++    const nativeModule = createNativeModule();
++    const result = await checkForAndroidApkUpdate({
++      deps: {
++        fetchManifest: async () => ({
++          versionCode: 100,
++          versionName: "0.1.13",
++          apkUrl: "https://example.com/app.apk",
++        }),
++        getInstalledVersionCode: () => 100,
++        getManifestUrl: () => "https://example.com/manifest.json",
++        getNativeModule: () => nativeModule,
++      },
++    });
++    expect(result).toBeNull();
++    expect(getAndroidApkUpdateSnapshot().state).toBe("current");
++  });
++
++  it("prompts, downloads with progress, and launches the installer when a newer build exists", async () => {
++    let emitProgress:
++      | ((event: { downloadedBytes: number; totalBytes: number; progress: number }) => void)
++      | undefined;
++    const nativeModule = createNativeModule({
++      addListener: (_event, listener) => {
++        emitProgress = listener;
++        return { remove: vi.fn() };
++      },
++      downloadApk: vi.fn(async () => {
++        emitProgress?.({ downloadedBytes: 50, totalBytes: 100, progress: 0.5 });
++        return "/cache/t3-updates/update.apk";
++      }),
++    });
++
++    const result = await checkForAndroidApkUpdate({
++      promptIfAvailable: true,
++      deps: {
++        fetchManifest: async () => ({
++          versionCode: 105,
++          versionName: "0.1.14",
++          apkUrl: "https://example.com/app.apk",
++          sha256: "deadbeef",
++        }),
++        getInstalledVersionCode: () => 100,
++        getManifestUrl: () => "https://example.com/manifest.json",
++        getNativeModule: () => nativeModule,
++        confirmUpdate: async () => true,
++        confirmUnknownSources: async () => false,
++        reportError: vi.fn(),
++      },
++    });
++
++    expect(result?.versionCode).toBe(105);
++    expect(nativeModule.downloadApk).toHaveBeenCalledWith(
++      "https://example.com/app.apk",
++      "deadbeef",
++    );
++    expect(nativeModule.installApk).toHaveBeenCalledWith("/cache/t3-updates/update.apk");
++  });
++
++  it("opens Android unknown sources settings when package install permission is not granted yet", async () => {
++    const nativeModule = createNativeModule({
++      canRequestPackageInstalls: vi.fn(() => false),
++    });
++
++    const installed = await downloadAndInstallAndroidApk(
++      {
++        versionCode: 105,
++        versionName: "0.1.14",
++        apkUrl: "https://example.com/app.apk",
++      },
++      {
++        deps: {
++          getNativeModule: () => nativeModule,
++          confirmUnknownSources: async () => true,
++          reportError: vi.fn(),
++        },
++      },
++    );
++
++    expect(installed).toBe(false);
++    expect(nativeModule.openUnknownSourcesSettings).toHaveBeenCalledTimes(1);
++    expect(nativeModule.downloadApk).not.toHaveBeenCalled();
++  });
++});
+diff --git a/apps/mobile/src/features/updates/android-apk-updater.ts b/apps/mobile/src/features/updates/android-apk-updater.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..5b8fe239a4f6a0f5c20a8af9c855332dc59cf918
+--- /dev/null
++++ b/apps/mobile/src/features/updates/android-apk-updater.ts
+@@ -0,0 +1,447 @@
++import * as Application from "expo-application";
++import Constants from "expo-constants";
++import { requireOptionalNativeModule } from "expo";
++import { msg } from "gt-react-native";
++import { useSyncExternalStore } from "react";
++import { AppState, Platform } from "react-native";
++
++import { m } from "../../i18n/messages";
++
++export const DEFAULT_ANDROID_UPDATE_MANIFEST_URL =
++  "https://github.com/BrettHamlin/t3-patcher/releases/download/android-latest/android-release.json";
++
++export interface AndroidApkReleaseManifest {
++  readonly versionCode: number;
++  readonly versionName: string;
++  readonly apkUrl: string;
++  readonly sha256?: string;
++  readonly notes?: string;
++  readonly publishedAt?: string;
++}
++
++export type AndroidApkUpdateState =
++  | "idle"
++  | "checking"
++  | "available"
++  | "downloading"
++  | "installing"
++  | "current";
++
++export interface AndroidApkUpdateSnapshot {
++  readonly state: AndroidApkUpdateState;
++  readonly available: AndroidApkReleaseManifest | null;
++  readonly progress: number | null;
++  readonly error: string | null;
++}
++
++export interface AndroidApkUpdaterNativeModule {
++  canRequestPackageInstalls(): boolean;
++  openUnknownSourcesSettings(): boolean;
++  downloadApk(url: string, expectedSha256: string | null): Promise<string>;
++  installApk(filePath: string): boolean;
++  addListener?: (
++    eventName: "onDownloadProgress",
++    listener: (event: {
++      readonly downloadedBytes: number;
++      readonly totalBytes: number;
++      readonly progress: number;
++    }) => void,
++  ) => { remove(): void };
++}
++
++export interface AndroidApkUpdateDeps {
++  readonly fetchManifest: (url: string) => Promise<unknown>;
++  readonly getInstalledVersionCode: () => number;
++  readonly getManifestUrl: () => string | null;
++  readonly getNativeModule: () => AndroidApkUpdaterNativeModule | null;
++  readonly confirmUpdate: (manifest: AndroidApkReleaseManifest) => Promise<boolean>;
++  readonly confirmUnknownSources: () => Promise<boolean>;
++  readonly reportError: (message: string) => void;
++}
++
++const FOREGROUND_RECHECK_AFTER_MS = 15 * 60 * 1000;
++const STARTUP_CHECK_DELAY_MS = 2_000;
++
++let snapshot: AndroidApkUpdateSnapshot = {
++  state: "idle",
++  available: null,
++  progress: null,
++  error: null,
++};
++const listeners = new Set<() => void>();
++const promptedVersionCodes = new Set<number>();
++let checkInFlight: Promise<AndroidApkReleaseManifest | null> | null = null;
++let downloadInFlight: Promise<boolean> | null = null;
++
++function setSnapshot(next: AndroidApkUpdateSnapshot): void {
++  snapshot = next;
++  for (const listener of Array.from(listeners)) {
++    listener();
++  }
++}
++
++export function getAndroidApkUpdateSnapshot(): AndroidApkUpdateSnapshot {
++  return snapshot;
++}
++
++export function subscribeAndroidApkUpdateSnapshot(listener: () => void): () => void {
++  listeners.add(listener);
++  return () => {
++    listeners.delete(listener);
++  };
++}
++
++export function useAndroidApkUpdateSnapshot(): AndroidApkUpdateSnapshot {
++  return useSyncExternalStore(
++    subscribeAndroidApkUpdateSnapshot,
++    getAndroidApkUpdateSnapshot,
++    getAndroidApkUpdateSnapshot,
++  );
++}
++
++export function parseInstalledVersionCode(value: string | null | undefined): number {
++  if (!value) return 0;
++  const trimmed = value.trim();
++  if (!/^\d+$/.test(trimmed)) return 0;
++  const parsed = Number.parseInt(trimmed, 10);
++  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 0;
++}
++
++export function parseAndroidApkReleaseManifest(value: unknown): AndroidApkReleaseManifest | null {
++  if (typeof value !== "object" || value === null) return null;
++  const record = value as Record<string, unknown>;
++  const versionCode = record.versionCode;
++  const versionName = record.versionName;
++  const apkUrl = record.apkUrl;
++  if (
++    typeof versionCode !== "number" ||
++    !Number.isInteger(versionCode) ||
++    versionCode <= 0 ||
++    typeof versionName !== "string" ||
++    versionName.trim().length === 0 ||
++    typeof apkUrl !== "string" ||
++    !apkUrl.startsWith("https://")
++  ) {
++    return null;
++  }
++  const sha256 =
++    typeof record.sha256 === "string" && record.sha256.trim().length > 0
++      ? record.sha256.trim().toLowerCase()
++      : undefined;
++  const notes =
++    typeof record.notes === "string" && record.notes.trim().length > 0
++      ? record.notes.trim()
++      : undefined;
++  const publishedAt =
++    typeof record.publishedAt === "string" && record.publishedAt.trim().length > 0
++      ? record.publishedAt.trim()
++      : undefined;
++
++  return {
++    versionCode,
++    versionName: versionName.trim(),
++    apkUrl: apkUrl.trim(),
++    ...(sha256 ? { sha256 } : {}),
++    ...(notes ? { notes } : {}),
++    ...(publishedAt ? { publishedAt } : {}),
++  };
++}
++
++export function isAndroidApkUpdateNewer(
++  manifest: AndroidApkReleaseManifest,
++  installedVersionCode: number,
++): boolean {
++  return manifest.versionCode > installedVersionCode;
++}
++
++export function formatDownloadProgress(progress: number | null): string {
++  const base = m(msg("Downloading…"));
++  if (progress === null || !Number.isFinite(progress) || progress < 0) {
++    return base;
++  }
++  const percent = Math.round(Math.min(1, Math.max(0, progress)) * 100);
++  return `${base} ${percent}%`;
++}
++
++export function isAndroidSelfUpdateSupported(): boolean {
++  if (Platform.OS !== "android") return false;
++  if (typeof __DEV__ !== "undefined" && __DEV__) return false;
++  return getDefaultManifestUrl() !== null && getNativeApkUpdaterModule() !== null;
++}
++
++function getDefaultManifestUrl(): string | null {
++  const extra = Constants.expoConfig?.extra as
++    | { readonly androidSelfUpdate?: { readonly manifestUrl?: unknown } }
++    | undefined;
++  const configured = extra?.androidSelfUpdate?.manifestUrl;
++  if (typeof configured === "string" && configured.trim().startsWith("https://")) {
++    return configured.trim();
++  }
++  return DEFAULT_ANDROID_UPDATE_MANIFEST_URL;
++}
++
++function getNativeApkUpdaterModule(): AndroidApkUpdaterNativeModule | null {
++  if (Platform.OS !== "android") return null;
++  return requireOptionalNativeModule<AndroidApkUpdaterNativeModule>("T3ApkUpdater");
++}
++
++async function defaultFetchManifest(url: string): Promise<unknown> {
++  const separator = url.includes("?") ? "&" : "?";
++  const response = await fetch(`${url}${separator}t=${Date.now()}`, {
++    headers: { Accept: "application/json", "Cache-Control": "no-cache" },
++  });
++  if (!response.ok) {
++    throw new Error(`Update feed returned HTTP ${response.status}.`);
++  }
++  return response.json();
++}
++
++async function defaultConfirmUpdate(manifest: AndroidApkReleaseManifest): Promise<boolean> {
++  const Dialog = await import("../../components/ui/Dialog");
++  const versionLine = `${manifest.versionName} (${manifest.versionCode})`;
++  const details = manifest.notes ? `${versionLine}\n\n${manifest.notes}` : versionLine;
++  return new Promise<boolean>((resolve) => {
++    Dialog.alert(
++      m(msg("Update ready")),
++      details,
++      [
++        { text: m(msg("Later")), style: "cancel", onPress: () => resolve(false) },
++        { text: m(msg("Install Now")), onPress: () => resolve(true) },
++      ],
++      { cancelable: true, onDismiss: () => resolve(false) },
++    );
++  });
++}
++
++async function defaultConfirmUnknownSources(): Promise<boolean> {
++  const Dialog = await import("../../components/ui/Dialog");
++  return new Promise<boolean>((resolve) => {
++    Dialog.alert(
++      m(msg("Open Settings")),
++      m(msg("Install Now")),
++      [
++        { text: m(msg("Cancel")), style: "cancel", onPress: () => resolve(false) },
++        { text: m(msg("Open Settings")), onPress: () => resolve(true) },
++      ],
++      { cancelable: true, onDismiss: () => resolve(false) },
++    );
++  });
++}
++
++function defaultReportError(message: string): void {
++  void import("../../components/ui/Dialog").then((Dialog) => {
++    Dialog.alert(m(msg("Update failed")), message);
++  });
++}
++
++const defaultDeps: AndroidApkUpdateDeps = {
++  fetchManifest: defaultFetchManifest,
++  getInstalledVersionCode: () => parseInstalledVersionCode(Application.nativeBuildVersion),
++  getManifestUrl: getDefaultManifestUrl,
++  getNativeModule: getNativeApkUpdaterModule,
++  confirmUpdate: defaultConfirmUpdate,
++  confirmUnknownSources: defaultConfirmUnknownSources,
++  reportError: defaultReportError,
++};
++
++export async function checkForAndroidApkUpdate(
++  options: {
++    readonly promptIfAvailable?: boolean;
++    readonly showErrors?: boolean;
++    readonly deps?: Partial<AndroidApkUpdateDeps>;
++  } = {},
++): Promise<AndroidApkReleaseManifest | null> {
++  if (checkInFlight) return checkInFlight;
++
++  const deps: AndroidApkUpdateDeps = { ...defaultDeps, ...options.deps };
++  const manifestUrl = deps.getManifestUrl();
++  const nativeModule = deps.getNativeModule();
++  if (!manifestUrl || !nativeModule) return null;
++
++  const run = async (): Promise<AndroidApkReleaseManifest | null> => {
++    setSnapshot({
++      state: "checking",
++      available: snapshot.available,
++      progress: null,
++      error: null,
++    });
++    try {
++      const raw = await deps.fetchManifest(manifestUrl);
++      const manifest = parseAndroidApkReleaseManifest(raw);
++      if (!manifest) {
++        throw new Error("Update manifest is invalid.");
++      }
++      const installedVersionCode = deps.getInstalledVersionCode();
++      if (!isAndroidApkUpdateNewer(manifest, installedVersionCode)) {
++        setSnapshot({
++          state: "current",
++          available: null,
++          progress: null,
++          error: null,
++        });
++        return null;
++      }
++
++      setSnapshot({
++        state: "available",
++        available: manifest,
++        progress: null,
++        error: null,
++      });
++
++      if (options.promptIfAvailable && !promptedVersionCodes.has(manifest.versionCode)) {
++        promptedVersionCodes.add(manifest.versionCode);
++        const accepted = await deps.confirmUpdate(manifest);
++        if (accepted) {
++          await downloadAndInstallAndroidApk(manifest, {
++            showErrors: true,
++            deps,
++          });
++        }
++      }
++      return manifest;
++    } catch (error) {
++      const message = error instanceof Error ? error.message : "Could not check for updates.";
++      setSnapshot({
++        state: snapshot.available ? "available" : "idle",
++        available: snapshot.available,
++        progress: null,
++        error: message,
++      });
++      if (options.showErrors) {
++        deps.reportError(message);
++      }
++      return null;
++    }
++  };
++
++  checkInFlight = run().finally(() => {
++    checkInFlight = null;
++  });
++  return checkInFlight;
++}
++
++export async function downloadAndInstallAndroidApk(
++  targetManifest?: AndroidApkReleaseManifest,
++  options: {
++    readonly showErrors?: boolean;
++    readonly deps?: Partial<AndroidApkUpdateDeps>;
++  } = {},
++): Promise<boolean> {
++  if (downloadInFlight) return downloadInFlight;
++
++  const manifest = targetManifest ?? snapshot.available;
++  const deps: AndroidApkUpdateDeps = { ...defaultDeps, ...options.deps };
++  const nativeModule = deps.getNativeModule();
++  if (!manifest || !nativeModule) return false;
++
++  const run = async (): Promise<boolean> => {
++    if (!nativeModule.canRequestPackageInstalls()) {
++      const openSettings = await deps.confirmUnknownSources();
++      if (openSettings) {
++        nativeModule.openUnknownSourcesSettings();
++      }
++      return false;
++    }
++
++    setSnapshot({
++      state: "downloading",
++      available: manifest,
++      progress: 0,
++      error: null,
++    });
++
++    const subscription = nativeModule.addListener?.("onDownloadProgress", (event) => {
++      setSnapshot({
++        state: "downloading",
++        available: manifest,
++        progress: event.progress >= 0 ? event.progress : null,
++        error: null,
++      });
++    });
++
++    try {
++      const apkPath = await nativeModule.downloadApk(manifest.apkUrl, manifest.sha256 ?? null);
++      subscription?.remove();
++
++      setSnapshot({
++        state: "installing",
++        available: manifest,
++        progress: 1,
++        error: null,
++      });
++
++      const launched = nativeModule.installApk(apkPath);
++      if (!launched) {
++        throw new Error("Could not open the Android package installer.");
++      }
++
++      setSnapshot({
++        state: "available",
++        available: manifest,
++        progress: null,
++        error: null,
++      });
++      return true;
++    } catch (error) {
++      subscription?.remove();
++      const message = error instanceof Error ? error.message : "Could not install update.";
++      setSnapshot({
++        state: "available",
++        available: manifest,
++        progress: null,
++        error: message,
++      });
++      if (options.showErrors !== false) {
++        deps.reportError(message);
++      }
++      return false;
++    }
++  };
++
++  downloadInFlight = run().finally(() => {
++    downloadInFlight = null;
++  });
++  return downloadInFlight;
++}
++
++export function installAndroidApkUpdateChecks(): () => void {
++  if (!isAndroidSelfUpdateSupported()) return () => undefined;
++
++  const startupTimer = setTimeout(() => {
++    void checkForAndroidApkUpdate({ promptIfAvailable: true, showErrors: false });
++  }, STARTUP_CHECK_DELAY_MS);
++
++  let backgroundedAtMs: number | null = null;
++  const subscription = AppState.addEventListener("change", (state) => {
++    if (state === "background") {
++      backgroundedAtMs = Date.now();
++      return;
++    }
++    if (state !== "active") return;
++    if (backgroundedAtMs !== null && Date.now() - backgroundedAtMs >= FOREGROUND_RECHECK_AFTER_MS) {
++      backgroundedAtMs = null;
++      void checkForAndroidApkUpdate({ promptIfAvailable: true, showErrors: false });
++    } else {
++      backgroundedAtMs = null;
++    }
++  });
++
++  return () => {
++    clearTimeout(startupTimer);
++    subscription.remove();
++  };
++}
++
++/** Test-only reset for module state. */
++export function resetAndroidApkUpdateStateForTests(): void {
++  snapshot = {
++    state: "idle",
++    available: null,
++    progress: null,
++    error: null,
++  };
++  promptedVersionCodes.clear();
++  checkInFlight = null;
++  downloadInFlight = null;
++}
 diff --git a/apps/web/src/components/sidebar/SidebarPatchUpdatePill.browser.test.tsx b/apps/web/src/components/sidebar/SidebarPatchUpdatePill.browser.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..eda0e71cfcb02b766ed9ddf984b3eada1e450347

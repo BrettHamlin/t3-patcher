@@ -1,8 +1,8 @@
 {
   "id": "patch-updates",
   "title": "Patch updates",
-  "summary": "On a build made by T3 Patcher (with <T3 home>/userdata/patcher/installed.json), the sidebar's update pill offers newer versions of installed patches, brand-new published patches (enabled by default unless turned off in stack.json), and new T3 Code versions; Update runs the patcher's update command (rebuild with every enabled patch, check, install, relaunch) instead of electron-updater, showing its steps live. T3CODE_PATCH_UPDATE_FEED overrides the feed and T3CODE_UPDATE_STARTUP_DELAY_MS overrides the startup poll delay in tests and journeys.",
-  "version": 3,
+  "summary": "On a desktop build made by T3 Patcher (with <T3 home>/userdata/patcher/installed.json), the sidebar's update pill offers newer versions of installed patches, brand-new published patches (enabled by default unless turned off in stack.json), and new T3 Code versions; Update runs the patcher's update command (rebuild with every enabled patch, check, install, relaunch) instead of electron-updater, showing its steps live. On Android builds, checks the published android-release.json manifest on launch, on foreground resume, and from Settings → About, streams and SHA-256 verifies the APK natively via T3ApkUpdater, and launches Android's system package installer for in-place upgrades. T3CODE_PATCH_UPDATE_FEED overrides the desktop feed, T3CODE_UPDATE_STARTUP_DELAY_MS overrides the startup poll delay in tests and journeys, T3CODE_ANDROID_VERSION_CODE sets Android versionCode, and T3CODE_ANDROID_UPDATE_MANIFEST_URL overrides the Android release manifest URL.",
+  "version": 4,
   "base": {
     "version": "0.1.13",
     "commit": "bc0f04da94f64b5e487c598761a43b4cf06b2ac9"
@@ -15,6 +15,10 @@
     {
       "name": "web update tests",
       "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest apps/web/src/state/desktopPatchUpdate.test.ts apps/web/src/components/sidebar/patchUpdate.logic.test.ts apps/web/src/components/sidebar/SidebarPatchUpdatePill.browser.test.tsx apps/web/src/components/sidebar/SidebarUpdatePill.browser.test.tsx"
+    },
+    {
+      "name": "mobile android apk updater tests",
+      "run": ". \"$T3_PATCHER_ENV\" && pnpm --dir apps/mobile exec vp test run src/features/updates/android-apk-updater.test.ts app.config.test.ts"
     },
     {
       "name": "translations",
