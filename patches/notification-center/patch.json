@@ -1,8 +1,8 @@
 {
   "id": "notification-center",
   "title": "Notification center",
-  "summary": "Adds a persistent notification bell in the top-right of the sidebar titlebar (moving beside the sidebar toggle when collapsed) with a live unread count badge and floating popover for background thread completions, failures, input or approval requests, subagent/side-chat prompts, PR review guides, and Picks batches. Tapping any notification marks it read and deep-links to the exact target: clearing stale scroll positions and revealing the target run or bottom prompt in the timeline, opening asking child subagent/side-chat tabs in the right panel, jumping to a PR's Guide tab, or opening the Picks batch darkroom.",
-  "version": 1,
+  "summary": "Adds a persistent notification bell on desktop (top-right of the sidebar titlebar, moving beside the sidebar toggle when collapsed) and on mobile (Material Design 3 badged bell in the compact TopAppBar opening a Modal Bottom Sheet, and in the unfolded/tablet Navigation Rail footer opening a docked trailing M3 Side Sheet) with a live unread count badge, M3 filter chips (All, Unread, Needs action), Today/Earlier grouping, dismiss with Undo snackbar, and alerts for background thread completions, failures, input or approval requests, subagent/side-chat prompts, PR review guides, and Picks batches. Tapping any notification marks it read and deep-links to the exact target.",
+  "version": 2,
   "base": {
     "version": "0.1.13",
     "commit": "bc0f04da94f64b5e487c598761a43b4cf06b2ac9"
@@ -15,6 +15,10 @@
     {
       "name": "notification center popover, deep links, coordinator, and collapsed sidebar",
       "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest apps/web/src/components/NotificationCenterPopover.browser.test.tsx apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts apps/web/src/components/AppSidebarLayout.browser.test.tsx"
+    },
+    {
+      "name": "mobile notification center store and deep-link parsing",
+      "run": ". \"$T3_PATCHER_ENV\" && pnpm --dir apps/mobile exec vp test run src/features/notifications/notificationCenter.test.ts"
     },
     {
       "name": "translations",

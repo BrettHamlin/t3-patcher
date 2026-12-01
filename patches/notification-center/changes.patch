@@ -1,3 +1,2952 @@
+diff --git a/apps/mobile/assets/icons/notifications.xml b/apps/mobile/assets/icons/notifications.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..c699fb65c9d9f6c1adf141b02c91eb813df19a3d
+--- /dev/null
++++ b/apps/mobile/assets/icons/notifications.xml
+@@ -0,0 +1,10 @@
++<!-- Material Symbols notifications (Apache-2.0). Fill-only path for Expo UI vector parser. -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:fillColor="#000000"
++        android:pathData="M12,22C13.1,22 14,21.1 14,20H10C10,21.1 10.9,22 12,22ZM18,16V11C18,7.93 16.37,5.36 13.5,4.68V4C13.5,3.17 12.83,2.5 12,2.5C11.17,2.5 10.5,3.17 10.5,4V4.68C7.64,5.36 6,7.92 6,11V16L4,18V19H20V18L18,16ZM16,17H8V11C8,8.52 9.51,6.5 12,6.5C14.49,6.5 16,8.52 16,11V17Z" />
++</vector>
+diff --git a/apps/mobile/modules/t3-native-controls/android/src/main/java/expo/modules/t3nativecontrols/T3WorkspaceNavigationModule.kt b/apps/mobile/modules/t3-native-controls/android/src/main/java/expo/modules/t3nativecontrols/T3WorkspaceNavigationModule.kt
+index ad87f2f745cbbcb41f96471cea74aea0abbf0fb0..7b7c882ac83c495e0b1915d3002b8ead02ab845d 100644
+--- a/apps/mobile/modules/t3-native-controls/android/src/main/java/expo/modules/t3nativecontrols/T3WorkspaceNavigationModule.kt
++++ b/apps/mobile/modules/t3-native-controls/android/src/main/java/expo/modules/t3nativecontrols/T3WorkspaceNavigationModule.kt
+@@ -124,7 +124,16 @@ class T3WorkspaceNavigationModule : Module() {
+       Prop("actionContentColor") { view: T3WorkspaceNavigationView, value: Int ->
+         view.actionContentColor = value
+       }
+-      Events("onTabSelected", "onNewThread", "onOverlayChange")
++      Prop("notificationsTitle") { view: T3WorkspaceNavigationView, value: String ->
++        view.notificationsTitle = value
++      }
++      Prop("notificationsUnreadCount") { view: T3WorkspaceNavigationView, value: Int ->
++        view.notificationsUnreadCount = value
++      }
++      Prop("notificationsSelected") { view: T3WorkspaceNavigationView, value: Boolean ->
++        view.notificationsSelected = value
++      }
++      Events("onTabSelected", "onNewThread", "onOverlayChange", "onNotificationsPress")
+     }
+   }
+ }
+@@ -140,10 +149,14 @@ class T3WorkspaceNavigationView(
+   private val onTabSelected by EventDispatcher()
+   private val onNewThread by EventDispatcher()
+   private val onOverlayChange by EventDispatcher()
++  private val onNotificationsPress by EventDispatcher()
+   var tabs by mutableStateOf(listOf("threads", "pullRequests", "issues", "usage", "settings"))
+   var tabTitles by mutableStateOf(emptyMap<String, String>())
+   var expandedTabTitles by mutableStateOf(emptyMap<String, String>())
+   var tabBadges by mutableStateOf(emptyMap<String, Int>())
++  var notificationsTitle by mutableStateOf("Notifications")
++  var notificationsUnreadCount by mutableStateOf(0)
++  var notificationsSelected by mutableStateOf(false)
+   var newThreadTitle by mutableStateOf("New thread")
+   var selectedTab by mutableStateOf("threads")
+   var rail by mutableStateOf(false)
+@@ -350,6 +363,10 @@ class T3WorkspaceNavigationView(
+           }
+         }
+         Spacer(Modifier.weight(1f))
++        notificationsRailItem(fraction) {
++          expanded = false
++          onNotificationsPress(emptyMap<String, Any>())
++        }
+       }
+     }
+   }
+@@ -425,6 +442,59 @@ class T3WorkspaceNavigationView(
+     }
+   }
+ 
++  @Composable
++  private fun notificationsRailItem(fraction: Float, onClick: () -> Unit) {
++    val selected = notificationsSelected
++    val count = notificationsUnreadCount
++    val tint = Color(if (selected) selectedColor else unselectedColor)
++    Box(
++      Modifier
++        .padding(start = RAIL_INSET, bottom = 4.dp)
++        .height(ITEM_HEIGHT)
++        .width(lerp(ITEM_HEIGHT, EXPANDED_RAIL_WIDTH - RAIL_INSET * 2, fraction))
++        .clip(CircleShape)
++        .background(if (selected) Color(indicatorColor) else Color.Transparent)
++        .selectable(selected = selected, role = Role.Button, onClick = onClick)
++        .semantics { contentDescription = notificationsTitle },
++    ) {
++      Row(
++        Modifier.fillMaxHeight().padding(start = (ITEM_HEIGHT - ICON_SIZE) / 2).clipToBounds(),
++        verticalAlignment = Alignment.CenterVertically,
++      ) {
++        if (count > 0) {
++          BadgedBox(
++            badge = {
++              Badge {
++                Text(if (count > 99) "99+" else count.toString())
++              }
++            },
++          ) {
++            Icon(
++              painterResource(R.drawable.t3_notifications),
++              contentDescription = null,
++              tint = tint,
++            )
++          }
++        } else {
++          Icon(
++            painterResource(R.drawable.t3_notifications),
++            contentDescription = null,
++            tint = tint,
++          )
++        }
++        Text(
++          notificationsTitle,
++          Modifier.padding(start = 12.dp).alpha(labelAlpha(fraction)).clearAndSetSemantics {},
++          color = tint,
++          style = MaterialTheme.typography.labelLarge,
++          fontSize = (14 * textScale).sp,
++          maxLines = 1,
++          softWrap = false,
++        )
++      }
++    }
++  }
++
+   private fun tabTitle(tab: String) = tabTitles[tab] ?: when (tab) {
+     "threads" -> "Chats"
+     "picks" -> "Picks"
+diff --git a/apps/mobile/modules/t3-native-controls/android/src/main/res/drawable/t3_notifications.xml b/apps/mobile/modules/t3-native-controls/android/src/main/res/drawable/t3_notifications.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..b14d527175794d0d51532f5e26e0d54c02d1497c
+--- /dev/null
++++ b/apps/mobile/modules/t3-native-controls/android/src/main/res/drawable/t3_notifications.xml
+@@ -0,0 +1,9 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:fillColor="#000000"
++        android:pathData="M12,22C13.1,22 14,21.1 14,20H10C10,21.1 10.9,22 12,22ZM18,16V11C18,7.93 16.37,5.36 13.5,4.68V4C13.5,3.17 12.83,2.5 12,2.5C11.17,2.5 10.5,3.17 10.5,4V4.68C7.64,5.36 6,7.92 6,11V16L4,18V19H20V18L18,16ZM16,17H8V11C8,8.52 9.51,6.5 12,6.5C14.49,6.5 16,8.52 16,11V17Z" />
++</vector>
+diff --git a/apps/mobile/src/App.tsx b/apps/mobile/src/App.tsx
+index 7193fcb9b7af8312261575b1ec999b63fbef72b4..5621fe1323a6a644c1982d52a85774981e6a6a44 100644
+--- a/apps/mobile/src/App.tsx
++++ b/apps/mobile/src/App.tsx
+@@ -38,6 +38,10 @@ import {
+   installAgentNotificationNavigation,
+   setAgentNotificationPathname,
+ } from "./features/agent-awareness/notificationNavigation";
++import {
++  NotificationCenterCoordinator,
++  setNotificationCenterActivePathname,
++} from "./features/notifications/NotificationCenterCoordinator";
+ import {
+   installAppShortcuts,
+   republishAppShortcuts,
+@@ -185,7 +189,9 @@ function handleNavigationStateChange(state: NavigationState | undefined): void {
+   if (!state) return;
+   // A launch that opens another route has no Home rows for the splash to wait for.
+   if (state.routes[state.index]?.name !== "Home") settleLaunchSplashHomeRows();
+-  setAgentNotificationPathname(workspaceLocationFromState(state).pathname);
++  const pathname = workspaceLocationFromState(state).pathname;
++  setAgentNotificationPathname(pathname);
++  setNotificationCenterActivePathname(pathname);
+   recordAppShortcutNavigationState(state);
+   pruneNewTaskFlowStates(state);
+   pruneNewTaskBranchCheckouts(state);
+@@ -304,6 +310,7 @@ function AppContent() {
+       <QuickActionsLanguage />
+       <SubscriptionUsageCoordinator />
+       <ConnectDeviceApprovalCoordinator />
++      <NotificationCenterCoordinator />
+       <GestureHandlerRootView
+         className="flex-1"
+         onTouchStartCapture={perfProbe?.touchStart}
+diff --git a/apps/mobile/src/components/ui/WorkspaceAppBar.android.tsx b/apps/mobile/src/components/ui/WorkspaceAppBar.android.tsx
+index 61354bbf3b7a4e10e76a2471473871d6166a0ecf..04e6f0e0541ef4a9a1d79dab30ee9993f6dea0c6 100644
+--- a/apps/mobile/src/components/ui/WorkspaceAppBar.android.tsx
++++ b/apps/mobile/src/components/ui/WorkspaceAppBar.android.tsx
+@@ -18,8 +18,13 @@ import { AppText } from "./AppText";
+ import { NativeAppBar } from "./NativeAppBar.android";
+ import { useControlTheme } from "./useControlTheme";
+ import { useToolbarLayout } from "./useToolbarLayout";
++import {
++  toggleNotificationCenter,
++  useNotificationCenterUnreadCount,
++} from "../../features/notifications/notificationCenter";
+ 
+ const SEARCH_ICON = require("../../../assets/icons/search.xml");
++const NOTIFICATIONS_ICON = require("../../../assets/icons/notifications.xml");
+ const FILTER_ICON = require("../../../assets/icons/filter.xml");
+ const FILTER_FILLED_ICON = require("../../../assets/icons/filter-filled.xml");
+ // Material TopAppBar: 48dp icon buttons, the last one 4dp from the end.
+@@ -134,6 +139,11 @@ function WorkspaceAppBarView(props: WorkspaceAppBarProps) {
+   const { colors } = useControlTheme();
+   const tint = colors["--color-header-foreground"];
+   const { height, paddingTop, paddingBottom } = useToolbarLayout();
++  const unreadNotifications = useNotificationCenterUnreadCount();
++  const notificationsLabel =
++    unreadNotifications > 0
++      ? gt("Notifications, {count} unread", { count: unreadNotifications })
++      : gt("Notifications");
+   const filterMenu = filter ? (
+     <AndroidAnchoredMenu
+       actions={filter.actions}
+@@ -196,7 +206,7 @@ function WorkspaceAppBarView(props: WorkspaceAppBarProps) {
+                 </View>
+               </RNHostView>
+             }
+-            // Both slots always exist: Expo UI applies a child insert or removal a frame before the
++            // All three slots always exist: Expo UI applies a child insert or removal a frame before the
+             // other children's new props, so changing the slot count drew the wrong glyph mid-switch.
+             nativeActions={
+               <>
+@@ -212,6 +222,15 @@ function WorkspaceAppBarView(props: WorkspaceAppBarProps) {
+                 >
+                   <Icon source={SEARCH_ICON} size={24} tint={search ? tint : "transparent"} />
+                 </IconButton>
++                <IconButton
++                  onClick={toggleNotificationCenter}
++                  modifiers={[
++                    size(ACTION_SIZE, ACTION_SIZE),
++                    semantics({ contentDescription: notificationsLabel }),
++                  ]}
++                >
++                  <Icon source={NOTIFICATIONS_ICON} size={24} tint={tint} />
++                </IconButton>
+                 <Box contentAlignment="center" modifiers={[size(ACTION_SIZE, ACTION_SIZE)]}>
+                   <Icon
+                     source={filter?.customized ? FILTER_FILLED_ICON : FILTER_ICON}
+@@ -222,6 +241,25 @@ function WorkspaceAppBarView(props: WorkspaceAppBarProps) {
+               </>
+             }
+           />
++          {unreadNotifications > 0 ? (
++            <View
++              pointerEvents="none"
++              className="absolute min-w-[16px] items-center justify-center rounded-full bg-danger px-1"
++              style={{
++                right: ACTION_END_INSET + ACTION_SIZE + 6,
++                top: (height - ACTION_SIZE) / 2 + 6,
++                height: 16,
++              }}
++            >
++              <AppText
++                textRole="caption"
++                className="font-t3-bold text-white"
++                style={{ fontSize: 10, lineHeight: 14 }}
++              >
++                {unreadNotifications > 99 ? "99+" : String(unreadNotifications)}
++              </AppText>
++            </View>
++          ) : null}
+           {filter ? (
+             <View
+               className="absolute"
+diff --git a/apps/mobile/src/features/layout/AdaptiveWorkspaceLayout.tsx b/apps/mobile/src/features/layout/AdaptiveWorkspaceLayout.tsx
+index 015d4641011e93dcf34398f3fd8e113556bd2bac..735512bd9e85b19100948b7155d2ee42a72fb4c1 100644
+--- a/apps/mobile/src/features/layout/AdaptiveWorkspaceLayout.tsx
++++ b/apps/mobile/src/features/layout/AdaptiveWorkspaceLayout.tsx
+@@ -100,6 +100,8 @@ import { PaneContext } from "../../components/ui/Pane";
+ import { WORKSPACE_PANE_TIMING } from "./workspace-pane-animation";
+ import { WorkspaceInspectorPane } from "./workspace-inspector-pane";
+ import { WorkspaceInspectorSheet } from "./workspace-inspector-sheet";
++import { NotificationCenterHost } from "../notifications/NotificationCenterHost";
++import { NotificationCenterSideSheet } from "../notifications/NotificationCenterSideSheet";
+ import type { InspectorContent } from "./inspector-panes";
+ import {
+   WorkspaceContentWidthContext,
+@@ -1164,7 +1166,9 @@ function AdaptiveWorkspaceLayoutContent(
+           onClosed={handleWorkspaceInspectorClosed}
+         />
+       </PaneContext>
++      <NotificationCenterSideSheet enabled={layout.usesSplitView} />
+       {inspectorSheet}
++      <NotificationCenterHost />
+       {shouldRenderNavigationRail && navigationRailWidth > 0 ? (
+         // Its trailing inset clips the old rail as soon as Android fits the workspace to a cover display.
+         <View
+diff --git a/apps/mobile/src/features/layout/workspace/AndroidWorkspaceNavigation.android.tsx b/apps/mobile/src/features/layout/workspace/AndroidWorkspaceNavigation.android.tsx
+index 34bb1895eea2082297c853201e0993d675c56d03..270db6cd1798d961c4f5122bc01e7ab345dd3226 100644
+--- a/apps/mobile/src/features/layout/workspace/AndroidWorkspaceNavigation.android.tsx
++++ b/apps/mobile/src/features/layout/workspace/AndroidWorkspaceNavigation.android.tsx
+@@ -19,6 +19,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
+ import { useAndroidControlSizing } from "../../../components/ui/useAndroidControlSizing";
+ import { useToolbarLayout } from "../../../components/ui/useToolbarLayout";
+ import { rootNavigationRef } from "../../../lib/rootNavigation";
++import {
++  toggleNotificationCenter,
++  useNotificationCenterOpen,
++  useNotificationCenterUnreadCount,
++} from "../../notifications/notificationCenter";
+ import { useOpenPicksCount } from "../../../state/picks";
+ import { useWorkspaceConnectionState } from "../../../state/workspace";
+ import { androidWorkspaceNavigationColors } from "./android-workspace-navigation-colors";
+@@ -58,11 +63,15 @@ interface NativeNavigationProps extends ViewProps {
+   readonly unselectedColor: number;
+   readonly actionColor: number;
+   readonly actionContentColor: number;
++  readonly notificationsTitle: string;
++  readonly notificationsUnreadCount: number;
++  readonly notificationsSelected: boolean;
+   readonly onTabSelected: (
+     event: NativeSyntheticEvent<{ readonly tab: AndroidWorkspaceNavigationTab }>,
+   ) => void;
+   readonly onNewThread: () => void;
+   readonly onOverlayChange: (event: NativeSyntheticEvent<{ readonly overlay: boolean }>) => void;
++  readonly onNotificationsPress: () => void;
+ }
+ 
+ const TAB_TITLES = {
+@@ -99,6 +108,8 @@ export function AndroidWorkspaceNavigation(props: {
+   const toolbar = useToolbarLayout();
+   const connectionState = useWorkspaceConnectionState();
+   const openPicksCount = useOpenPicksCount();
++  const unreadNotificationCount = useNotificationCenterUnreadCount();
++  const notificationsOpen = useNotificationCenterOpen();
+   const keyboardVisible = useSoftKeyboardShowing();
+   const { layout } = useAdaptiveWorkspaceLayout();
+   const { themeAppearance, themeVariables: colors } = useAppearancePreferences();
+@@ -156,6 +167,9 @@ export function AndroidWorkspaceNavigation(props: {
+         unselectedColor={nativeColor(unselectedColor)}
+         actionColor={nativeColor(colors["--color-primary"])}
+         actionContentColor={nativeColor(colors["--color-primary-foreground"])}
++        notificationsTitle={gt("Notifications")}
++        notificationsUnreadCount={unreadNotificationCount}
++        notificationsSelected={notificationsOpen}
+         onTabSelected={(event) => {
+           Keyboard.dismiss();
+           const tab = event.nativeEvent.tab;
+@@ -179,6 +193,10 @@ export function AndroidWorkspaceNavigation(props: {
+           props.onNewThread();
+         }}
+         onOverlayChange={(event) => props.onOverlayChange?.(event.nativeEvent.overlay)}
++        onNotificationsPress={() => {
++          Keyboard.dismiss();
++          toggleNotificationCenter();
++        }}
+         style={
+           rail
+             ? { flex: 1 }
+diff --git a/apps/mobile/src/features/notifications/NotificationCenterContent.tsx b/apps/mobile/src/features/notifications/NotificationCenterContent.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..e56ff8b5e0f20521a94f602b29307cea8318e6e5
+--- /dev/null
++++ b/apps/mobile/src/features/notifications/NotificationCenterContent.tsx
+@@ -0,0 +1,479 @@
++import { msg, useGT, useMessages } from "gt-react-native";
++import { useEffect, useMemo, useRef, useState } from "react";
++import { Pressable, ScrollView, View } from "react-native";
++
++import { ProjectFavicon } from "../../components/ProjectFavicon";
++import { RelativeTime } from "../../components/RelativeTime";
++import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
++import { AppText } from "../../components/ui/AppText";
++import { Chip } from "../../components/ui/Chip";
++import { EmptyState } from "../../components/ui/EmptyState";
++import { IconButton } from "../../components/ui/IconButton";
++import { Toast } from "../../components/ui/Toast";
++import { cn } from "../../lib/cn";
++import { useProjects } from "../../state/entities";
++import {
++  clearAllStoredNotifications,
++  countActionNotifications,
++  countUnreadNotifications,
++  dismissStoredNotification,
++  filterNotificationItems,
++  groupNotificationItemsByDay,
++  markAllStoredNotificationsRead,
++  type NotificationCategory,
++  type NotificationCenterItem,
++  type NotificationFilter,
++  restoreAllStoredNotifications,
++  restoreStoredNotification,
++  useNotificationCenterItems,
++} from "./notificationCenter";
++import { openNotificationCenterTarget } from "./NotificationCenterCoordinator";
++
++const UNDO_TIMEOUT_MS = 4_000;
++
++type UndoNotice =
++  | {
++      readonly kind: "dismiss";
++      readonly item: NotificationCenterItem;
++      readonly index: number;
++    }
++  | {
++      readonly kind: "clear";
++      readonly items: ReadonlyArray<NotificationCenterItem>;
++    };
++
++function categoryLabel(
++  category: NotificationCategory,
++  resolve: ReturnType<typeof useMessages>,
++): string {
++  switch (category) {
++    case "completion":
++      return resolve(msg("Thread completed"));
++    case "approval":
++      return resolve(msg("Approval needed"));
++    case "limited":
++      return resolve(msg("Usage limit reached"));
++    case "failed":
++      return resolve(msg("Thread failed"));
++    case "request":
++      return resolve(msg("Guest request"));
++    case "input":
++      return resolve(msg("Input needed"));
++    case "guide-ready":
++      return resolve(msg("Review guide ready"));
++    case "guide-failed":
++      return resolve(msg("Review guide failed"));
++    case "picks":
++      return resolve(msg("Picks requested"));
++  }
++}
++
++function categoryVisual(category: NotificationCategory): {
++  readonly icon: AppSymbolName;
++  readonly containerClassName: string;
++  readonly tintClassName: string;
++} {
++  switch (category) {
++    case "completion":
++      return {
++        icon: "checkmark.circle",
++        containerClassName: "bg-success/15",
++        tintClassName: "accent-success-foreground",
++      };
++    case "guide-ready":
++      return {
++        icon: "doc.text",
++        containerClassName: "bg-success/15",
++        tintClassName: "accent-success-foreground",
++      };
++    case "guide-failed":
++      return {
++        icon: "doc.text",
++        containerClassName: "bg-danger/15",
++        tintClassName: "accent-danger-foreground",
++      };
++    case "picks":
++      return {
++        icon: "square.split.2x1",
++        containerClassName: "bg-primary/15",
++        tintClassName: "accent-primary",
++      };
++    case "approval":
++      return {
++        icon: "exclamationmark.shield",
++        containerClassName: "bg-warning/15",
++        tintClassName: "accent-warning-foreground",
++      };
++    case "limited":
++      return {
++        icon: "exclamationmark.triangle",
++        containerClassName: "bg-warning/15",
++        tintClassName: "accent-warning-foreground",
++      };
++    case "failed":
++      return {
++        icon: "exclamationmark.circle",
++        containerClassName: "bg-danger/15",
++        tintClassName: "accent-danger-foreground",
++      };
++    case "request":
++    case "input":
++      return {
++        icon: "questionmark.bubble",
++        containerClassName: "bg-primary/15",
++        tintClassName: "accent-primary",
++      };
++  }
++}
++
++function rowSubjectAndDetail(item: NotificationCenterItem): {
++  readonly subject: string;
++  readonly detail: string | null;
++} {
++  if (item.target?.kind === "picks") {
++    return {
++      subject: item.target.batchTitle || item.threadTitle,
++      detail: item.target.firstPrompt || null,
++    };
++  }
++  if (item.target?.kind === "pull-request-guide") {
++    return {
++      subject: `${item.target.repository} #${item.target.number}`,
++      detail: item.threadTitle || null,
++    };
++  }
++  if (item.target?.kind === "thread" && item.target.childThread !== null) {
++    return {
++      subject: item.threadTitle,
++      detail: item.target.childThread.title,
++    };
++  }
++  return { subject: item.threadTitle, detail: null };
++}
++
++export function NotificationCenterContent(props: {
++  readonly variant: "sheet" | "side-sheet";
++  readonly onClose?: () => void;
++}) {
++  const gt = useGT();
++  const resolve = useMessages();
++  const items = useNotificationCenterItems();
++  const projects = useProjects();
++  const [filter, setFilter] = useState<NotificationFilter>("all");
++  const [renderedAt] = useState(() => Date.now());
++  const [undo, setUndo] = useState<UndoNotice | null>(null);
++  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
++
++  const projectByKey = useMemo(() => {
++    const map = new Map<string, (typeof projects)[number]>();
++    for (const project of projects) {
++      map.set(`${project.environmentId}:${project.id}`, project);
++    }
++    return map;
++  }, [projects]);
++
++  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the pending Undo snackbar timer on unmount
++  useEffect(() => {
++    return () => {
++      if (undoTimerRef.current !== null) clearTimeout(undoTimerRef.current);
++    };
++  }, []);
++
++  const scheduleUndo = (next: UndoNotice) => {
++    if (undoTimerRef.current !== null) clearTimeout(undoTimerRef.current);
++    setUndo(next);
++    undoTimerRef.current = setTimeout(() => {
++      undoTimerRef.current = null;
++      setUndo(null);
++    }, UNDO_TIMEOUT_MS);
++  };
++
++  const unreadCount = countUnreadNotifications(items);
++  const actionCount = countActionNotifications(items);
++  const filtered = useMemo(() => filterNotificationItems(items, filter), [items, filter]);
++  const sections = useMemo(
++    () => groupNotificationItemsByDay(filtered, renderedAt),
++    [filtered, renderedAt],
++  );
++
++  const handleDismiss = (id: string) => {
++    const removed = dismissStoredNotification(id);
++    if (removed !== null) {
++      scheduleUndo({ kind: "dismiss", item: removed.item, index: removed.index });
++    }
++  };
++
++  const handleClearAll = () => {
++    const previous = clearAllStoredNotifications();
++    if (previous.length > 0) {
++      scheduleUndo({ kind: "clear", items: previous });
++    }
++  };
++
++  const handleUndo = () => {
++    if (undoTimerRef.current !== null) {
++      clearTimeout(undoTimerRef.current);
++      undoTimerRef.current = null;
++    }
++    if (undo?.kind === "dismiss") {
++      restoreStoredNotification(undo.item, undo.index);
++    } else if (undo?.kind === "clear") {
++      restoreAllStoredNotifications(undo.items);
++    }
++    setUndo(null);
++  };
++
++  const renderItem = (item: NotificationCenterItem) => {
++    const unread = item.readAt === null;
++    const visual = categoryVisual(item.category);
++    const { subject, detail } = rowSubjectAndDetail(item);
++    const project = projectByKey.get(`${item.environmentId}:${item.projectId}`) ?? null;
++    const statusText = categoryLabel(item.category, resolve);
++
++    return (
++      <Pressable
++        key={item.id}
++        accessibilityRole="button"
++        accessibilityLabel={`${statusText}, ${subject}`}
++        onPress={() => {
++          openNotificationCenterTarget(item, {
++            closeAfterSelect: props.variant === "sheet",
++          });
++        }}
++        className={cn(
++          "flex-row items-start gap-3 rounded-2xl border px-3 py-2.5 active:opacity-80",
++          unread ? "border-primary/25 bg-grouped-card" : "border-transparent bg-grouped-card/65",
++        )}
++      >
++        <View
++          className={cn(
++            "mt-0.5 h-9 w-9 shrink-0 items-center justify-center rounded-xl",
++            visual.containerClassName,
++          )}
++        >
++          <SymbolView name={visual.icon} size={18} tintColorClassName={visual.tintClassName} />
++        </View>
++        <View className="min-w-0 flex-1 gap-0.5">
++          <View className="flex-row items-center justify-between gap-2">
++            <View className="min-w-0 flex-1 flex-row items-center gap-1.5">
++              {unread ? <View className="h-2 w-2 shrink-0 rounded-full bg-primary" /> : null}
++              <AppText
++                textRole="caption"
++                numberOfLines={1}
++                className={cn(
++                  "shrink",
++                  unread
++                    ? "font-t3-semibold text-foreground"
++                    : "font-t3-medium text-foreground-muted",
++                )}
++              >
++                {statusText}
++              </AppText>
++            </View>
++            <AppText textRole="caption" className="shrink-0 text-foreground-muted">
++              <RelativeTime timestamp={item.createdAt} />
++            </AppText>
++          </View>
++          <AppText
++            textRole="body"
++            numberOfLines={1}
++            className={unread ? "font-t3-semibold text-foreground" : "text-foreground"}
++          >
++            {subject}
++          </AppText>
++          {project !== null || detail !== null ? (
++            <View className="mt-0.5 flex-row items-center gap-1.5">
++              {project !== null ? (
++                <View className="flex-row items-center gap-1 rounded-md bg-subtle px-1.5 py-0.5">
++                  <ProjectFavicon
++                    environmentId={project.environmentId}
++                    projectTitle={project.title}
++                    workspaceRoot={project.workspaceRoot}
++                    faviconPath={project.faviconPath}
++                    projectIcon={project.projectIcon}
++                    size={12}
++                  />
++                  <AppText
++                    textRole="caption"
++                    numberOfLines={1}
++                    className="max-w-[120px] font-t3-medium text-foreground"
++                  >
++                    {project.title}
++                  </AppText>
++                </View>
++              ) : null}
++              {detail !== null ? (
++                <AppText
++                  textRole="caption"
++                  numberOfLines={1}
++                  className="min-w-0 flex-1 text-foreground-muted"
++                >
++                  {detail}
++                </AppText>
++              ) : null}
++            </View>
++          ) : null}
++        </View>
++        <Pressable
++          accessibilityRole="button"
++          accessibilityLabel={gt("Dismiss notification")}
++          hitSlop={8}
++          onPress={(event) => {
++            event.stopPropagation();
++            handleDismiss(item.id);
++          }}
++          className="h-7 w-7 shrink-0 items-center justify-center rounded-full active:bg-subtle"
++        >
++          <SymbolView name="xmark" size={14} tintColorClassName="accent-icon-muted" />
++        </Pressable>
++      </Pressable>
++    );
++  };
++
++  return (
++    <View className="flex-1 bg-screen">
++      {/* M3 Header Row */}
++      <View className="flex-row items-center justify-between gap-2 px-4 pt-2 pb-2">
++        <View className="min-w-0 flex-1 flex-row items-center gap-2">
++          <AppText textRole="title" numberOfLines={1} className="font-t3-semibold text-foreground">
++            {gt("Notifications")}
++          </AppText>
++          {unreadCount > 0 ? (
++            <View className="rounded-full bg-primary/15 px-2 py-0.5">
++              <AppText textRole="caption" className="font-t3-semibold text-primary">
++                {props.variant === "side-sheet"
++                  ? unreadCount > 99
++                    ? "99+"
++                    : String(unreadCount)
++                  : gt("{count} unread", { count: unreadCount })}
++              </AppText>
++            </View>
++          ) : null}
++        </View>
++        <View className="flex-row items-center gap-1">
++          {unreadCount > 0 ? (
++            <Pressable
++              accessibilityRole="button"
++              accessibilityLabel={gt("Mark all read")}
++              onPress={() => markAllStoredNotificationsRead()}
++              className="rounded-full px-2.5 py-1.5 active:bg-subtle"
++            >
++              <AppText textRole="footnote" className="font-t3-semibold text-primary">
++                {props.variant === "side-sheet" ? gt("Read all") : gt("Mark all read")}
++              </AppText>
++            </Pressable>
++          ) : null}
++          {items.length > 0 ? (
++            <Pressable
++              accessibilityRole="button"
++              accessibilityLabel={gt("Clear all")}
++              onPress={handleClearAll}
++              className="rounded-full px-2 py-1.5 active:bg-subtle"
++            >
++              <AppText textRole="footnote" className="font-t3-medium text-foreground-muted">
++                {props.variant === "side-sheet" ? gt("Clear") : gt("Clear all")}
++              </AppText>
++            </Pressable>
++          ) : null}
++          {props.variant === "side-sheet" && props.onClose !== undefined ? (
++            <IconButton
++              icon="xmark"
++              accessibilityLabel={gt("Close notifications")}
++              onPress={props.onClose}
++            />
++          ) : null}
++        </View>
++      </View>
++
++      {/* M3 Filter Chips */}
++      <ScrollView
++        horizontal
++        showsHorizontalScrollIndicator={false}
++        className="grow-0"
++        contentContainerClassName="flex-row items-center gap-2 px-4 pb-3"
++      >
++        <Chip
++          label={gt("All ({count})", { count: items.length })}
++          selected={filter === "all"}
++          icon={filter === "all" ? "checkmark" : undefined}
++          onPress={() => setFilter("all")}
++        />
++        <Chip
++          label={gt("Unread ({count})", { count: unreadCount })}
++          selected={filter === "unread"}
++          icon={filter === "unread" ? "checkmark" : undefined}
++          onPress={() => setFilter("unread")}
++        />
++        <Chip
++          label={gt("Needs action ({count})", { count: actionCount })}
++          selected={filter === "action"}
++          icon={filter === "action" ? "checkmark" : undefined}
++          onPress={() => setFilter("action")}
++        />
++      </ScrollView>
++
++      {/* Grouped M3 Notification List or Empty State */}
++      {filtered.length === 0 ? (
++        <View className="flex-1 items-center justify-center px-6 pb-10">
++          <View className="mb-1 h-13 w-13 items-center justify-center rounded-2xl bg-grouped-card">
++            <SymbolView name="bell.badge" size={24} tintColorClassName="accent-icon-muted" />
++          </View>
++          <EmptyState
++            variant="plain"
++            title={items.length === 0 ? gt("No notifications yet") : gt("All caught up")}
++            detail={
++              items.length === 0
++                ? gt("Alerts appear here when another thread finishes, fails, or needs input.")
++                : gt("No notifications match this filter.")
++            }
++            actionLabel={items.length > 0 && filter !== "all" ? gt("Show all") : undefined}
++            onAction={items.length > 0 && filter !== "all" ? () => setFilter("all") : undefined}
++          />
++        </View>
++      ) : (
++        <ScrollView
++          className="flex-1"
++          contentContainerClassName="gap-2 px-3 pb-12"
++          showsVerticalScrollIndicator={false}
++        >
++          {sections.today.length > 0 ? (
++            <View className="gap-2">
++              <AppText
++                textRole="caption"
++                className="px-2 pt-1 font-t3-semibold text-foreground-muted"
++              >
++                {gt("Today")}
++              </AppText>
++              {sections.today.map(renderItem)}
++            </View>
++          ) : null}
++          {sections.earlier.length > 0 ? (
++            <View className="gap-2 pt-1">
++              <AppText
++                textRole="caption"
++                className="px-2 pt-1 font-t3-semibold text-foreground-muted"
++              >
++                {gt("Earlier")}
++              </AppText>
++              {sections.earlier.map(renderItem)}
++            </View>
++          ) : null}
++        </ScrollView>
++      )}
++
++      {/* M3 Undo Snackbar */}
++      {undo !== null ? (
++        <View pointerEvents="box-none" className="absolute right-3 bottom-3 left-3 z-20">
++          <Toast
++            message={
++              undo.kind === "clear" ? gt("Cleared all notifications") : gt("Notification dismissed")
++            }
++            action={{ label: gt("Undo"), onPress: handleUndo }}
++            dismissMode="swipe"
++            onDismiss={() => setUndo(null)}
++          />
++        </View>
++      ) : null}
++    </View>
++  );
++}
+diff --git a/apps/mobile/src/features/notifications/NotificationCenterCoordinator.tsx b/apps/mobile/src/features/notifications/NotificationCenterCoordinator.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..b6a046be6a5a900dfcb03c9fff2c5f287bad1988
+--- /dev/null
++++ b/apps/mobile/src/features/notifications/NotificationCenterCoordinator.tsx
+@@ -0,0 +1,476 @@
++import { StackActions } from "@react-navigation/native";
++import {
++  type EnvironmentThreadShell,
++  type PendingSubagentRequest,
++  presentThreadShell,
++} from "@t3tools/client-runtime/state/models";
++import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
++import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
++import {
++  EnvironmentId,
++  type OrchestrationV2ThreadShell,
++  ThreadId,
++  TurnItemId,
++} from "@t3tools/contracts";
++import { monitorHoldsWakeCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
++import * as DateTime from "effect/DateTime";
++import * as Option from "effect/Option";
++import { AsyncResult } from "effect/reactivity";
++import { useEffect } from "react";
++
++import { environmentCatalog } from "../../connection/catalog";
++import { rootNavigationRef, whenRootNavigationReady } from "../../lib/rootNavigation";
++import { appAtomRegistry } from "../../state/atom-registry";
++import { picksEnvironment } from "../../state/picks";
++import { environmentShell } from "../../state/shell";
++import { environmentThreadShells, startOpeningEnvironmentThread } from "../../state/threads";
++import {
++  buildNotificationCenterItemId,
++  closeNotificationCenter,
++  hydrateNotificationCenter,
++  markStoredGuideNotificationsRead,
++  markStoredNotificationRead,
++  markStoredPickBatchNotificationsRead,
++  markStoredThreadNotificationsRead,
++  type NotificationCategory,
++  type NotificationCenterItem,
++  type NotificationChildThread,
++  parseActiveNotificationPath,
++  recordNotificationCenterItem,
++} from "./notificationCenter";
++
++type DerivedThreadStatus =
++  | "approval"
++  | "input"
++  | "request"
++  | "limited"
++  | "failed"
++  | "working"
++  | "waiting"
++  | "preparing"
++  | "ready";
++
++interface ObservedThreadState {
++  readonly raw: OrchestrationV2ThreadShell;
++  readonly subagentRequest: PendingSubagentRequest | null;
++  readonly thread: EnvironmentThreadShell;
++  readonly status: DerivedThreadStatus;
++  readonly attention: string | null;
++  readonly completed: boolean;
++  readonly completedAt: number | null;
++}
++
++let activeThreadRef: { readonly environmentId: string; readonly threadId: string } | null = null;
++let activePickBatchRef: { readonly environmentId: string; readonly batchId: string } | null = null;
++
++/** Called from App.tsx when root navigation state changes. */
++export function setNotificationCenterActivePathname(pathname: string): void {
++  const parsed = parseActiveNotificationPath(pathname);
++  activeThreadRef = parsed.thread;
++  activePickBatchRef = parsed.pickBatch;
++  const nowIso = new Date().toISOString();
++  if (parsed.thread !== null) {
++    markStoredThreadNotificationsRead(
++      EnvironmentId.make(parsed.thread.environmentId),
++      ThreadId.make(parsed.thread.threadId),
++      nowIso,
++    );
++  }
++  if (parsed.pickBatch !== null) {
++    markStoredPickBatchNotificationsRead(
++      EnvironmentId.make(parsed.pickBatch.environmentId),
++      TurnItemId.make(parsed.pickBatch.batchId),
++      nowIso,
++    );
++  }
++}
++
++function resolveThreadStatus(thread: EnvironmentThreadShell): DerivedThreadStatus {
++  if (thread.hasPendingApprovals || thread.pendingSubagentRequest === "approval") {
++    return "approval";
++  }
++  if (thread.hasPendingUserInput || thread.pendingSubagentRequest === "user_input") {
++    return "input";
++  }
++  if ((thread.pendingGuestMessageCount ?? 0) > 0) {
++    return "request";
++  }
++  if (thread.runtime?.status === "running" && thread.blockedOnThreadWait === true) {
++    return "waiting";
++  }
++  if (thread.runtime?.status === "preparing") {
++    return "preparing";
++  }
++  if (
++    thread.runtime !== null &&
++    ["queued", "starting", "running", "waiting"].includes(thread.runtime.status)
++  ) {
++    return "working";
++  }
++  if (thread.runtime?.status === "idle") {
++    return "waiting";
++  }
++  if (thread.runtime?.status === "failed") {
++    return thread.runtime.lastErrorClass === "usage_limit" ? "limited" : "failed";
++  }
++  if (thread.latestRun?.status === "failed") {
++    return "failed";
++  }
++  return "ready";
++}
++
++function categoryForStatus(
++  kind: "completion" | "attention",
++  status: DerivedThreadStatus,
++): NotificationCategory {
++  if (kind === "completion") return "completion";
++  switch (status) {
++    case "approval":
++      return "approval";
++    case "limited":
++      return "limited";
++    case "failed":
++      return "failed";
++    case "request":
++      return "request";
++    default:
++      return "input";
++  }
++}
++
++function isSnoozedNow(thread: EnvironmentThreadShell, nowIso: string): boolean {
++  return effectiveSnoozed(thread, { now: nowIso });
++}
++
++export function openNotificationCenterTarget(
++  item: NotificationCenterItem,
++  options?: { readonly closeAfterSelect?: boolean },
++): void {
++  const nowIso = new Date().toISOString();
++  markStoredNotificationRead(item.id, nowIso);
++  if (options?.closeAfterSelect !== false) {
++    closeNotificationCenter();
++  }
++
++  if (item.target?.kind === "picks" && item.threadId !== null) {
++    const batchId = item.target.batchId;
++    const threadId = item.threadId;
++    markStoredPickBatchNotificationsRead(item.environmentId, batchId, nowIso);
++    whenRootNavigationReady(() => {
++      rootNavigationRef.navigate("PickBatch", {
++        environmentId: item.environmentId,
++        threadId,
++        batchId,
++      });
++    });
++    return;
++  }
++
++  if (item.target?.kind === "pull-request-guide") {
++    const { runKey, repository, number } = item.target;
++    markStoredGuideNotificationsRead(item.environmentId, runKey, nowIso);
++    whenRootNavigationReady(() => {
++      rootNavigationRef.dispatch(
++        StackActions.push("PullRequest", {
++          environmentId: item.environmentId,
++          projectId: item.projectId,
++          repository,
++          number,
++        }),
++      );
++    });
++    return;
++  }
++
++  if (item.threadId === null) return;
++  const targetRef =
++    item.target?.kind === "thread" && item.target.childThread !== null
++      ? {
++          environmentId: item.target.childThread.environmentId,
++          threadId: item.target.childThread.threadId,
++        }
++      : { environmentId: item.environmentId, threadId: item.threadId };
++
++  markStoredThreadNotificationsRead(item.environmentId, item.threadId, nowIso);
++  startOpeningEnvironmentThread(targetRef.environmentId, targetRef.threadId);
++  whenRootNavigationReady(() => {
++    rootNavigationRef.dispatch(
++      StackActions.push("Thread", {
++        environmentId: targetRef.environmentId,
++        threadId: targetRef.threadId,
++      }),
++    );
++  });
++}
++
++function startMobileNotificationCenterCoordinator(): () => void {
++  void hydrateNotificationCenter();
++
++  const startedAt = Date.now();
++  const watchedEnvs = new Map<EnvironmentId, () => void>();
++
++  const watchEnvironment = (environmentId: EnvironmentId): (() => void) => {
++    let previousThreads: Map<ThreadId, ObservedThreadState> | null = null;
++    let reconnecting = false;
++    let latestRawThreads: ReadonlyArray<OrchestrationV2ThreadShell> | null = null;
++    const knownPickBatchIds = new Set<TurnItemId>();
++    let picksBaselineLoaded = false;
++
++    const observeThreads = (rawThreads: ReadonlyArray<OrchestrationV2ThreadShell>) => {
++      const subagentRequests = appAtomRegistry.get(
++        environmentThreadShells.pendingSubagentRequestsAtom(environmentId),
++      );
++      const delegatedUnderParent = appAtomRegistry.get(
++        environmentThreadShells.delegatedUnderParentAtom,
++      );
++      const nowIso = new Date().toISOString();
++      const nextMap = new Map<ThreadId, ObservedThreadState>();
++
++      for (const rawThread of rawThreads) {
++        if (
++          isShownUnderParent(
++            { environmentId, threadId: rawThread.id },
++            rawThread.lineage,
++            delegatedUnderParent,
++          )
++        ) {
++          continue;
++        }
++        const prior = previousThreads?.get(rawThread.id);
++        const subagentRequest = subagentRequests.get(rawThread.id) ?? null;
++        if (
++          !reconnecting &&
++          prior !== undefined &&
++          prior.raw === rawThread &&
++          prior.subagentRequest === subagentRequest
++        ) {
++          nextMap.set(rawThread.id, prior);
++          continue;
++        }
++        const thread = presentThreadShell(environmentId, rawThread, subagentRequest);
++        const status = resolveThreadStatus(thread);
++        const needsAttention =
++          status === "approval" ||
++          status === "input" ||
++          status === "request" ||
++          status === "limited" ||
++          status === "failed";
++        const attention = needsAttention ? `${thread.latestRun?.runId ?? ""}:${status}` : null;
++        const completed =
++          status === "ready" &&
++          thread.latestRun?.status === "completed" &&
++          !monitorHoldsWakeCompletion(rawThread);
++        const parsedCompletedAt = Date.parse(thread.latestRun?.completedAt ?? "");
++        const completedAt = Number.isFinite(parsedCompletedAt) ? parsedCompletedAt : null;
++
++        const nextState: ObservedThreadState = {
++          raw: rawThread,
++          subagentRequest,
++          thread,
++          status,
++          attention,
++          completed,
++          completedAt,
++        };
++        nextMap.set(rawThread.id, nextState);
++
++        // Skip initial hydration snapshot so existing threads do not spam notifications.
++        if (previousThreads === null || reconnecting) continue;
++        if (thread.archivedAt !== null || rawThread.latestRunStopRequested === true) continue;
++        if (isSnoozedNow(thread, nowIso)) continue;
++
++        const viewingThread =
++          activeThreadRef?.environmentId === environmentId &&
++          activeThreadRef.threadId === thread.id;
++        if (viewingThread) continue;
++
++        const attentionTransition = attention !== null && attention !== prior?.attention;
++        const completionTransition =
++          completed &&
++          prior !== undefined &&
++          (!prior.completed || (completedAt !== null && completedAt !== prior.completedAt));
++
++        if (!attentionTransition && !completionTransition) continue;
++
++        const kind: "completion" | "attention" = attentionTransition ? "attention" : "completion";
++        const askingChildRaw =
++          subagentRequest !== null
++            ? (rawThreads.find((candidate) => {
++                if (candidate.lineage?.parentThreadId !== thread.id) return false;
++                const presented = presentThreadShell(environmentId, candidate);
++                return presented.hasPendingApprovals || presented.hasPendingUserInput;
++              }) ?? null)
++            : null;
++        const childThread: NotificationChildThread | null =
++          askingChildRaw === null
++            ? null
++            : {
++                environmentId,
++                threadId: askingChildRaw.id,
++                title: askingChildRaw.title,
++                sideChat: askingChildRaw.lineage?.sideChat === true,
++              };
++
++        recordNotificationCenterItem({
++          id: buildNotificationCenterItemId({
++            environmentId,
++            threadId: thread.id,
++            kind,
++            attention,
++            latestRunId: thread.latestRun?.runId,
++            completedAt,
++            createdAt: nowIso,
++          }),
++          environmentId,
++          threadId: thread.id,
++          projectId: thread.projectId,
++          threadTitle: thread.title,
++          category: categoryForStatus(kind, status),
++          createdAt: nowIso,
++          readAt: null,
++          target: {
++            kind: "thread",
++            runId: askingChildRaw?.latestRunId ?? thread.latestRun?.runId ?? null,
++            childThread,
++          },
++        });
++      }
++
++      reconnecting = false;
++      previousThreads = nextMap;
++    };
++
++    const unsubscribeShell = appAtomRegistry.subscribe(
++      environmentShell.stateValueAtom(environmentId),
++      (shell) => {
++        latestRawThreads =
++          shell.status === "live" && Option.isSome(shell.snapshot)
++            ? shell.snapshot.value.threads
++            : null;
++        if (latestRawThreads !== null) {
++          observeThreads(latestRawThreads);
++        } else if (previousThreads !== null) {
++          reconnecting = true;
++        }
++      },
++      { immediate: true },
++    );
++
++    const reobserve = () => {
++      if (latestRawThreads !== null) observeThreads(latestRawThreads);
++    };
++
++    const unsubscribeSubagent = appAtomRegistry.subscribe(
++      environmentThreadShells.pendingSubagentRequestsAtom(environmentId),
++      reobserve,
++    );
++    const unsubscribeDelegated = appAtomRegistry.subscribe(
++      environmentThreadShells.delegatedUnderParentAtom,
++      reobserve,
++    );
++
++    // Observe Picks batches for this environment.
++    const picksListAtom = picksEnvironment.list({ environmentId, input: {} });
++    const unsubscribePicks = appAtomRegistry.subscribe(
++      picksListAtom,
++      (result) => {
++        const value = AsyncResult.getOrElse(result, () => null);
++        if (value === null) return;
++        const batches = value.batches;
++        const currentIds = new Set(batches.map((b) => b.batchId));
++        const nowIso = new Date().toISOString();
++        for (const previousId of knownPickBatchIds) {
++          if (!currentIds.has(previousId)) {
++            knownPickBatchIds.delete(previousId);
++            markStoredPickBatchNotificationsRead(environmentId, previousId, nowIso);
++          }
++        }
++        const shell = appAtomRegistry.get(environmentShell.stateValueAtom(environmentId));
++        const threads =
++          shell.status === "live" && Option.isSome(shell.snapshot)
++            ? shell.snapshot.value.threads
++            : null;
++
++        for (const batch of batches) {
++          if (knownPickBatchIds.has(batch.batchId)) continue;
++          const createdMs = DateTime.toEpochMillis(batch.createdAt);
++          if (!picksBaselineLoaded && createdMs < startedAt) {
++            knownPickBatchIds.add(batch.batchId);
++            continue;
++          }
++          const askingThread = threads?.find((thread) => thread.id === batch.threadId);
++          if (!askingThread) continue;
++          knownPickBatchIds.add(batch.batchId);
++          const viewingBatch =
++            activePickBatchRef?.environmentId === environmentId &&
++            activePickBatchRef.batchId === batch.batchId;
++          if (viewingBatch) continue;
++          recordNotificationCenterItem({
++            id: `${environmentId}:picks:${batch.batchId}`,
++            environmentId,
++            threadId: batch.threadId,
++            projectId: askingThread.projectId,
++            threadTitle: askingThread.title,
++            category: "picks",
++            createdAt: DateTime.formatIso(batch.createdAt),
++            readAt: null,
++            target: {
++              kind: "picks",
++              batchId: batch.batchId,
++              batchTitle: batch.title,
++              firstPrompt: batch.firstPrompt,
++            },
++          });
++        }
++        picksBaselineLoaded = true;
++      },
++      { immediate: true },
++    );
++
++    return () => {
++      unsubscribeShell();
++      unsubscribeSubagent();
++      unsubscribeDelegated();
++      unsubscribePicks();
++    };
++  };
++
++  const syncEnvironments = () => {
++    const catalog = appAtomRegistry.get(environmentCatalog.catalogValueAtom);
++    const activeIds = new Set<EnvironmentId>();
++    for (const [envId, entry] of catalog.entries) {
++      if (entry.enabled !== false) {
++        activeIds.add(envId);
++      }
++    }
++    for (const [envId, dispose] of watchedEnvs) {
++      if (!activeIds.has(envId)) {
++        dispose();
++        watchedEnvs.delete(envId);
++      }
++    }
++    for (const envId of activeIds) {
++      if (!watchedEnvs.has(envId)) {
++        watchedEnvs.set(envId, watchEnvironment(envId));
++      }
++    }
++  };
++
++  const unsubscribeCatalog = appAtomRegistry.subscribe(
++    environmentCatalog.catalogValueAtom,
++    syncEnvironments,
++    { immediate: true },
++  );
++
++  return () => {
++    unsubscribeCatalog();
++    for (const dispose of watchedEnvs.values()) dispose();
++    watchedEnvs.clear();
++  };
++}
++
++export function NotificationCenterCoordinator() {
++  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to connected environment shells and picks batches for the app's lifetime
++  useEffect(() => startMobileNotificationCenterCoordinator(), []);
++  return null;
++}
+diff --git a/apps/mobile/src/features/notifications/NotificationCenterHost.tsx b/apps/mobile/src/features/notifications/NotificationCenterHost.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..7a2c3a5538b5a01419fb1b1887ba60fe4b96a062
+--- /dev/null
++++ b/apps/mobile/src/features/notifications/NotificationCenterHost.tsx
+@@ -0,0 +1,25 @@
++import { useGT } from "gt-react-native";
++
++import { Sheet } from "../../components/ui/Sheet";
++import { useAdaptiveWorkspaceLayout } from "../layout/adaptive-workspace-context";
++import { closeNotificationCenter, useNotificationCenterOpen } from "./notificationCenter";
++import { NotificationCenterContent } from "./NotificationCenterContent";
++
++/**
++ * Compact phone (candy-bar / Z Fold cover screen) presentation:
++ * native Material 3 Modal Bottom Sheet with drag handle and detents.
++ * On unfolded / tablet layouts, AdaptiveWorkspaceLayout hosts the docked Side Sheet instead.
++ */
++export function NotificationCenterHost() {
++  const gt = useGT();
++  const { layout } = useAdaptiveWorkspaceLayout();
++  const open = useNotificationCenterOpen();
++
++  if (!open || layout.usesSplitView) return null;
++
++  return (
++    <Sheet title={gt("Notifications")} onClose={closeNotificationCenter}>
++      <NotificationCenterContent variant="sheet" onClose={closeNotificationCenter} />
++    </Sheet>
++  );
++}
+diff --git a/apps/mobile/src/features/notifications/NotificationCenterSideSheet.tsx b/apps/mobile/src/features/notifications/NotificationCenterSideSheet.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..7347fdd18230f3b12bf1c913d278e753ff34c7a4
+--- /dev/null
++++ b/apps/mobile/src/features/notifications/NotificationCenterSideSheet.tsx
+@@ -0,0 +1,64 @@
++import { useEffect } from "react";
++import { useSafeAreaInsets } from "react-native-safe-area-context";
++import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
++
++import { useHardwareBack } from "../../lib/backHandler";
++import { WORKSPACE_PANE_TIMING } from "../layout/workspace-pane-animation";
++import { closeNotificationCenter, useNotificationCenterOpen } from "./notificationCenter";
++import { NotificationCenterContent } from "./NotificationCenterContent";
++
++export const NOTIFICATION_SIDE_SHEET_WIDTH = 340;
++
++/**
++ * Expanded / Z Fold unfolded presentation:
++ * Material 3 Standard Side Sheet docked on the trailing edge beside the active thread.
++ */
++export function NotificationCenterSideSheet(props: { readonly enabled: boolean }) {
++  const open = useNotificationCenterOpen();
++  const visible = props.enabled && open;
++  const insets = useSafeAreaInsets();
++  const progress = useSharedValue(visible ? 1 : 0);
++
++  useHardwareBack(visible, () => {
++    closeNotificationCenter();
++    return true;
++  });
++
++  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- animates the docked M3 side sheet width and slide-in transition
++  useEffect(() => {
++    progress.set(withTiming(visible ? 1 : 0, WORKSPACE_PANE_TIMING));
++  }, [progress, visible]);
++
++  const containerStyle = useAnimatedStyle(
++    () => ({
++      width: progress.value * NOTIFICATION_SIDE_SHEET_WIDTH,
++      opacity: progress.value,
++      transform: [{ translateX: (1 - progress.value) * 24 }],
++    }),
++    [],
++  );
++
++  if (!props.enabled) return null;
++
++  return (
++    <Animated.View
++      accessibilityElementsHidden={!visible}
++      collapsable={false}
++      importantForAccessibility={visible ? "auto" : "no-hide-descendants"}
++      pointerEvents={visible ? "auto" : "none"}
++      className="shrink-0 overflow-hidden border-l border-border bg-screen"
++      style={containerStyle}
++    >
++      <Animated.View
++        className="flex-1"
++        style={{
++          width: NOTIFICATION_SIDE_SHEET_WIDTH,
++          paddingTop: insets.top,
++          paddingBottom: insets.bottom,
++        }}
++      >
++        <NotificationCenterContent variant="side-sheet" onClose={closeNotificationCenter} />
++      </Animated.View>
++    </Animated.View>
++  );
++}
+diff --git a/apps/mobile/src/features/notifications/notificationCenter.test.ts b/apps/mobile/src/features/notifications/notificationCenter.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..450a34818acd8ebacf375760991fd41dd983c7b2
+--- /dev/null
++++ b/apps/mobile/src/features/notifications/notificationCenter.test.ts
+@@ -0,0 +1,214 @@
++import { EnvironmentId, ProjectId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts";
++import { describe, expect, it } from "vite-plus/test";
++
++import {
++  buildNotificationCenterItemId,
++  clearAllNotifications,
++  countActionNotifications,
++  countUnreadNotifications,
++  dismissNotification,
++  filterNotificationItems,
++  groupNotificationItemsByDay,
++  markAllNotificationsRead,
++  markGuideNotificationsRead,
++  markNotificationRead,
++  markPickBatchNotificationsRead,
++  markThreadNotificationsRead,
++  type NotificationCenterItem,
++  parseActiveNotificationPath,
++  restoreNotification,
++  upsertNotificationCenterItem,
++} from "./notificationCenter";
++
++const ENV_ID = EnvironmentId.make("env-1");
++const PROJECT_ID = ProjectId.make("proj-1");
++const THREAD_1 = ThreadId.make("thread-1");
++const THREAD_2 = ThreadId.make("thread-2");
++const RUN_1 = RunId.make("run-1");
++const BATCH_1 = TurnItemId.make("batch-1");
++
++function makeItem(overrides: Partial<NotificationCenterItem> = {}): NotificationCenterItem {
++  return {
++    id: "n-1",
++    environmentId: ENV_ID,
++    threadId: THREAD_1,
++    projectId: PROJECT_ID,
++    threadTitle: "Fix OAuth refresh",
++    category: "completion",
++    createdAt: "2026-11-30T15:00:00.000Z",
++    readAt: null,
++    target: {
++      kind: "thread",
++      runId: RUN_1,
++      childThread: null,
++    },
++    ...overrides,
++  };
++}
++
++describe("mobile notificationCenter", () => {
++  it("upserts, deduplicates by id, sorts newest first, and caps length", () => {
++    const older = makeItem({ id: "a", createdAt: "2026-11-30T10:00:00.000Z" });
++    const newer = makeItem({ id: "b", createdAt: "2026-11-30T12:00:00.000Z" });
++    const updatedOlder = makeItem({
++      id: "a",
++      createdAt: "2026-11-30T14:00:00.000Z",
++      threadTitle: "Updated title",
++    });
++
++    let items = upsertNotificationCenterItem([], older, 2);
++    items = upsertNotificationCenterItem(items, newer, 2);
++    expect(items.map((item) => item.id)).toEqual(["b", "a"]);
++
++    items = upsertNotificationCenterItem(items, updatedOlder, 2);
++    expect(items.map((item) => item.id)).toEqual(["a", "b"]);
++    expect(items[0]?.threadTitle).toBe("Updated title");
++
++    const third = makeItem({ id: "c", createdAt: "2026-11-30T16:00:00.000Z" });
++    items = upsertNotificationCenterItem(items, third, 2);
++    expect(items.map((item) => item.id)).toEqual(["c", "a"]);
++  });
++
++  it("filters by all, unread, and needs-action categories and computes counts", () => {
++    const items: ReadonlyArray<NotificationCenterItem> = [
++      makeItem({ id: "1", category: "approval", readAt: null }),
++      makeItem({
++        id: "2",
++        category: "picks",
++        readAt: "2026-11-30T15:05:00.000Z",
++        target: {
++          kind: "picks",
++          batchId: BATCH_1,
++          batchTitle: "Icon variants",
++          firstPrompt: "Which icon reads better?",
++        },
++      }),
++      makeItem({ id: "3", category: "completion", readAt: null }),
++      makeItem({ id: "4", category: "failed", readAt: "2026-11-30T15:10:00.000Z" }),
++    ];
++
++    expect(countUnreadNotifications(items)).toBe(2);
++    expect(countActionNotifications(items)).toBe(2);
++    expect(filterNotificationItems(items, "all").map((i) => i.id)).toEqual(["1", "2", "3", "4"]);
++    expect(filterNotificationItems(items, "unread").map((i) => i.id)).toEqual(["1", "3"]);
++    expect(filterNotificationItems(items, "action").map((i) => i.id)).toEqual(["1", "2"]);
++  });
++
++  it("groups notifications into today and earlier relative to local midnight", () => {
++    const now = new Date(2026, 10, 30, 18, 0, 0).getTime();
++    const todayIso = new Date(2026, 10, 30, 9, 30, 0).toISOString();
++    const yesterdayIso = new Date(2026, 10, 29, 23, 59, 0).toISOString();
++
++    const grouped = groupNotificationItemsByDay(
++      [
++        makeItem({ id: "today", createdAt: todayIso }),
++        makeItem({ id: "earlier", createdAt: yesterdayIso }),
++      ],
++      now,
++    );
++
++    expect(grouped.today.map((i) => i.id)).toEqual(["today"]);
++    expect(grouped.earlier.map((i) => i.id)).toEqual(["earlier"]);
++  });
++
++  it("marks single, thread, pick-batch, guide, and all notifications read", () => {
++    const readAt = "2026-11-30T16:00:00.000Z";
++    const threadItem = makeItem({ id: "t1", threadId: THREAD_1 });
++    const otherThreadItem = makeItem({ id: "t2", threadId: THREAD_2 });
++    const pickItem = makeItem({
++      id: "p1",
++      threadId: THREAD_1,
++      category: "picks",
++      target: {
++        kind: "picks",
++        batchId: BATCH_1,
++        batchTitle: "Icons",
++        firstPrompt: "Pick one",
++      },
++    });
++    const guideItem = makeItem({
++      id: "g1",
++      threadId: null,
++      category: "guide-ready",
++      target: {
++        kind: "pull-request-guide",
++        runKey: "guide-run-1",
++        repository: "pingdotgg/t3code",
++        number: 418,
++        host: null,
++      },
++    });
++
++    const all = [threadItem, otherThreadItem, pickItem, guideItem];
++
++    // Thread read only marks thread-target items for that thread, not Picks items.
++    const afterThreadRead = markThreadNotificationsRead(all, ENV_ID, THREAD_1, readAt);
++    expect(afterThreadRead.find((i) => i.id === "t1")?.readAt).toBe(readAt);
++    expect(afterThreadRead.find((i) => i.id === "p1")?.readAt).toBeNull();
++    expect(afterThreadRead.find((i) => i.id === "t2")?.readAt).toBeNull();
++
++    const afterPickRead = markPickBatchNotificationsRead(afterThreadRead, ENV_ID, BATCH_1, readAt);
++    expect(afterPickRead.find((i) => i.id === "p1")?.readAt).toBe(readAt);
++
++    const afterGuideRead = markGuideNotificationsRead(afterPickRead, ENV_ID, "guide-run-1", readAt);
++    expect(afterGuideRead.find((i) => i.id === "g1")?.readAt).toBe(readAt);
++
++    const afterSingle = markNotificationRead(all, "t2", readAt);
++    expect(afterSingle.find((i) => i.id === "t2")?.readAt).toBe(readAt);
++
++    const afterAll = markAllNotificationsRead(all, readAt);
++    expect(countUnreadNotifications(afterAll)).toBe(0);
++  });
++
++  it("dismisses, restores at original index for undo, and clears all", () => {
++    const items = [makeItem({ id: "a" }), makeItem({ id: "b" }), makeItem({ id: "c" })];
++    const dismissed = dismissNotification(items, "b");
++    expect(dismissed.map((i) => i.id)).toEqual(["a", "c"]);
++
++    const restored = restoreNotification(dismissed, items[1]!, 1);
++    expect(restored.map((i) => i.id)).toEqual(["a", "b", "c"]);
++
++    expect(clearAllNotifications(restored)).toEqual([]);
++  });
++
++  it("builds stable item ids for completion and attention notifications", () => {
++    expect(
++      buildNotificationCenterItemId({
++        environmentId: ENV_ID,
++        threadId: THREAD_1,
++        kind: "completion",
++        attention: null,
++        latestRunId: RUN_1,
++        completedAt: 123,
++        createdAt: "2026-11-30T15:00:00.000Z",
++      }),
++    ).toBe("env-1:thread-1:completion:run-1");
++
++    expect(
++      buildNotificationCenterItemId({
++        environmentId: ENV_ID,
++        threadId: THREAD_1,
++        kind: "attention",
++        attention: "run-1:approval",
++        latestRunId: RUN_1,
++        completedAt: null,
++        createdAt: "2026-11-30T15:00:00.000Z",
++      }),
++    ).toBe("env-1:thread-1:attention:run-1:approval");
++  });
++
++  it("parses active thread and pick-batch pathnames for auto-read tracking", () => {
++    expect(parseActiveNotificationPath("/threads/env-1/thread-1")).toEqual({
++      thread: { environmentId: "env-1", threadId: "thread-1" },
++      pickBatch: null,
++    });
++    expect(parseActiveNotificationPath("/picks/env-1/thread-1/batch-1")).toEqual({
++      thread: null,
++      pickBatch: { environmentId: "env-1", batchId: "batch-1" },
++    });
++    expect(parseActiveNotificationPath("/")).toEqual({
++      thread: null,
++      pickBatch: null,
++    });
++  });
++});
+diff --git a/apps/mobile/src/features/notifications/notificationCenter.ts b/apps/mobile/src/features/notifications/notificationCenter.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..38aa60030c929390be324a4051c2602012b6d3aa
+--- /dev/null
++++ b/apps/mobile/src/features/notifications/notificationCenter.ts
+@@ -0,0 +1,536 @@
++import { EnvironmentId, ProjectId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts";
++import * as Schema from "effect/Schema";
++import { useSyncExternalStore } from "react";
++
++import { writeFileAtomically } from "../../lib/atomic-file";
++
++export const NOTIFICATION_CENTER_FILENAME = "notification-center.json";
++const MAX_NOTIFICATION_CENTER_ITEMS = 50;
++
++export const NotificationCategorySchema = Schema.Literals([
++  "approval",
++  "input",
++  "request",
++  "limited",
++  "failed",
++  "completion",
++  "guide-ready",
++  "guide-failed",
++  "picks",
++]);
++export type NotificationCategory = typeof NotificationCategorySchema.Type;
++
++export type NotificationFilter = "all" | "unread" | "action";
++
++const NotificationChildThreadSchema = Schema.Struct({
++  environmentId: EnvironmentId,
++  threadId: ThreadId,
++  title: Schema.String,
++  sideChat: Schema.Boolean,
++});
++export type NotificationChildThread = typeof NotificationChildThreadSchema.Type;
++
++const ThreadNotificationTargetSchema = Schema.Struct({
++  kind: Schema.Literal("thread"),
++  runId: Schema.NullOr(RunId),
++  childThread: Schema.NullOr(NotificationChildThreadSchema),
++});
++
++const PullRequestGuideNotificationTargetSchema = Schema.Struct({
++  kind: Schema.Literal("pull-request-guide"),
++  runKey: Schema.String,
++  repository: Schema.String,
++  number: Schema.Number,
++  host: Schema.NullOr(Schema.String),
++});
++
++const PicksNotificationTargetSchema = Schema.Struct({
++  kind: Schema.Literal("picks"),
++  batchId: TurnItemId,
++  batchTitle: Schema.String,
++  firstPrompt: Schema.String,
++});
++
++const NotificationTargetSchema = Schema.Union([
++  ThreadNotificationTargetSchema,
++  PullRequestGuideNotificationTargetSchema,
++  PicksNotificationTargetSchema,
++]);
++export type NotificationTarget = typeof NotificationTargetSchema.Type;
++
++const NotificationCenterItemSchema = Schema.Struct({
++  id: Schema.String,
++  environmentId: EnvironmentId,
++  threadId: Schema.NullOr(ThreadId),
++  projectId: ProjectId,
++  threadTitle: Schema.String,
++  category: NotificationCategorySchema,
++  createdAt: Schema.String,
++  readAt: Schema.NullOr(Schema.String),
++  target: Schema.optionalKey(NotificationTargetSchema),
++});
++export type NotificationCenterItem = typeof NotificationCenterItemSchema.Type;
++
++export const NotificationCenterItemsSchema = Schema.Array(NotificationCenterItemSchema);
++
++const decodeItemsJson = Schema.decodeUnknownSync(
++  Schema.fromJsonString(NotificationCenterItemsSchema),
++);
++const encodeItemsJson = Schema.encodeSync(Schema.fromJsonString(NotificationCenterItemsSchema));
++
++const EMPTY_ITEMS: ReadonlyArray<NotificationCenterItem> = [];
++
++export function isActionNotificationCategory(category: NotificationCategory): boolean {
++  return (
++    category === "approval" ||
++    category === "input" ||
++    category === "request" ||
++    category === "picks"
++  );
++}
++
++export function buildNotificationCenterItemId(input: {
++  readonly environmentId: EnvironmentId;
++  readonly threadId: ThreadId;
++  readonly kind: "completion" | "attention";
++  readonly attention: string | null;
++  readonly latestRunId: string | null | undefined;
++  readonly completedAt: number | null;
++  readonly createdAt: string;
++}): string {
++  const base = `${input.environmentId}:${input.threadId}`;
++  if (input.kind === "completion") {
++    const token =
++      input.latestRunId ??
++      (input.completedAt !== null ? String(input.completedAt) : input.createdAt);
++    return `${base}:completion:${token}`;
++  }
++  return `${base}:attention:${input.attention ?? input.createdAt}`;
++}
++
++export function upsertNotificationCenterItem(
++  items: ReadonlyArray<NotificationCenterItem>,
++  incoming: NotificationCenterItem,
++  maxItems = MAX_NOTIFICATION_CENTER_ITEMS,
++): ReadonlyArray<NotificationCenterItem> {
++  const withoutExisting = items.filter((item) => item.id !== incoming.id);
++  const next = [incoming, ...withoutExisting];
++  next.sort((left, right) => {
++    const leftTime = Date.parse(left.createdAt);
++    const rightTime = Date.parse(right.createdAt);
++    if (Number.isNaN(leftTime) || Number.isNaN(rightTime)) {
++      return right.createdAt.localeCompare(left.createdAt);
++    }
++    return rightTime - leftTime;
++  });
++  return next.slice(0, maxItems);
++}
++
++export function markNotificationRead(
++  items: ReadonlyArray<NotificationCenterItem>,
++  id: string,
++  readAt: string,
++): ReadonlyArray<NotificationCenterItem> {
++  let changed = false;
++  const next = items.map((item) => {
++    if (item.id !== id || item.readAt !== null) return item;
++    changed = true;
++    return { ...item, readAt };
++  });
++  return changed ? next : items;
++}
++
++export function markThreadNotificationsRead(
++  items: ReadonlyArray<NotificationCenterItem>,
++  environmentId: EnvironmentId,
++  threadId: ThreadId,
++  readAt: string,
++): ReadonlyArray<NotificationCenterItem> {
++  let changed = false;
++  const next = items.map((item) => {
++    const isThreadTarget = item.target === undefined || item.target.kind === "thread";
++    if (
++      !isThreadTarget ||
++      item.environmentId !== environmentId ||
++      item.threadId !== threadId ||
++      item.readAt !== null
++    ) {
++      return item;
++    }
++    changed = true;
++    return { ...item, readAt };
++  });
++  return changed ? next : items;
++}
++
++export function markPickBatchNotificationsRead(
++  items: ReadonlyArray<NotificationCenterItem>,
++  environmentId: EnvironmentId,
++  batchId: TurnItemId,
++  readAt: string,
++): ReadonlyArray<NotificationCenterItem> {
++  let changed = false;
++  const next = items.map((item) => {
++    if (
++      item.target?.kind !== "picks" ||
++      item.environmentId !== environmentId ||
++      item.target.batchId !== batchId ||
++      item.readAt !== null
++    ) {
++      return item;
++    }
++    changed = true;
++    return { ...item, readAt };
++  });
++  return changed ? next : items;
++}
++
++export function markGuideNotificationsRead(
++  items: ReadonlyArray<NotificationCenterItem>,
++  environmentId: EnvironmentId,
++  runKey: string,
++  readAt: string,
++): ReadonlyArray<NotificationCenterItem> {
++  let changed = false;
++  const next = items.map((item) => {
++    if (
++      item.target?.kind !== "pull-request-guide" ||
++      item.environmentId !== environmentId ||
++      item.target.runKey !== runKey ||
++      item.readAt !== null
++    ) {
++      return item;
++    }
++    changed = true;
++    return { ...item, readAt };
++  });
++  return changed ? next : items;
++}
++
++export function markAllNotificationsRead(
++  items: ReadonlyArray<NotificationCenterItem>,
++  readAt: string,
++): ReadonlyArray<NotificationCenterItem> {
++  let changed = false;
++  const next = items.map((item) => {
++    if (item.readAt !== null) return item;
++    changed = true;
++    return { ...item, readAt };
++  });
++  return changed ? next : items;
++}
++
++export function dismissNotification(
++  items: ReadonlyArray<NotificationCenterItem>,
++  id: string,
++): ReadonlyArray<NotificationCenterItem> {
++  const next = items.filter((item) => item.id !== id);
++  return next.length === items.length ? items : next;
++}
++
++export function restoreNotification(
++  items: ReadonlyArray<NotificationCenterItem>,
++  item: NotificationCenterItem,
++  index: number,
++  maxItems = MAX_NOTIFICATION_CENTER_ITEMS,
++): ReadonlyArray<NotificationCenterItem> {
++  if (items.some((existing) => existing.id === item.id)) return items;
++  const clamped = Math.max(0, Math.min(index, items.length));
++  const next = [...items.slice(0, clamped), item, ...items.slice(clamped)];
++  return next.slice(0, maxItems);
++}
++
++export function clearAllNotifications(
++  items: ReadonlyArray<NotificationCenterItem>,
++): ReadonlyArray<NotificationCenterItem> {
++  return items.length === 0 ? items : EMPTY_ITEMS;
++}
++
++export function pruneNotifications(
++  items: ReadonlyArray<NotificationCenterItem>,
++  shouldRemove: (item: NotificationCenterItem) => boolean,
++): ReadonlyArray<NotificationCenterItem> {
++  const next = items.filter((item) => !shouldRemove(item));
++  return next.length === items.length ? items : next;
++}
++
++export function countUnreadNotifications(items: ReadonlyArray<NotificationCenterItem>): number {
++  let count = 0;
++  for (const item of items) {
++    if (item.readAt === null) count += 1;
++  }
++  return count;
++}
++
++export function countActionNotifications(items: ReadonlyArray<NotificationCenterItem>): number {
++  let count = 0;
++  for (const item of items) {
++    if (isActionNotificationCategory(item.category)) count += 1;
++  }
++  return count;
++}
++
++export function filterNotificationItems(
++  items: ReadonlyArray<NotificationCenterItem>,
++  filter: NotificationFilter,
++): ReadonlyArray<NotificationCenterItem> {
++  if (filter === "all") return items;
++  if (filter === "unread") return items.filter((item) => item.readAt === null);
++  return items.filter((item) => isActionNotificationCategory(item.category));
++}
++
++export interface NotificationDaySections {
++  readonly today: ReadonlyArray<NotificationCenterItem>;
++  readonly earlier: ReadonlyArray<NotificationCenterItem>;
++}
++
++export function groupNotificationItemsByDay(
++  items: ReadonlyArray<NotificationCenterItem>,
++  nowMs: number,
++): NotificationDaySections {
++  const nowDate = new Date(nowMs);
++  const startOfToday = new Date(
++    nowDate.getFullYear(),
++    nowDate.getMonth(),
++    nowDate.getDate(),
++  ).getTime();
++  const today: Array<NotificationCenterItem> = [];
++  const earlier: Array<NotificationCenterItem> = [];
++  for (const item of items) {
++    const parsed = Date.parse(item.createdAt);
++    if (!Number.isNaN(parsed) && parsed >= startOfToday) {
++      today.push(item);
++    } else {
++      earlier.push(item);
++    }
++  }
++  return { today, earlier };
++}
++
++export function parseActiveNotificationPath(pathname: string): {
++  readonly thread: { readonly environmentId: string; readonly threadId: string } | null;
++  readonly pickBatch: { readonly environmentId: string; readonly batchId: string } | null;
++} {
++  const threadMatch = /^\/threads\/([^/]+)\/([^/]+)(?:\/|$)/.exec(pathname);
++  if (threadMatch?.[1] && threadMatch[2]) {
++    try {
++      return {
++        thread: {
++          environmentId: decodeURIComponent(threadMatch[1]),
++          threadId: decodeURIComponent(threadMatch[2]),
++        },
++        pickBatch: null,
++      };
++    } catch {
++      return { thread: null, pickBatch: null };
++    }
++  }
++  const pickMatch = /^\/picks\/([^/]+)\/([^/]+)\/([^/]+)(?:\/|$)/.exec(pathname);
++  if (pickMatch?.[1] && pickMatch[3]) {
++    try {
++      return {
++        thread: null,
++        pickBatch: {
++          environmentId: decodeURIComponent(pickMatch[1]),
++          batchId: decodeURIComponent(pickMatch[3]),
++        },
++      };
++    } catch {
++      return { thread: null, pickBatch: null };
++    }
++  }
++  return { thread: null, pickBatch: null };
++}
++
++let storedItems: ReadonlyArray<NotificationCenterItem> = EMPTY_ITEMS;
++let openState = false;
++let hydrationPromise: Promise<void> | null = null;
++const itemListeners = new Set<() => void>();
++const openListeners = new Set<() => void>();
++
++function emitItems(): void {
++  for (const listener of itemListeners) listener();
++}
++
++function emitOpen(): void {
++  for (const listener of openListeners) listener();
++}
++
++function persistItems(next: ReadonlyArray<NotificationCenterItem>): void {
++  void (async () => {
++    try {
++      const { File, Paths } = await import("expo-file-system");
++      const file = new File(Paths.document, NOTIFICATION_CENTER_FILENAME);
++      await writeFileAtomically(file, encodeItemsJson(next));
++    } catch {
++      // Ignore persistence failures on unsupported test/runtime environments.
++    }
++  })();
++}
++
++function setItems(next: ReadonlyArray<NotificationCenterItem>): void {
++  if (next === storedItems) return;
++  storedItems = next;
++  emitItems();
++  persistItems(next);
++}
++
++export function hydrateNotificationCenter(): Promise<void> {
++  hydrationPromise ??= (async () => {
++    try {
++      const { File, Paths } = await import("expo-file-system");
++      const file = new File(Paths.document, NOTIFICATION_CENTER_FILENAME);
++      if (!file.exists) return;
++      const raw = await file.text();
++      if (!raw.trim()) return;
++      const decoded = decodeItemsJson(raw);
++      if (decoded.length === 0) return;
++      // Merge anything recorded before hydration completed on top of hydrated items.
++      let merged: ReadonlyArray<NotificationCenterItem> = decoded;
++      for (let i = storedItems.length - 1; i >= 0; i -= 1) {
++        const item = storedItems[i];
++        if (item !== undefined) merged = upsertNotificationCenterItem(merged, item);
++      }
++      storedItems = merged;
++      emitItems();
++    } catch {
++      // Corrupt or unavailable storage starts empty.
++    }
++  })();
++  return hydrationPromise;
++}
++
++export function getStoredNotificationCenterItems(): ReadonlyArray<NotificationCenterItem> {
++  return storedItems;
++}
++
++export function recordNotificationCenterItem(item: NotificationCenterItem): void {
++  setItems(upsertNotificationCenterItem(storedItems, item));
++}
++
++export function markStoredNotificationRead(id: string, readAt = new Date().toISOString()): void {
++  setItems(markNotificationRead(storedItems, id, readAt));
++}
++
++export function markStoredThreadNotificationsRead(
++  environmentId: EnvironmentId,
++  threadId: ThreadId,
++  readAt = new Date().toISOString(),
++): void {
++  setItems(markThreadNotificationsRead(storedItems, environmentId, threadId, readAt));
++}
++
++export function markStoredPickBatchNotificationsRead(
++  environmentId: EnvironmentId,
++  batchId: TurnItemId,
++  readAt = new Date().toISOString(),
++): void {
++  setItems(markPickBatchNotificationsRead(storedItems, environmentId, batchId, readAt));
++}
++
++export function markStoredGuideNotificationsRead(
++  environmentId: EnvironmentId,
++  runKey: string,
++  readAt = new Date().toISOString(),
++): void {
++  setItems(markGuideNotificationsRead(storedItems, environmentId, runKey, readAt));
++}
++
++export function markAllStoredNotificationsRead(readAt = new Date().toISOString()): void {
++  setItems(markAllNotificationsRead(storedItems, readAt));
++}
++
++export function dismissStoredNotification(id: string): {
++  readonly item: NotificationCenterItem;
++  readonly index: number;
++} | null {
++  const index = storedItems.findIndex((item) => item.id === id);
++  if (index === -1) return null;
++  const item = storedItems[index];
++  if (item === undefined) return null;
++  setItems(dismissNotification(storedItems, id));
++  return { item, index };
++}
++
++export function restoreStoredNotification(item: NotificationCenterItem, index: number): void {
++  setItems(restoreNotification(storedItems, item, index));
++}
++
++export function clearAllStoredNotifications(): ReadonlyArray<NotificationCenterItem> {
++  const previous = storedItems;
++  setItems(clearAllNotifications(storedItems));
++  return previous;
++}
++
++export function restoreAllStoredNotifications(
++  previous: ReadonlyArray<NotificationCenterItem>,
++): void {
++  setItems(previous);
++}
++
++export function pruneStoredNotifications(
++  shouldRemove: (item: NotificationCenterItem) => boolean,
++): void {
++  setItems(pruneNotifications(storedItems, shouldRemove));
++}
++
++/** Test helper: resets in-memory store without touching disk. */
++export function resetNotificationCenterForTest(): void {
++  storedItems = EMPTY_ITEMS;
++  openState = false;
++  hydrationPromise = null;
++  emitItems();
++  emitOpen();
++}
++
++export function openNotificationCenter(): void {
++  if (openState) return;
++  openState = true;
++  emitOpen();
++}
++
++export function closeNotificationCenter(): void {
++  if (!openState) return;
++  openState = false;
++  emitOpen();
++}
++
++export function toggleNotificationCenter(): void {
++  openState = !openState;
++  emitOpen();
++}
++
++function subscribeItems(listener: () => void): () => void {
++  itemListeners.add(listener);
++  return () => {
++    itemListeners.delete(listener);
++  };
++}
++
++function subscribeOpen(listener: () => void): () => void {
++  openListeners.add(listener);
++  return () => {
++    openListeners.delete(listener);
++  };
++}
++
++export function useNotificationCenterItems(): ReadonlyArray<NotificationCenterItem> {
++  return useSyncExternalStore(
++    subscribeItems,
++    getStoredNotificationCenterItems,
++    getStoredNotificationCenterItems,
++  );
++}
++
++export function useNotificationCenterUnreadCount(): number {
++  const items = useNotificationCenterItems();
++  return countUnreadNotifications(items);
++}
++
++export function useNotificationCenterOpen(): boolean {
++  return useSyncExternalStore(
++    subscribeOpen,
++    () => openState,
++    () => openState,
++  );
++}
+diff --git a/apps/mobile/src/i18n/translations/de.json b/apps/mobile/src/i18n/translations/de.json
+index af8c2648cd76ba2004e97661fe06e342919f865a..46f94f53abbfcf1823c9f351d8abea5dd170975b 100644
+--- a/apps/mobile/src/i18n/translations/de.json
++++ b/apps/mobile/src/i18n/translations/de.json
+@@ -1838,6 +1838,7 @@
+   "b6e901ff18c9870c": "Dieses Video konnte nicht geladen werden. Prüfe die Verbindung und versuch es erneut.",
+   "846a81c1af70b4d6": "Video konnte nicht geöffnet werden",
+   "3546993db5f4884d": "Dieses Video konnte nicht geladen oder abgespielt werden. Prüfe die Verbindung oder halte das Video gedrückt, um das Original zu speichern oder zu teilen.",
++  "adb5e112c1f39cdc": "Notifications, {count} unread",
+   "d7b190749dba3db4": "Benachrichtigungsberechtigungen konnten nicht gelesen werden.",
+   "773cbfec641ff5aa": "Benachrichtigungsberechtigungen konnten nicht angefordert werden.",
+   "2f43856cab225c65": "Agenten-Benachrichtigungen",
+@@ -2610,6 +2611,33 @@
+   "1e726fbe61076269": "Bereich verbreitern",
+   "4af8c6ef39e00592": "Bereich verschmälern",
+   "54940a3e03ca7fc7": "{width} Punkte breit",
++  "dd52ffa80d5eff97": "Thread completed",
++  "fd1316b1f627872b": "Approval needed",
++  "a3178769f8308cbc": "Thread failed",
++  "89b5e8f3887812da": "Guest request",
++  "62e626804919b294": "Input needed",
++  "27d76249d09eb69f": "Review guide ready",
++  "faa3bb26abb39c93": "Review guide failed",
++  "ddc1610bf9a193bd": "Picks requested",
++  "dea3a2118378111b": "Dismiss notification",
++  "4329f001c677d5cd": "{count} unread",
++  "df8cec3d87f13f5f": "Mark all read",
++  "737f8ca94c376680": "Read all",
++  "ce4ddc84d2146f5a": "Clear all",
++  "5d0c71caa8f328b0": "Löschen",
++  "5473a000cf549725": "Close notifications",
++  "a0595175abd21469": "All ({count})",
++  "37082f014a64b712": "Unread ({count})",
++  "14bda026ea1f92fb": "Needs action ({count})",
++  "8c0f6e0f0b94470c": "No notifications yet",
++  "5c8355c1b8581221": "All caught up",
++  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
++  "edc92d6eeca81785": "No notifications match this filter.",
++  "aead644e2cf1233f": "Alle anzeigen",
++  "5717fb8ba7e64068": "Today",
++  "978ef7f2bcbed965": "Earlier",
++  "f347f040b1e260a3": "Cleared all notifications",
++  "98967be3fed274c4": "Notification dismissed",
+   "eb287395a09cd288": "Verbindungs-Traces senden",
+   "cba35505b38435d8": "Loading picks…",
+   "79a64375b97137f2": "Couldn't open picks batch",
+@@ -2632,6 +2660,7 @@
+   "b1b063c39a0ade40": "Toggle Detail Loupe",
+   "47d207cee1d48f6f": "Loupe",
+   "54e45777c8fe1bf7": "See option {n} before picking",
++  "d6ab8ee39c365328": "Couldn't load option {n}",
+   "1f49f2de033b1723": "Inspect option",
+   "beb8ce04e6180e41": "Option {n} ✓",
+   "b7767bc7f6cb842f": "Your pick",
+@@ -2652,7 +2681,6 @@
+   "cc8cdd1ece34cd75": "Note",
+   "90d2d202109eff30": "Wird gesendet…",
+   "d2ef7b67aba6ebb5": "Send picks",
+-  "d6ab8ee39c365328": "Couldn't load option {n}",
+   "15d4233c63395aa5": "Dismiss note sheet",
+   "4986198cc6aa0352": "Note for Q{n}",
+   "ac787be449bcdc32": "Batch has been sent. Notes are read-only.",
+@@ -4714,7 +4742,6 @@
+   "7917e738e8c3fd41": "Genehmigungsanfrage von {title} öffnen",
+   "54c8b8a3c6e6046b": "Frage von {title} öffnen",
+   "715be2d41b9f1b72": "Ziel fortsetzen",
+-  "5d0c71caa8f328b0": "Löschen",
+   "efe8657d62633cd4": "Ziel löschen",
+   "cebceafe7ddc7d5d": "Feedback zur Genehmigung",
+   "0830bd81f19bb753": "Sende Feedback zur Genehmigung ohne Anhänge oder zusätzlichen Kontext.",
+@@ -5769,7 +5796,6 @@
+   "50b6f1a9a74ed187": "Darstellung {mode}",
+   "9dc52895a2561e0a": "Farbschema",
+   "d7bccc302862b538": "Designs",
+-  "aead644e2cf1233f": "Alle anzeigen",
+   "f001fa7b329c8fbf": "Erfolgreiche ausblenden",
+   "ad208e3e32c85029": "Alle ausblenden",
+   "3328503592789bed": "Zen",
+diff --git a/apps/mobile/src/i18n/translations/en.json b/apps/mobile/src/i18n/translations/en.json
+index 46d4a5d688e2dfbf9d9b24d4325b3dfda6301f69..2362011af320a6a1506337daaadd1d4db3d436a7 100644
+--- a/apps/mobile/src/i18n/translations/en.json
++++ b/apps/mobile/src/i18n/translations/en.json
+@@ -1838,6 +1838,7 @@
+   "b6e901ff18c9870c": "Could not load this video. Check the connection and try again.",
+   "846a81c1af70b4d6": "Could not open video",
+   "3546993db5f4884d": "This video couldn't be loaded or played. Check the connection, or touch and hold the video to save or share the original.",
++  "adb5e112c1f39cdc": "Notifications, {count} unread",
+   "d7b190749dba3db4": "Failed to read notification permissions.",
+   "773cbfec641ff5aa": "Failed to request notification permissions.",
+   "2f43856cab225c65": "Agent alerts",
+@@ -2610,6 +2611,33 @@
+   "1e726fbe61076269": "Make pane wider",
+   "4af8c6ef39e00592": "Make pane narrower",
+   "54940a3e03ca7fc7": "{width} points wide",
++  "dd52ffa80d5eff97": "Thread completed",
++  "fd1316b1f627872b": "Approval needed",
++  "a3178769f8308cbc": "Thread failed",
++  "89b5e8f3887812da": "Guest request",
++  "62e626804919b294": "Input needed",
++  "27d76249d09eb69f": "Review guide ready",
++  "faa3bb26abb39c93": "Review guide failed",
++  "ddc1610bf9a193bd": "Picks requested",
++  "dea3a2118378111b": "Dismiss notification",
++  "4329f001c677d5cd": "{count} unread",
++  "df8cec3d87f13f5f": "Mark all read",
++  "737f8ca94c376680": "Read all",
++  "ce4ddc84d2146f5a": "Clear all",
++  "5d0c71caa8f328b0": "Clear",
++  "5473a000cf549725": "Close notifications",
++  "a0595175abd21469": "All ({count})",
++  "37082f014a64b712": "Unread ({count})",
++  "14bda026ea1f92fb": "Needs action ({count})",
++  "8c0f6e0f0b94470c": "No notifications yet",
++  "5c8355c1b8581221": "All caught up",
++  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
++  "edc92d6eeca81785": "No notifications match this filter.",
++  "aead644e2cf1233f": "Show all",
++  "5717fb8ba7e64068": "Today",
++  "978ef7f2bcbed965": "Earlier",
++  "f347f040b1e260a3": "Cleared all notifications",
++  "98967be3fed274c4": "Notification dismissed",
+   "eb287395a09cd288": "Send connection traces",
+   "cba35505b38435d8": "Loading picks…",
+   "79a64375b97137f2": "Couldn't open picks batch",
+@@ -2632,6 +2660,7 @@
+   "b1b063c39a0ade40": "Toggle Detail Loupe",
+   "47d207cee1d48f6f": "Loupe",
+   "54e45777c8fe1bf7": "See option {n} before picking",
++  "d6ab8ee39c365328": "Couldn't load option {n}",
+   "1f49f2de033b1723": "Inspect option",
+   "beb8ce04e6180e41": "Option {n} ✓",
+   "b7767bc7f6cb842f": "Your pick",
+@@ -2652,7 +2681,6 @@
+   "cc8cdd1ece34cd75": "Note",
+   "90d2d202109eff30": "Sending…",
+   "d2ef7b67aba6ebb5": "Send picks",
+-  "d6ab8ee39c365328": "Couldn't load option {n}",
+   "15d4233c63395aa5": "Dismiss note sheet",
+   "4986198cc6aa0352": "Note for Q{n}",
+   "ac787be449bcdc32": "Batch has been sent. Notes are read-only.",
+@@ -4716,7 +4744,6 @@
+   "7917e738e8c3fd41": "Open approval from {title}",
+   "54c8b8a3c6e6046b": "Open question from {title}",
+   "715be2d41b9f1b72": "Resume goal",
+-  "5d0c71caa8f328b0": "Clear",
+   "efe8657d62633cd4": "Clear goal",
+   "cebceafe7ddc7d5d": "Approval feedback",
+   "0830bd81f19bb753": "Send approval feedback without attachments or added context.",
+@@ -5771,7 +5798,6 @@
+   "50b6f1a9a74ed187": "{mode} appearance",
+   "9dc52895a2561e0a": "Color scheme",
+   "d7bccc302862b538": "Themes",
+-  "aead644e2cf1233f": "Show all",
+   "f001fa7b329c8fbf": "Hide successful",
+   "ad208e3e32c85029": "Hide all",
+   "3328503592789bed": "Zen",
+diff --git a/apps/mobile/src/i18n/translations/es.json b/apps/mobile/src/i18n/translations/es.json
+index 25e083dae50dce71918c8752ee0e92c681f96cf2..4826ede1bd311b7bbea6794f2624d3445f25f722 100644
+--- a/apps/mobile/src/i18n/translations/es.json
++++ b/apps/mobile/src/i18n/translations/es.json
+@@ -1838,6 +1838,7 @@
+   "b6e901ff18c9870c": "No se pudo cargar este vídeo. Revisa la conexión e inténtalo de nuevo.",
+   "846a81c1af70b4d6": "No se pudo abrir el vídeo",
+   "3546993db5f4884d": "No se pudo cargar ni reproducir este vídeo. Revisa la conexión o mantén pulsado el vídeo para guardar o compartir el original.",
++  "adb5e112c1f39cdc": "Notifications, {count} unread",
+   "d7b190749dba3db4": "No se pudieron leer los permisos de notificaciones.",
+   "773cbfec641ff5aa": "No se pudieron solicitar los permisos de notificaciones.",
+   "2f43856cab225c65": "Alertas de agentes",
+@@ -2606,6 +2607,33 @@
+   "1e726fbe61076269": "Ensanchar panel",
+   "4af8c6ef39e00592": "Estrechar panel",
+   "54940a3e03ca7fc7": "{width} puntos de ancho",
++  "dd52ffa80d5eff97": "Thread completed",
++  "fd1316b1f627872b": "Approval needed",
++  "a3178769f8308cbc": "Thread failed",
++  "89b5e8f3887812da": "Guest request",
++  "62e626804919b294": "Input needed",
++  "27d76249d09eb69f": "Review guide ready",
++  "faa3bb26abb39c93": "Review guide failed",
++  "ddc1610bf9a193bd": "Picks requested",
++  "dea3a2118378111b": "Dismiss notification",
++  "4329f001c677d5cd": "{count} unread",
++  "df8cec3d87f13f5f": "Mark all read",
++  "737f8ca94c376680": "Read all",
++  "ce4ddc84d2146f5a": "Clear all",
++  "5d0c71caa8f328b0": "Borrar",
++  "5473a000cf549725": "Close notifications",
++  "a0595175abd21469": "All ({count})",
++  "37082f014a64b712": "Unread ({count})",
++  "14bda026ea1f92fb": "Needs action ({count})",
++  "8c0f6e0f0b94470c": "No notifications yet",
++  "5c8355c1b8581221": "All caught up",
++  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
++  "edc92d6eeca81785": "No notifications match this filter.",
++  "aead644e2cf1233f": "Mostrar todo",
++  "5717fb8ba7e64068": "Today",
++  "978ef7f2bcbed965": "Earlier",
++  "f347f040b1e260a3": "Cleared all notifications",
++  "98967be3fed274c4": "Notification dismissed",
+   "eb287395a09cd288": "Enviar trazas de conexión",
+   "cba35505b38435d8": "Loading picks…",
+   "79a64375b97137f2": "Couldn't open picks batch",
+@@ -2628,6 +2656,7 @@
+   "b1b063c39a0ade40": "Toggle Detail Loupe",
+   "47d207cee1d48f6f": "Loupe",
+   "54e45777c8fe1bf7": "See option {n} before picking",
++  "d6ab8ee39c365328": "Couldn't load option {n}",
+   "1f49f2de033b1723": "Inspect option",
+   "beb8ce04e6180e41": "Option {n} ✓",
+   "b7767bc7f6cb842f": "Your pick",
+@@ -2648,7 +2677,6 @@
+   "cc8cdd1ece34cd75": "Note",
+   "90d2d202109eff30": "Enviando…",
+   "d2ef7b67aba6ebb5": "Send picks",
+-  "d6ab8ee39c365328": "Couldn't load option {n}",
+   "15d4233c63395aa5": "Dismiss note sheet",
+   "4986198cc6aa0352": "Note for Q{n}",
+   "ac787be449bcdc32": "Batch has been sent. Notes are read-only.",
+@@ -4707,7 +4735,6 @@
+   "7917e738e8c3fd41": "Abrir la aprobación de {title}",
+   "54c8b8a3c6e6046b": "Abrir la pregunta de {title}",
+   "715be2d41b9f1b72": "Reanudar objetivo",
+-  "5d0c71caa8f328b0": "Borrar",
+   "efe8657d62633cd4": "Borrar objetivo",
+   "cebceafe7ddc7d5d": "Comentarios de la aprobación",
+   "0830bd81f19bb753": "Envía los comentarios de aprobación sin adjuntos ni contexto añadido.",
+@@ -5763,7 +5790,6 @@
+   "50b6f1a9a74ed187": "Apariencia {mode}",
+   "9dc52895a2561e0a": "Esquema de colores",
+   "d7bccc302862b538": "Temas",
+-  "aead644e2cf1233f": "Mostrar todo",
+   "f001fa7b329c8fbf": "Ocultar las correctas",
+   "ad208e3e32c85029": "Ocultar todo",
+   "3328503592789bed": "Zen",
+diff --git a/apps/mobile/src/i18n/translations/fr.json b/apps/mobile/src/i18n/translations/fr.json
+index e43587bb714ca3796aeb68527fcdf732f891b0b3..8f35bb8b5661d36f04696f6ad7ba4b5150f67fed 100644
+--- a/apps/mobile/src/i18n/translations/fr.json
++++ b/apps/mobile/src/i18n/translations/fr.json
+@@ -1838,6 +1838,7 @@
+   "b6e901ff18c9870c": "Impossible de charger cette vidéo. Vérifiez la connexion et réessayez.",
+   "846a81c1af70b4d6": "Impossible d’ouvrir la vidéo",
+   "3546993db5f4884d": "Cette vidéo n’a pas pu être chargée ou lue. Vérifiez la connexion, ou appuyez longuement sur la vidéo pour enregistrer ou partager l’original.",
++  "adb5e112c1f39cdc": "Notifications, {count} unread",
+   "d7b190749dba3db4": "Impossible de lire les autorisations de notification.",
+   "773cbfec641ff5aa": "Impossible de demander les autorisations de notification.",
+   "2f43856cab225c65": "Alertes des agents",
+@@ -2606,6 +2607,33 @@
+   "1e726fbe61076269": "Élargir le volet",
+   "4af8c6ef39e00592": "Rétrécir le volet",
+   "54940a3e03ca7fc7": "{width} points de large",
++  "dd52ffa80d5eff97": "Thread completed",
++  "fd1316b1f627872b": "Approval needed",
++  "a3178769f8308cbc": "Thread failed",
++  "89b5e8f3887812da": "Guest request",
++  "62e626804919b294": "Input needed",
++  "27d76249d09eb69f": "Review guide ready",
++  "faa3bb26abb39c93": "Review guide failed",
++  "ddc1610bf9a193bd": "Picks requested",
++  "dea3a2118378111b": "Dismiss notification",
++  "4329f001c677d5cd": "{count} unread",
++  "df8cec3d87f13f5f": "Mark all read",
++  "737f8ca94c376680": "Read all",
++  "ce4ddc84d2146f5a": "Clear all",
++  "5d0c71caa8f328b0": "Effacer",
++  "5473a000cf549725": "Close notifications",
++  "a0595175abd21469": "All ({count})",
++  "37082f014a64b712": "Unread ({count})",
++  "14bda026ea1f92fb": "Needs action ({count})",
++  "8c0f6e0f0b94470c": "No notifications yet",
++  "5c8355c1b8581221": "All caught up",
++  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
++  "edc92d6eeca81785": "No notifications match this filter.",
++  "aead644e2cf1233f": "Tout afficher",
++  "5717fb8ba7e64068": "Today",
++  "978ef7f2bcbed965": "Earlier",
++  "f347f040b1e260a3": "Cleared all notifications",
++  "98967be3fed274c4": "Notification dismissed",
+   "eb287395a09cd288": "Envoyer les traces de connexion",
+   "cba35505b38435d8": "Loading picks…",
+   "79a64375b97137f2": "Couldn't open picks batch",
+@@ -2628,6 +2656,7 @@
+   "b1b063c39a0ade40": "Toggle Detail Loupe",
+   "47d207cee1d48f6f": "Loupe",
+   "54e45777c8fe1bf7": "See option {n} before picking",
++  "d6ab8ee39c365328": "Couldn't load option {n}",
+   "1f49f2de033b1723": "Inspect option",
+   "beb8ce04e6180e41": "Option {n} ✓",
+   "b7767bc7f6cb842f": "Your pick",
+@@ -2648,7 +2677,6 @@
+   "cc8cdd1ece34cd75": "Note",
+   "90d2d202109eff30": "Envoi…",
+   "d2ef7b67aba6ebb5": "Send picks",
+-  "d6ab8ee39c365328": "Couldn't load option {n}",
+   "15d4233c63395aa5": "Dismiss note sheet",
+   "4986198cc6aa0352": "Note for Q{n}",
+   "ac787be449bcdc32": "Batch has been sent. Notes are read-only.",
+@@ -4708,7 +4736,6 @@
+   "7917e738e8c3fd41": "Ouvrir l’approbation de {title}",
+   "54c8b8a3c6e6046b": "Ouvrir la question de {title}",
+   "715be2d41b9f1b72": "Reprendre l’objectif",
+-  "5d0c71caa8f328b0": "Effacer",
+   "efe8657d62633cd4": "Effacer l’objectif",
+   "cebceafe7ddc7d5d": "Retour sur l’approbation",
+   "0830bd81f19bb753": "Envoyez votre réponse à l’approbation sans pièces jointes ni contexte ajouté.",
+@@ -5763,7 +5790,6 @@
+   "50b6f1a9a74ed187": "Apparence {mode}",
+   "9dc52895a2561e0a": "Jeu de couleurs",
+   "d7bccc302862b538": "Thèmes",
+-  "aead644e2cf1233f": "Tout afficher",
+   "f001fa7b329c8fbf": "Masquer les réussis",
+   "ad208e3e32c85029": "Tout masquer",
+   "3328503592789bed": "Zen",
+diff --git a/apps/mobile/src/i18n/translations/ja.json b/apps/mobile/src/i18n/translations/ja.json
+index 8e9df66066f4544a6dfe9dc2f2504e073836dc19..f565cb98acec364db982d400a7167b4b0d41df62 100644
+--- a/apps/mobile/src/i18n/translations/ja.json
++++ b/apps/mobile/src/i18n/translations/ja.json
+@@ -1838,6 +1838,7 @@
+   "b6e901ff18c9870c": "この動画を読み込めませんでした。接続を確認して、もう一度お試しください。",
+   "846a81c1af70b4d6": "動画を開けませんでした",
+   "3546993db5f4884d": "この動画を読み込みまたは再生できませんでした。接続を確認するか、動画を長押ししてオリジナルを保存または共有してください。",
++  "adb5e112c1f39cdc": "Notifications, {count} unread",
+   "d7b190749dba3db4": "通知の権限を読み取れませんでした。",
+   "773cbfec641ff5aa": "通知の権限をリクエストできませんでした。",
+   "2f43856cab225c65": "エージェントのアラート",
+@@ -2603,6 +2604,33 @@
+   "1e726fbe61076269": "ペインを広げる",
+   "4af8c6ef39e00592": "ペインを狭める",
+   "54940a3e03ca7fc7": "幅 {width} ポイント",
++  "dd52ffa80d5eff97": "Thread completed",
++  "fd1316b1f627872b": "Approval needed",
++  "a3178769f8308cbc": "Thread failed",
++  "89b5e8f3887812da": "Guest request",
++  "62e626804919b294": "Input needed",
++  "27d76249d09eb69f": "Review guide ready",
++  "faa3bb26abb39c93": "Review guide failed",
++  "ddc1610bf9a193bd": "Picks requested",
++  "dea3a2118378111b": "Dismiss notification",
++  "4329f001c677d5cd": "{count} unread",
++  "df8cec3d87f13f5f": "Mark all read",
++  "737f8ca94c376680": "Read all",
++  "ce4ddc84d2146f5a": "Clear all",
++  "5d0c71caa8f328b0": "クリア",
++  "5473a000cf549725": "Close notifications",
++  "a0595175abd21469": "All ({count})",
++  "37082f014a64b712": "Unread ({count})",
++  "14bda026ea1f92fb": "Needs action ({count})",
++  "8c0f6e0f0b94470c": "No notifications yet",
++  "5c8355c1b8581221": "All caught up",
++  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
++  "edc92d6eeca81785": "No notifications match this filter.",
++  "aead644e2cf1233f": "すべて表示",
++  "5717fb8ba7e64068": "Today",
++  "978ef7f2bcbed965": "Earlier",
++  "f347f040b1e260a3": "Cleared all notifications",
++  "98967be3fed274c4": "Notification dismissed",
+   "eb287395a09cd288": "接続トレースを送信",
+   "cba35505b38435d8": "Loading picks…",
+   "79a64375b97137f2": "Couldn't open picks batch",
+@@ -2625,6 +2653,7 @@
+   "b1b063c39a0ade40": "Toggle Detail Loupe",
+   "47d207cee1d48f6f": "Loupe",
+   "54e45777c8fe1bf7": "See option {n} before picking",
++  "d6ab8ee39c365328": "Couldn't load option {n}",
+   "1f49f2de033b1723": "Inspect option",
+   "beb8ce04e6180e41": "Option {n} ✓",
+   "b7767bc7f6cb842f": "Your pick",
+@@ -2645,7 +2674,6 @@
+   "cc8cdd1ece34cd75": "Note",
+   "90d2d202109eff30": "送信しています…",
+   "d2ef7b67aba6ebb5": "Send picks",
+-  "d6ab8ee39c365328": "Couldn't load option {n}",
+   "15d4233c63395aa5": "Dismiss note sheet",
+   "4986198cc6aa0352": "Note for Q{n}",
+   "ac787be449bcdc32": "Batch has been sent. Notes are read-only.",
+@@ -4687,7 +4715,6 @@
+   "7917e738e8c3fd41": "{title} からの承認を開く",
+   "54c8b8a3c6e6046b": "{title} からの質問を開く",
+   "715be2d41b9f1b72": "目標を再開",
+-  "5d0c71caa8f328b0": "クリア",
+   "efe8657d62633cd4": "目標をクリア",
+   "cebceafe7ddc7d5d": "承認へのフィードバック",
+   "0830bd81f19bb753": "承認のフィードバックは、添付ファイルや追加のコンテキストなしで送信してください。",
+@@ -5740,7 +5767,6 @@
+   "50b6f1a9a74ed187": "{mode} の外観",
+   "9dc52895a2561e0a": "配色",
+   "d7bccc302862b538": "テーマ",
+-  "aead644e2cf1233f": "すべて表示",
+   "f001fa7b329c8fbf": "成功したものを非表示",
+   "ad208e3e32c85029": "すべて非表示",
+   "3328503592789bed": "Zen",
+diff --git a/apps/mobile/src/i18n/translations/ko.json b/apps/mobile/src/i18n/translations/ko.json
+index e38de9b60eb79d01d51cfb54bb16a35dbf42a625..ae66eed0ac40da46f8d24653fe6bbd1a45d684aa 100644
+--- a/apps/mobile/src/i18n/translations/ko.json
++++ b/apps/mobile/src/i18n/translations/ko.json
+@@ -1838,6 +1838,7 @@
+   "b6e901ff18c9870c": "이 동영상을 불러올 수 없습니다. 연결을 확인하고 다시 시도하세요.",
+   "846a81c1af70b4d6": "동영상을 열 수 없습니다",
+   "3546993db5f4884d": "이 동영상을 불러오거나 재생할 수 없습니다. 연결을 확인하거나, 동영상을 길게 눌러 원본을 저장하거나 공유하세요.",
++  "adb5e112c1f39cdc": "Notifications, {count} unread",
+   "d7b190749dba3db4": "알림 권한을 읽지 못했습니다.",
+   "773cbfec641ff5aa": "알림 권한을 요청하지 못했습니다.",
+   "2f43856cab225c65": "에이전트 알림",
+@@ -2607,6 +2608,33 @@
+   "1e726fbe61076269": "창 넓히기",
+   "4af8c6ef39e00592": "창 좁히기",
+   "54940a3e03ca7fc7": "너비 {width}포인트",
++  "dd52ffa80d5eff97": "Thread completed",
++  "fd1316b1f627872b": "Approval needed",
++  "a3178769f8308cbc": "Thread failed",
++  "89b5e8f3887812da": "Guest request",
++  "62e626804919b294": "Input needed",
++  "27d76249d09eb69f": "Review guide ready",
++  "faa3bb26abb39c93": "Review guide failed",
++  "ddc1610bf9a193bd": "Picks requested",
++  "dea3a2118378111b": "Dismiss notification",
++  "4329f001c677d5cd": "{count} unread",
++  "df8cec3d87f13f5f": "Mark all read",
++  "737f8ca94c376680": "Read all",
++  "ce4ddc84d2146f5a": "Clear all",
++  "5d0c71caa8f328b0": "지우기",
++  "5473a000cf549725": "Close notifications",
++  "a0595175abd21469": "All ({count})",
++  "37082f014a64b712": "Unread ({count})",
++  "14bda026ea1f92fb": "Needs action ({count})",
++  "8c0f6e0f0b94470c": "No notifications yet",
++  "5c8355c1b8581221": "All caught up",
++  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
++  "edc92d6eeca81785": "No notifications match this filter.",
++  "aead644e2cf1233f": "모두 표시",
++  "5717fb8ba7e64068": "Today",
++  "978ef7f2bcbed965": "Earlier",
++  "f347f040b1e260a3": "Cleared all notifications",
++  "98967be3fed274c4": "Notification dismissed",
+   "eb287395a09cd288": "연결 트레이스 보내기",
+   "cba35505b38435d8": "Loading picks…",
+   "79a64375b97137f2": "Couldn't open picks batch",
+@@ -2629,6 +2657,7 @@
+   "b1b063c39a0ade40": "Toggle Detail Loupe",
+   "47d207cee1d48f6f": "Loupe",
+   "54e45777c8fe1bf7": "See option {n} before picking",
++  "d6ab8ee39c365328": "Couldn't load option {n}",
+   "1f49f2de033b1723": "Inspect option",
+   "beb8ce04e6180e41": "Option {n} ✓",
+   "b7767bc7f6cb842f": "Your pick",
+@@ -2649,7 +2678,6 @@
+   "cc8cdd1ece34cd75": "Note",
+   "90d2d202109eff30": "보내는 중…",
+   "d2ef7b67aba6ebb5": "Send picks",
+-  "d6ab8ee39c365328": "Couldn't load option {n}",
+   "15d4233c63395aa5": "Dismiss note sheet",
+   "4986198cc6aa0352": "Note for Q{n}",
+   "ac787be449bcdc32": "Batch has been sent. Notes are read-only.",
+@@ -4692,7 +4720,6 @@
+   "7917e738e8c3fd41": "{title}의 승인 요청 열기",
+   "54c8b8a3c6e6046b": "{title}의 질문 열기",
+   "715be2d41b9f1b72": "목표 재개",
+-  "5d0c71caa8f328b0": "지우기",
+   "efe8657d62633cd4": "목표 지우기",
+   "cebceafe7ddc7d5d": "승인 피드백",
+   "0830bd81f19bb753": "첨부 파일이나 추가 컨텍스트 없이 승인 피드백을 보내세요.",
+@@ -5747,7 +5774,6 @@
+   "50b6f1a9a74ed187": "{mode} 모양",
+   "9dc52895a2561e0a": "색 구성표",
+   "d7bccc302862b538": "테마",
+-  "aead644e2cf1233f": "모두 표시",
+   "f001fa7b329c8fbf": "성공한 항목 숨기기",
+   "ad208e3e32c85029": "모두 숨기기",
+   "3328503592789bed": "Zen",
+diff --git a/apps/mobile/src/i18n/translations/pt-BR.json b/apps/mobile/src/i18n/translations/pt-BR.json
+index 5a6fe1502ca99845bed3db1164f72e5e0f253368..b15fb4aa052b6fab29790601987587560c69bd85 100644
+--- a/apps/mobile/src/i18n/translations/pt-BR.json
++++ b/apps/mobile/src/i18n/translations/pt-BR.json
+@@ -1838,6 +1838,7 @@
+   "b6e901ff18c9870c": "Não foi possível carregar este vídeo. Verifique a conexão e tente novamente.",
+   "846a81c1af70b4d6": "Não foi possível abrir o vídeo",
+   "3546993db5f4884d": "Não foi possível carregar ou reproduzir este vídeo. Verifique a conexão ou toque e segure o vídeo para salvar ou compartilhar o original.",
++  "adb5e112c1f39cdc": "Notifications, {count} unread",
+   "d7b190749dba3db4": "Falha ao ler as permissões de notificação.",
+   "773cbfec641ff5aa": "Falha ao solicitar as permissões de notificação.",
+   "2f43856cab225c65": "Alertas de agentes",
+@@ -2606,6 +2607,33 @@
+   "1e726fbe61076269": "Alargar painel",
+   "4af8c6ef39e00592": "Estreitar painel",
+   "54940a3e03ca7fc7": "{width} pontos de largura",
++  "dd52ffa80d5eff97": "Thread completed",
++  "fd1316b1f627872b": "Approval needed",
++  "a3178769f8308cbc": "Thread failed",
++  "89b5e8f3887812da": "Guest request",
++  "62e626804919b294": "Input needed",
++  "27d76249d09eb69f": "Review guide ready",
++  "faa3bb26abb39c93": "Review guide failed",
++  "ddc1610bf9a193bd": "Picks requested",
++  "dea3a2118378111b": "Dismiss notification",
++  "4329f001c677d5cd": "{count} unread",
++  "df8cec3d87f13f5f": "Mark all read",
++  "737f8ca94c376680": "Read all",
++  "ce4ddc84d2146f5a": "Clear all",
++  "5d0c71caa8f328b0": "Limpar",
++  "5473a000cf549725": "Close notifications",
++  "a0595175abd21469": "All ({count})",
++  "37082f014a64b712": "Unread ({count})",
++  "14bda026ea1f92fb": "Needs action ({count})",
++  "8c0f6e0f0b94470c": "No notifications yet",
++  "5c8355c1b8581221": "All caught up",
++  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
++  "edc92d6eeca81785": "No notifications match this filter.",
++  "aead644e2cf1233f": "Mostrar tudo",
++  "5717fb8ba7e64068": "Today",
++  "978ef7f2bcbed965": "Earlier",
++  "f347f040b1e260a3": "Cleared all notifications",
++  "98967be3fed274c4": "Notification dismissed",
+   "eb287395a09cd288": "Enviar traces de conexão",
+   "cba35505b38435d8": "Loading picks…",
+   "79a64375b97137f2": "Couldn't open picks batch",
+@@ -2628,6 +2656,7 @@
+   "b1b063c39a0ade40": "Toggle Detail Loupe",
+   "47d207cee1d48f6f": "Loupe",
+   "54e45777c8fe1bf7": "See option {n} before picking",
++  "d6ab8ee39c365328": "Couldn't load option {n}",
+   "1f49f2de033b1723": "Inspect option",
+   "beb8ce04e6180e41": "Option {n} ✓",
+   "b7767bc7f6cb842f": "Your pick",
+@@ -2648,7 +2677,6 @@
+   "cc8cdd1ece34cd75": "Note",
+   "90d2d202109eff30": "Enviando…",
+   "d2ef7b67aba6ebb5": "Send picks",
+-  "d6ab8ee39c365328": "Couldn't load option {n}",
+   "15d4233c63395aa5": "Dismiss note sheet",
+   "4986198cc6aa0352": "Note for Q{n}",
+   "ac787be449bcdc32": "Batch has been sent. Notes are read-only.",
+@@ -4708,7 +4736,6 @@
+   "7917e738e8c3fd41": "Abrir aprovação de {title}",
+   "54c8b8a3c6e6046b": "Abrir pergunta de {title}",
+   "715be2d41b9f1b72": "Retomar meta",
+-  "5d0c71caa8f328b0": "Limpar",
+   "efe8657d62633cd4": "Limpar meta",
+   "cebceafe7ddc7d5d": "Feedback da aprovação",
+   "0830bd81f19bb753": "Envie o feedback da aprovação sem anexos nem contexto adicional.",
+@@ -5763,7 +5790,6 @@
+   "50b6f1a9a74ed187": "Aparência {mode}",
+   "9dc52895a2561e0a": "Esquema de cores",
+   "d7bccc302862b538": "Temas",
+-  "aead644e2cf1233f": "Mostrar tudo",
+   "f001fa7b329c8fbf": "Ocultar bem-sucedidas",
+   "ad208e3e32c85029": "Ocultar todas",
+   "3328503592789bed": "Zen",
+diff --git a/apps/mobile/src/i18n/translations/ru.json b/apps/mobile/src/i18n/translations/ru.json
+index e266df72690df21951294ac858f79347c555fd3d..635e7c42b9d0ced5eb7115994e0f1a473b578feb 100644
+--- a/apps/mobile/src/i18n/translations/ru.json
++++ b/apps/mobile/src/i18n/translations/ru.json
+@@ -1838,6 +1838,7 @@
+   "b6e901ff18c9870c": "Не удалось загрузить это видео. Проверьте подключение и попробуйте ещё раз.",
+   "846a81c1af70b4d6": "Не удалось открыть видео",
+   "3546993db5f4884d": "Это видео не удалось загрузить или воспроизвести. Проверьте подключение или нажмите и удерживайте видео, чтобы сохранить оригинал или поделиться им.",
++  "adb5e112c1f39cdc": "Notifications, {count} unread",
+   "d7b190749dba3db4": "Не удалось прочитать разрешения на уведомления.",
+   "773cbfec641ff5aa": "Не удалось запросить разрешения на уведомления.",
+   "2f43856cab225c65": "Оповещения агентов",
+@@ -2658,6 +2659,33 @@
+   "1e726fbe61076269": "Сделать панель шире",
+   "4af8c6ef39e00592": "Сделать панель уже",
+   "54940a3e03ca7fc7": "Ширина {width} pt",
++  "dd52ffa80d5eff97": "Thread completed",
++  "fd1316b1f627872b": "Approval needed",
++  "a3178769f8308cbc": "Thread failed",
++  "89b5e8f3887812da": "Guest request",
++  "62e626804919b294": "Input needed",
++  "27d76249d09eb69f": "Review guide ready",
++  "faa3bb26abb39c93": "Review guide failed",
++  "ddc1610bf9a193bd": "Picks requested",
++  "dea3a2118378111b": "Dismiss notification",
++  "4329f001c677d5cd": "{count} unread",
++  "df8cec3d87f13f5f": "Mark all read",
++  "737f8ca94c376680": "Read all",
++  "ce4ddc84d2146f5a": "Clear all",
++  "5d0c71caa8f328b0": "Очистить",
++  "5473a000cf549725": "Close notifications",
++  "a0595175abd21469": "All ({count})",
++  "37082f014a64b712": "Unread ({count})",
++  "14bda026ea1f92fb": "Needs action ({count})",
++  "8c0f6e0f0b94470c": "No notifications yet",
++  "5c8355c1b8581221": "All caught up",
++  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
++  "edc92d6eeca81785": "No notifications match this filter.",
++  "aead644e2cf1233f": "Показать все",
++  "5717fb8ba7e64068": "Today",
++  "978ef7f2bcbed965": "Earlier",
++  "f347f040b1e260a3": "Cleared all notifications",
++  "98967be3fed274c4": "Notification dismissed",
+   "eb287395a09cd288": "Отправлять трассировки подключения",
+   "cba35505b38435d8": "Loading picks…",
+   "79a64375b97137f2": "Couldn't open picks batch",
+@@ -2680,6 +2708,7 @@
+   "b1b063c39a0ade40": "Toggle Detail Loupe",
+   "47d207cee1d48f6f": "Loupe",
+   "54e45777c8fe1bf7": "See option {n} before picking",
++  "d6ab8ee39c365328": "Couldn't load option {n}",
+   "1f49f2de033b1723": "Inspect option",
+   "beb8ce04e6180e41": "Option {n} ✓",
+   "b7767bc7f6cb842f": "Your pick",
+@@ -2700,7 +2729,6 @@
+   "cc8cdd1ece34cd75": "Note",
+   "90d2d202109eff30": "Отправка…",
+   "d2ef7b67aba6ebb5": "Send picks",
+-  "d6ab8ee39c365328": "Couldn't load option {n}",
+   "15d4233c63395aa5": "Dismiss note sheet",
+   "4986198cc6aa0352": "Note for Q{n}",
+   "ac787be449bcdc32": "Batch has been sent. Notes are read-only.",
+@@ -4786,7 +4814,6 @@
+   "7917e738e8c3fd41": "Открыть запрос подтверждения из {title}",
+   "54c8b8a3c6e6046b": "Открыть вопрос из {title}",
+   "715be2d41b9f1b72": "Возобновить цель",
+-  "5d0c71caa8f328b0": "Очистить",
+   "efe8657d62633cd4": "Очистить цель",
+   "cebceafe7ddc7d5d": "Отзыв на подтверждение",
+   "0830bd81f19bb753": "Отправьте отзыв на подтверждение без вложений и добавленного контекста.",
+@@ -5843,7 +5870,6 @@
+   "50b6f1a9a74ed187": "Оформление: {mode}",
+   "9dc52895a2561e0a": "Цветовая схема",
+   "d7bccc302862b538": "Темы",
+-  "aead644e2cf1233f": "Показать все",
+   "f001fa7b329c8fbf": "Скрывать успешные",
+   "ad208e3e32c85029": "Скрывать все",
+   "3328503592789bed": "Дзен",
+diff --git a/apps/mobile/src/i18n/translations/sv.json b/apps/mobile/src/i18n/translations/sv.json
+index 51d4efa07c5d4d4f5c0c6d293c31079b8902b4ba..5b3ab5a3cce9471d01f708cf57399b60d15017cf 100644
+--- a/apps/mobile/src/i18n/translations/sv.json
++++ b/apps/mobile/src/i18n/translations/sv.json
+@@ -1838,6 +1838,7 @@
+   "b6e901ff18c9870c": "Kunde inte läsa in videon. Kontrollera anslutningen och försök igen.",
+   "846a81c1af70b4d6": "Kunde inte öppna videon",
+   "3546993db5f4884d": "Videon kunde inte läsas in eller spelas upp. Kontrollera anslutningen, eller tryck och håll på videon för att spara eller dela originalet.",
++  "adb5e112c1f39cdc": "Notifications, {count} unread",
+   "d7b190749dba3db4": "Kunde inte läsa aviseringsbehörigheter.",
+   "773cbfec641ff5aa": "Kunde inte begära aviseringsbehörigheter.",
+   "2f43856cab225c65": "Agentaviseringar",
+@@ -2610,6 +2611,33 @@
+   "1e726fbe61076269": "Gör panelen bredare",
+   "4af8c6ef39e00592": "Gör panelen smalare",
+   "54940a3e03ca7fc7": "{width} punkter bred",
++  "dd52ffa80d5eff97": "Thread completed",
++  "fd1316b1f627872b": "Approval needed",
++  "a3178769f8308cbc": "Thread failed",
++  "89b5e8f3887812da": "Guest request",
++  "62e626804919b294": "Input needed",
++  "27d76249d09eb69f": "Review guide ready",
++  "faa3bb26abb39c93": "Review guide failed",
++  "ddc1610bf9a193bd": "Picks requested",
++  "dea3a2118378111b": "Dismiss notification",
++  "4329f001c677d5cd": "{count} unread",
++  "df8cec3d87f13f5f": "Mark all read",
++  "737f8ca94c376680": "Read all",
++  "ce4ddc84d2146f5a": "Clear all",
++  "5d0c71caa8f328b0": "Rensa",
++  "5473a000cf549725": "Close notifications",
++  "a0595175abd21469": "All ({count})",
++  "37082f014a64b712": "Unread ({count})",
++  "14bda026ea1f92fb": "Needs action ({count})",
++  "8c0f6e0f0b94470c": "No notifications yet",
++  "5c8355c1b8581221": "All caught up",
++  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
++  "edc92d6eeca81785": "No notifications match this filter.",
++  "aead644e2cf1233f": "Visa alla",
++  "5717fb8ba7e64068": "Today",
++  "978ef7f2bcbed965": "Earlier",
++  "f347f040b1e260a3": "Cleared all notifications",
++  "98967be3fed274c4": "Notification dismissed",
+   "eb287395a09cd288": "Skicka anslutningsspårningar",
+   "cba35505b38435d8": "Loading picks…",
+   "79a64375b97137f2": "Couldn't open picks batch",
+@@ -2632,6 +2660,7 @@
+   "b1b063c39a0ade40": "Toggle Detail Loupe",
+   "47d207cee1d48f6f": "Loupe",
+   "54e45777c8fe1bf7": "See option {n} before picking",
++  "d6ab8ee39c365328": "Couldn't load option {n}",
+   "1f49f2de033b1723": "Inspect option",
+   "beb8ce04e6180e41": "Option {n} ✓",
+   "b7767bc7f6cb842f": "Your pick",
+@@ -2652,7 +2681,6 @@
+   "cc8cdd1ece34cd75": "Note",
+   "90d2d202109eff30": "Skickar…",
+   "d2ef7b67aba6ebb5": "Send picks",
+-  "d6ab8ee39c365328": "Couldn't load option {n}",
+   "15d4233c63395aa5": "Dismiss note sheet",
+   "4986198cc6aa0352": "Note for Q{n}",
+   "ac787be449bcdc32": "Batch has been sent. Notes are read-only.",
+@@ -4714,7 +4742,6 @@
+   "7917e738e8c3fd41": "Öppna godkännande från {title}",
+   "54c8b8a3c6e6046b": "Öppna fråga från {title}",
+   "715be2d41b9f1b72": "Återuppta mål",
+-  "5d0c71caa8f328b0": "Rensa",
+   "efe8657d62633cd4": "Rensa mål",
+   "cebceafe7ddc7d5d": "Feedback på godkännande",
+   "0830bd81f19bb753": "Skicka feedback om godkännandet utan bilagor eller tillagd kontext.",
+@@ -5769,7 +5796,6 @@
+   "50b6f1a9a74ed187": "Utseende {mode}",
+   "9dc52895a2561e0a": "Färgschema",
+   "d7bccc302862b538": "Teman",
+-  "aead644e2cf1233f": "Visa alla",
+   "f001fa7b329c8fbf": "Dölj lyckade",
+   "ad208e3e32c85029": "Dölj alla",
+   "3328503592789bed": "Zen",
+diff --git a/apps/mobile/src/i18n/translations/zh.json b/apps/mobile/src/i18n/translations/zh.json
+index b593db6fc1f2c8f604895c86e143c865b2524515..400ff6bae53d3316c5ac5284755df2d6afc5be7c 100644
+--- a/apps/mobile/src/i18n/translations/zh.json
++++ b/apps/mobile/src/i18n/translations/zh.json
+@@ -1839,6 +1839,7 @@
+   "b6e901ff18c9870c": "无法加载此视频。请检查连接后重试。",
+   "846a81c1af70b4d6": "无法打开视频",
+   "3546993db5f4884d": "无法加载或播放此视频。请检查连接，或长按视频以保存或分享原始文件。",
++  "adb5e112c1f39cdc": "Notifications, {count} unread",
+   "d7b190749dba3db4": "无法读取通知权限。",
+   "773cbfec641ff5aa": "无法请求通知权限。",
+   "2f43856cab225c65": "智能体提醒",
+@@ -2607,6 +2608,33 @@
+   "1e726fbe61076269": "加宽窗格",
+   "4af8c6ef39e00592": "缩窄窗格",
+   "54940a3e03ca7fc7": "宽 {width} 点",
++  "dd52ffa80d5eff97": "Thread completed",
++  "fd1316b1f627872b": "Approval needed",
++  "a3178769f8308cbc": "Thread failed",
++  "89b5e8f3887812da": "Guest request",
++  "62e626804919b294": "Input needed",
++  "27d76249d09eb69f": "Review guide ready",
++  "faa3bb26abb39c93": "Review guide failed",
++  "ddc1610bf9a193bd": "Picks requested",
++  "dea3a2118378111b": "Dismiss notification",
++  "4329f001c677d5cd": "{count} unread",
++  "df8cec3d87f13f5f": "Mark all read",
++  "737f8ca94c376680": "Read all",
++  "ce4ddc84d2146f5a": "Clear all",
++  "5d0c71caa8f328b0": "清除",
++  "5473a000cf549725": "Close notifications",
++  "a0595175abd21469": "All ({count})",
++  "37082f014a64b712": "Unread ({count})",
++  "14bda026ea1f92fb": "Needs action ({count})",
++  "8c0f6e0f0b94470c": "No notifications yet",
++  "5c8355c1b8581221": "All caught up",
++  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
++  "edc92d6eeca81785": "No notifications match this filter.",
++  "aead644e2cf1233f": "全部显示",
++  "5717fb8ba7e64068": "Today",
++  "978ef7f2bcbed965": "Earlier",
++  "f347f040b1e260a3": "Cleared all notifications",
++  "98967be3fed274c4": "Notification dismissed",
+   "eb287395a09cd288": "发送连接追踪",
+   "cba35505b38435d8": "Loading picks…",
+   "79a64375b97137f2": "Couldn't open picks batch",
+@@ -2629,6 +2657,7 @@
+   "b1b063c39a0ade40": "Toggle Detail Loupe",
+   "47d207cee1d48f6f": "Loupe",
+   "54e45777c8fe1bf7": "See option {n} before picking",
++  "d6ab8ee39c365328": "Couldn't load option {n}",
+   "1f49f2de033b1723": "Inspect option",
+   "beb8ce04e6180e41": "Option {n} ✓",
+   "b7767bc7f6cb842f": "Your pick",
+@@ -2649,7 +2678,6 @@
+   "cc8cdd1ece34cd75": "Note",
+   "90d2d202109eff30": "正在发送…",
+   "d2ef7b67aba6ebb5": "Send picks",
+-  "d6ab8ee39c365328": "Couldn't load option {n}",
+   "15d4233c63395aa5": "Dismiss note sheet",
+   "4986198cc6aa0352": "Note for Q{n}",
+   "ac787be449bcdc32": "Batch has been sent. Notes are read-only.",
+@@ -4696,7 +4724,6 @@
+   "7917e738e8c3fd41": "打开来自 {title} 的批准请求",
+   "54c8b8a3c6e6046b": "打开来自 {title} 的问题",
+   "715be2d41b9f1b72": "恢复目标",
+-  "5d0c71caa8f328b0": "清除",
+   "efe8657d62633cd4": "清除目标",
+   "cebceafe7ddc7d5d": "批准反馈",
+   "0830bd81f19bb753": "发送审批反馈时请不要带附件或额外上下文。",
+@@ -5750,7 +5777,6 @@
+   "50b6f1a9a74ed187": "{mode} 外观",
+   "9dc52895a2561e0a": "配色模式",
+   "d7bccc302862b538": "主题",
+-  "aead644e2cf1233f": "全部显示",
+   "f001fa7b329c8fbf": "隐藏成功的调用",
+   "ad208e3e32c85029": "全部隐藏",
+   "3328503592789bed": "专注模式",
 diff --git a/apps/web/src/appInit.tsx b/apps/web/src/appInit.tsx
 index df7cd77df41150627f937ffc4657a18a7d21788a..9395fceb9f09d988cdcb0ea21e8c58523d5f71b8 100644
 --- a/apps/web/src/appInit.tsx
