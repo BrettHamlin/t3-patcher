@@ -2168,11 +2168,13 @@ index 0000000000000000000000000000000000000000..38aa60030c929390be324a4051c26020
 +  );
 +}
 diff --git a/apps/mobile/src/i18n/translations/de.json b/apps/mobile/src/i18n/translations/de.json
-index af8c2648cd76ba2004e97661fe06e342919f865a..6275235f4f6d9d3421b776c7c24e1c843995e4d2 100644
+index af8c2648cd76ba2004e97661fe06e342919f865a..f09e9e3e6a288a37faccdde3b61dd7f44e14f03f 100644
 --- a/apps/mobile/src/i18n/translations/de.json
 +++ b/apps/mobile/src/i18n/translations/de.json
-@@ -1,4 +1,30 @@
- {
+@@ -149,6 +149,32 @@
+   "2159a4897d4a4d73": "{runtime, select, codex {Aktualisiere die Codex CLI auf {version} oder neuer, um {names} zu verwenden.} other {Aktualisiere {providerName} auf {version} oder neuer, um {names} zu verwenden.}}",
+   "d887bea446534de5": "Kein Projekt in dieser Umgebung kann {host}/{repository} lesen.",
+   "4e466d60e2f7736b": "Füge die vollständige Pull-Request-URL ein. Dieser Thread hat kein Repository, in dem die Nummer aufgelöst werden kann.",
 +  "adb5e112c1f39cdc": "Notifications, {count} unread",
 +  "dd52ffa80d5eff97": "Thread completed",
 +  "fd1316b1f627872b": "Approval needed",
@@ -2199,15 +2201,17 @@ index af8c2648cd76ba2004e97661fe06e342919f865a..6275235f4f6d9d3421b776c7c24e1c84
 +  "978ef7f2bcbed965": "Earlier",
 +  "f347f040b1e260a3": "Cleared all notifications",
 +  "98967be3fed274c4": "Notification dismissed",
-   "4bcfa3b976a421cf": "Nebenchat",
-   "23be753133ae6950": "Thread",
-   "0001ae5846061bb6": "Thread auf {machine}",
+   "302625058bacbe38": "Füge eine vollständige URL ein. Für den Host dieses Projekts ist kein {changeRequest}-URL-Format bekannt.",
+   "3b69223ffe164a8b": "Daumen hoch",
+   "2da037a654c9a831": "Daumen runter",
 diff --git a/apps/mobile/src/i18n/translations/en.json b/apps/mobile/src/i18n/translations/en.json
-index 46d4a5d688e2dfbf9d9b24d4325b3dfda6301f69..8732b5d9a26d0a897cc0b411a2c58c1b495ce0ac 100644
+index 46d4a5d688e2dfbf9d9b24d4325b3dfda6301f69..55e1972dc5b6e0b43743ed5e9395cd3e201d40f2 100644
 --- a/apps/mobile/src/i18n/translations/en.json
 +++ b/apps/mobile/src/i18n/translations/en.json
-@@ -1,4 +1,30 @@
- {
+@@ -149,6 +149,32 @@
+   "2159a4897d4a4d73": "{runtime, select, codex {Update the Codex CLI to {version} or newer to use {names}.} other {Update {providerName} to {version} or newer to use {names}.}}",
+   "d887bea446534de5": "No project in this environment can read {host}/{repository}.",
+   "4e466d60e2f7736b": "Paste the full pull request URL; this thread has no repository to resolve the number against.",
 +  "adb5e112c1f39cdc": "Notifications, {count} unread",
 +  "dd52ffa80d5eff97": "Thread completed",
 +  "fd1316b1f627872b": "Approval needed",
@@ -2234,15 +2238,17 @@ index 46d4a5d688e2dfbf9d9b24d4325b3dfda6301f69..8732b5d9a26d0a897cc0b411a2c58c1b
 +  "978ef7f2bcbed965": "Earlier",
 +  "f347f040b1e260a3": "Cleared all notifications",
 +  "98967be3fed274c4": "Notification dismissed",
-   "4bcfa3b976a421cf": "Side chat",
-   "23be753133ae6950": "Thread",
-   "0001ae5846061bb6": "Thread on {machine}",
+   "302625058bacbe38": "Paste a full URL; this project's host has no known {changeRequest} URL.",
+   "3b69223ffe164a8b": "thumbs up",
+   "2da037a654c9a831": "thumbs down",
 diff --git a/apps/mobile/src/i18n/translations/es.json b/apps/mobile/src/i18n/translations/es.json
-index 25e083dae50dce71918c8752ee0e92c681f96cf2..0f6a46674cd3fc525e7888276a0557314352bfee 100644
+index 25e083dae50dce71918c8752ee0e92c681f96cf2..77581c5de9aef7c05d891cb44ec02733a0e176e3 100644
 --- a/apps/mobile/src/i18n/translations/es.json
 +++ b/apps/mobile/src/i18n/translations/es.json
-@@ -1,4 +1,30 @@
- {
+@@ -149,6 +149,32 @@
+   "2159a4897d4a4d73": "{runtime, select, codex {Actualiza la CLI de Codex a {version} o posterior para usar {names}.} other {Actualiza {providerName} a {version} o posterior para usar {names}.}}",
+   "d887bea446534de5": "Ningún proyecto de este entorno puede leer {host}/{repository}.",
+   "4e466d60e2f7736b": "Pega la URL completa de la pull request; este hilo no tiene ningún repositorio con el que resolver el número.",
 +  "adb5e112c1f39cdc": "Notifications, {count} unread",
 +  "dd52ffa80d5eff97": "Thread completed",
 +  "fd1316b1f627872b": "Approval needed",
@@ -2269,15 +2275,17 @@ index 25e083dae50dce71918c8752ee0e92c681f96cf2..0f6a46674cd3fc525e7888276a055731
 +  "978ef7f2bcbed965": "Earlier",
 +  "f347f040b1e260a3": "Cleared all notifications",
 +  "98967be3fed274c4": "Notification dismissed",
-   "4bcfa3b976a421cf": "Chat lateral",
-   "23be753133ae6950": "Hilo",
-   "0001ae5846061bb6": "Hilo en {machine}",
+   "302625058bacbe38": "Pega una URL completa; el host de este proyecto no tiene una URL de {changeRequest} conocida.",
+   "3b69223ffe164a8b": "pulgar arriba",
+   "2da037a654c9a831": "pulgar abajo",
 diff --git a/apps/mobile/src/i18n/translations/fr.json b/apps/mobile/src/i18n/translations/fr.json
-index e43587bb714ca3796aeb68527fcdf732f891b0b3..81b13ac85f07b3716a349310d08bb5b0ce4a9ea0 100644
+index e43587bb714ca3796aeb68527fcdf732f891b0b3..b21218219bd35922e4a4f188284d1803282383e5 100644
 --- a/apps/mobile/src/i18n/translations/fr.json
 +++ b/apps/mobile/src/i18n/translations/fr.json
-@@ -1,4 +1,30 @@
- {
+@@ -149,6 +149,32 @@
+   "2159a4897d4a4d73": "{runtime, select, codex {Mettez à jour la CLI Codex vers la version {version} ou ultérieure pour utiliser {names}.} other {Mettez à jour {providerName} vers la version {version} ou ultérieure pour utiliser {names}.}}",
+   "d887bea446534de5": "Aucun projet de cet environnement ne peut lire {host}/{repository}.",
+   "4e466d60e2f7736b": "Collez l’URL complète de la pull request ; ce fil n’a pas de dépôt auquel rattacher le numéro.",
 +  "adb5e112c1f39cdc": "Notifications, {count} unread",
 +  "dd52ffa80d5eff97": "Thread completed",
 +  "fd1316b1f627872b": "Approval needed",
@@ -2304,15 +2312,17 @@ index e43587bb714ca3796aeb68527fcdf732f891b0b3..81b13ac85f07b3716a349310d08bb5b0
 +  "978ef7f2bcbed965": "Earlier",
 +  "f347f040b1e260a3": "Cleared all notifications",
 +  "98967be3fed274c4": "Notification dismissed",
-   "4bcfa3b976a421cf": "Discussion annexe",
-   "23be753133ae6950": "Fil",
-   "0001ae5846061bb6": "Fil sur {machine}",
+   "302625058bacbe38": "Collez une URL complète ; l’hôte de ce projet n’a pas de format d’URL connu pour {changeRequest}.",
+   "3b69223ffe164a8b": "pouce levé",
+   "2da037a654c9a831": "pouce baissé",
 diff --git a/apps/mobile/src/i18n/translations/ja.json b/apps/mobile/src/i18n/translations/ja.json
-index 8e9df66066f4544a6dfe9dc2f2504e073836dc19..448073c926891099c1a39b24f9eac30c80c62413 100644
+index 8e9df66066f4544a6dfe9dc2f2504e073836dc19..faa39d61b6f405f382416ac2edeac75b05c34b8d 100644
 --- a/apps/mobile/src/i18n/translations/ja.json
 +++ b/apps/mobile/src/i18n/translations/ja.json
-@@ -1,4 +1,30 @@
- {
+@@ -149,6 +149,32 @@
+   "2159a4897d4a4d73": "{runtime, select, codex {{names} を使用するには、Codex CLI を {version} 以降に更新してください。} other {{names} を使用するには、{providerName} を {version} 以降に更新してください。}}",
+   "d887bea446534de5": "この環境には {host}/{repository} を読み取れるプロジェクトがありません。",
+   "4e466d60e2f7736b": "プルリクエストの完全な URL を貼り付けてください。このスレッドには番号を解決するためのリポジトリがありません。",
 +  "adb5e112c1f39cdc": "Notifications, {count} unread",
 +  "dd52ffa80d5eff97": "Thread completed",
 +  "fd1316b1f627872b": "Approval needed",
@@ -2339,15 +2349,17 @@ index 8e9df66066f4544a6dfe9dc2f2504e073836dc19..448073c926891099c1a39b24f9eac30c
 +  "978ef7f2bcbed965": "Earlier",
 +  "f347f040b1e260a3": "Cleared all notifications",
 +  "98967be3fed274c4": "Notification dismissed",
-   "4bcfa3b976a421cf": "サイドチャット",
-   "23be753133ae6950": "スレッド",
-   "0001ae5846061bb6": "{machine} 上のスレッド",
+   "302625058bacbe38": "完全な URL を貼り付けてください。このプロジェクトのホストには既知の {changeRequest} URL がありません。",
+   "3b69223ffe164a8b": "いいね",
+   "2da037a654c9a831": "よくないね",
 diff --git a/apps/mobile/src/i18n/translations/ko.json b/apps/mobile/src/i18n/translations/ko.json
-index e38de9b60eb79d01d51cfb54bb16a35dbf42a625..5fb6807bc256f33decd9408212427b1b76a1b483 100644
+index e38de9b60eb79d01d51cfb54bb16a35dbf42a625..af53e22d451577beae115f3fb818bf05e9c06b25 100644
 --- a/apps/mobile/src/i18n/translations/ko.json
 +++ b/apps/mobile/src/i18n/translations/ko.json
-@@ -1,4 +1,30 @@
- {
+@@ -149,6 +149,32 @@
+   "2159a4897d4a4d73": "{runtime, select, codex {{names}을(를) 사용하려면 Codex CLI를 {version} 이상으로 업데이트하세요.} other {{names}을(를) 사용하려면 {providerName}을(를) {version} 이상으로 업데이트하세요.}}",
+   "d887bea446534de5": "이 환경에는 {host}/{repository}을(를) 읽을 수 있는 프로젝트가 없습니다.",
+   "4e466d60e2f7736b": "전체 풀 리퀘스트 URL을 붙여 넣으세요. 이 스레드에는 번호를 확인할 저장소가 없습니다.",
 +  "adb5e112c1f39cdc": "Notifications, {count} unread",
 +  "dd52ffa80d5eff97": "Thread completed",
 +  "fd1316b1f627872b": "Approval needed",
@@ -2374,15 +2386,17 @@ index e38de9b60eb79d01d51cfb54bb16a35dbf42a625..5fb6807bc256f33decd9408212427b1b
 +  "978ef7f2bcbed965": "Earlier",
 +  "f347f040b1e260a3": "Cleared all notifications",
 +  "98967be3fed274c4": "Notification dismissed",
-   "4bcfa3b976a421cf": "사이드 채팅",
-   "23be753133ae6950": "스레드",
-   "0001ae5846061bb6": "{machine}의 스레드",
+   "302625058bacbe38": "전체 URL을 붙여 넣으세요. 이 프로젝트의 호스트에는 알려진 {changeRequest} URL이 없습니다.",
+   "3b69223ffe164a8b": "좋아요",
+   "2da037a654c9a831": "싫어요",
 diff --git a/apps/mobile/src/i18n/translations/pt-BR.json b/apps/mobile/src/i18n/translations/pt-BR.json
-index 5a6fe1502ca99845bed3db1164f72e5e0f253368..fc5c04da39d3a11dec2f6a4b1cc0db0c945f538f 100644
+index 5a6fe1502ca99845bed3db1164f72e5e0f253368..5c7f2c3c31676fc519b21606b729c7aca3675389 100644
 --- a/apps/mobile/src/i18n/translations/pt-BR.json
 +++ b/apps/mobile/src/i18n/translations/pt-BR.json
-@@ -1,4 +1,30 @@
- {
+@@ -149,6 +149,32 @@
+   "2159a4897d4a4d73": "{runtime, select, codex {Atualize a CLI do Codex para {version} ou mais recente para usar {names}.} other {Atualize o {providerName} para {version} ou mais recente para usar {names}.}}",
+   "d887bea446534de5": "Nenhum projeto neste ambiente consegue ler {host}/{repository}.",
+   "4e466d60e2f7736b": "Cole a URL completa do pull request; esta thread não tem repositório para resolver o número.",
 +  "adb5e112c1f39cdc": "Notifications, {count} unread",
 +  "dd52ffa80d5eff97": "Thread completed",
 +  "fd1316b1f627872b": "Approval needed",
@@ -2409,15 +2423,17 @@ index 5a6fe1502ca99845bed3db1164f72e5e0f253368..fc5c04da39d3a11dec2f6a4b1cc0db0c
 +  "978ef7f2bcbed965": "Earlier",
 +  "f347f040b1e260a3": "Cleared all notifications",
 +  "98967be3fed274c4": "Notification dismissed",
-   "4bcfa3b976a421cf": "Chat paralelo",
-   "23be753133ae6950": "Thread",
-   "0001ae5846061bb6": "Thread em {machine}",
+   "302625058bacbe38": "Cole uma URL completa; o host deste projeto não tem uma URL de {changeRequest} conhecida.",
+   "3b69223ffe164a8b": "joinha",
+   "2da037a654c9a831": "polegar para baixo",
 diff --git a/apps/mobile/src/i18n/translations/ru.json b/apps/mobile/src/i18n/translations/ru.json
-index e266df72690df21951294ac858f79347c555fd3d..ff8d8753a720676cb81e5455b09496301f817cb7 100644
+index e266df72690df21951294ac858f79347c555fd3d..4853fabc617237538c63657cf3cd8209bad48016 100644
 --- a/apps/mobile/src/i18n/translations/ru.json
 +++ b/apps/mobile/src/i18n/translations/ru.json
-@@ -1,4 +1,30 @@
- {
+@@ -149,6 +149,32 @@
+   "2159a4897d4a4d73": "{runtime, select, codex {Обновите Codex CLI до {version} или новее, чтобы использовать {names}.} other {Обновите {providerName} до {version} или новее, чтобы использовать {names}.}}",
+   "d887bea446534de5": "Ни один проект в этом окружении не может прочитать {host}/{repository}.",
+   "4e466d60e2f7736b": "Вставьте полный URL пул-реквеста: у этого треда нет репозитория, по которому можно найти номер.",
 +  "adb5e112c1f39cdc": "Notifications, {count} unread",
 +  "dd52ffa80d5eff97": "Thread completed",
 +  "fd1316b1f627872b": "Approval needed",
@@ -2444,15 +2460,17 @@ index e266df72690df21951294ac858f79347c555fd3d..ff8d8753a720676cb81e5455b0949630
 +  "978ef7f2bcbed965": "Earlier",
 +  "f347f040b1e260a3": "Cleared all notifications",
 +  "98967be3fed274c4": "Notification dismissed",
-   "4bcfa3b976a421cf": "Боковой чат",
-   "23be753133ae6950": "Тред",
-   "0001ae5846061bb6": "Тред на {machine}",
+   "302625058bacbe38": "Вставьте полный URL: для хоста этого проекта неизвестен формат URL {changeRequest}.",
+   "3b69223ffe164a8b": "палец вверх",
+   "2da037a654c9a831": "палец вниз",
 diff --git a/apps/mobile/src/i18n/translations/sv.json b/apps/mobile/src/i18n/translations/sv.json
-index 51d4efa07c5d4d4f5c0c6d293c31079b8902b4ba..11fa27d1a5cc1086424bcdb01a48127c657461b3 100644
+index 51d4efa07c5d4d4f5c0c6d293c31079b8902b4ba..907e1819865e01aee4f858f30d19d4d28f12acba 100644
 --- a/apps/mobile/src/i18n/translations/sv.json
 +++ b/apps/mobile/src/i18n/translations/sv.json
-@@ -1,4 +1,30 @@
- {
+@@ -149,6 +149,32 @@
+   "2159a4897d4a4d73": "{runtime, select, codex {Uppdatera Codex CLI till {version} eller senare för att använda {names}.} other {Uppdatera {providerName} till {version} eller senare för att använda {names}.}}",
+   "d887bea446534de5": "Inget projekt i den här miljön kan läsa {host}/{repository}.",
+   "4e466d60e2f7736b": "Klistra in hela pull request-URL:en; den här tråden har inget repo att slå upp numret i.",
 +  "adb5e112c1f39cdc": "Notifications, {count} unread",
 +  "dd52ffa80d5eff97": "Thread completed",
 +  "fd1316b1f627872b": "Approval needed",
@@ -2479,15 +2497,17 @@ index 51d4efa07c5d4d4f5c0c6d293c31079b8902b4ba..11fa27d1a5cc1086424bcdb01a48127c
 +  "978ef7f2bcbed965": "Earlier",
 +  "f347f040b1e260a3": "Cleared all notifications",
 +  "98967be3fed274c4": "Notification dismissed",
-   "4bcfa3b976a421cf": "Sidochatt",
-   "23be753133ae6950": "Tråd",
-   "0001ae5846061bb6": "Tråd på {machine}",
+   "302625058bacbe38": "Klistra in en fullständig URL; det här projektets värd har ingen känd URL för {changeRequest}.",
+   "3b69223ffe164a8b": "tummen upp",
+   "2da037a654c9a831": "tummen ner",
 diff --git a/apps/mobile/src/i18n/translations/zh.json b/apps/mobile/src/i18n/translations/zh.json
-index b593db6fc1f2c8f604895c86e143c865b2524515..860dfc28251215441d2719d470ad1b572d1a0acd 100644
+index b593db6fc1f2c8f604895c86e143c865b2524515..4f64481844575d034eecce137a6cd31bc9dfce75 100644
 --- a/apps/mobile/src/i18n/translations/zh.json
 +++ b/apps/mobile/src/i18n/translations/zh.json
-@@ -1,4 +1,30 @@
- {
+@@ -149,6 +149,32 @@
+   "2159a4897d4a4d73": "{runtime, select, codex {请将 Codex CLI 更新到 {version} 或更高版本以使用 {names}。} other {请将 {providerName} 更新到 {version} 或更高版本以使用 {names}。}}",
+   "d887bea446534de5": "此环境中没有项目能读取 {host}/{repository}。",
+   "4e466d60e2f7736b": "请粘贴完整的 pull request URL；此会话没有可用于解析编号的仓库。",
 +  "adb5e112c1f39cdc": "Notifications, {count} unread",
 +  "dd52ffa80d5eff97": "Thread completed",
 +  "fd1316b1f627872b": "Approval needed",
@@ -2514,9 +2534,9 @@ index b593db6fc1f2c8f604895c86e143c865b2524515..860dfc28251215441d2719d470ad1b57
 +  "978ef7f2bcbed965": "Earlier",
 +  "f347f040b1e260a3": "Cleared all notifications",
 +  "98967be3fed274c4": "Notification dismissed",
-   "4bcfa3b976a421cf": "侧聊",
-   "23be753133ae6950": "会话",
-   "0001ae5846061bb6": "{machine} 上的会话",
+   "302625058bacbe38": "请粘贴完整 URL；此项目的托管平台没有已知的 {changeRequest} URL。",
+   "3b69223ffe164a8b": "点赞",
+   "2da037a654c9a831": "点踩",
 diff --git a/apps/web/src/appInit.tsx b/apps/web/src/appInit.tsx
 index df7cd77df41150627f937ffc4657a18a7d21788a..9395fceb9f09d988cdcb0ea21e8c58523d5f71b8 100644
 --- a/apps/web/src/appInit.tsx
