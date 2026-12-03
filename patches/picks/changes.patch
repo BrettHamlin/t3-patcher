@@ -2891,10 +2891,10 @@ index 0000000000000000000000000000000000000000..f2f46873b9f35ee442bed5538b7e31bc
 +});
 diff --git a/apps/mobile/src/features/picks/PicksInboxScreen.tsx b/apps/mobile/src/features/picks/PicksInboxScreen.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..8a88bb7be4a0988657eea66e9c3ea3d83cb3f64f
+index 0000000000000000000000000000000000000000..dce691b2799ca25f5779f4a687177e0b4d8eac24
 --- /dev/null
 +++ b/apps/mobile/src/features/picks/PicksInboxScreen.tsx
-@@ -0,0 +1,574 @@
+@@ -0,0 +1,578 @@
 +import { useNavigation } from "@react-navigation/native";
 +import { PICK_TIE, type PickViewChoice } from "@t3tools/contracts";
 +import * as DateTime from "effect/DateTime";
@@ -3020,7 +3020,7 @@ index 0000000000000000000000000000000000000000..8a88bb7be4a0988657eea66e9c3ea3d8
 +          <View style={styles.cardFooterBadges}>
 +            {!isExpandedList ? (
 +              <DeletePicksButton
-+                environmentId={batch.environmentId}
++                batch={batch}
 +                onPress={() => deleteBatch(batch)}
 +                style={styles.deletePill}
 +                hitSlop={8}
@@ -3094,15 +3094,19 @@ index 0000000000000000000000000000000000000000..8a88bb7be4a0988657eea66e9c3ea3d8
 +  );
 +}
 +
-+/** Delete, shown only where this connection may delete the batch. */
++/**
++ * Delete, shown only where this connection may delete the batch. A server that sends no
++ * required flag predates picks.delete.
++ */
 +function DeletePicksButton(props: {
-+  readonly environmentId: OpenPickBatch["environmentId"];
++  readonly batch: OpenPickBatch;
 +  readonly onPress: () => void;
 +  readonly style: StyleProp<ViewStyle>;
 +  readonly hitSlop?: number;
 +}) {
 +  const gt = useGT();
-+  if (!useCanDeletePicks(props.environmentId)) return null;
++  const canDelete = useCanDeletePicks(props.batch.environmentId);
++  if (!canDelete || props.batch.required === undefined) return null;
 +  return (
 +    <Pressable
 +      accessibilityRole="button"
@@ -3149,7 +3153,7 @@ index 0000000000000000000000000000000000000000..8a88bb7be4a0988657eea66e9c3ea3d8
 +          </Text>
 +        </View>
 +        <DeletePicksButton
-+          environmentId={props.batch.environmentId}
++          batch={props.batch}
 +          onPress={props.onDelete}
 +          style={styles.detailDeleteButton}
 +        />
@@ -20809,10 +20813,10 @@ index 0000000000000000000000000000000000000000..3e0485f6081f179036b487e5da6286f3
 +}
 diff --git a/apps/web/src/components/picks/PicksPage.tsx b/apps/web/src/components/picks/PicksPage.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..ed989f18b4b3f5b39a4ed1b5b73459ef3ffc0fca
+index 0000000000000000000000000000000000000000..457ce5f728c0450f6808a7bccb009209d187881a
 --- /dev/null
 +++ b/apps/web/src/components/picks/PicksPage.tsx
-@@ -0,0 +1,412 @@
+@@ -0,0 +1,414 @@
 +import { useAtomValue } from "@effect/atom-react";
 +import { pickSaveQueue } from "@t3tools/client-runtime/picks";
 +import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
@@ -20965,7 +20969,9 @@ index 0000000000000000000000000000000000000000..ed989f18b4b3f5b39a4ed1b5b73459ef
 +      input: { threadId: batch.threadId, batchId: batch.batchId },
 +    });
 +  };
-+  return <PicksListRow {...props} onDelete={canDelete ? onDelete : undefined} />;
++  // A server that sends no required flag predates picks.delete.
++  const deletable = canDelete && batch.required !== undefined;
++  return <PicksListRow {...props} onDelete={deletable ? onDelete : undefined} />;
 +}
 +
 +/**
@@ -34983,10 +34989,10 @@ index f99279b911a14d7705581b1feeb264678fc15512..9126ea03e244dec365a2a076de4ad341
    WsServerSearchAcpRegistryRpc,
 diff --git a/patcher/journeys/fixtures/picks-agent.mjs b/patcher/journeys/fixtures/picks-agent.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..e0f3051630f69c3672418b24be7277674b08b95e
+index 0000000000000000000000000000000000000000..897ec84dbfaa85dfe3e4f58734fa60912c28ef75
 --- /dev/null
 +++ b/patcher/journeys/fixtures/picks-agent.mjs
-@@ -0,0 +1,189 @@
+@@ -0,0 +1,193 @@
 +// A minimal ACP agent for the picks journey. Its first turn asks for two batches of picks through
 +// the T3 MCP server the session was given (the real /mcp endpoint, with this thread's credential);
 +// a later turn that brings the answers replies that it read them, and one that says a batch was
@@ -35100,8 +35106,12 @@ index 0000000000000000000000000000000000000000..e0f3051630f69c3672418b24be727767
 +  } else if (text.includes("deleted the picks")) {
 +    // It follows the wake's instruction, and the JSON must agree with it.
 +    const json = JSON.parse(text.slice(text.indexOf("```json") + 7, text.lastIndexOf("```")));
-+    const askNext = text.includes("ask the user what they want to do next");
-+    const carryOn = text.includes("continue without them");
++    const instruction = text.slice(
++      text.indexOf("without sending any answers."),
++      text.indexOf("```json"),
++    );
++    const askNext = instruction.includes("ask the user what they want to do next");
++    const carryOn = instruction.includes("continue without them");
 +    if (askNext === carryOn || askNext !== json.required) {
 +      throw new Error(`The deleted wake's instruction and JSON disagree: ${text}`);
 +    }
