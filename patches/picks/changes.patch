@@ -2891,10 +2891,10 @@ index 0000000000000000000000000000000000000000..f2f46873b9f35ee442bed5538b7e31bc
 +});
 diff --git a/apps/mobile/src/features/picks/PicksInboxScreen.tsx b/apps/mobile/src/features/picks/PicksInboxScreen.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..e886375b7599259d32f55e94cdf88ee80d567720
+index 0000000000000000000000000000000000000000..8a88bb7be4a0988657eea66e9c3ea3d83cb3f64f
 --- /dev/null
 +++ b/apps/mobile/src/features/picks/PicksInboxScreen.tsx
-@@ -0,0 +1,555 @@
+@@ -0,0 +1,574 @@
 +import { useNavigation } from "@react-navigation/native";
 +import { PICK_TIE, type PickViewChoice } from "@t3tools/contracts";
 +import * as DateTime from "effect/DateTime";
@@ -2904,15 +2904,18 @@ index 0000000000000000000000000000000000000000..e886375b7599259d32f55e94cdf88ee8
 +  ActivityIndicator,
 +  Pressable,
 +  ScrollView,
++  type StyleProp,
 +  StyleSheet,
 +  Text,
 +  useWindowDimensions,
 +  View,
++  type ViewStyle,
 +} from "react-native";
 +
 +import { useNativeLayoutMetrics } from "../../native/native-layout-metrics";
 +import {
 +  type OpenPickBatch,
++  useCanDeletePicks,
 +  useDeletePickBatch,
 +  useOpenPicks,
 +  usePickBatch,
@@ -3016,15 +3019,12 @@ index 0000000000000000000000000000000000000000..e886375b7599259d32f55e94cdf88ee8
 +          </Text>
 +          <View style={styles.cardFooterBadges}>
 +            {!isExpandedList ? (
-+              <Pressable
-+                accessibilityRole="button"
-+                accessibilityLabel={gt("Delete picks")}
-+                hitSlop={8}
++              <DeletePicksButton
++                environmentId={batch.environmentId}
 +                onPress={() => deleteBatch(batch)}
 +                style={styles.deletePill}
-+              >
-+                <Text style={styles.deletePillText}>{gt("Delete")}</Text>
-+              </Pressable>
++                hitSlop={8}
++              />
 +            ) : null}
 +            {done ? (
 +              <View style={styles.notSentBadge}>
@@ -3094,6 +3094,28 @@ index 0000000000000000000000000000000000000000..e886375b7599259d32f55e94cdf88ee8
 +  );
 +}
 +
++/** Delete, shown only where this connection may delete the batch. */
++function DeletePicksButton(props: {
++  readonly environmentId: OpenPickBatch["environmentId"];
++  readonly onPress: () => void;
++  readonly style: StyleProp<ViewStyle>;
++  readonly hitSlop?: number;
++}) {
++  const gt = useGT();
++  if (!useCanDeletePicks(props.environmentId)) return null;
++  return (
++    <Pressable
++      accessibilityRole="button"
++      accessibilityLabel={gt("Delete picks")}
++      hitSlop={props.hitSlop}
++      onPress={props.onPress}
++      style={props.style}
++    >
++      <Text style={styles.deletePillText}>{gt("Delete")}</Text>
++    </Pressable>
++  );
++}
++
 +function PicksInboxDetailPane(props: {
 +  readonly batch: OpenPickBatch;
 +  readonly actionLabel: string;
@@ -3126,14 +3148,11 @@ index 0000000000000000000000000000000000000000..e886375b7599259d32f55e94cdf88ee8
 +            })}
 +          </Text>
 +        </View>
-+        <Pressable
-+          accessibilityRole="button"
-+          accessibilityLabel={gt("Delete picks")}
++        <DeletePicksButton
++          environmentId={props.batch.environmentId}
 +          onPress={props.onDelete}
 +          style={styles.detailDeleteButton}
-+        >
-+          <Text style={styles.deletePillText}>{gt("Delete")}</Text>
-+        </Pressable>
++        />
 +        <Pressable accessibilityRole="button" onPress={props.onOpen} style={styles.detailCtaButton}>
 +          <Text style={styles.detailCtaLabel}>{props.actionLabel}</Text>
 +        </Pressable>
@@ -8779,10 +8798,10 @@ index 7767b085bdd8cca666aa7a992a34e6bf11056fa6..7d3285c79b3ef0a3249276049ccd376c
      case "dynamic_tool":
 diff --git a/apps/mobile/src/state/picks.ts b/apps/mobile/src/state/picks.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..6fc6fe196f982650339b9743598fd33d5a801b71
+index 0000000000000000000000000000000000000000..47bd0c10285a90ee5e44aee174a8b433d935df84
 --- /dev/null
 +++ b/apps/mobile/src/state/picks.ts
-@@ -0,0 +1,184 @@
+@@ -0,0 +1,190 @@
 +import { useAtomValue } from "@effect/atom-react";
 +import { createPicksEnvironmentAtoms } from "@t3tools/client-runtime/state/picks";
 +import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
@@ -8937,13 +8956,14 @@ index 0000000000000000000000000000000000000000..6fc6fe196f982650339b9743598fd33d
 +  return (batch) =>
 +    Dialog.confirm({
 +      title: m(msg('Delete the picks "{title}"?'), { title: batch.title }),
-+      message: batch.required
-+        ? m(
-+            msg(
-+              "The agent marked these picks required, so it will stop and ask you what to do next.",
-+            ),
-+          )
-+        : m(msg("The agent will be told and will continue without them.")),
++      message:
++        batch.required === true
++          ? m(
++              msg(
++                "The agent marked these picks required, so it will stop and ask you what to do next.",
++              ),
++            )
++          : m(msg("The agent will be told and will continue without them.")),
 +      confirmText: m(msg("Delete")),
 +      destructive: true,
 +      onConfirm: () => {
@@ -8953,6 +8973,11 @@ index 0000000000000000000000000000000000000000..6fc6fe196f982650339b9743598fd33d
 +        });
 +      },
 +    });
++}
++
++/** Whether this connection may delete the environment's batches. */
++export function useCanDeletePicks(environmentId: EnvironmentId): boolean {
++  return useAtomValue(picksEnvironment.delete.permissionAtom(environmentId));
 +}
 +
 +export function usePickMediaUrl(
@@ -9668,10 +9693,10 @@ index 19857405aaff9b5ef841558a0abc2456604e7098..dc0d3a20dc1514a6315f6c56f44fe25a
        return item;
 diff --git a/apps/server/src/picks/PickRequests.test.ts b/apps/server/src/picks/PickRequests.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..cd5b1754a8617363a47dd149b0abc48b6819a835
+index 0000000000000000000000000000000000000000..edb38480df7db43243282d07ea212519fcff46ff
 --- /dev/null
 +++ b/apps/server/src/picks/PickRequests.test.ts
-@@ -0,0 +1,1655 @@
+@@ -0,0 +1,1653 @@
 +import * as NodeServices from "@effect/platform-node/NodeServices";
 +import {
 +  CommandId,
@@ -10181,7 +10206,6 @@ index 0000000000000000000000000000000000000000..cd5b1754a8617363a47dd149b0abc48b
 +        title: "Real person, round 3",
 +        threadTitle: "Art eval",
 +        allowTie: true,
-+        required: false,
 +        status: "pending",
 +        questions: [
 +          {
@@ -10588,7 +10612,6 @@ index 0000000000000000000000000000000000000000..cd5b1754a8617363a47dd149b0abc48b
 +        if (batch === undefined) return yield* Effect.die("no batch");
 +        const input = { threadId, batchId: batch.id };
 +        expect((yield* h.picks.list).batches.map((listed) => listed.required)).toEqual([required]);
-+        expect((yield* h.picks.get(input)).required).toBe(required);
 +        yield* h.picks.answer({ ...input, questionIndex: 0, choice: 1 });
 +        // The agent's turn ended long ago; deleting still reaches it, and only once.
 +        yield* endRun(h);
@@ -11329,10 +11352,10 @@ index 0000000000000000000000000000000000000000..cd5b1754a8617363a47dd149b0abc48b
 +);
 diff --git a/apps/server/src/picks/PickRequests.ts b/apps/server/src/picks/PickRequests.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..0776655e45fe23e5c3ce0fc02e1556b2f74017e7
+index 0000000000000000000000000000000000000000..abc21474a29e295bf201060d4c6f248890cc4244
 --- /dev/null
 +++ b/apps/server/src/picks/PickRequests.ts
-@@ -0,0 +1,1119 @@
+@@ -0,0 +1,1118 @@
 +/**
 + * Blind media and text pick batches: options are shuffled on request so the inbox sees
 + * only places, and completion wakes the asking thread with unblinded option ids.
@@ -12319,7 +12342,6 @@ index 0000000000000000000000000000000000000000..0776655e45fe23e5c3ce0fc02e1556b2
 +      title: item.title ?? "",
 +      threadTitle: thread.title,
 +      allowTie: item.allowTie,
-+      required: item.required ?? false,
 +      status: item.pickStatus,
 +      questions: (item.questions ?? []).map((question) => {
 +        const answer = item.answers?.[question.id];
@@ -20787,10 +20809,10 @@ index 0000000000000000000000000000000000000000..3e0485f6081f179036b487e5da6286f3
 +}
 diff --git a/apps/web/src/components/picks/PicksPage.tsx b/apps/web/src/components/picks/PicksPage.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..9328fbd495d63f69773cccc4aa837232eefef120
+index 0000000000000000000000000000000000000000..ed989f18b4b3f5b39a4ed1b5b73459ef3ffc0fca
 --- /dev/null
 +++ b/apps/web/src/components/picks/PicksPage.tsx
-@@ -0,0 +1,411 @@
+@@ -0,0 +1,412 @@
 +import { useAtomValue } from "@effect/atom-react";
 +import { pickSaveQueue } from "@t3tools/client-runtime/picks";
 +import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
@@ -20930,13 +20952,14 @@ index 0000000000000000000000000000000000000000..9328fbd495d63f69773cccc4aa837232
 +  const deleteBatch = useAtomCommand(picksEnvironment.delete, { label: "delete picks" });
 +  const onDelete = async () => {
 +    const question = gt('Delete the picks "{title}"?', { title: batch.title });
-+    const consequence = batch.required
-+      ? gt("The agent marked these picks required, so it will stop and ask you what to do next.")
-+      : gt("The agent will be told and will continue without them.");
-+    const confirmed =
-+      (await requestConfirmDialog(`${question}\n${consequence}`, { variant: "destructive" })) ??
-+      true;
-+    if (!confirmed) return;
++    const consequence =
++      batch.required === true
++        ? gt("The agent marked these picks required, so it will stop and ask you what to do next.")
++        : gt("The agent will be told and will continue without them.");
++    const confirmed = await requestConfirmDialog(`${question}\n${consequence}`, {
++      variant: "destructive",
++    });
++    if (confirmed !== true) return;
 +    await deleteBatch({
 +      environmentId: batch.environmentId,
 +      input: { threadId: batch.threadId, batchId: batch.batchId },
@@ -21204,10 +21227,10 @@ index 0000000000000000000000000000000000000000..9328fbd495d63f69773cccc4aa837232
 +}
 diff --git a/apps/web/src/components/picks/testing/pickerViewHarness.tsx b/apps/web/src/components/picks/testing/pickerViewHarness.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..182e64d47f1a02f430002b9546124f116f8d4924
+index 0000000000000000000000000000000000000000..9827dae558c9010735685824440158270679e2ba
 --- /dev/null
 +++ b/apps/web/src/components/picks/testing/pickerViewHarness.tsx
-@@ -0,0 +1,242 @@
+@@ -0,0 +1,241 @@
 +import { makePickSaveQueue } from "@t3tools/client-runtime/picks";
 +import { EnvironmentId, type PicksBatchView, ThreadId, TurnItemId } from "@t3tools/contracts";
 +import { expect, vi } from "vite-plus/test";
@@ -21259,7 +21282,6 @@ index 0000000000000000000000000000000000000000..182e64d47f1a02f430002b9546124f11
 +  title: "Real person, round 3",
 +  threadTitle: "Art eval",
 +  allowTie: true,
-+  required: false,
 +  status: "pending",
 +  questions: [
 +    { prompt: "Which face?", options: [image("a1"), image("a2")] },
@@ -34642,10 +34664,10 @@ index ded60ba899b37e849112706a394e761dba35a9f0..3a03a893f927bcfce8deb089ee7cbad2
  
 diff --git a/packages/contracts/src/picks.ts b/packages/contracts/src/picks.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..9c8957fbaa761f3f602c666e920769aaa1b5c8c4
+index 0000000000000000000000000000000000000000..10529a873ac8ec37125418b3c1e58dbdb2c6a54d
 --- /dev/null
 +++ b/packages/contracts/src/picks.ts
-@@ -0,0 +1,235 @@
+@@ -0,0 +1,237 @@
 +import * as Schema from "effect/Schema";
 +
 +import {
@@ -34795,8 +34817,11 @@ index 0000000000000000000000000000000000000000..9c8957fbaa761f3f602c666e920769aa
 +  batchId: TurnItemId,
 +  title: Schema.String,
 +  threadTitle: Schema.String,
-+  /** The agent can't go on without the answers, so deleting the batch has it ask what next. */
-+  required: Schema.Boolean,
++  /**
++   * The agent can't go on without the answers, so deleting the batch has it ask what next.
++   * Missing from servers that predate it, which means false.
++   */
++  required: Schema.optionalKey(Schema.Boolean),
 +  /** The first question's prompt, so the inbox row says what the batch asks. */
 +  firstPrompt: Schema.String,
 +  questionCount: PositiveInt,
@@ -34816,7 +34841,6 @@ index 0000000000000000000000000000000000000000..9c8957fbaa761f3f602c666e920769aa
 +  title: Schema.String,
 +  threadTitle: Schema.String,
 +  allowTie: Schema.Boolean,
-+  required: Schema.Boolean,
 +  status: PickRequestStatus,
 +  questions: Schema.Array(
 +    Schema.Struct({
@@ -34959,10 +34983,10 @@ index f99279b911a14d7705581b1feeb264678fc15512..9126ea03e244dec365a2a076de4ad341
    WsServerSearchAcpRegistryRpc,
 diff --git a/patcher/journeys/fixtures/picks-agent.mjs b/patcher/journeys/fixtures/picks-agent.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..18fb8ad02dccfc531104ffcfc936f74571508cee
+index 0000000000000000000000000000000000000000..e0f3051630f69c3672418b24be7277674b08b95e
 --- /dev/null
 +++ b/patcher/journeys/fixtures/picks-agent.mjs
-@@ -0,0 +1,183 @@
+@@ -0,0 +1,189 @@
 +// A minimal ACP agent for the picks journey. Its first turn asks for two batches of picks through
 +// the T3 MCP server the session was given (the real /mcp endpoint, with this thread's credential);
 +// a later turn that brings the answers replies that it read them, and one that says a batch was
@@ -35074,10 +35098,16 @@ index 0000000000000000000000000000000000000000..18fb8ad02dccfc531104ffcfc936f745
 +    );
 +    say(`${PICKS_REPLY} ${answers.join(", ")}.`);
 +  } else if (text.includes("deleted the picks")) {
++    // It follows the wake's instruction, and the JSON must agree with it.
 +    const json = JSON.parse(text.slice(text.indexOf("```json") + 7, text.lastIndexOf("```")));
++    const askNext = text.includes("ask the user what they want to do next");
++    const carryOn = text.includes("continue without them");
++    if (askNext === carryOn || askNext !== json.required) {
++      throw new Error(`The deleted wake's instruction and JSON disagree: ${text}`);
++    }
 +    say(
 +      `${PICKS_DELETED_REPLY} "${json.title}" (${json.status}, required=${json.required}): ${
-+        json.required ? "what should I do next?" : "continuing without them."
++        askNext ? "what should I do next?" : "continuing without them."
 +      }`,
 +    );
 +  } else if (session.target === undefined) {
