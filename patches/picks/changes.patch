@@ -402,10 +402,10 @@ index 3bf3a447aac3d9c7c51f9ce8e9288e9dd89f775e..badec21d5868eed49f451dba13b58e50
    switch (action.type) {
 diff --git a/apps/mobile/src/features/picks/PickBatchScreen.tsx b/apps/mobile/src/features/picks/PickBatchScreen.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..8a24fb311ea6360b925d37d00ab845cb3e628e1d
+index 0000000000000000000000000000000000000000..7e94965344a167df96850373c81846a2dc835320
 --- /dev/null
 +++ b/apps/mobile/src/features/picks/PickBatchScreen.tsx
-@@ -0,0 +1,1852 @@
+@@ -0,0 +1,1861 @@
 +import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 +import {
 +  firstUnanswered,
@@ -617,6 +617,7 @@ index 0000000000000000000000000000000000000000..8a24fb311ea6360b925d37d00ab845cb
 +  );
 +  const progress = useMemo(() => pickerProgress(answers), [answers]);
 +  const isCancelled = props.view.status === "cancelled";
++  const isDeleted = props.view.status === "deleted";
 +  const readOnly = props.view.status !== "pending" || sentLocal;
 +  const locked = readOnly || submitting;
 +  const question = props.view.questions[questionIndex];
@@ -1140,7 +1141,13 @@ index 0000000000000000000000000000000000000000..8a24fb311ea6360b925d37d00ab845cb
 +          style={[styles.statusBadge, readOnly ? styles.statusBadgeSent : styles.statusBadgeDraft]}
 +        >
 +          <Text style={[styles.statusBadgeText, readOnly ? styles.statusBadgeTextSent : null]}>
-+            {isCancelled ? gt("Cancelled") : readOnly ? gt("Sent") : gt("Not sent")}
++            {isDeleted
++              ? gt("Deleted")
++              : isCancelled
++                ? gt("Cancelled")
++                : readOnly
++                  ? gt("Sent")
++                  : gt("Not sent")}
 +          </Text>
 +        </View>
 +
@@ -1647,13 +1654,15 @@ index 0000000000000000000000000000000000000000..8a24fb311ea6360b925d37d00ab845cb
 +              (readOnly || !progress.complete || submitting) && styles.sendButtonLabelDisabled,
 +            ]}
 +          >
-+            {isCancelled
-+              ? gt("Cancelled")
-+              : readOnly
-+                ? gt("Sent")
-+                : submitting
-+                  ? gt("Sending…")
-+                  : gt("Send picks")}
++            {isDeleted
++              ? gt("Deleted")
++              : isCancelled
++                ? gt("Cancelled")
++                : readOnly
++                  ? gt("Sent")
++                  : submitting
++                    ? gt("Sending…")
++                    : gt("Send picks")}
 +          </Text>
 +        </Pressable>
 +      </View>
@@ -2882,10 +2891,10 @@ index 0000000000000000000000000000000000000000..f2f46873b9f35ee442bed5538b7e31bc
 +});
 diff --git a/apps/mobile/src/features/picks/PicksInboxScreen.tsx b/apps/mobile/src/features/picks/PicksInboxScreen.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..731df60d77e5ba95989ed5c3de2a187cfda53c44
+index 0000000000000000000000000000000000000000..e886375b7599259d32f55e94cdf88ee80d567720
 --- /dev/null
 +++ b/apps/mobile/src/features/picks/PicksInboxScreen.tsx
-@@ -0,0 +1,507 @@
+@@ -0,0 +1,555 @@
 +import { useNavigation } from "@react-navigation/native";
 +import { PICK_TIE, type PickViewChoice } from "@t3tools/contracts";
 +import * as DateTime from "effect/DateTime";
@@ -2902,7 +2911,12 @@ index 0000000000000000000000000000000000000000..731df60d77e5ba95989ed5c3de2a187c
 +} from "react-native";
 +
 +import { useNativeLayoutMetrics } from "../../native/native-layout-metrics";
-+import { type OpenPickBatch, useOpenPicks, usePickBatch } from "../../state/picks";
++import {
++  type OpenPickBatch,
++  useDeletePickBatch,
++  useOpenPicks,
++  usePickBatch,
++} from "../../state/picks";
 +import { derivePicksViewport, PICKS_COLORS, PICKS_EDGE_PADDING } from "./picksLayout";
 +
 +export function PicksInboxScreen() {
@@ -2911,6 +2925,7 @@ index 0000000000000000000000000000000000000000..731df60d77e5ba95989ed5c3de2a187c
 +  const window = useWindowDimensions();
 +  const metrics = useNativeLayoutMetrics();
 +  const batches = useOpenPicks();
++  const deleteBatch = useDeletePickBatch();
 +
 +  const viewport = useMemo(
 +    () => derivePicksViewport(window.width, window.height, metrics),
@@ -3000,6 +3015,17 @@ index 0000000000000000000000000000000000000000..731df60d77e5ba95989ed5c3de2a187c
 +            })}
 +          </Text>
 +          <View style={styles.cardFooterBadges}>
++            {!isExpandedList ? (
++              <Pressable
++                accessibilityRole="button"
++                accessibilityLabel={gt("Delete picks")}
++                hitSlop={8}
++                onPress={() => deleteBatch(batch)}
++                style={styles.deletePill}
++              >
++                <Text style={styles.deletePillText}>{gt("Delete")}</Text>
++              </Pressable>
++            ) : null}
 +            {done ? (
 +              <View style={styles.notSentBadge}>
 +                <Text style={styles.notSentBadgeText}>{gt("Not sent")}</Text>
@@ -3054,6 +3080,7 @@ index 0000000000000000000000000000000000000000..731df60d77e5ba95989ed5c3de2a187c
 +                batch={selectedBatch}
 +                actionLabel={batchActionLabel(selectedBatch)}
 +                onOpen={() => openBatch(selectedBatch)}
++                onDelete={() => deleteBatch(selectedBatch)}
 +              />
 +            ) : null}
 +          </View>
@@ -3071,6 +3098,7 @@ index 0000000000000000000000000000000000000000..731df60d77e5ba95989ed5c3de2a187c
 +  readonly batch: OpenPickBatch;
 +  readonly actionLabel: string;
 +  readonly onOpen: () => void;
++  readonly onDelete: () => void;
 +}) {
 +  const gt = useGT();
 +  const { view, isLoading } = usePickBatch(
@@ -3098,6 +3126,14 @@ index 0000000000000000000000000000000000000000..731df60d77e5ba95989ed5c3de2a187c
 +            })}
 +          </Text>
 +        </View>
++        <Pressable
++          accessibilityRole="button"
++          accessibilityLabel={gt("Delete picks")}
++          onPress={props.onDelete}
++          style={styles.detailDeleteButton}
++        >
++          <Text style={styles.deletePillText}>{gt("Delete")}</Text>
++        </Pressable>
 +        <Pressable accessibilityRole="button" onPress={props.onOpen} style={styles.detailCtaButton}>
 +          <Text style={styles.detailCtaLabel}>{props.actionLabel}</Text>
 +        </Pressable>
@@ -3281,6 +3317,27 @@ index 0000000000000000000000000000000000000000..731df60d77e5ba95989ed5c3de2a187c
 +    color: PICKS_COLORS.onSurfaceVariant,
 +    fontSize: 11,
 +    fontWeight: "600",
++  },
++  deletePill: {
++    paddingHorizontal: 12,
++    paddingVertical: 6,
++    borderRadius: 16,
++    borderWidth: 1,
++    borderColor: PICKS_COLORS.outlineVariant,
++  },
++  deletePillText: {
++    color: PICKS_COLORS.error,
++    fontSize: 12,
++    fontWeight: "600",
++  },
++  detailDeleteButton: {
++    minHeight: 48,
++    paddingHorizontal: 16,
++    borderRadius: 24,
++    borderWidth: 1,
++    borderColor: PICKS_COLORS.outlineVariant,
++    alignItems: "center",
++    justifyContent: "center",
 +  },
 +  ctaPillPrimary: {
 +    backgroundColor: PICKS_COLORS.primary,
@@ -3737,10 +3794,10 @@ index 0000000000000000000000000000000000000000..3e8323849cb9f2721d70e42577c74111
 +}
 diff --git a/apps/mobile/src/features/threads/PickRequestCard.tsx b/apps/mobile/src/features/threads/PickRequestCard.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..1e5ac6f374e66f5d4faabea8ec49a6c3d3d7553b
+index 0000000000000000000000000000000000000000..0a6d7bf2236945c895aa72e736745628d5f0585b
 --- /dev/null
 +++ b/apps/mobile/src/features/threads/PickRequestCard.tsx
-@@ -0,0 +1,122 @@
+@@ -0,0 +1,128 @@
 +import { useNavigation } from "@react-navigation/native";
 +import type { EnvironmentId, OrchestrationV2ProjectedTurnItem, ThreadId } from "@t3tools/contracts";
 +import { useGT } from "gt-react-native";
@@ -3762,9 +3819,15 @@ index 0000000000000000000000000000000000000000..1e5ac6f374e66f5d4faabea8ec49a6c3
 +  const { item } = props.projectedItem;
 +  if (item.type !== "pick_request") return null;
 +
-+  const isPending = item.status === "running";
-+  const isCancelled = item.status === "cancelled" || item.status === "failed";
-+  const statusLabel = isPending ? gt("Open picks") : isCancelled ? gt("Cancelled") : gt("Sent");
++  const isPending = item.pickStatus === "pending";
++  const isCancelled = item.pickStatus === "cancelled" || item.pickStatus === "deleted";
++  const statusLabel = isPending
++    ? gt("Open picks")
++    : item.pickStatus === "deleted"
++      ? gt("Deleted")
++      : isCancelled
++        ? gt("Cancelled")
++        : gt("Sent");
 +
 +  const title = item.title?.trim() ? item.title : gt("Picks request");
 +  const questionCount = item.questionCount ?? 1;
@@ -3901,7 +3964,7 @@ index 992ba4779f34df37bf50fa21cb72cb898e27f5ff..49b9d34433a7ab0c462c180062cdde26
      const label = entry.activities[0]!.summary;
      const item = entry.activities[0]!.projectedItem.item;
 diff --git a/apps/mobile/src/i18n/translations/de.json b/apps/mobile/src/i18n/translations/de.json
-index 2ff3fd69db5a69bc1929fed138dd876eb5fbd0f7..af8c2648cd76ba2004e97661fe06e342919f865a 100644
+index 2ff3fd69db5a69bc1929fed138dd876eb5fbd0f7..3d1621baf934acd5c2b6b6eb3cf378f480c16651 100644
 --- a/apps/mobile/src/i18n/translations/de.json
 +++ b/apps/mobile/src/i18n/translations/de.json
 @@ -1,5 +1,4 @@
@@ -4302,11 +4365,10 @@ index 2ff3fd69db5a69bc1929fed138dd876eb5fbd0f7..af8c2648cd76ba2004e97661fe06e342
    "f1bb8f9323639c63": "PRs",
    "a3bd0ffad2733714": "Review-Leitfaden",
    "399447461c149bb1": "Verbinde dich erneut oder bitte jemanden mit Schreibzugriff, es erneut zu versuchen.",
-@@ -5641,70 +5774,5 @@
-   "ad208e3e32c85029": "Alle ausblenden",
+@@ -5642,69 +5775,9 @@
    "3328503592789bed": "Zen",
    "856812e7e1fc445e": "Tool-Aufrufe im Chat",
--  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt.",
+   "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt.",
 -  "99d51127f573296b": "Weiteres Konto",
 -  "8ec2c57414669b79": "Verbinde einen zweiten {tracker}-Workspace oder -Nutzer.",
 -  "892f08d21b8e48a9": "{layers} per {kind, select, squash {Squash} merge {Merge} rebase {Rebase} fastForward {Fast-Forward} other {{method}}} in {base} mergen, sobald die Anforderungen erfüllt sind. Das kann sofort passieren.",
@@ -4372,10 +4434,14 @@ index 2ff3fd69db5a69bc1929fed138dd876eb5fbd0f7..af8c2648cd76ba2004e97661fe06e342
 -  "3ee30a50b70fffab": "Zurückgezogen von {by}: {reason}",
 -  "201490988858b511": "zurückgezogen von {by}",
 -  "46d614fa7b4bf1e5": "Workflow-Ausführungen"
-+  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt."
++  "5b64ad372d386e02": "Die Picks „{title}“ löschen?",
++  "1d72becb90e6b463": "Der Agent hat diese Picks als erforderlich markiert. Er hält an und fragt dich, wie es weitergehen soll.",
++  "d57a365c7748d28c": "Der Agent wird informiert und macht ohne sie weiter.",
++  "5c5f8e0ea1f50df2": "Gelöscht",
++  "f87ef52b782bf4a8": "Picks löschen"
  }
 diff --git a/apps/mobile/src/i18n/translations/en.json b/apps/mobile/src/i18n/translations/en.json
-index 61a8320d52d5a1e5c5d9e5ba2d9a4aaea2eee375..46d4a5d688e2dfbf9d9b24d4325b3dfda6301f69 100644
+index 61a8320d52d5a1e5c5d9e5ba2d9a4aaea2eee375..36488befde2d1ee7a5dfbd55b8a9bd519cdd9bd2 100644
 --- a/apps/mobile/src/i18n/translations/en.json
 +++ b/apps/mobile/src/i18n/translations/en.json
 @@ -1,5 +1,4 @@
@@ -4776,11 +4842,10 @@ index 61a8320d52d5a1e5c5d9e5ba2d9a4aaea2eee375..46d4a5d688e2dfbf9d9b24d4325b3dfd
    "f1bb8f9323639c63": "PRs",
    "a3bd0ffad2733714": "Review guide",
    "399447461c149bb1": "Reconnect or ask someone with write access to retry.",
-@@ -5643,70 +5776,5 @@
-   "ad208e3e32c85029": "Hide all",
+@@ -5644,69 +5777,9 @@
    "3328503592789bed": "Zen",
    "856812e7e1fc445e": "Tool calls in chat",
--  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
+   "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
 -  "99d51127f573296b": "Another account",
 -  "8ec2c57414669b79": "Connect a second {tracker} workspace or user.",
 -  "892f08d21b8e48a9": "Merge {layers} into {base} using {kind, select, squash {squash} merge {merge} rebase {rebase} fastForward {fast-forward} other {{method}}} once their requirements are met. This may happen immediately.",
@@ -4846,10 +4911,14 @@ index 61a8320d52d5a1e5c5d9e5ba2d9a4aaea2eee375..46d4a5d688e2dfbf9d9b24d4325b3dfd
 -  "3ee30a50b70fffab": "Withdrawn by {by}: {reason}",
 -  "201490988858b511": "withdrawn by {by}",
 -  "46d614fa7b4bf1e5": "Workflow runs"
-+  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show."
++  "5b64ad372d386e02": "Delete the picks \"{title}\"?",
++  "1d72becb90e6b463": "The agent marked these picks required, so it will stop and ask you what to do next.",
++  "d57a365c7748d28c": "The agent will be told and will continue without them.",
++  "5c5f8e0ea1f50df2": "Deleted",
++  "f87ef52b782bf4a8": "Delete picks"
  }
 diff --git a/apps/mobile/src/i18n/translations/es.json b/apps/mobile/src/i18n/translations/es.json
-index a52647197528fee9de75ed43b4ba726bc6ec157b..25e083dae50dce71918c8752ee0e92c681f96cf2 100644
+index a52647197528fee9de75ed43b4ba726bc6ec157b..4582dca785851788ce01dbccba64425d6dd455e2 100644
 --- a/apps/mobile/src/i18n/translations/es.json
 +++ b/apps/mobile/src/i18n/translations/es.json
 @@ -1,5 +1,4 @@
@@ -5250,11 +5319,10 @@ index a52647197528fee9de75ed43b4ba726bc6ec157b..25e083dae50dce71918c8752ee0e92c6
    "f1bb8f9323639c63": "PR",
    "a3bd0ffad2733714": "Guía de revisión",
    "399447461c149bb1": "Vuelve a conectarte o pide a alguien con acceso de escritura que lo reintente.",
-@@ -5635,70 +5768,5 @@
-   "ad208e3e32c85029": "Ocultar todo",
+@@ -5636,69 +5769,9 @@
    "3328503592789bed": "Zen",
    "856812e7e1fc445e": "Llamadas a herramientas en el chat",
--  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
+   "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
 -  "99d51127f573296b": "Otra cuenta",
 -  "8ec2c57414669b79": "Conecta un segundo espacio de trabajo o usuario de {tracker}.",
 -  "892f08d21b8e48a9": "Fusionar {layers} en {base} con {kind, select, squash {squash} merge {merge} rebase {rebase} fastForward {fast-forward} other {{method}}} cuando se cumplan sus requisitos. Puede ocurrir de inmediato.",
@@ -5320,10 +5388,14 @@ index a52647197528fee9de75ed43b4ba726bc6ec157b..25e083dae50dce71918c8752ee0e92c6
 -  "3ee30a50b70fffab": "Retirada por {by}: {reason}",
 -  "201490988858b511": "retirada por {by}",
 -  "46d614fa7b4bf1e5": "Ejecuciones de flujos de trabajo"
-+  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran."
++  "5b64ad372d386e02": "¿Eliminar los picks «{title}»?",
++  "1d72becb90e6b463": "El agente marcó estos picks como obligatorios, así que se detendrá y te preguntará qué hacer a continuación.",
++  "d57a365c7748d28c": "Se avisará al agente y continuará sin ellos.",
++  "5c5f8e0ea1f50df2": "Eliminado",
++  "f87ef52b782bf4a8": "Eliminar picks"
  }
 diff --git a/apps/mobile/src/i18n/translations/fr.json b/apps/mobile/src/i18n/translations/fr.json
-index fca8f882b486fafbff031e1f23c7341ca3befabd..e43587bb714ca3796aeb68527fcdf732f891b0b3 100644
+index fca8f882b486fafbff031e1f23c7341ca3befabd..02a2436d5ebb4c0782ddb6b73c5cfbeb646a2694 100644
 --- a/apps/mobile/src/i18n/translations/fr.json
 +++ b/apps/mobile/src/i18n/translations/fr.json
 @@ -1,5 +1,4 @@
@@ -5724,11 +5796,10 @@ index fca8f882b486fafbff031e1f23c7341ca3befabd..e43587bb714ca3796aeb68527fcdf732
    "f1bb8f9323639c63": "PR",
    "a3bd0ffad2733714": "Guide de revue",
    "399447461c149bb1": "Reconnectez-vous ou demandez à une personne ayant un accès en écriture de réessayer.",
-@@ -5635,70 +5768,5 @@
-   "ad208e3e32c85029": "Tout masquer",
+@@ -5636,69 +5769,9 @@
    "3328503592789bed": "Zen",
    "856812e7e1fc445e": "Appels d’outils dans la discussion",
--  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
+   "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
 -  "99d51127f573296b": "Autre compte",
 -  "8ec2c57414669b79": "Connectez un second espace de travail ou utilisateur {tracker}.",
 -  "892f08d21b8e48a9": "Fusionner {layers} dans {base} avec {kind, select, squash {squash} merge {merge} rebase {rebase} fastForward {fast-forward} other {{method}}} dès que leurs conditions sont remplies. Cela peut se produire immédiatement.",
@@ -5794,10 +5865,14 @@ index fca8f882b486fafbff031e1f23c7341ca3befabd..e43587bb714ca3796aeb68527fcdf732
 -  "3ee30a50b70fffab": "Retirée par {by} : {reason}",
 -  "201490988858b511": "retirée par {by}",
 -  "46d614fa7b4bf1e5": "Exécutions de workflow"
-+  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours."
++  "5b64ad372d386e02": "Supprimer les picks « {title} » ?",
++  "1d72becb90e6b463": "L’agent a marqué ces picks comme requis : il s’arrêtera et vous demandera quoi faire ensuite.",
++  "d57a365c7748d28c": "L’agent sera prévenu et continuera sans eux.",
++  "5c5f8e0ea1f50df2": "Supprimé",
++  "f87ef52b782bf4a8": "Supprimer les picks"
  }
 diff --git a/apps/mobile/src/i18n/translations/ja.json b/apps/mobile/src/i18n/translations/ja.json
-index cd3e9bf41f0aadbf8fc0cfc597a36b219899deb4..8e9df66066f4544a6dfe9dc2f2504e073836dc19 100644
+index cd3e9bf41f0aadbf8fc0cfc597a36b219899deb4..357faab403ffa86b0e338d2bae3756badaa911bf 100644
 --- a/apps/mobile/src/i18n/translations/ja.json
 +++ b/apps/mobile/src/i18n/translations/ja.json
 @@ -1,5 +1,4 @@
@@ -6194,11 +6269,10 @@ index cd3e9bf41f0aadbf8fc0cfc597a36b219899deb4..8e9df66066f4544a6dfe9dc2f2504e07
    "f1bb8f9323639c63": "PR",
    "a3bd0ffad2733714": "レビューガイド",
    "399447461c149bb1": "再接続するか、書き込み権限を持つ人に再試行を依頼してください。",
-@@ -5614,68 +5745,5 @@
-   "ad208e3e32c85029": "すべて非表示",
+@@ -5615,67 +5746,9 @@
    "3328503592789bed": "Zen",
    "856812e7e1fc445e": "チャット内のツール呼び出し",
--  "8d545d54c0a9e950": "エージェントが実行するコマンド、編集、検索を非表示にします。「成功したものを非表示」では失敗は表示されます。Zen では最終的な回答だけを表示します。承認、質問、エラーは常に表示されます。",
+   "8d545d54c0a9e950": "エージェントが実行するコマンド、編集、検索を非表示にします。「成功したものを非表示」では失敗は表示されます。Zen では最終的な回答だけを表示します。承認、質問、エラーは常に表示されます。",
 -  "99d51127f573296b": "別のアカウント",
 -  "8ec2c57414669b79": "2つ目の {tracker} ワークスペースまたはユーザーを接続します。",
 -  "892f08d21b8e48a9": "要件が満たされたら、{layers} を{kind, select, squash {スカッシュ} merge {マージ} rebase {リベース} fastForward {早送り} other {{method}}}で {base} にマージします。すぐにマージされる場合があります。",
@@ -6262,10 +6336,14 @@ index cd3e9bf41f0aadbf8fc0cfc597a36b219899deb4..8e9df66066f4544a6dfe9dc2f2504e07
 -  "3ee30a50b70fffab": "{by} が取り下げました: {reason}",
 -  "201490988858b511": "{by} が取り下げ",
 -  "46d614fa7b4bf1e5": "ワークフローの実行"
-+  "8d545d54c0a9e950": "エージェントが実行するコマンド、編集、検索を非表示にします。「成功したものを非表示」では失敗は表示されます。Zen では最終的な回答だけを表示します。承認、質問、エラーは常に表示されます。"
++  "5b64ad372d386e02": "ピック「{title}」を削除しますか？",
++  "1d72becb90e6b463": "エージェントはこのピックを必須にしているため、作業を止めて次にどうするかをあなたに尋ねます。",
++  "d57a365c7748d28c": "エージェントに通知され、ピックなしで続行します。",
++  "5c5f8e0ea1f50df2": "削除済み",
++  "f87ef52b782bf4a8": "ピックを削除"
  }
 diff --git a/apps/mobile/src/i18n/translations/ko.json b/apps/mobile/src/i18n/translations/ko.json
-index 1ec410cfd145b96d98fb2c481403759c31ada580..e38de9b60eb79d01d51cfb54bb16a35dbf42a625 100644
+index 1ec410cfd145b96d98fb2c481403759c31ada580..7f307475276bdc4dcb4ff50e2584f6bd1cec2ce2 100644
 --- a/apps/mobile/src/i18n/translations/ko.json
 +++ b/apps/mobile/src/i18n/translations/ko.json
 @@ -1,5 +1,4 @@
@@ -6663,11 +6741,10 @@ index 1ec410cfd145b96d98fb2c481403759c31ada580..e38de9b60eb79d01d51cfb54bb16a35d
    "f1bb8f9323639c63": "PR",
    "a3bd0ffad2733714": "검토 가이드",
    "399447461c149bb1": "다시 연결하거나 쓰기 권한이 있는 사람에게 다시 시도를 요청하세요.",
-@@ -5620,69 +5752,5 @@
-   "ad208e3e32c85029": "모두 숨기기",
+@@ -5621,68 +5753,9 @@
    "3328503592789bed": "Zen",
    "856812e7e1fc445e": "채팅의 도구 호출",
--  "8d545d54c0a9e950": "에이전트가 실행하는 명령, 편집, 검색을 숨깁니다. 성공한 항목 숨기기는 실패를 남겨 둡니다. Zen은 최종 답변만 표시합니다. 승인, 질문, 오류는 항상 표시됩니다.",
+   "8d545d54c0a9e950": "에이전트가 실행하는 명령, 편집, 검색을 숨깁니다. 성공한 항목 숨기기는 실패를 남겨 둡니다. Zen은 최종 답변만 표시합니다. 승인, 질문, 오류는 항상 표시됩니다.",
 -  "99d51127f573296b": "다른 계정",
 -  "8ec2c57414669b79": "두 번째 {tracker} 워크스페이스 또는 사용자를 연결합니다.",
 -  "892f08d21b8e48a9": "요구 사항이 충족되면 {layers}을(를) {kind, select, squash {스쿼시} merge {병합} rebase {리베이스} fastForward {빨리 감기} other {{method}}} 방식으로 {base}에 병합합니다. 바로 병합될 수도 있습니다.",
@@ -6732,10 +6809,14 @@ index 1ec410cfd145b96d98fb2c481403759c31ada580..e38de9b60eb79d01d51cfb54bb16a35d
 -  "3ee30a50b70fffab": "{by}에서 철회했습니다: {reason}",
 -  "201490988858b511": "{by}에서 철회함",
 -  "46d614fa7b4bf1e5": "워크플로 실행"
-+  "8d545d54c0a9e950": "에이전트가 실행하는 명령, 편집, 검색을 숨깁니다. 성공한 항목 숨기기는 실패를 남겨 둡니다. Zen은 최종 답변만 표시합니다. 승인, 질문, 오류는 항상 표시됩니다."
++  "5b64ad372d386e02": "\"{title}\" 픽을 삭제할까요?",
++  "1d72becb90e6b463": "에이전트가 이 픽을 필수로 표시했으므로, 멈추고 다음에 무엇을 할지 물어봅니다.",
++  "d57a365c7748d28c": "에이전트에게 알리고, 에이전트는 픽 없이 계속 진행합니다.",
++  "5c5f8e0ea1f50df2": "삭제됨",
++  "f87ef52b782bf4a8": "픽 삭제"
  }
 diff --git a/apps/mobile/src/i18n/translations/pt-BR.json b/apps/mobile/src/i18n/translations/pt-BR.json
-index 474a8b5fd6ab344473ddfd36310a1c33b0d14d1b..5a6fe1502ca99845bed3db1164f72e5e0f253368 100644
+index 474a8b5fd6ab344473ddfd36310a1c33b0d14d1b..1c008361c2d96ce30e0daad438c33e3cacd30ea0 100644
 --- a/apps/mobile/src/i18n/translations/pt-BR.json
 +++ b/apps/mobile/src/i18n/translations/pt-BR.json
 @@ -1,5 +1,4 @@
@@ -7136,11 +7217,10 @@ index 474a8b5fd6ab344473ddfd36310a1c33b0d14d1b..5a6fe1502ca99845bed3db1164f72e5e
    "f1bb8f9323639c63": "PRs",
    "a3bd0ffad2733714": "Guia de revisão",
    "399447461c149bb1": "Reconecte ou peça a alguém com acesso de escrita para tentar novamente.",
-@@ -5635,70 +5768,5 @@
-   "ad208e3e32c85029": "Ocultar todas",
+@@ -5636,69 +5769,9 @@
    "3328503592789bed": "Zen",
    "856812e7e1fc445e": "Chamadas de ferramentas no chat",
--  "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem.",
+   "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem.",
 -  "99d51127f573296b": "Outra conta",
 -  "8ec2c57414669b79": "Conecte um segundo espaço de trabalho ou usuário do {tracker}.",
 -  "892f08d21b8e48a9": "Mesclar {layers} em {base} usando {kind, select, squash {squash} merge {merge} rebase {rebase} fastForward {fast-forward} other {{method}}} quando os requisitos forem atendidos. Isso pode acontecer imediatamente.",
@@ -7206,10 +7286,14 @@ index 474a8b5fd6ab344473ddfd36310a1c33b0d14d1b..5a6fe1502ca99845bed3db1164f72e5e
 -  "3ee30a50b70fffab": "Retirada por {by}: {reason}",
 -  "201490988858b511": "retirada por {by}",
 -  "46d614fa7b4bf1e5": "Execuções de workflow"
-+  "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem."
++  "5b64ad372d386e02": "Excluir os picks \"{title}\"?",
++  "1d72becb90e6b463": "O agente marcou estes picks como obrigatórios, então vai parar e perguntar o que fazer em seguida.",
++  "d57a365c7748d28c": "O agente será avisado e continuará sem eles.",
++  "5c5f8e0ea1f50df2": "Excluído",
++  "f87ef52b782bf4a8": "Excluir picks"
  }
 diff --git a/apps/mobile/src/i18n/translations/ru.json b/apps/mobile/src/i18n/translations/ru.json
-index 23bc055bce9eb9d1a26bf0862fded56e5ab768a6..e266df72690df21951294ac858f79347c555fd3d 100644
+index 23bc055bce9eb9d1a26bf0862fded56e5ab768a6..8c4fa8282d0a048fe1192cbb3d01cfa09127776b 100644
 --- a/apps/mobile/src/i18n/translations/ru.json
 +++ b/apps/mobile/src/i18n/translations/ru.json
 @@ -1,5 +1,4 @@
@@ -7610,11 +7694,10 @@ index 23bc055bce9eb9d1a26bf0862fded56e5ab768a6..e266df72690df21951294ac858f79347
    "f1bb8f9323639c63": "PR",
    "a3bd0ffad2733714": "Гид по ревью",
    "399447461c149bb1": "Переподключитесь или попросите того, у кого есть права на запись, повторить.",
-@@ -5715,70 +5848,5 @@
-   "ad208e3e32c85029": "Скрывать все",
+@@ -5716,69 +5849,9 @@
    "3328503592789bed": "Дзен",
    "856812e7e1fc445e": "Вызовы инструментов в чате",
--  "8d545d54c0a9e950": "Скрывать команды, правки и поиски, которые выполняют агенты. «Скрывать успешные» оставляет ошибки. «Дзен» показывает только итоговые ответы. Запросы подтверждения, вопросы и ошибки показываются всегда.",
+   "8d545d54c0a9e950": "Скрывать команды, правки и поиски, которые выполняют агенты. «Скрывать успешные» оставляет ошибки. «Дзен» показывает только итоговые ответы. Запросы подтверждения, вопросы и ошибки показываются всегда.",
 -  "99d51127f573296b": "Другой аккаунт",
 -  "8ec2c57414669b79": "Подключите второе рабочее пространство или пользователя {tracker}.",
 -  "892f08d21b8e48a9": "Слить {layers} в {base} методом {kind, select, squash {squash} merge {merge} rebase {rebase} fastForward {fast-forward} other {{method}}}, когда будут выполнены требования. Это может произойти сразу.",
@@ -7680,10 +7763,14 @@ index 23bc055bce9eb9d1a26bf0862fded56e5ab768a6..e266df72690df21951294ac858f79347
 -  "3ee30a50b70fffab": "Отозван ({by}): {reason}",
 -  "201490988858b511": "отозван: {by}",
 -  "46d614fa7b4bf1e5": "Запуски воркфлоу"
-+  "8d545d54c0a9e950": "Скрывать команды, правки и поиски, которые выполняют агенты. «Скрывать успешные» оставляет ошибки. «Дзен» показывает только итоговые ответы. Запросы подтверждения, вопросы и ошибки показываются всегда."
++  "5b64ad372d386e02": "Удалить пики «{title}»?",
++  "1d72becb90e6b463": "Агент отметил эти пики как обязательные, поэтому он остановится и спросит, что делать дальше.",
++  "d57a365c7748d28c": "Агент получит уведомление и продолжит без них.",
++  "5c5f8e0ea1f50df2": "Удалено",
++  "f87ef52b782bf4a8": "Удалить пики"
  }
 diff --git a/apps/mobile/src/i18n/translations/sv.json b/apps/mobile/src/i18n/translations/sv.json
-index 22824e1aba6f4c7ecf8f8e95254eefef939f6360..51d4efa07c5d4d4f5c0c6d293c31079b8902b4ba 100644
+index 22824e1aba6f4c7ecf8f8e95254eefef939f6360..61b24b6d41ac9e639a2e2189ed5ec485f4dbed1a 100644
 --- a/apps/mobile/src/i18n/translations/sv.json
 +++ b/apps/mobile/src/i18n/translations/sv.json
 @@ -1,5 +1,4 @@
@@ -8084,11 +8171,10 @@ index 22824e1aba6f4c7ecf8f8e95254eefef939f6360..51d4efa07c5d4d4f5c0c6d293c31079b
    "f1bb8f9323639c63": "PR",
    "a3bd0ffad2733714": "Granskningsguide",
    "399447461c149bb1": "Återanslut eller be någon med skrivåtkomst att försöka igen.",
-@@ -5641,70 +5774,5 @@
-   "ad208e3e32c85029": "Dölj alla",
+@@ -5642,69 +5775,9 @@
    "3328503592789bed": "Zen",
    "856812e7e1fc445e": "Verktygsanrop i chatten",
--  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
+   "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
 -  "99d51127f573296b": "Ett konto till",
 -  "8ec2c57414669b79": "Anslut en andra {tracker}-arbetsyta eller användare.",
 -  "892f08d21b8e48a9": "Merga {layers} in i {base} med {kind, select, squash {squash} merge {merge} rebase {rebase} fastForward {fast-forward} other {{method}}} när kraven är uppfyllda. Det kan ske direkt.",
@@ -8154,10 +8240,14 @@ index 22824e1aba6f4c7ecf8f8e95254eefef939f6360..51d4efa07c5d4d4f5c0c6d293c31079b
 -  "3ee30a50b70fffab": "Återkallad av {by}: {reason}",
 -  "201490988858b511": "återkallad av {by}",
 -  "46d614fa7b4bf1e5": "Arbetsflödeskörningar"
-+  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid."
++  "5b64ad372d386e02": "Ta bort picks ”{title}”?",
++  "1d72becb90e6b463": "Agenten markerade de här picks som obligatoriska, så den stannar och frågar dig vad som ska hända härnäst.",
++  "d57a365c7748d28c": "Agenten får veta det och fortsätter utan dem.",
++  "5c5f8e0ea1f50df2": "Borttagen",
++  "f87ef52b782bf4a8": "Ta bort picks"
  }
 diff --git a/apps/mobile/src/i18n/translations/zh.json b/apps/mobile/src/i18n/translations/zh.json
-index 7168a5cb8137eecb1c7a42018f6db1622d0c6ed0..b593db6fc1f2c8f604895c86e143c865b2524515 100644
+index 7168a5cb8137eecb1c7a42018f6db1622d0c6ed0..72a7532feef51e926b7c1f84d432b466041f3718 100644
 --- a/apps/mobile/src/i18n/translations/zh.json
 +++ b/apps/mobile/src/i18n/translations/zh.json
 @@ -1,5 +1,4 @@
@@ -8554,11 +8644,10 @@ index 7168a5cb8137eecb1c7a42018f6db1622d0c6ed0..b593db6fc1f2c8f604895c86e143c865
    "f1bb8f9323639c63": "PR",
    "a3bd0ffad2733714": "审查导览",
    "399447461c149bb1": "请重新连接，或请有写入权限的人重试。",
-@@ -5624,68 +5755,5 @@
-   "ad208e3e32c85029": "全部隐藏",
+@@ -5625,67 +5756,9 @@
    "3328503592789bed": "专注模式",
    "856812e7e1fc445e": "聊天中的工具调用",
--  "8d545d54c0a9e950": "隐藏智能体执行的命令、编辑和搜索。“隐藏成功的调用”仍保留失败项；“专注模式”仅显示最终回答。审批、提问和错误始终显示。",
+   "8d545d54c0a9e950": "隐藏智能体执行的命令、编辑和搜索。“隐藏成功的调用”仍保留失败项；“专注模式”仅显示最终回答。审批、提问和错误始终显示。",
 -  "99d51127f573296b": "其他账号",
 -  "8ec2c57414669b79": "连接第二个 {tracker} 工作区或用户。",
 -  "892f08d21b8e48a9": "满足要求时使用{kind, select, squash {压缩合并} merge {合并} rebase {变基} fastForward {快进} other {{method}}}方式将 {layers} 合并到 {base}。这可能会立即发生。",
@@ -8622,7 +8711,11 @@ index 7168a5cb8137eecb1c7a42018f6db1622d0c6ed0..b593db6fc1f2c8f604895c86e143c865
 -  "3ee30a50b70fffab": "已由 {by} 撤回：{reason}",
 -  "201490988858b511": "已由 {by} 撤回",
 -  "46d614fa7b4bf1e5": "工作流运行"
-+  "8d545d54c0a9e950": "隐藏智能体执行的命令、编辑和搜索。“隐藏成功的调用”仍保留失败项；“专注模式”仅显示最终回答。审批、提问和错误始终显示。"
++  "5b64ad372d386e02": "删除 picks“{title}”？",
++  "1d72becb90e6b463": "代理将这些 picks 标记为必需，因此它会停下来询问你下一步怎么做。",
++  "d57a365c7748d28c": "代理会收到通知，并在没有它们的情况下继续。",
++  "5c5f8e0ea1f50df2": "已删除",
++  "f87ef52b782bf4a8": "删除 picks"
  }
 diff --git a/apps/mobile/src/lib/threadActivity.ts b/apps/mobile/src/lib/threadActivity.ts
 index 7767b085bdd8cca666aa7a992a34e6bf11056fa6..7d3285c79b3ef0a3249276049ccd376ce8810b2e 100644
@@ -8686,10 +8779,10 @@ index 7767b085bdd8cca666aa7a992a34e6bf11056fa6..7d3285c79b3ef0a3249276049ccd376c
      case "dynamic_tool":
 diff --git a/apps/mobile/src/state/picks.ts b/apps/mobile/src/state/picks.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..e86c7a475096b73e22e9d6afeeba7f25bbc11283
+index 0000000000000000000000000000000000000000..6fc6fe196f982650339b9743598fd33d5a801b71
 --- /dev/null
 +++ b/apps/mobile/src/state/picks.ts
-@@ -0,0 +1,156 @@
+@@ -0,0 +1,184 @@
 +import { useAtomValue } from "@effect/atom-react";
 +import { createPicksEnvironmentAtoms } from "@t3tools/client-runtime/state/picks";
 +import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
@@ -8707,6 +8800,7 @@ index 0000000000000000000000000000000000000000..e86c7a475096b73e22e9d6afeeba7f25
 +import { Atom, AsyncResult } from "effect/reactivity";
 +import { msg } from "gt-react-native";
 +
++import * as Dialog from "../components/ui/Dialog";
 +import { connectionAtomRuntime } from "../connection/runtime";
 +import { m } from "../i18n/messages";
 +import { useAssetUrlState } from "./assets";
@@ -8832,6 +8926,33 @@ index 0000000000000000000000000000000000000000..e86c7a475096b73e22e9d6afeeba7f25
 +  };
 +
 +  return { saveAnswer, completeBatch };
++}
++
++/**
++ * Deletes an open batch unanswered, after the owner confirms. The asking agent is told, and
++ * continues without the picks, or asks what next when it marked them required.
++ */
++export function useDeletePickBatch(): (batch: OpenPickBatch) => void {
++  const runDelete = useAtomCommand(picksEnvironment.delete, { label: "delete picks" });
++  return (batch) =>
++    Dialog.confirm({
++      title: m(msg('Delete the picks "{title}"?'), { title: batch.title }),
++      message: batch.required
++        ? m(
++            msg(
++              "The agent marked these picks required, so it will stop and ask you what to do next.",
++            ),
++          )
++        : m(msg("The agent will be told and will continue without them.")),
++      confirmText: m(msg("Delete")),
++      destructive: true,
++      onConfirm: () => {
++        void runDelete({
++          environmentId: batch.environmentId,
++          input: { threadId: batch.threadId, batchId: batch.batchId },
++        });
++      },
++    });
 +}
 +
 +export function usePickMediaUrl(
@@ -8976,10 +9097,10 @@ index 0000000000000000000000000000000000000000..34d0a5169b269ec021cadf6cfb29d42d
 +
 +export const PicksToolkit = Toolkit.make(RequestPicksTool);
 diff --git a/apps/server/src/observability/RpcInstrumentation.ts b/apps/server/src/observability/RpcInstrumentation.ts
-index 33e53f64001c1e84f2b19241cdd0d6475553db08..826dd50ec5b1d60c33eb61f892df5d315055090b 100644
+index 33e53f64001c1e84f2b19241cdd0d6475553db08..08ffde8ed6846d6c69ac60850973424d176ebfe5 100644
 --- a/apps/server/src/observability/RpcInstrumentation.ts
 +++ b/apps/server/src/observability/RpcInstrumentation.ts
-@@ -77,6 +77,10 @@ const RPC_AGGREGATES = {
+@@ -77,6 +77,11 @@ const RPC_AGGREGATES = {
    [WS_METHODS.peerLinksThreadItem]: "peerLinks",
    [WS_METHODS.peerLinksPairClient]: "peerLinks",
    [WS_METHODS.peerLinksPairLink]: "peerLinks",
@@ -8987,11 +9108,12 @@ index 33e53f64001c1e84f2b19241cdd0d6475553db08..826dd50ec5b1d60c33eb61f892df5d31
 +  [WS_METHODS.picksGet]: "picks",
 +  [WS_METHODS.picksAnswer]: "picks",
 +  [WS_METHODS.picksComplete]: "picks",
++  [WS_METHODS.picksDelete]: "picks",
    [WS_METHODS.serverGetSettings]: "server",
    [WS_METHODS.serverUpdateSettings]: "server",
    [WS_METHODS.serverSearchAcpRegistry]: "server",
 diff --git a/apps/server/src/orchestration-v2/Orchestrator.ts b/apps/server/src/orchestration-v2/Orchestrator.ts
-index a51c669af98ff1c6a0587c7c73ac41006bdbaf6f..bbf8c4294e0a491fb16d538f413f665de35fdf48 100644
+index a51c669af98ff1c6a0587c7c73ac41006bdbaf6f..9a4d6c6d747f56bb499cc692d39e04b8078ceb1e 100644
 --- a/apps/server/src/orchestration-v2/Orchestrator.ts
 +++ b/apps/server/src/orchestration-v2/Orchestrator.ts
 @@ -24,6 +24,7 @@ import {
@@ -9006,21 +9128,22 @@ index a51c669af98ff1c6a0587c7c73ac41006bdbaf6f..bbf8c4294e0a491fb16d538f413f665d
  import { planThreadDeletion } from "./ThreadDeletion.ts";
  import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
  import * as ServerSettings from "../serverSettings.ts";
-+import { pickRequestWake } from "../picks/pickWake.ts";
++import { pickRequestDeletedWake, pickRequestWake } from "../picks/pickWake.ts";
  
  const isMessageQuestionAnswer = Schema.is(
    Schema.Union([TrimmedNonEmptyString, Schema.NonEmptyArray(TrimmedNonEmptyString)]),
-@@ -720,6 +722,9 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
+@@ -720,6 +722,10 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
      case "secret_request.record":
      case "link_request.record":
      case "feedback_request.record":
 +    case "pick_request.record":
 +    case "pick_request.answer":
 +    case "pick_request.complete":
++    case "pick_request.delete":
        return command.threadId;
      case "thread.fork":
      case "thread.merge_back":
-@@ -5857,6 +5862,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -5857,6 +5863,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
      }
      if (command.type === "thread.archive" || command.type === "thread.settle") {
        yield* closePendingLinkRequests({ command, events, threadId: command.threadId, now });
@@ -9028,7 +9151,7 @@ index a51c669af98ff1c6a0587c7c73ac41006bdbaf6f..bbf8c4294e0a491fb16d538f413f665d
      }
  
      if (liveSessions.length > 0) {
-@@ -11618,6 +11624,266 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -11618,6 +11625,331 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
      },
    );
  
@@ -9036,7 +9159,9 @@ index a51c669af98ff1c6a0587c7c73ac41006bdbaf6f..bbf8c4294e0a491fb16d538f413f665d
 +  const readPickRequest = Effect.fn("orchestrationV2.readPickRequest")(function* (
 +    command: Extract<
 +      OrchestrationV2InternalCommand,
-+      { readonly type: "pick_request.answer" | "pick_request.complete" }
++      {
++        readonly type: "pick_request.answer" | "pick_request.complete" | "pick_request.delete";
++      }
 +    >,
 +  ) {
 +    const records = yield* projectionStore
@@ -9118,6 +9243,7 @@ index a51c669af98ff1c6a0587c7c73ac41006bdbaf6f..bbf8c4294e0a491fb16d538f413f665d
 +          completedAt: null,
 +          updatedAt: now,
 +          allowTie: command.allowTie,
++          required: command.required,
 +          pickStatus: "pending",
 +          questionCount: command.questions.length,
 +          answeredCount: 0,
@@ -9252,6 +9378,68 @@ index a51c669af98ff1c6a0587c7c73ac41006bdbaf6f..bbf8c4294e0a491fb16d538f413f665d
 +  );
 +
 +  /**
++   * Closes an open batch the owner deleted without answering, and tells its agent: it
++   * continues without the picks, or asks the owner what next when it marked them required.
++   * A retry closes nothing twice.
++   */
++  const dispatchPickRequestDelete = Effect.fn("orchestrationV2.dispatch.pickRequestDelete")(
++    function* (
++      command: Extract<OrchestrationV2InternalCommand, { readonly type: "pick_request.delete" }>,
++      events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
++      effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
++    ) {
++      const { thread, item } = yield* readPickRequest(command);
++      if (item.pickStatus === "deleted") return;
++      if (item.pickStatus !== "pending" || thread.archivedAt !== null) {
++        return yield* new OrchestratorDispatchError({
++          commandId: command.commandId,
++          commandType: command.type,
++          cause: `Pick request ${item.id} is ${item.pickStatus === "pending" ? "archived" : item.pickStatus}.`,
++        });
++      }
++      const wake = pickRequestDeletedWake({
++        batchId: item.id,
++        title: item.title ?? "",
++        required: item.required ?? false,
++      });
++      const now = yield* DateTime.now;
++      yield* emit(
++        events,
++        command,
++      )({
++        type: "turn-item.updated",
++        threadId: command.threadId,
++        ...(item.runId === null ? {} : { runId: item.runId }),
++        ...(item.nodeId === null ? {} : { nodeId: item.nodeId }),
++        occurredAt: now,
++        payload: {
++          ...item,
++          status: "cancelled",
++          pickStatus: "deleted",
++          completedAt: now,
++          updatedAt: now,
++        },
++      });
++      yield* dispatchMessage(
++        {
++          type: "message.dispatch",
++          commandId: command.commandId,
++          threadId: command.threadId,
++          messageId: command.messageId,
++          text: wake.text,
++          notification: wake.notification,
++          attachments: [],
++          dispatchMode: { type: "queue_after_active" },
++          createdBy: "agent",
++          creationSource: "server",
++        },
++        events,
++        effects,
++      );
++    },
++  );
++
++  /**
 +   * Closes the pick batches still open. Stopping, settling or archiving the
 +   * thread means the user is done with it, so nobody is woken.
 +   */
@@ -9295,7 +9483,7 @@ index a51c669af98ff1c6a0587c7c73ac41006bdbaf6f..bbf8c4294e0a491fb16d538f413f665d
    const dispatchRuntimeRequestRespond = Effect.fn("Orchestrator.dispatchRuntimeRequestRespond")(
      function* (
        command: Extract<OrchestrationV2Command, { readonly type: "runtime-request.respond" }>,
-@@ -13753,6 +14019,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -13753,6 +14085,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
        });
      }
      yield* closePendingLinkRequests({ ...input, threadId: thread.id });
@@ -9303,7 +9491,7 @@ index a51c669af98ff1c6a0587c7c73ac41006bdbaf6f..bbf8c4294e0a491fb16d538f413f665d
    });
  
    const dispatchInterruptUnresponsive = Effect.fn("Orchestrator.dispatchInterruptUnresponsive")(
-@@ -16111,6 +16378,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -16111,6 +16444,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
              cause: `Thread ${command.threadId} has a queued run that may still start.`,
            });
          }
@@ -9326,7 +9514,7 @@ index a51c669af98ff1c6a0587c7c73ac41006bdbaf6f..bbf8c4294e0a491fb16d538f413f665d
          yield* dispatchThreadMutation(
            {
              type: "thread.settle",
-@@ -16511,6 +16794,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -16511,6 +16860,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
        case "link_request.record":
          yield* dispatchLinkRequestRecord(command, events, effects);
          break;
@@ -9338,6 +9526,9 @@ index a51c669af98ff1c6a0587c7c73ac41006bdbaf6f..bbf8c4294e0a491fb16d538f413f665d
 +        break;
 +      case "pick_request.complete":
 +        yield* dispatchPickRequestComplete(command, events, effects);
++        break;
++      case "pick_request.delete":
++        yield* dispatchPickRequestDelete(command, events, effects);
 +        break;
        default:
          return yield* dispatchUnsupported(command);
@@ -9477,10 +9668,10 @@ index 19857405aaff9b5ef841558a0abc2456604e7098..dc0d3a20dc1514a6315f6c56f44fe25a
        return item;
 diff --git a/apps/server/src/picks/PickRequests.test.ts b/apps/server/src/picks/PickRequests.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..674e0df1de3e76fc8fb5c641d556349b2cfa10fa
+index 0000000000000000000000000000000000000000..cd5b1754a8617363a47dd149b0abc48b6819a835
 --- /dev/null
 +++ b/apps/server/src/picks/PickRequests.test.ts
-@@ -0,0 +1,1561 @@
+@@ -0,0 +1,1655 @@
 +import * as NodeServices from "@effect/platform-node/NodeServices";
 +import {
 +  CommandId,
@@ -9963,6 +10154,7 @@ index 0000000000000000000000000000000000000000..674e0df1de3e76fc8fb5c641d556349b
 +        title: "Real person, round 3",
 +        pickStatus: "pending",
 +        allowTie: true,
++        required: false,
 +        questionCount: 2,
 +        answeredCount: 0,
 +      });
@@ -9974,6 +10166,7 @@ index 0000000000000000000000000000000000000000..674e0df1de3e76fc8fb5c641d556349b
 +            batchId: batch.id,
 +            title: "Real person, round 3",
 +            threadTitle: "Art eval",
++            required: false,
 +            firstPrompt: "Which looks more like a real person?",
 +            questionCount: 2,
 +            answeredCount: 0,
@@ -9988,6 +10181,7 @@ index 0000000000000000000000000000000000000000..674e0df1de3e76fc8fb5c641d556349b
 +        title: "Real person, round 3",
 +        threadTitle: "Art eval",
 +        allowTie: true,
++        required: false,
 +        status: "pending",
 +        questions: [
 +          {
@@ -10372,6 +10566,97 @@ index 0000000000000000000000000000000000000000..674e0df1de3e76fc8fb5c641d556349b
 +        expect(yield* wakeMessages(h)).toEqual([]);
 +      }),
 +    ),
++);
++
++it.live.each([
++  {
++    required: false,
++    next: "They were optional: continue without them.",
++  },
++  {
++    required: true,
++    next: "You marked these picks required, so don't carry on as if they were answered: ask the user what they want to do next.",
++  },
++])(
++  "the owner deletes an open batch (required: $required), and the agent is told what to do next",
++  ({ required, next }) =>
++    scoped((h) =>
++      Effect.gen(function* () {
++        yield* seedThread(h);
++        yield* h.call({ ...twoQuestions(h), ...(required ? { required } : {}) });
++        const [batch] = yield* batchOf(h);
++        if (batch === undefined) return yield* Effect.die("no batch");
++        const input = { threadId, batchId: batch.id };
++        expect((yield* h.picks.list).batches.map((listed) => listed.required)).toEqual([required]);
++        expect((yield* h.picks.get(input)).required).toBe(required);
++        yield* h.picks.answer({ ...input, questionIndex: 0, choice: 1 });
++        // The agent's turn ended long ago; deleting still reaches it, and only once.
++        yield* endRun(h);
++        yield* h.picks.delete(input);
++        yield* h.picks.delete(input);
++        expect(yield* wakeMessages(h)).toEqual([
++          {
++            text: [
++              `The user deleted the picks "Real person, round 3" without sending any answers. ${next}`,
++              "",
++              "```json",
++              JSON.stringify(
++                { batchId: batch.id, title: "Real person, round 3", status: "deleted", required },
++                null,
++                2,
++              ),
++              "```",
++            ].join("\n"),
++            notification: {
++              source: { kind: "background_task" },
++              outcome: "cancelled",
++              summary: "Picks deleted: Real person, round 3",
++            },
++          },
++        ]);
++        const [deleted] = yield* batchOf(h);
++        expect([deleted?.status, deleted?.pickStatus, (yield* h.picks.get(input)).status]).toEqual([
++          "cancelled",
++          "deleted",
++          "deleted",
++        ]);
++        expect(yield* h.picks.list).toEqual({ batches: [] });
++        expect(
++          yield* h.picks.answer({ ...input, questionIndex: 1, choice: 0 }).pipe(Effect.flip),
++        ).toEqual(new PicksError({ reason: "closed" }));
++        expect(yield* h.picks.complete(input).pipe(Effect.flip)).toEqual(
++          new PicksError({ reason: "closed" }),
++        );
++      }),
++    ),
++);
++
++it.live("a sent or closed batch can't be deleted, and an unknown one isn't found", () =>
++  scoped((h) =>
++    Effect.gen(function* () {
++      yield* seedThread(h);
++      yield* h.call(twoQuestions(h));
++      const [batch] = yield* batchOf(h);
++      if (batch === undefined) return yield* Effect.die("no batch");
++      const input = { threadId, batchId: batch.id };
++      yield* h.picks.answer({ ...input, questionIndex: 0, choice: 0 });
++      yield* h.picks.answer({ ...input, questionIndex: 1, choice: 0 });
++      yield* h.picks.complete(input);
++      expect([
++        yield* h.picks.delete(input).pipe(Effect.flip),
++        yield* h.picks
++          .delete({ threadId, batchId: TurnItemId.make("turn-item:pick-request:missing") })
++          .pipe(Effect.flip),
++        (yield* batchOf(h))[0]?.pickStatus,
++        (yield* wakeMessages(h)).length,
++      ]).toEqual([
++        new PicksError({ reason: "closed" }),
++        new PicksError({ reason: "not_found" }),
++        "answered",
++        1,
++      ]);
++    }),
++  ),
 +);
 +
 +it.live("deleting the thread takes its batches out of the inbox and frees their files", () =>
@@ -11044,10 +11329,10 @@ index 0000000000000000000000000000000000000000..674e0df1de3e76fc8fb5c641d556349b
 +);
 diff --git a/apps/server/src/picks/PickRequests.ts b/apps/server/src/picks/PickRequests.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c088964b382af14ab48d254978bc9b8504114965
+index 0000000000000000000000000000000000000000..0776655e45fe23e5c3ce0fc02e1556b2f74017e7
 --- /dev/null
 +++ b/apps/server/src/picks/PickRequests.ts
-@@ -0,0 +1,1094 @@
+@@ -0,0 +1,1119 @@
 +/**
 + * Blind media and text pick batches: options are shuffled on request so the inbox sees
 + * only places, and completion wakes the asking thread with unblinded option ids.
@@ -11358,6 +11643,7 @@ index 0000000000000000000000000000000000000000..c088964b382af14ab48d254978bc9b85
 +  question_count: PositiveInt,
 +  answered_count: NonNegativeInt,
 +  started_at: Schema.DateTimeUtcFromString,
++  required: Schema.Literals([0, 1]),
 +  thread_title: Schema.String,
 +});
 +const decodeListRows = Schema.decodeUnknownEffect(Schema.Array(ListRow));
@@ -11388,6 +11674,8 @@ index 0000000000000000000000000000000000000000..c088964b382af14ab48d254978bc9b85
 +    readonly answer: (input: PicksAnswerInput) => Effect.Effect<void, PicksError>;
 +    /** Closes a fully answered batch and wakes its agent with every answer. */
 +    readonly complete: (input: PicksBatchInput) => Effect.Effect<void, PicksError>;
++    /** Closes an open batch the owner doesn't want to answer and tells its agent so. */
++    readonly delete: (input: PicksBatchInput) => Effect.Effect<void, PicksError>;
 +  }
 +>()("t3/picks/PickRequests") {}
 +
@@ -11969,6 +12257,7 @@ index 0000000000000000000000000000000000000000..c088964b382af14ab48d254978bc9b85
 +            turnItemId: id,
 +            title: input.title,
 +            allowTie: input.allowTie ?? true,
++            required: input.required ?? false,
 +            questions,
 +          })
 +          .pipe(Effect.mapError(failed("Could not record the picks")));
@@ -11996,6 +12285,7 @@ index 0000000000000000000000000000000000000000..c088964b382af14ab48d254978bc9b85
 +      json_extract(item.payload_json, '$.questionCount') AS question_count,
 +      json_extract(item.payload_json, '$.answeredCount') AS answered_count,
 +      json_extract(item.payload_json, '$.startedAt') AS started_at,
++      coalesce(json_extract(item.payload_json, '$.required'), 0) AS required,
 +      thread.title AS thread_title
 +    FROM orchestration_v2_projection_turn_items AS item INDEXED BY ${sql.literal(WAITING_PICKS_INDEX)}
 +    JOIN orchestration_v2_projection_threads AS thread ON thread.thread_id = item.thread_id
@@ -12010,6 +12300,7 @@ index 0000000000000000000000000000000000000000..c088964b382af14ab48d254978bc9b85
 +        batchId: row.turn_item_id,
 +        title: row.title,
 +        threadTitle: row.thread_title,
++        required: row.required === 1,
 +        firstPrompt: row.first_prompt,
 +        questionCount: row.question_count,
 +        answeredCount: row.answered_count,
@@ -12028,6 +12319,7 @@ index 0000000000000000000000000000000000000000..c088964b382af14ab48d254978bc9b85
 +      title: item.title ?? "",
 +      threadTitle: thread.title,
 +      allowTie: item.allowTie,
++      required: item.required ?? false,
 +      status: item.pickStatus,
 +      questions: (item.questions ?? []).map((question) => {
 +        const answer = item.answers?.[question.id];
@@ -12131,7 +12423,25 @@ index 0000000000000000000000000000000000000000..c088964b382af14ab48d254978bc9b85
 +    (effect, input) => batchLocks.withLock(input.batchId, effect),
 +  );
 +
-+  return PickRequests.of({ request, list, get, answer, complete });
++  const deleteBatch: PickRequests["Service"]["delete"] = Effect.fn("PickRequests.delete")(
++    function* (input) {
++      const { item } = yield* readOpenBatch(input);
++      if (item.pickStatus === "deleted") return;
++      if (item.pickStatus !== "pending") return yield* new PicksError({ reason: "closed" });
++      yield* threadManagement
++        .dispatch({
++          type: "pick_request.delete",
++          commandId: CommandId.make(`pick-request:${item.id}:deleted`),
++          threadId: input.threadId,
++          turnItemId: item.id,
++          messageId: MessageId.make(`message:pick-request:${item.id}:deleted`),
++        })
++        .pipe(Effect.catch((cause) => refusal(input, cause)));
++    },
++    (effect, input) => batchLocks.withLock(input.batchId, effect),
++  );
++
++  return PickRequests.of({ request, list, get, answer, complete, delete: deleteBatch });
 +});
 +
 +/** What a retry hears: the batch's status now. */
@@ -12144,13 +12454,13 @@ index 0000000000000000000000000000000000000000..c088964b382af14ab48d254978bc9b85
 +export const layer = Layer.effect(PickRequests, make);
 diff --git a/apps/server/src/picks/pickWake.test.ts b/apps/server/src/picks/pickWake.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c386502414778c19a83edc62cf4e05c47b221177
+index 0000000000000000000000000000000000000000..9f3ab266bf5818f50397973478d3a5ef7d3a11d0
 --- /dev/null
 +++ b/apps/server/src/picks/pickWake.test.ts
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,92 @@
 +import { describe, expect, it } from "@effect/vitest";
 +
-+import { pickRequestWake } from "./pickWake.ts";
++import { pickRequestDeletedWake, pickRequestWake } from "./pickWake.ts";
 +
 +const batch = {
 +  batchId: "turn-item:pick-request:b",
@@ -12206,12 +12516,46 @@ index 0000000000000000000000000000000000000000..c386502414778c19a83edc62cf4e05c4
 +    ]).toEqual([{ text: full, notification }, { text: compact, notification }, undefined]);
 +  });
 +});
++
++describe("pickRequestDeletedWake", () => {
++  it("has the agent continue without optional picks, and ask what next about required ones", () => {
++    const wake = (required: boolean) =>
++      pickRequestDeletedWake({ batchId: batch.batchId, title: "Round", required });
++    const text = (required: boolean, next: string) =>
++      [
++        `The user deleted the picks "Round" without sending any answers. ${next}`,
++        "",
++        "```json",
++        JSON.stringify(
++          { batchId: batch.batchId, title: "Round", status: "deleted", required },
++          null,
++          2,
++        ),
++        "```",
++      ].join("\n");
++    const deleted = {
++      source: { kind: "background_task" },
++      outcome: "cancelled",
++      summary: "Picks deleted: Round",
++    };
++    expect([wake(false), wake(true)]).toEqual([
++      { text: text(false, "They were optional: continue without them."), notification: deleted },
++      {
++        text: text(
++          true,
++          "You marked these picks required, so don't carry on as if they were answered: ask the user what they want to do next.",
++        ),
++        notification: deleted,
++      },
++    ]);
++  });
++});
 diff --git a/apps/server/src/picks/pickWake.ts b/apps/server/src/picks/pickWake.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..2bfd06865139c3402d6e8ed608b97cf2e68c35db
+index 0000000000000000000000000000000000000000..a15c33715163a2fc2f9e3c65ce19307b759411a4
 --- /dev/null
 +++ b/apps/server/src/picks/pickWake.ts
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,90 @@
 +import {
 +  type OrchestrationV2Notification,
 +  PICK_TIE,
@@ -12270,6 +12614,38 @@ index 0000000000000000000000000000000000000000..2bfd06865139c3402d6e8ed608b97cf2
 +        },
 +      };
 +}
++
++/**
++ * The message that tells the agent the owner deleted its batch unanswered. A batch the agent
++ * marked required has it ask the owner what to do next; any other has it carry on without.
++ */
++export function pickRequestDeletedWake(batch: {
++  readonly batchId: string;
++  readonly title: string;
++  readonly required: boolean;
++}): { readonly text: string; readonly notification: OrchestrationV2Notification } {
++  const next = batch.required
++    ? "You marked these picks required, so don't carry on as if they were answered: ask the user what they want to do next."
++    : "They were optional: continue without them.";
++  return {
++    text: [
++      `The user deleted the picks "${batch.title}" without sending any answers. ${next}`,
++      "",
++      "```json",
++      JSON.stringify(
++        { batchId: batch.batchId, title: batch.title, status: "deleted", required: batch.required },
++        null,
++        2,
++      ),
++      "```",
++    ].join("\n"),
++    notification: {
++      source: { kind: "background_task" },
++      outcome: "cancelled",
++      summary: `Picks deleted: ${batch.title}`,
++    },
++  };
++}
 diff --git a/apps/server/src/provider/AgentContextBudget.test.ts b/apps/server/src/provider/AgentContextBudget.test.ts
 index ad8593c387528bb9fe22253fbd1d3cd1c2e693f3..a46cd5b8facdd9910913f52405d57200ce9171d3 100644
 --- a/apps/server/src/provider/AgentContextBudget.test.ts
@@ -12323,7 +12699,7 @@ index ad8593c387528bb9fe22253fbd1d3cd1c2e693f3..a46cd5b8facdd9910913f52405d57200
  
  // CI rejects a PR that raises any value above main's agentContextBudget.json, so growth
 diff --git a/apps/server/src/provider/agentContextBudget.json b/apps/server/src/provider/agentContextBudget.json
-index 129e0ce294babe43f1e502ac91dc10f0d409425c..935f8d8e5bf205a6362d2c67c724d29db56c28fd 100644
+index 129e0ce294babe43f1e502ac91dc10f0d409425c..9d6a7b521fe18895db60095926040f5ac52098ad 100644
 --- a/apps/server/src/provider/agentContextBudget.json
 +++ b/apps/server/src/provider/agentContextBudget.json
 @@ -1,5 +1,5 @@
@@ -12331,7 +12707,7 @@ index 129e0ce294babe43f1e502ac91dc10f0d409425c..935f8d8e5bf205a6362d2c67c724d29d
    "claudeSystemAppendBytes": 6245,
    "codexAdditionalContextBytes": 7814,
 -  "mcpToolListJsonBytes": 62140
-+  "mcpToolListJsonBytes": 63612
++  "mcpToolListJsonBytes": 63800
  }
 diff --git a/apps/server/src/server.ts b/apps/server/src/server.ts
 index 491669209f7bf5e4e149f378720a9ab2bb11c64b..624e0db7d9c0bb04ceadf67336f1eabdd75ac406 100644
@@ -12375,7 +12751,7 @@ index e9c4d220fa65ba2e33df4d1afa23394578404108..12621da3c9e13ea0f92ea5d59df84535
    Layer.mock(PreviewManager.PreviewManager)({}),
    Layer.mock(ProcessDiagnostics.ProcessDiagnostics)({}),
 diff --git a/apps/server/src/ws.ts b/apps/server/src/ws.ts
-index 645942fb818da2f27b1d34d5d125b58cf9db9a9d..0caf5ba35e3dcf755512e915652feadde35302c6 100644
+index 645942fb818da2f27b1d34d5d125b58cf9db9a9d..adaba5014d000a629f8ed515985a007211d0c66a 100644
 --- a/apps/server/src/ws.ts
 +++ b/apps/server/src/ws.ts
 @@ -9,6 +9,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -12394,7 +12770,7 @@ index 645942fb818da2f27b1d34d5d125b58cf9db9a9d..0caf5ba35e3dcf755512e915652feadd
        const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
        const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
        const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
-@@ -2855,6 +2857,10 @@ export const layerWsRpc = (
+@@ -2855,6 +2857,11 @@ export const layerWsRpc = (
            Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
              Effect.andThen(peerLinkRequests.answer(input)),
            ),
@@ -12402,10 +12778,11 @@ index 645942fb818da2f27b1d34d5d125b58cf9db9a9d..0caf5ba35e3dcf755512e915652feadd
 +        [WS_METHODS.picksGet]: (input) => pickRequests.get(input),
 +        [WS_METHODS.picksAnswer]: (input) => pickRequests.answer(input),
 +        [WS_METHODS.picksComplete]: (input) => pickRequests.complete(input),
++        [WS_METHODS.picksDelete]: (input) => pickRequests.delete(input),
          [WS_METHODS.serverGetSettings]: (_input) =>
            Effect.map(serverSettings.getSettings, (settings) =>
              ServerSettings.redactServerSettingsForClient(settings, settingsClient),
-@@ -3824,6 +3830,7 @@ export const layer = Layer.unwrap(
+@@ -3824,6 +3831,7 @@ export const layer = Layer.unwrap(
      const peerLinkRequests = yield* PeerLinkRequests.PeerLinkRequests;
      const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
      const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
@@ -12413,7 +12790,7 @@ index 645942fb818da2f27b1d34d5d125b58cf9db9a9d..0caf5ba35e3dcf755512e915652feadd
      const sql = yield* SqlClient.SqlClient;
      return HttpRouter.add(
        "GET",
-@@ -3932,6 +3939,7 @@ export const layer = Layer.unwrap(
+@@ -3932,6 +3940,7 @@ export const layer = Layer.unwrap(
                Layer.provide(Layer.succeed(PeerLinkRequests.PeerLinkRequests, peerLinkRequests)),
                Layer.provide(Layer.succeed(PeerThreadRelay.PeerThreadRelay, peerThreadRelay)),
                Layer.provide(Layer.succeed(PeerClientPairing.PeerClientPairing, peerClientPairing)),
@@ -12423,10 +12800,10 @@ index 645942fb818da2f27b1d34d5d125b58cf9db9a9d..0caf5ba35e3dcf755512e915652feadd
                    Layer.provide(
 diff --git a/apps/web/src/components/chat/PickRequestCard.tsx b/apps/web/src/components/chat/PickRequestCard.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..fa95fceba2ccb864ef69d4c56819aa23f4389b39
+index 0000000000000000000000000000000000000000..1910e46853c91cc032f64630fb2cde34db8124b2
 --- /dev/null
 +++ b/apps/web/src/components/chat/PickRequestCard.tsx
-@@ -0,0 +1,151 @@
+@@ -0,0 +1,153 @@
 +import type { PickRequestItem } from "@t3tools/client-runtime/picks";
 +import { type EnvironmentId, PICK_TIE, type PicksBatchView } from "@t3tools/contracts";
 +import { Link } from "@tanstack/react-router";
@@ -12460,17 +12837,19 @@ index 0000000000000000000000000000000000000000..fa95fceba2ccb864ef69d4c56819aa23
 +        : gt("Sent {count} picks: {title}", { count: item.questionCount, title })
 +      : item.pickStatus === "cancelled"
 +        ? gt("Picks closed: {title}", { title })
-+        : done
-+          ? gt("Picks requested: {title} · {answered} of {total} answered · not sent", {
-+              title,
-+              answered: item.answeredCount,
-+              total: item.questionCount,
-+            })
-+          : gt("Picks requested: {title} · {answered} of {total} answered", {
-+              title,
-+              answered: item.answeredCount,
-+              total: item.questionCount,
-+            });
++        : item.pickStatus === "deleted"
++          ? gt("You deleted the picks: {title}", { title })
++          : done
++            ? gt("Picks requested: {title} · {answered} of {total} answered · not sent", {
++                title,
++                answered: item.answeredCount,
++                total: item.questionCount,
++              })
++            : gt("Picks requested: {title} · {answered} of {total} answered", {
++                title,
++                answered: item.answeredCount,
++                total: item.questionCount,
++              });
 +  const batchLink = (text: string) => (
 +    <Link
 +      to="/picks"
@@ -13128,10 +13507,10 @@ index 0000000000000000000000000000000000000000..4059cdeab3ef02f9c9ecf25bdc850b3f
 +}
 diff --git a/apps/web/src/components/picks/PickerView.browser.test.tsx b/apps/web/src/components/picks/PickerView.browser.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..eb61d9f3c652bdc976530a97cc99afa437a9bae2
+index 0000000000000000000000000000000000000000..aeefb0b095bdd4087db72cd2057fbfa0fea18ddc
 --- /dev/null
 +++ b/apps/web/src/components/picks/PickerView.browser.test.tsx
-@@ -0,0 +1,1570 @@
+@@ -0,0 +1,1613 @@
 +import { makePickSaveQueue } from "@t3tools/client-runtime/picks";
 +import { type PicksBatchView } from "@t3tools/contracts";
 +import * as DateTime from "effect/DateTime";
@@ -14031,6 +14410,7 @@ index 0000000000000000000000000000000000000000..eb61d9f3c652bdc976530a97cc99afa4
 +    batchId: view.batchId,
 +    title: "Real person, round 3",
 +    threadTitle: "Art eval",
++    required: false,
 +    firstPrompt: "Which face?",
 +    questionCount: 3,
 +    answeredCount,
@@ -14066,6 +14446,48 @@ index 0000000000000000000000000000000000000000..eb61d9f3c652bdc976530a97cc99afa4
 +      `/${encodeURIComponent(environmentId)}/${encodeURIComponent(view.threadId)}`,
 +    ),
 +  );
++});
++
++// 23b
++it("deletes a batch from its inbox row without opening it, only where the row may", async () => {
++  const batch = {
++    environmentId,
++    environmentLabel: "This Mac",
++    threadId: view.threadId,
++    batchId: view.batchId,
++    title: "Real person, round 3",
++    threadTitle: "Art eval",
++    required: true,
++    firstPrompt: "Which face?",
++    questionCount: 3,
++    answeredCount: 1,
++    createdAt: DateTime.makeUnsafe(0),
++  };
++  const deleted: Array<string> = [];
++  await page.viewport(1100, 780);
++  await using screen = await render(
++    <ul>
++      <PicksListRow
++        batch={batch}
++        age="2m"
++        onDelete={async () => {
++          deleted.push(batch.batchId);
++        }}
++      />
++      <PicksListRow batch={{ ...batch, title: "Read only" }} age="2m" />
++    </ul>,
++  );
++  const startPath = screen.router?.state.location.pathname;
++  expect(
++    screen
++      .getByTestId("picks-row-delete")
++      .all()
++      .map((button) => button.element().ariaLabel),
++  ).toEqual(["Delete picks"]);
++  await userEvent.click(screen.getByTestId("picks-row-delete"));
++  await vi.waitFor(() => expect(deleted).toEqual([view.batchId]));
++  // The button sits above the row's stretched link, so the batch did not open.
++  expect(screen.router?.state.location.pathname).toBe(startPath);
 +});
 +
 +// 24 (the card's label and links are copy; the list is what it shows of a sent batch)
@@ -14704,10 +15126,10 @@ index 0000000000000000000000000000000000000000..eb61d9f3c652bdc976530a97cc99afa4
 +});
 diff --git a/apps/web/src/components/picks/PickerView.inspector.browser.test.tsx b/apps/web/src/components/picks/PickerView.inspector.browser.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..ed178c448367de17bb654d50077181d4f3d24452
+index 0000000000000000000000000000000000000000..947f9b0b3ed79e69490aa6f7a9d8f6674c6deb49
 --- /dev/null
 +++ b/apps/web/src/components/picks/PickerView.inspector.browser.test.tsx
-@@ -0,0 +1,1929 @@
+@@ -0,0 +1,1931 @@
 +import { makePickSaveQueue } from "@t3tools/client-runtime/picks";
 +import { PICK_TIE, type PicksBatchView, ThreadId, TurnItemId } from "@t3tools/contracts";
 +import * as DateTime from "effect/DateTime";
@@ -15375,6 +15797,7 @@ index 0000000000000000000000000000000000000000..ed178c448367de17bb654d50077181d4
 +              threadTitle: "Character locomotion sprite pass round 14 with motion blur",
 +              batchId: TurnItemId.make("turn-item:pick-request:long"),
 +              title: "Walk cycle check",
++              required: false,
 +              firstPrompt: "Which walk cycle holds cleaner ground contact across the loop?",
 +              answeredCount: 1,
 +              questionCount: 4,
@@ -15391,6 +15814,7 @@ index 0000000000000000000000000000000000000000..ed178c448367de17bb654d50077181d4
 +              threadTitle: "Art",
 +              batchId: TurnItemId.make("turn-item:pick-request:short"),
 +              title: "Short thread check",
++              required: false,
 +              firstPrompt: longPrompt,
 +              answeredCount: 0,
 +              questionCount: 2,
@@ -16639,10 +17063,10 @@ index 0000000000000000000000000000000000000000..ed178c448367de17bb654d50077181d4
 +});
 diff --git a/apps/web/src/components/picks/PickerView.tsx b/apps/web/src/components/picks/PickerView.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..0488a949e813de9963e09df1a00d7ac146030223
+index 0000000000000000000000000000000000000000..4e37e451d4ab6652c1b2117ad83ed40c6001f5a4
 --- /dev/null
 +++ b/apps/web/src/components/picks/PickerView.tsx
-@@ -0,0 +1,3295 @@
+@@ -0,0 +1,3297 @@
 +import {
 +  alignPausedClipTimes,
 +  circularClipPhaseDiff,
@@ -19840,18 +20264,20 @@ index 0000000000000000000000000000000000000000..0488a949e813de9963e09df1a00d7ac1
 +        : gt('Sent {count} picks to "{thread}".', { count: props.total, thread: props.threadTitle })
 +      : props.status === "cancelled"
 +        ? gt("These picks were closed.")
-+        : !props.open
-+          ? gt("This connection can't answer picks.")
-+          : props.completing
-+            ? null
-+            : props.left > 0
-+              ? props.unsentDraftNote
-+                ? gt("{count} left · note saves with your pick", { count: props.left })
-+                : gt("{count} left · saved as you go", { count: props.left })
-+              : gt('All {count} answered · resumes "{thread}"', {
-+                  count: props.total,
-+                  thread: props.threadTitle,
-+                });
++        : props.status === "deleted"
++          ? gt("You deleted these picks.")
++          : !props.open
++            ? gt("This connection can't answer picks.")
++            : props.completing
++              ? null
++              : props.left > 0
++                ? props.unsentDraftNote
++                  ? gt("{count} left · note saves with your pick", { count: props.left })
++                  : gt("{count} left · saved as you go", { count: props.left })
++                : gt('All {count} answered · resumes "{thread}"', {
++                    count: props.total,
++                    thread: props.threadTitle,
++                  });
 +  return text === null ? null : (
 +    <Tooltip>
 +      <TooltipTrigger
@@ -20361,10 +20787,10 @@ index 0000000000000000000000000000000000000000..3e0485f6081f179036b487e5da6286f3
 +}
 diff --git a/apps/web/src/components/picks/PicksPage.tsx b/apps/web/src/components/picks/PicksPage.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..47b892dd8342e80a096d9177b8899f4998dabd1a
+index 0000000000000000000000000000000000000000..9328fbd495d63f69773cccc4aa837232eefef120
 --- /dev/null
 +++ b/apps/web/src/components/picks/PicksPage.tsx
-@@ -0,0 +1,354 @@
+@@ -0,0 +1,411 @@
 +import { useAtomValue } from "@effect/atom-react";
 +import { pickSaveQueue } from "@t3tools/client-runtime/picks";
 +import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
@@ -20379,11 +20805,13 @@ index 0000000000000000000000000000000000000000..47b892dd8342e80a096d9177b8899f49
 +import * as DateTime from "effect/DateTime";
 +import * as Schema from "effect/Schema";
 +import { useGT, useMessages } from "gt-react";
-+import { ArrowRightIcon, ScaleIcon } from "lucide-react";
++import { ArrowRightIcon, ScaleIcon, Trash2Icon } from "lucide-react";
 +import { useState } from "react";
 +
 +import { useAssetUrlState } from "~/assets/assetUrls";
++import { requestConfirmDialog } from "~/confirmDialog";
 +import { Badge } from "~/components/ui/badge";
++import { Button } from "~/components/ui/button";
 +import {
 +  Empty,
 +  EmptyDescription,
@@ -20393,6 +20821,7 @@ index 0000000000000000000000000000000000000000..47b892dd8342e80a096d9177b8899f49
 +} from "~/components/ui/empty";
 +import { SidebarInset } from "~/components/ui/sidebar";
 +import { Skeleton } from "~/components/ui/skeleton";
++import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 +import { cn } from "~/lib/utils";
 +import { type OpenPickBatch, picksEnvironment, useOpenPicks } from "~/state/picks";
 +import { useEnvironmentQuery } from "~/state/query";
@@ -20472,7 +20901,7 @@ index 0000000000000000000000000000000000000000..47b892dd8342e80a096d9177b8899f49
 +        </p>
 +        <ul className="flex flex-col gap-2.5" data-testid="picks-list">
 +          {batches.map((batch) => (
-+            <PicksListRow
++            <PicksListItem
 +              key={`${batch.environmentId}:${batch.batchId}`}
 +              batch={batch}
 +              age={formatRelativeTimeLabel(
@@ -20489,6 +20918,33 @@ index 0000000000000000000000000000000000000000..47b892dd8342e80a096d9177b8899f49
 +  );
 +}
 +
++/** An inbox row that can delete its batch, after asking, when this connection may. */
++function PicksListItem(props: {
++  readonly batch: OpenPickBatch;
++  readonly age: string;
++  readonly showEnvironment: boolean;
++}) {
++  const gt = useGT();
++  const { batch } = props;
++  const canDelete = useAtomValue(picksEnvironment.delete.permissionAtom(batch.environmentId));
++  const deleteBatch = useAtomCommand(picksEnvironment.delete, { label: "delete picks" });
++  const onDelete = async () => {
++    const question = gt('Delete the picks "{title}"?', { title: batch.title });
++    const consequence = batch.required
++      ? gt("The agent marked these picks required, so it will stop and ask you what to do next.")
++      : gt("The agent will be told and will continue without them.");
++    const confirmed =
++      (await requestConfirmDialog(`${question}\n${consequence}`, { variant: "destructive" })) ??
++      true;
++    if (!confirmed) return;
++    await deleteBatch({
++      environmentId: batch.environmentId,
++      input: { threadId: batch.threadId, batchId: batch.batchId },
++    });
++  };
++  return <PicksListRow {...props} onDelete={canDelete ? onDelete : undefined} />;
++}
++
 +/**
 + * A batch card in the inbox. The whole card opens it through its stretched title link; the thread
 + * link sits above that as its own target, since links can't nest.
@@ -20497,16 +20953,20 @@ index 0000000000000000000000000000000000000000..47b892dd8342e80a096d9177b8899f49
 +  batch,
 +  age,
 +  showEnvironment = false,
++  onDelete,
 +}: {
 +  readonly batch: OpenPickBatch;
 +  readonly age: string;
 +  readonly showEnvironment?: boolean;
++  /** Deletes the batch unanswered; the row shows no delete button without it. */
++  readonly onDelete?: (() => Promise<void>) | undefined;
 +}) {
 +  const gt = useGT();
 +  const done = batch.answeredCount === batch.questionCount;
 +  const ratio = Math.min(Math.max(batch.answeredCount / batch.questionCount, 0), 1);
 +  const action =
 +    batch.answeredCount === 0 ? gt("Start") : done ? gt("Review and send") : gt("Resume");
++  const [deleting, setDeleting] = useState(false);
 +  return (
 +    <li
 +      className={cn(
@@ -20565,6 +21025,29 @@ index 0000000000000000000000000000000000000000..47b892dd8342e80a096d9177b8899f49
 +          {action}
 +          <ArrowRightIcon className="size-3.5 opacity-80" aria-hidden />
 +        </span>
++        {onDelete === undefined ? null : (
++          <Tooltip>
++            <TooltipTrigger
++              render={
++                <Button
++                  variant="ghost-destructive"
++                  size="icon-xs"
++                  className="relative z-10 shrink-0"
++                  aria-label={gt("Delete picks")}
++                  data-testid="picks-row-delete"
++                  disabled={deleting}
++                  onClick={() => {
++                    setDeleting(true);
++                    void onDelete().finally(() => setDeleting(false));
++                  }}
++                />
++              }
++            >
++              <Trash2Icon aria-hidden />
++            </TooltipTrigger>
++            <TooltipPopup>{gt("Delete picks")}</TooltipPopup>
++          </Tooltip>
++        )}
 +      </div>
 +      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
 +        <span className="max-w-full min-w-0 shrink truncate text-foreground/80">
@@ -20721,10 +21204,10 @@ index 0000000000000000000000000000000000000000..47b892dd8342e80a096d9177b8899f49
 +}
 diff --git a/apps/web/src/components/picks/testing/pickerViewHarness.tsx b/apps/web/src/components/picks/testing/pickerViewHarness.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..9827dae558c9010735685824440158270679e2ba
+index 0000000000000000000000000000000000000000..182e64d47f1a02f430002b9546124f116f8d4924
 --- /dev/null
 +++ b/apps/web/src/components/picks/testing/pickerViewHarness.tsx
-@@ -0,0 +1,241 @@
+@@ -0,0 +1,242 @@
 +import { makePickSaveQueue } from "@t3tools/client-runtime/picks";
 +import { EnvironmentId, type PicksBatchView, ThreadId, TurnItemId } from "@t3tools/contracts";
 +import { expect, vi } from "vite-plus/test";
@@ -20776,6 +21259,7 @@ index 0000000000000000000000000000000000000000..9827dae558c901073568582444015827
 +  title: "Real person, round 3",
 +  threadTitle: "Art eval",
 +  allowTie: true,
++  required: false,
 +  status: "pending",
 +  questions: [
 +    { prompt: "Which face?", options: [image("a1"), image("a2")] },
@@ -21227,7 +21711,7 @@ index 68ee6fa98c2aa9119bbf124c1f14ccfd65b3fb05..74cbfc1863283faf33b7ea7e94c94433
 +  TooltipCreateHandle,
  };
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index 54824c24da53ba9c99b1b83d144396e02bb5fda0..52f2e3d7682c964714690d6b5dad363ad805389b 100644
+index 83c35db557a1d1afc0809e28fc9ba937a3f6dcc9..91638d015116eb38c26c9085c08184182d64d1b1 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
 @@ -32,6 +32,7 @@
@@ -21696,7 +22180,7 @@ index 54824c24da53ba9c99b1b83d144396e02bb5fda0..52f2e3d7682c964714690d6b5dad363a
    "ec7623deed751c05": [
      "Teile einen Thread mit einem Gast, der ihn live im Browser verfolgt und Nachrichten sendet, die du genehmigst. Erfordert T3 Connect: Melde dich an und verknüpfe diesen Rechner unter",
      " ",
-@@ -9288,6 +9450,28 @@
+@@ -9280,6 +9442,28 @@
    "d2ad2df4c015f417": "Die Gruppierungsregel bestimmt, wie jeder Checkout Projektgruppen in der Seitenleiste beitritt. Eine Änderung kann einen Checkout in ein anderes Projekt verschieben.",
    "0bdf6ae2117b6c23": "Einstellung nicht gefunden? Lass dieses Projekt oben ausgewählt und wechsle zu einer anderen Einstellungsseite.",
    "3310e10f1efdc9bd": "Symbol auswählen",
@@ -21725,7 +22209,7 @@ index 54824c24da53ba9c99b1b83d144396e02bb5fda0..52f2e3d7682c964714690d6b5dad363a
    "65ccf4f8e049003e": "Wähle ein Projekt, um Name, Symbol, Checkouts und Aktionen zu verwalten.",
    "067beea7d8f6e2c9": "Alle Umgebungen anzeigen",
    "1bf6da50131340d4": "Farbton der Akzentfarbe",
-@@ -9852,7 +10036,6 @@
+@@ -9844,7 +10028,6 @@
    "3dd2df6f4840a9cc": "„{title}“ löschen?",
    "0462d816f2982a92": "Das kann nicht rückgängig gemacht werden.",
    "41284a027261e081": "Geplante Aufgabe konnte nicht aktualisiert werden",
@@ -21733,7 +22217,7 @@ index 54824c24da53ba9c99b1b83d144396e02bb5fda0..52f2e3d7682c964714690d6b5dad363a
    "854186eb538620c4": "Lauscht",
    "4be6feb63e301484": "{title} aktivieren",
    "34fb848f079bdf69": "Aktionen für {title}",
-@@ -11164,7 +11347,6 @@
+@@ -11156,7 +11339,6 @@
    "b0d0aebadc521ed1": "Gespeicherte Browser-Aufnahmen nach so vielen Tagen löschen. Ältere Aufnahme-Links öffnen sich dann nicht mehr.",
    "fe4208562792c313": "Alte rotierte Logs löschen",
    "8debac9c8e9cff47": "Inaktive rotierte Log-Dateien nach so vielen Tagen löschen. Aktuelle Logs bleiben erhalten.",
@@ -21741,7 +22225,7 @@ index 54824c24da53ba9c99b1b83d144396e02bb5fda0..52f2e3d7682c964714690d6b5dad363a
    "80d58a3fd4e4212a": "Projekt",
    "de770505be25f1ff": "Ordner",
    "ada7b9a4d96959d2": "Thread",
-@@ -11896,9 +12078,6 @@
+@@ -11888,9 +12070,6 @@
    "6826fa9579c22035": "beta teilen gast einladen link teammitglied zuschauen t3 connect tunnel",
    "f10c06cba0cdf7fe": "beta anderen rechner verknüpfen vps peer agenten dort arbeiten delegieren",
    "bc0b409d89ce086e": "beta workflow dauerhafte läufe automatisierung schritte zeitplan webhook ordner",
@@ -21751,7 +22235,7 @@ index 54824c24da53ba9c99b1b83d144396e02bb5fda0..52f2e3d7682c964714690d6b5dad363a
    "4b2669dcdb7d3776": "workflow verlauf aufbewahrung löschen alte übersprungene läufe webhook history retention skipped runs",
    "4a21cf825a2045b0": "beta tab autovervollständigung nächste nachricht vorhersagen claude codex ghost text",
    "fea2dc36585c4a20": "Simlock-Geräte-Hosts (Alpha)",
-@@ -12078,6 +12257,7 @@
+@@ -12070,6 +12249,7 @@
    "2a50e229df85d553": "Vorwärts",
    "8aa6404c8018ea67": "T3-Code-Startseite",
    "8e9626aa27cb188a": "Issues",
@@ -21759,7 +22243,7 @@ index 54824c24da53ba9c99b1b83d144396e02bb5fda0..52f2e3d7682c964714690d6b5dad363a
    "9d2fc1003e82feb1": "Nutzung",
    "20283eb1dd6119f9": "{count, plural, one {{count} Anhang} other {{count} Anhänge}}",
    "ffedb03b620f97a9": "Nicht gesendeter Entwurf",
-@@ -12091,6 +12271,50 @@
+@@ -12083,6 +12263,50 @@
    "27727bda79d97ffa": "Nur Ordner können als Projekte hinzugefügt werden",
    "eb9f51eb8bd8a43c": "Lege Dateien auf einem Thread ab, um sie anzuhängen.",
    "671a8b8ab44e83e2": "Ordner ablegen, um Projekte hinzuzufügen",
@@ -21810,7 +22294,7 @@ index 54824c24da53ba9c99b1b83d144396e02bb5fda0..52f2e3d7682c964714690d6b5dad363a
    "3134603052b8f460": ", braucht dich",
    "18fc8976ddb6783d": ", fehlgeschlagen",
    "10ae251c9435642b": ", fertig",
-@@ -12189,14 +12413,12 @@
+@@ -12181,14 +12405,12 @@
    "c1a9fe8e24876f1d": "{count, plural, one {{count} laufender Thread wird unterbrochen.} other {{count} laufende Threads werden unterbrochen.}}",
    "ecdf5f108ecc71d0": "{count, plural, one {{count} kann nach dem Neustart fortgesetzt werden.} other {{count} können nach dem Neustart fortgesetzt werden.}}",
    "0576c87870fb6389": "Aktualisieren",
@@ -21826,7 +22310,7 @@ index 54824c24da53ba9c99b1b83d144396e02bb5fda0..52f2e3d7682c964714690d6b5dad363a
    "fa8faa732a2688ef": "im Kanal {channel}",
    "e65649675cb4cbaa": "ausgeschaltet",
    "a1e7c08d9ef315c7": "lädt noch",
-@@ -12213,6 +12435,7 @@
+@@ -12205,6 +12427,7 @@
    "3ac986d604a2ad62": "Diese App kann nicht wechseln: ihr Server ist nicht verbunden, daher kann ihre Datenbank nicht geprüft werden.",
    "3bbb6e9ade0cf7e1": "führe dort `{command}` aus",
    "e7194946af611278": "verwendet einen Vorschau-Build",
@@ -21834,7 +22318,7 @@ index 54824c24da53ba9c99b1b83d144396e02bb5fda0..52f2e3d7682c964714690d6b5dad363a
    "f5eac23351c99297": "stelle die Mac-App auf diesem Mac um",
    "d7444fbde9a80f04": "<1 Min.",
    "09c1af20e9323765": "Neustart in {seconds} s",
-@@ -12240,7 +12463,6 @@
+@@ -12232,7 +12455,6 @@
    "798e0b640c8a677c": "{providers, plural, one {{providers} Anbieter} other {{providers} Anbieter}} aktualisieren",
    "66985b1a22e981f8": "{providers, plural, one {{providers} Anbieter} other {{providers} Anbieter}} aktualisiert",
    "d13e6ed5f93fc0a0": "{items} aktualisieren",
@@ -21842,7 +22326,7 @@ index 54824c24da53ba9c99b1b83d144396e02bb5fda0..52f2e3d7682c964714690d6b5dad363a
    "82583b5a529f0ee4": "{machine}: {failure}",
    "19a7891b5f5274ae": "Nach {minutes} Minuten nicht zurück",
    "ffaa75d2db1e7cc1": "Update wurde nicht angewendet",
-@@ -12568,9 +12790,14 @@
+@@ -12560,9 +12782,14 @@
    "dd7a1e58c2553933": "wacht in {duration} auf",
    "95cc952724dd7310": "wacht gleich auf",
    "3cc34921c0128593": "läuft",
@@ -21858,7 +22342,7 @@ index 54824c24da53ba9c99b1b83d144396e02bb5fda0..52f2e3d7682c964714690d6b5dad363a
    "a41c8d758121ad81": "hat geschlafen",
    "9db248b770096984": "hat gewartet",
    "c76124517af28686": "läuft seit {duration}",
-@@ -12606,6 +12833,49 @@
+@@ -12598,6 +12825,49 @@
    "8bffb377e2a6a7de": "ihre Version ist nicht mehr registriert",
    "f92d9132f7b85d1a": "Schritte werden geladen…",
    "6ebc59f64c761a49": "Noch nichts.",
@@ -21908,7 +22392,7 @@ index 54824c24da53ba9c99b1b83d144396e02bb5fda0..52f2e3d7682c964714690d6b5dad363a
    "a759dccd157d7dae": [
      "Du hast",
      " ",
-@@ -12639,6 +12909,15 @@
+@@ -12631,6 +12901,15 @@
        "v": "v"
      }
    ],
@@ -21924,7 +22408,7 @@ index 54824c24da53ba9c99b1b83d144396e02bb5fda0..52f2e3d7682c964714690d6b5dad363a
    "c98009be9a273b31": "Ausführung öffnen",
    "c8eb9be36d4d51ad": [
      "Thread auf ",
-@@ -12664,6 +12943,14 @@
+@@ -12656,6 +12935,14 @@
    ],
    "02dfe6c63fd0b8a1": "Begründung hinzufügen",
    "19abd94828a3bdbc": "Erst den Agenten fragen",
@@ -21939,7 +22423,7 @@ index 54824c24da53ba9c99b1b83d144396e02bb5fda0..52f2e3d7682c964714690d6b5dad363a
    "a18721fa8f328361": "Braucht dich",
    "bbf24e7920c1e86b": "Läuft",
    "8d6e18d2ad832db6": "Alle",
-@@ -12678,13 +12965,23 @@
+@@ -12670,13 +12957,23 @@
    "b6409289e0c9a4dd": "Workflow",
    "035cb02ca1ae4952": "Alle {count} Workflows",
    "8eeb9cb07d7c59e1": "Art der Frage",
@@ -21964,7 +22448,7 @@ index 54824c24da53ba9c99b1b83d144396e02bb5fda0..52f2e3d7682c964714690d6b5dad363a
    "145e1f7503ba3b2c": [
      "Diese Umgebung hat keinen Lauf mit diesem Link.",
      " ",
-@@ -12710,16 +13007,6 @@
+@@ -12702,16 +12999,6 @@
        "c": "Anleitung lesen"
      }
    ],
@@ -21981,7 +22465,7 @@ index 54824c24da53ba9c99b1b83d144396e02bb5fda0..52f2e3d7682c964714690d6b5dad363a
    "5d8d278ff828102d": "Alle Workflows",
    "3b0f1659172107e4": "Alle Arten",
    "39459da07479f482": "Agent",
-@@ -12864,145 +13151,11 @@
+@@ -12856,145 +13143,11 @@
    "faa3bb26abb39c93": "Review-Leitfaden fehlgeschlagen",
    "b7df38b7d8792d78": "Leitfaden öffnen",
    "9e91e9a77b664e4e": "Review-Leitfaden konnte nicht gestartet werden",
@@ -22127,11 +22611,10 @@ index 54824c24da53ba9c99b1b83d144396e02bb5fda0..52f2e3d7682c964714690d6b5dad363a
    "800966eb58181745": "Prüfe, welche Sprachen das Modell unterstützt…",
    "410dded6e21c280d": "Ablage ist voll",
    "1af8d12ac21cb183": "Die Ablage fasst {max} Prompts. Stelle einen wieder her oder lösche einen, um Platz zu schaffen; das Eingabefeld wurde unverändert gelassen.",
-@@ -13026,49 +13179,5 @@
-       "v": "v"
+@@ -13019,48 +13172,10 @@
      },
      " weitere unter Verknüpfte Elemente"
--  ],
+   ],
 -  "6be71663e706d0f6": "Der anfängliche Status der Patch-Updates konnte nach {count} Versuchen nicht gelesen werden.",
 -  "b03aa2bf52a10a9d": "Wird mit T3 Patcher aktualisiert…",
 -  "7b3a5c5948fc9952": "Updates verfügbar",
@@ -22176,10 +22659,15 @@ index 54824c24da53ba9c99b1b83d144396e02bb5fda0..52f2e3d7682c964714690d6b5dad363a
 -    }
 -  ],
 -  "9beaa3885c505fd1": "hinzugefügt, Version {version}"
-+  ]
++  "d17c791b9c8bcc6c": "Du hast die Picks gelöscht: {title}",
++  "4095b28c11a6eac6": "Du hast diese Picks gelöscht.",
++  "5b64ad372d386e02": "Die Picks „{title}“ löschen?",
++  "1d72becb90e6b463": "Der Agent hat diese Picks als erforderlich markiert. Er hält an und fragt dich, wie es weitergehen soll.",
++  "d57a365c7748d28c": "Der Agent wird informiert und macht ohne sie weiter.",
++  "f87ef52b782bf4a8": "Picks löschen"
  }
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index 7b55abcbc1dd215e8f4114723938b56c01ca330d..54315185b0440f42fe46acc9f7f1da6110b3f2a3 100644
+index 5d7c57d52291eacae287661da3b94350333034bc..61912ecaafd2afec847a83dc562b75575188fb53 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
 @@ -32,6 +32,7 @@
@@ -22648,7 +23136,7 @@ index 7b55abcbc1dd215e8f4114723938b56c01ca330d..54315185b0440f42fe46acc9f7f1da61
    "ec7623deed751c05": [
      "Share a thread with a guest who watches it live in a browser and sends messages you approve. Needs T3 Connect: sign in and link this machine in",
      " ",
-@@ -9296,6 +9458,28 @@
+@@ -9288,6 +9450,28 @@
    "d2ad2df4c015f417": "Grouping rule decides how each checkout joins project groups in the sidebar. Changing it can move a checkout to a different project.",
    "0bdf6ae2117b6c23": "Can't find a setting? Keep this project picked above and hop to any other settings page.",
    "3310e10f1efdc9bd": "Choose icon",
@@ -22677,7 +23165,7 @@ index 7b55abcbc1dd215e8f4114723938b56c01ca330d..54315185b0440f42fe46acc9f7f1da61
    "65ccf4f8e049003e": "Choose a project to manage its name, icon, checkouts and actions.",
    "067beea7d8f6e2c9": "Show all environments",
    "1bf6da50131340d4": "Accent color hue",
-@@ -9860,7 +10044,6 @@
+@@ -9852,7 +10036,6 @@
    "3dd2df6f4840a9cc": "Delete \"{title}\"?",
    "0462d816f2982a92": "This cannot be undone.",
    "41284a027261e081": "Could not update scheduled task",
@@ -22685,7 +23173,7 @@ index 7b55abcbc1dd215e8f4114723938b56c01ca330d..54315185b0440f42fe46acc9f7f1da61
    "854186eb538620c4": "Listening",
    "4be6feb63e301484": "Enable {title}",
    "34fb848f079bdf69": "Actions for {title}",
-@@ -11173,7 +11356,6 @@
+@@ -11165,7 +11348,6 @@
    "b0d0aebadc521ed1": "Delete saved browser captures after this many days. Older capture links will no longer open.",
    "fe4208562792c313": "Delete old rotated logs",
    "8debac9c8e9cff47": "Delete inactive rotated log files after this many days. Current logs are kept.",
@@ -22693,7 +23181,7 @@ index 7b55abcbc1dd215e8f4114723938b56c01ca330d..54315185b0440f42fe46acc9f7f1da61
    "80d58a3fd4e4212a": "Project",
    "de770505be25f1ff": "Folder",
    "ada7b9a4d96959d2": "Thread",
-@@ -11904,9 +12086,6 @@
+@@ -11896,9 +12078,6 @@
    "6826fa9579c22035": "beta share guest invite link teammate watch t3 connect tunnel",
    "f10c06cba0cdf7fe": "beta link another machine vps peer agents work there delegate",
    "bc0b409d89ce086e": "beta workflow durable runs automation steps schedule webhook folder",
@@ -22703,7 +23191,7 @@ index 7b55abcbc1dd215e8f4114723938b56c01ca330d..54315185b0440f42fe46acc9f7f1da61
    "4b2669dcdb7d3776": "workflow history retention delete old skipped runs webhook",
    "4a21cf825a2045b0": "beta tab autocomplete predict next message claude codex ghost text",
    "fea2dc36585c4a20": "Simlock device hosts (alpha)",
-@@ -12086,6 +12265,7 @@
+@@ -12078,6 +12257,7 @@
    "2a50e229df85d553": "Go forward",
    "8aa6404c8018ea67": "T3 Code home",
    "8e9626aa27cb188a": "Issues",
@@ -22711,7 +23199,7 @@ index 7b55abcbc1dd215e8f4114723938b56c01ca330d..54315185b0440f42fe46acc9f7f1da61
    "9d2fc1003e82feb1": "Usage",
    "20283eb1dd6119f9": "{count, plural, one {{count} attachment} other {{count} attachments}}",
    "ffedb03b620f97a9": "Unsent draft",
-@@ -12099,6 +12279,50 @@
+@@ -12091,6 +12271,50 @@
    "27727bda79d97ffa": "Only folders can be added as projects",
    "eb9f51eb8bd8a43c": "Drop files on a thread to attach them.",
    "671a8b8ab44e83e2": "Drop folders to add projects",
@@ -22762,7 +23250,7 @@ index 7b55abcbc1dd215e8f4114723938b56c01ca330d..54315185b0440f42fe46acc9f7f1da61
    "3134603052b8f460": ", needs you",
    "18fc8976ddb6783d": ", failed",
    "10ae251c9435642b": ", done",
-@@ -12197,14 +12421,12 @@
+@@ -12189,14 +12413,12 @@
    "c1a9fe8e24876f1d": "{count, plural, one {{count} running thread will be interrupted.} other {{count} running threads will be interrupted.}}",
    "ecdf5f108ecc71d0": "{count, plural, one {{count} can resume after the restart.} other {{count} can resume after the restart.}}",
    "0576c87870fb6389": "Update",
@@ -22778,7 +23266,7 @@ index 7b55abcbc1dd215e8f4114723938b56c01ca330d..54315185b0440f42fe46acc9f7f1da61
    "fa8faa732a2688ef": "on the {channel} channel",
    "e65649675cb4cbaa": "turned off",
    "a1e7c08d9ef315c7": "still loading",
-@@ -12221,6 +12443,7 @@
+@@ -12213,6 +12435,7 @@
    "3ac986d604a2ad62": "This app cannot switch: its server is not connected, so its database cannot be checked.",
    "3bbb6e9ade0cf7e1": "run `{command}` there",
    "e7194946af611278": "runs a preview build",
@@ -22786,7 +23274,7 @@ index 7b55abcbc1dd215e8f4114723938b56c01ca330d..54315185b0440f42fe46acc9f7f1da61
    "f5eac23351c99297": "switch the Mac app on that Mac",
    "d7444fbde9a80f04": "<1m",
    "09c1af20e9323765": "Restart in {seconds}s",
-@@ -12248,7 +12471,6 @@
+@@ -12240,7 +12463,6 @@
    "798e0b640c8a677c": "Update {providers, plural, one {{providers} provider} other {{providers} providers}}",
    "66985b1a22e981f8": "Updated {providers, plural, one {{providers} provider} other {{providers} providers}}",
    "d13e6ed5f93fc0a0": "Update {items}",
@@ -22794,7 +23282,7 @@ index 7b55abcbc1dd215e8f4114723938b56c01ca330d..54315185b0440f42fe46acc9f7f1da61
    "82583b5a529f0ee4": "{machine}: {failure}",
    "19a7891b5f5274ae": "Not back after {minutes} minutes",
    "ffaa75d2db1e7cc1": "Update did not apply",
-@@ -12576,9 +12798,14 @@
+@@ -12568,9 +12790,14 @@
    "dd7a1e58c2553933": "wakes in {duration}",
    "95cc952724dd7310": "about to wake",
    "3cc34921c0128593": "running",
@@ -22810,7 +23298,7 @@ index 7b55abcbc1dd215e8f4114723938b56c01ca330d..54315185b0440f42fe46acc9f7f1da61
    "a41c8d758121ad81": "slept",
    "9db248b770096984": "waited",
    "c76124517af28686": "running for {duration}",
-@@ -12614,6 +12841,49 @@
+@@ -12606,6 +12833,49 @@
    "8bffb377e2a6a7de": "its version is no longer registered",
    "f92d9132f7b85d1a": "Loading steps…",
    "6ebc59f64c761a49": "Nothing yet.",
@@ -22860,7 +23348,7 @@ index 7b55abcbc1dd215e8f4114723938b56c01ca330d..54315185b0440f42fe46acc9f7f1da61
    "a759dccd157d7dae": [
      "You said",
      " ",
-@@ -12647,6 +12917,15 @@
+@@ -12639,6 +12909,15 @@
        "v": "v"
      }
    ],
@@ -22876,7 +23364,7 @@ index 7b55abcbc1dd215e8f4114723938b56c01ca330d..54315185b0440f42fe46acc9f7f1da61
    "c98009be9a273b31": "Open run",
    "c8eb9be36d4d51ad": [
      "Thread on ",
-@@ -12672,6 +12951,14 @@
+@@ -12664,6 +12943,14 @@
    ],
    "02dfe6c63fd0b8a1": "Add a reason",
    "19abd94828a3bdbc": "Ask the agent first",
@@ -22891,7 +23379,7 @@ index 7b55abcbc1dd215e8f4114723938b56c01ca330d..54315185b0440f42fe46acc9f7f1da61
    "a18721fa8f328361": "Needs you",
    "bbf24e7920c1e86b": "Running",
    "8d6e18d2ad832db6": "All",
-@@ -12686,13 +12973,23 @@
+@@ -12678,13 +12965,23 @@
    "b6409289e0c9a4dd": "Workflow",
    "035cb02ca1ae4952": "All {count} workflows",
    "8eeb9cb07d7c59e1": "Kind of question",
@@ -22916,7 +23404,7 @@ index 7b55abcbc1dd215e8f4114723938b56c01ca330d..54315185b0440f42fe46acc9f7f1da61
    "145e1f7503ba3b2c": [
      "This environment has no run with that link.",
      " ",
-@@ -12718,16 +13015,6 @@
+@@ -12710,16 +13007,6 @@
        "c": "Read the guide"
      }
    ],
@@ -22933,7 +23421,7 @@ index 7b55abcbc1dd215e8f4114723938b56c01ca330d..54315185b0440f42fe46acc9f7f1da61
    "5d8d278ff828102d": "All workflows",
    "3b0f1659172107e4": "All kinds",
    "39459da07479f482": "Agent",
-@@ -12873,145 +13160,11 @@
+@@ -12865,145 +13152,11 @@
    "faa3bb26abb39c93": "Review guide failed",
    "b7df38b7d8792d78": "Open guide",
    "9e91e9a77b664e4e": "Could not start a review guide",
@@ -23079,11 +23567,10 @@ index 7b55abcbc1dd215e8f4114723938b56c01ca330d..54315185b0440f42fe46acc9f7f1da61
    "800966eb58181745": "Checking which languages the model supports…",
    "410dded6e21c280d": "Stash is full",
    "1af8d12ac21cb183": "The stash holds {max} prompts. Restore or delete one to make room; the composer was left as-is.",
-@@ -13035,49 +13188,5 @@
-       "v": "v"
+@@ -13028,48 +13181,10 @@
      },
      " more in Linked items"
--  ],
+   ],
 -  "6be71663e706d0f6": "Failed to read the initial patch update state after {count} attempts.",
 -  "b03aa2bf52a10a9d": "Updating with T3 Patcher…",
 -  "7b3a5c5948fc9952": "Updates available",
@@ -23128,10 +23615,15 @@ index 7b55abcbc1dd215e8f4114723938b56c01ca330d..54315185b0440f42fe46acc9f7f1da61
 -    }
 -  ],
 -  "9beaa3885c505fd1": "added, version {version}"
-+  ]
++  "d17c791b9c8bcc6c": "You deleted the picks: {title}",
++  "4095b28c11a6eac6": "You deleted these picks.",
++  "5b64ad372d386e02": "Delete the picks \"{title}\"?",
++  "1d72becb90e6b463": "The agent marked these picks required, so it will stop and ask you what to do next.",
++  "d57a365c7748d28c": "The agent will be told and will continue without them.",
++  "f87ef52b782bf4a8": "Delete picks"
  }
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index eb9ea80b629bced1e0d4e0381295e5025948d86f..49415f8ce5f75dce40cc8f8725fc40e37dfe343e 100644
+index 0282e1b585d9cc46815716c72c8da99eb1a0b4e4..124551533a121c963b952d77eec9f2175daf7d1e 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
 @@ -32,6 +32,7 @@
@@ -23600,7 +24092,7 @@ index eb9ea80b629bced1e0d4e0381295e5025948d86f..49415f8ce5f75dce40cc8f8725fc40e3
    "ec7623deed751c05": [
      "Comparte un hilo con un invitado que lo ve en directo en un navegador y envía mensajes que tú apruebas. Requiere T3 Connect: inicia sesión y vincula esta máquina en",
      " ",
-@@ -9286,6 +9448,28 @@
+@@ -9278,6 +9440,28 @@
    "d2ad2df4c015f417": "La regla de agrupación decide cómo se une cada checkout a los grupos de proyectos de la barra lateral. Cambiarla puede mover un checkout a otro proyecto.",
    "0bdf6ae2117b6c23": "¿No encuentras un ajuste? Mantén este proyecto seleccionado arriba y ve a cualquier otra página de ajustes.",
    "3310e10f1efdc9bd": "Elegir icono",
@@ -23629,7 +24121,7 @@ index eb9ea80b629bced1e0d4e0381295e5025948d86f..49415f8ce5f75dce40cc8f8725fc40e3
    "65ccf4f8e049003e": "Elige un proyecto para gestionar su nombre, icono, checkouts y acciones.",
    "067beea7d8f6e2c9": "Mostrar todos los entornos",
    "1bf6da50131340d4": "Tono del color de acento",
-@@ -9848,7 +10032,6 @@
+@@ -9840,7 +10024,6 @@
    "3dd2df6f4840a9cc": "¿Eliminar \"{title}\"?",
    "0462d816f2982a92": "Esta acción no se puede deshacer.",
    "41284a027261e081": "No se pudo actualizar la tarea programada",
@@ -23637,7 +24129,7 @@ index eb9ea80b629bced1e0d4e0381295e5025948d86f..49415f8ce5f75dce40cc8f8725fc40e3
    "854186eb538620c4": "Escuchando",
    "4be6feb63e301484": "Activar {title}",
    "34fb848f079bdf69": "Acciones de {title}",
-@@ -11158,7 +11341,6 @@
+@@ -11150,7 +11333,6 @@
    "b0d0aebadc521ed1": "Elimina las capturas del navegador guardadas tras este número de días. Los enlaces a capturas antiguas dejarán de abrirse.",
    "fe4208562792c313": "Eliminar registros rotados antiguos",
    "8debac9c8e9cff47": "Elimina los archivos de registro rotados inactivos tras este número de días. Se conservan los registros actuales.",
@@ -23645,7 +24137,7 @@ index eb9ea80b629bced1e0d4e0381295e5025948d86f..49415f8ce5f75dce40cc8f8725fc40e3
    "80d58a3fd4e4212a": "Proyecto",
    "de770505be25f1ff": "Carpeta",
    "ada7b9a4d96959d2": "Hilo",
-@@ -11889,9 +12071,6 @@
+@@ -11881,9 +12063,6 @@
    "6826fa9579c22035": "beta compartir invitado invitar enlace compañero ver t3 connect túnel",
    "f10c06cba0cdf7fe": "beta vincular otra máquina vps agentes pares trabajar allí delegar",
    "bc0b409d89ce086e": "beta flujo de trabajo workflow ejecuciones duraderas automatización pasos programación webhook carpeta",
@@ -23655,7 +24147,7 @@ index eb9ea80b629bced1e0d4e0381295e5025948d86f..49415f8ce5f75dce40cc8f8725fc40e3
    "4b2669dcdb7d3776": "workflow flujo historial retención eliminar antiguas ejecuciones omitidas webhook history retention skipped runs",
    "4a21cf825a2045b0": "beta tab autocompletar predecir siguiente mensaje claude codex texto fantasma",
    "fea2dc36585c4a20": "Hosts de dispositivos Simlock (alfa)",
-@@ -12071,6 +12250,7 @@
+@@ -12063,6 +12242,7 @@
    "2a50e229df85d553": "Adelante",
    "8aa6404c8018ea67": "Inicio de T3 Code",
    "8e9626aa27cb188a": "Issues",
@@ -23663,7 +24155,7 @@ index eb9ea80b629bced1e0d4e0381295e5025948d86f..49415f8ce5f75dce40cc8f8725fc40e3
    "9d2fc1003e82feb1": "Uso",
    "20283eb1dd6119f9": "{count, plural, one {{count} adjunto} other {{count} adjuntos}}",
    "ffedb03b620f97a9": "Borrador sin enviar",
-@@ -12084,6 +12264,50 @@
+@@ -12076,6 +12256,50 @@
    "27727bda79d97ffa": "Solo se pueden añadir carpetas como proyectos",
    "eb9f51eb8bd8a43c": "Suelta archivos en un hilo para adjuntarlos.",
    "671a8b8ab44e83e2": "Suelta carpetas para añadir proyectos",
@@ -23714,7 +24206,7 @@ index eb9ea80b629bced1e0d4e0381295e5025948d86f..49415f8ce5f75dce40cc8f8725fc40e3
    "3134603052b8f460": ", te necesita",
    "18fc8976ddb6783d": ", con errores",
    "10ae251c9435642b": ", terminado",
-@@ -12182,14 +12406,12 @@
+@@ -12174,14 +12398,12 @@
    "c1a9fe8e24876f1d": "{count, plural, one {Se interrumpirá {count} hilo en ejecución.} other {Se interrumpirán {count} hilos en ejecución.}}",
    "ecdf5f108ecc71d0": "{count, plural, one {{count} puede reanudarse después del reinicio.} other {{count} pueden reanudarse después del reinicio.}}",
    "0576c87870fb6389": "Actualizar",
@@ -23730,7 +24222,7 @@ index eb9ea80b629bced1e0d4e0381295e5025948d86f..49415f8ce5f75dce40cc8f8725fc40e3
    "fa8faa732a2688ef": "en el canal {channel}",
    "e65649675cb4cbaa": "desactivado",
    "a1e7c08d9ef315c7": "aún cargando",
-@@ -12206,6 +12428,7 @@
+@@ -12198,6 +12420,7 @@
    "3ac986d604a2ad62": "Esta app no puede cambiar: su servidor no está conectado, así que no se puede comprobar su base de datos.",
    "3bbb6e9ade0cf7e1": "ejecuta `{command}` allí",
    "e7194946af611278": "ejecuta una compilación preliminar",
@@ -23738,7 +24230,7 @@ index eb9ea80b629bced1e0d4e0381295e5025948d86f..49415f8ce5f75dce40cc8f8725fc40e3
    "f5eac23351c99297": "cambia la app de Mac en ese Mac",
    "d7444fbde9a80f04": "<1 min",
    "09c1af20e9323765": "Reiniciar en {seconds} s",
-@@ -12233,7 +12456,6 @@
+@@ -12225,7 +12448,6 @@
    "798e0b640c8a677c": "Actualizar {providers, plural, one {{providers} proveedor} other {{providers} proveedores}}",
    "66985b1a22e981f8": "{providers, plural, one {Se actualizó {providers} proveedor} other {Se actualizaron {providers} proveedores}}",
    "d13e6ed5f93fc0a0": "Actualizar {items}",
@@ -23746,7 +24238,7 @@ index eb9ea80b629bced1e0d4e0381295e5025948d86f..49415f8ce5f75dce40cc8f8725fc40e3
    "82583b5a529f0ee4": "{machine}: {failure}",
    "19a7891b5f5274ae": "No ha vuelto tras {minutes} minutos",
    "ffaa75d2db1e7cc1": "No se aplicó la actualización",
-@@ -12561,9 +12783,14 @@
+@@ -12553,9 +12775,14 @@
    "dd7a1e58c2553933": "despierta en {duration}",
    "95cc952724dd7310": "a punto de despertar",
    "3cc34921c0128593": "en curso",
@@ -23762,7 +24254,7 @@ index eb9ea80b629bced1e0d4e0381295e5025948d86f..49415f8ce5f75dce40cc8f8725fc40e3
    "a41c8d758121ad81": "en espera",
    "9db248b770096984": "esperó",
    "c76124517af28686": "en ejecución desde hace {duration}",
-@@ -12599,6 +12826,49 @@
+@@ -12591,6 +12818,49 @@
    "8bffb377e2a6a7de": "su versión ya no está registrada",
    "f92d9132f7b85d1a": "Cargando pasos…",
    "6ebc59f64c761a49": "Nada todavía.",
@@ -23812,7 +24304,7 @@ index eb9ea80b629bced1e0d4e0381295e5025948d86f..49415f8ce5f75dce40cc8f8725fc40e3
    "a759dccd157d7dae": [
      "Dijiste",
      " ",
-@@ -12632,6 +12902,15 @@
+@@ -12624,6 +12894,15 @@
        "v": "v"
      }
    ],
@@ -23828,7 +24320,7 @@ index eb9ea80b629bced1e0d4e0381295e5025948d86f..49415f8ce5f75dce40cc8f8725fc40e3
    "c98009be9a273b31": "Abrir ejecución",
    "c8eb9be36d4d51ad": [
      "Hilo en ",
-@@ -12657,6 +12936,14 @@
+@@ -12649,6 +12928,14 @@
    ],
    "02dfe6c63fd0b8a1": "Añadir un motivo",
    "19abd94828a3bdbc": "Preguntar antes al agente",
@@ -23843,7 +24335,7 @@ index eb9ea80b629bced1e0d4e0381295e5025948d86f..49415f8ce5f75dce40cc8f8725fc40e3
    "a18721fa8f328361": "Te necesitan",
    "bbf24e7920c1e86b": "En ejecución",
    "8d6e18d2ad832db6": "Todas",
-@@ -12671,13 +12958,23 @@
+@@ -12663,13 +12950,23 @@
    "b6409289e0c9a4dd": "Flujo de trabajo",
    "035cb02ca1ae4952": "Los {count} flujos de trabajo",
    "8eeb9cb07d7c59e1": "Tipo de pregunta",
@@ -23868,7 +24360,7 @@ index eb9ea80b629bced1e0d4e0381295e5025948d86f..49415f8ce5f75dce40cc8f8725fc40e3
    "145e1f7503ba3b2c": [
      "Este entorno no tiene ninguna ejecución con ese enlace.",
      " ",
-@@ -12703,16 +13000,6 @@
+@@ -12695,16 +12992,6 @@
        "c": "Leer la guía"
      }
    ],
@@ -23885,7 +24377,7 @@ index eb9ea80b629bced1e0d4e0381295e5025948d86f..49415f8ce5f75dce40cc8f8725fc40e3
    "5d8d278ff828102d": "Todos los flujos de trabajo",
    "3b0f1659172107e4": "Todos los tipos",
    "39459da07479f482": "Agente",
-@@ -12859,145 +13146,11 @@
+@@ -12851,145 +13138,11 @@
    "faa3bb26abb39c93": "Falló la guía de revisión",
    "b7df38b7d8792d78": "Abrir guía",
    "9e91e9a77b664e4e": "No se pudo iniciar una guía de revisión",
@@ -24031,11 +24523,10 @@ index eb9ea80b629bced1e0d4e0381295e5025948d86f..49415f8ce5f75dce40cc8f8725fc40e3
    "800966eb58181745": "Comprobando qué idiomas admite el modelo…",
    "410dded6e21c280d": "El stash está lleno",
    "1af8d12ac21cb183": "El stash admite {max} prompts. Restaura o elimina uno para hacer sitio; el campo de texto se dejó como estaba.",
-@@ -13021,49 +13174,5 @@
-       "v": "v"
+@@ -13014,48 +13167,10 @@
      },
      " más en Elementos vinculados"
--  ],
+   ],
 -  "6be71663e706d0f6": "No se pudo leer el estado inicial de las actualizaciones de parches tras {count} intentos.",
 -  "b03aa2bf52a10a9d": "Actualizando con T3 Patcher…",
 -  "7b3a5c5948fc9952": "Actualizaciones disponibles",
@@ -24080,10 +24571,15 @@ index eb9ea80b629bced1e0d4e0381295e5025948d86f..49415f8ce5f75dce40cc8f8725fc40e3
 -    }
 -  ],
 -  "9beaa3885c505fd1": "añadido, versión {version}"
-+  ]
++  "d17c791b9c8bcc6c": "Eliminaste los picks: {title}",
++  "4095b28c11a6eac6": "Eliminaste estos picks.",
++  "5b64ad372d386e02": "¿Eliminar los picks «{title}»?",
++  "1d72becb90e6b463": "El agente marcó estos picks como obligatorios, así que se detendrá y te preguntará qué hacer a continuación.",
++  "d57a365c7748d28c": "Se avisará al agente y continuará sin ellos.",
++  "f87ef52b782bf4a8": "Eliminar picks"
  }
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index 87cc3d88c8a3bdd0e770aa3b2ffd0d86b21d38c3..ad95d5e7f7fc8710b0b646acf257c99b41729d98 100644
+index f3ac0450d680dd625b3e4ff3e3c54c255638e4b9..47c2acadebfde98648c842ca8ea0532332f2a0a8 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
 @@ -32,6 +32,7 @@
@@ -24552,7 +25048,7 @@ index 87cc3d88c8a3bdd0e770aa3b2ffd0d86b21d38c3..ad95d5e7f7fc8710b0b646acf257c99b
    "ec7623deed751c05": [
      "Partagez un fil avec un invité qui le suit en direct dans un navigateur et envoie des messages que vous approuvez. Nécessite T3 Connect : connectez-vous et associez cette machine dans",
      " ",
-@@ -9288,6 +9450,28 @@
+@@ -9280,6 +9442,28 @@
    "d2ad2df4c015f417": "La règle de regroupement décide comment chaque checkout rejoint les groupes de projets de la barre latérale. La modifier peut déplacer un checkout vers un autre projet.",
    "0bdf6ae2117b6c23": "Vous ne trouvez pas un paramètre ? Gardez ce projet sélectionné ci-dessus et passez à n’importe quelle autre page de paramètres.",
    "3310e10f1efdc9bd": "Choisir une icône",
@@ -24581,7 +25077,7 @@ index 87cc3d88c8a3bdd0e770aa3b2ffd0d86b21d38c3..ad95d5e7f7fc8710b0b646acf257c99b
    "65ccf4f8e049003e": "Choisissez un projet pour gérer son nom, son icône, ses checkouts et ses actions.",
    "067beea7d8f6e2c9": "Afficher tous les environnements",
    "1bf6da50131340d4": "Teinte de la couleur d’accent",
-@@ -9850,7 +10034,6 @@
+@@ -9842,7 +10026,6 @@
    "3dd2df6f4840a9cc": "Supprimer « {title} » ?",
    "0462d816f2982a92": "Cette action est irréversible.",
    "41284a027261e081": "Impossible de mettre à jour la tâche planifiée",
@@ -24589,7 +25085,7 @@ index 87cc3d88c8a3bdd0e770aa3b2ffd0d86b21d38c3..ad95d5e7f7fc8710b0b646acf257c99b
    "854186eb538620c4": "À l’écoute",
    "4be6feb63e301484": "Activer {title}",
    "34fb848f079bdf69": "Actions pour {title}",
-@@ -11163,7 +11346,6 @@
+@@ -11155,7 +11338,6 @@
    "b0d0aebadc521ed1": "Supprime les captures du navigateur enregistrées après ce nombre de jours. Les liens vers les anciennes captures ne s’ouvriront plus.",
    "fe4208562792c313": "Supprimer les anciens journaux archivés",
    "8debac9c8e9cff47": "Supprime les fichiers journaux archivés inactifs après ce nombre de jours. Les journaux actuels sont conservés.",
@@ -24597,7 +25093,7 @@ index 87cc3d88c8a3bdd0e770aa3b2ffd0d86b21d38c3..ad95d5e7f7fc8710b0b646acf257c99b
    "80d58a3fd4e4212a": "Projet",
    "de770505be25f1ff": "Dossier",
    "ada7b9a4d96959d2": "Fil",
-@@ -11894,9 +12076,6 @@
+@@ -11886,9 +12068,6 @@
    "6826fa9579c22035": "bêta partager invité invitation lien coéquipier regarder t3 connect tunnel",
    "f10c06cba0cdf7fe": "bêta associer une autre machine vps pair agents y travaillent déléguer",
    "bc0b409d89ce086e": "bêta workflow exécutions durables automatisation étapes planification webhook dossier",
@@ -24607,7 +25103,7 @@ index 87cc3d88c8a3bdd0e770aa3b2ffd0d86b21d38c3..ad95d5e7f7fc8710b0b646acf257c99b
    "4b2669dcdb7d3776": "workflow historique rétention supprimer anciennes exécutions ignorées webhook history retention skipped runs",
    "4a21cf825a2045b0": "bêta tab autocomplétion prédire prochain message claude codex texte fantôme",
    "fea2dc36585c4a20": "Hôtes d’appareils Simlock (alpha)",
-@@ -12076,6 +12255,7 @@
+@@ -12068,6 +12247,7 @@
    "2a50e229df85d553": "Avancer",
    "8aa6404c8018ea67": "Accueil T3 Code",
    "8e9626aa27cb188a": "Tickets",
@@ -24615,7 +25111,7 @@ index 87cc3d88c8a3bdd0e770aa3b2ffd0d86b21d38c3..ad95d5e7f7fc8710b0b646acf257c99b
    "9d2fc1003e82feb1": "Utilisation",
    "20283eb1dd6119f9": "{count, plural, one {{count} pièce jointe} other {{count} pièces jointes}}",
    "ffedb03b620f97a9": "Brouillon non envoyé",
-@@ -12089,6 +12269,50 @@
+@@ -12081,6 +12261,50 @@
    "27727bda79d97ffa": "Seuls des dossiers peuvent être ajoutés comme projets",
    "eb9f51eb8bd8a43c": "Déposez des fichiers sur un fil pour les joindre.",
    "671a8b8ab44e83e2": "Déposez des dossiers pour ajouter des projets",
@@ -24666,7 +25162,7 @@ index 87cc3d88c8a3bdd0e770aa3b2ffd0d86b21d38c3..ad95d5e7f7fc8710b0b646acf257c99b
    "3134603052b8f460": ", a besoin de vous",
    "18fc8976ddb6783d": ", en échec",
    "10ae251c9435642b": ", terminé",
-@@ -12187,14 +12411,12 @@
+@@ -12179,14 +12403,12 @@
    "c1a9fe8e24876f1d": "{count, plural, one {{count} fil en cours sera interrompu.} other {{count} fils en cours seront interrompus.}}",
    "ecdf5f108ecc71d0": "{count, plural, one {{count} peut reprendre après le redémarrage.} other {{count} peuvent reprendre après le redémarrage.}}",
    "0576c87870fb6389": "Mettre à jour",
@@ -24682,7 +25178,7 @@ index 87cc3d88c8a3bdd0e770aa3b2ffd0d86b21d38c3..ad95d5e7f7fc8710b0b646acf257c99b
    "fa8faa732a2688ef": "sur le canal {channel}",
    "e65649675cb4cbaa": "désactivé",
    "a1e7c08d9ef315c7": "chargement en cours",
-@@ -12211,6 +12433,7 @@
+@@ -12203,6 +12425,7 @@
    "3ac986d604a2ad62": "Cette app ne peut pas basculer : son serveur n’est pas connecté, sa base de données ne peut donc pas être vérifiée.",
    "3bbb6e9ade0cf7e1": "lancez `{command}` sur cette machine",
    "e7194946af611278": "exécute un build preview",
@@ -24690,7 +25186,7 @@ index 87cc3d88c8a3bdd0e770aa3b2ffd0d86b21d38c3..ad95d5e7f7fc8710b0b646acf257c99b
    "f5eac23351c99297": "changez l’app Mac sur ce Mac",
    "d7444fbde9a80f04": "<1 min",
    "09c1af20e9323765": "Redémarrage dans {seconds} s",
-@@ -12238,7 +12461,6 @@
+@@ -12230,7 +12453,6 @@
    "798e0b640c8a677c": "Mettre à jour {providers, plural, one {{providers} fournisseur} other {{providers} fournisseurs}}",
    "66985b1a22e981f8": "{providers, plural, one {{providers} fournisseur mis à jour} other {{providers} fournisseurs mis à jour}}",
    "d13e6ed5f93fc0a0": "Mettre à jour {items}",
@@ -24698,7 +25194,7 @@ index 87cc3d88c8a3bdd0e770aa3b2ffd0d86b21d38c3..ad95d5e7f7fc8710b0b646acf257c99b
    "82583b5a529f0ee4": "{machine} : {failure}",
    "19a7891b5f5274ae": "Pas revenu après {minutes} minutes",
    "ffaa75d2db1e7cc1": "La mise à jour ne s’est pas appliquée",
-@@ -12566,9 +12788,14 @@
+@@ -12558,9 +12780,14 @@
    "dd7a1e58c2553933": "réveil dans {duration}",
    "95cc952724dd7310": "réveil imminent",
    "3cc34921c0128593": "en cours",
@@ -24714,7 +25210,7 @@ index 87cc3d88c8a3bdd0e770aa3b2ffd0d86b21d38c3..ad95d5e7f7fc8710b0b646acf257c99b
    "a41c8d758121ad81": "en veille",
    "9db248b770096984": "a attendu",
    "c76124517af28686": "en cours depuis {duration}",
-@@ -12604,6 +12831,49 @@
+@@ -12596,6 +12823,49 @@
    "8bffb377e2a6a7de": "sa version n’est plus enregistrée",
    "f92d9132f7b85d1a": "Chargement des étapes…",
    "6ebc59f64c761a49": "Rien pour l’instant.",
@@ -24764,7 +25260,7 @@ index 87cc3d88c8a3bdd0e770aa3b2ffd0d86b21d38c3..ad95d5e7f7fc8710b0b646acf257c99b
    "a759dccd157d7dae": [
      "Vous avez répondu",
      " ",
-@@ -12637,6 +12907,15 @@
+@@ -12629,6 +12899,15 @@
        "v": "v"
      }
    ],
@@ -24780,7 +25276,7 @@ index 87cc3d88c8a3bdd0e770aa3b2ffd0d86b21d38c3..ad95d5e7f7fc8710b0b646acf257c99b
    "c98009be9a273b31": "Ouvrir l’exécution",
    "c8eb9be36d4d51ad": [
      "Fil sur ",
-@@ -12662,6 +12941,14 @@
+@@ -12654,6 +12933,14 @@
    ],
    "02dfe6c63fd0b8a1": "Ajouter une raison",
    "19abd94828a3bdbc": "Demander d’abord à l’agent",
@@ -24795,7 +25291,7 @@ index 87cc3d88c8a3bdd0e770aa3b2ffd0d86b21d38c3..ad95d5e7f7fc8710b0b646acf257c99b
    "a18721fa8f328361": "Vous attendent",
    "bbf24e7920c1e86b": "En cours",
    "8d6e18d2ad832db6": "Toutes",
-@@ -12676,13 +12963,23 @@
+@@ -12668,13 +12955,23 @@
    "b6409289e0c9a4dd": "Workflow",
    "035cb02ca1ae4952": "Les {count} workflows",
    "8eeb9cb07d7c59e1": "Type de question",
@@ -24820,7 +25316,7 @@ index 87cc3d88c8a3bdd0e770aa3b2ffd0d86b21d38c3..ad95d5e7f7fc8710b0b646acf257c99b
    "145e1f7503ba3b2c": [
      "Cet environnement n’a aucune exécution avec ce lien.",
      " ",
-@@ -12708,16 +13005,6 @@
+@@ -12700,16 +12997,6 @@
        "c": "Lire le guide"
      }
    ],
@@ -24837,7 +25333,7 @@ index 87cc3d88c8a3bdd0e770aa3b2ffd0d86b21d38c3..ad95d5e7f7fc8710b0b646acf257c99b
    "5d8d278ff828102d": "Tous les workflows",
    "3b0f1659172107e4": "Tous les types",
    "39459da07479f482": "Agent",
-@@ -12864,145 +13151,11 @@
+@@ -12856,145 +13143,11 @@
    "faa3bb26abb39c93": "Échec du guide de revue",
    "b7df38b7d8792d78": "Ouvrir le guide",
    "9e91e9a77b664e4e": "Impossible de démarrer un guide de revue",
@@ -24983,11 +25479,10 @@ index 87cc3d88c8a3bdd0e770aa3b2ffd0d86b21d38c3..ad95d5e7f7fc8710b0b646acf257c99b
    "800966eb58181745": "Vérification des langues prises en charge par le modèle…",
    "410dded6e21c280d": "La réserve est pleine",
    "1af8d12ac21cb183": "La réserve contient {max} prompts. Restaurez-en ou supprimez-en un pour faire de la place ; la zone de saisie a été laissée telle quelle.",
-@@ -13026,49 +13179,5 @@
-       "v": "v"
+@@ -13019,48 +13172,10 @@
      },
      " de plus dans Éléments associés"
--  ],
+   ],
 -  "6be71663e706d0f6": "Impossible de lire l’état initial des mises à jour de correctifs après {count} tentatives.",
 -  "b03aa2bf52a10a9d": "Mise à jour avec T3 Patcher…",
 -  "7b3a5c5948fc9952": "Mises à jour disponibles",
@@ -25032,10 +25527,15 @@ index 87cc3d88c8a3bdd0e770aa3b2ffd0d86b21d38c3..ad95d5e7f7fc8710b0b646acf257c99b
 -    }
 -  ],
 -  "9beaa3885c505fd1": "ajouté, version {version}"
-+  ]
++  "d17c791b9c8bcc6c": "Vous avez supprimé les picks : {title}",
++  "4095b28c11a6eac6": "Vous avez supprimé ces picks.",
++  "5b64ad372d386e02": "Supprimer les picks « {title} » ?",
++  "1d72becb90e6b463": "L’agent a marqué ces picks comme requis : il s’arrêtera et vous demandera quoi faire ensuite.",
++  "d57a365c7748d28c": "L’agent sera prévenu et continuera sans eux.",
++  "f87ef52b782bf4a8": "Supprimer les picks"
  }
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index 23f02c5e21b34d44179d166e517728c72082eeb5..d3714c50b26fa616ed434f9e761e618f0e1bf795 100644
+index 6586bd8f663553b4eabe990feb00ca867a45575a..dcb6bfa5ba7962fb7e00491a3e481854158d9ae1 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
 @@ -32,6 +32,7 @@
@@ -25502,7 +26002,7 @@ index 23f02c5e21b34d44179d166e517728c72082eeb5..d3714c50b26fa616ed434f9e761e618f
    "ec7623deed751c05": [
      "スレッドをゲストと共有します。ゲストはブラウザーでライブで閲覧し、あなたが承認したメッセージを送信できます。T3 Connect が必要です。サインインして、",
      " ",
-@@ -9244,6 +9406,28 @@
+@@ -9236,6 +9398,28 @@
    "d2ad2df4c015f417": "グループ化ルールは、各チェックアウトがサイドバーのどのプロジェクトグループに入るかを決めます。変更すると、チェックアウトが別のプロジェクトに移動することがあります。",
    "0bdf6ae2117b6c23": "設定が見つかりませんか？上でこのプロジェクトを選択したまま、他の設定ページに移動できます。",
    "3310e10f1efdc9bd": "アイコンを選択",
@@ -25531,7 +26031,7 @@ index 23f02c5e21b34d44179d166e517728c72082eeb5..d3714c50b26fa616ed434f9e761e618f
    "65ccf4f8e049003e": "名前、アイコン、チェックアウト、アクションを管理するプロジェクトを選択してください。",
    "067beea7d8f6e2c9": "すべての環境を表示",
    "1bf6da50131340d4": "アクセントカラーの色相",
-@@ -9805,7 +9989,6 @@
+@@ -9797,7 +9981,6 @@
    "3dd2df6f4840a9cc": "「{title}」を削除しますか？",
    "0462d816f2982a92": "この操作は元に戻せません。",
    "41284a027261e081": "スケジュールタスクを更新できませんでした",
@@ -25539,7 +26039,7 @@ index 23f02c5e21b34d44179d166e517728c72082eeb5..d3714c50b26fa616ed434f9e761e618f
    "854186eb538620c4": "待機中",
    "4be6feb63e301484": "{title} を有効にする",
    "34fb848f079bdf69": "{title} の操作",
-@@ -11113,7 +11296,6 @@
+@@ -11105,7 +11288,6 @@
    "b0d0aebadc521ed1": "保存されたブラウザーのキャプチャを、この日数が経過したら削除します。古いキャプチャのリンクは開けなくなります。",
    "fe4208562792c313": "古いローテーション済みログを削除",
    "8debac9c8e9cff47": "使われていないローテーション済みのログファイルを、この日数が経過したら削除します。現在のログは保持されます。",
@@ -25547,7 +26047,7 @@ index 23f02c5e21b34d44179d166e517728c72082eeb5..d3714c50b26fa616ed434f9e761e618f
    "80d58a3fd4e4212a": "プロジェクト",
    "de770505be25f1ff": "フォルダー",
    "ada7b9a4d96959d2": "スレッド",
-@@ -11844,9 +12026,6 @@
+@@ -11836,9 +12018,6 @@
    "6826fa9579c22035": "ベータ 共有 ゲスト 招待 リンク チームメイト 閲覧 T3 Connect トンネル beta share guest",
    "f10c06cba0cdf7fe": "ベータ リンク 別のマシン VPS ピア エージェント そこで作業 委任 beta link machine",
    "bc0b409d89ce086e": "ベータ ワークフロー 永続 実行 自動化 ステップ スケジュール webhook フォルダー beta workflow",
@@ -25557,7 +26057,7 @@ index 23f02c5e21b34d44179d166e517728c72082eeb5..d3714c50b26fa616ed434f9e761e618f
    "4b2669dcdb7d3776": "ワークフロー 履歴 保持 削除 古い スキップ 実行 webhook workflow history retention skipped runs",
    "4a21cf825a2045b0": "ベータ Tab 補完 次のメッセージを予測 Claude Codex ゴーストテキスト autocomplete",
    "fea2dc36585c4a20": "Simlock デバイスホスト (アルファ版)",
-@@ -12026,6 +12205,7 @@
+@@ -12018,6 +12197,7 @@
    "2a50e229df85d553": "進む",
    "8aa6404c8018ea67": "T3 Code ホーム",
    "8e9626aa27cb188a": "Issue",
@@ -25565,7 +26065,7 @@ index 23f02c5e21b34d44179d166e517728c72082eeb5..d3714c50b26fa616ed434f9e761e618f
    "9d2fc1003e82feb1": "使用量",
    "20283eb1dd6119f9": "{count, plural, other {{count} 個の添付ファイル}}",
    "ffedb03b620f97a9": "未送信の下書き",
-@@ -12039,6 +12219,50 @@
+@@ -12031,6 +12211,50 @@
    "27727bda79d97ffa": "プロジェクトとして追加できるのはフォルダーのみです",
    "eb9f51eb8bd8a43c": "スレッドにファイルをドロップすると添付できます。",
    "671a8b8ab44e83e2": "フォルダーをドロップしてプロジェクトを追加",
@@ -25616,7 +26116,7 @@ index 23f02c5e21b34d44179d166e517728c72082eeb5..d3714c50b26fa616ed434f9e761e618f
    "3134603052b8f460": "、対応が必要",
    "18fc8976ddb6783d": "、失敗",
    "10ae251c9435642b": "、完了",
-@@ -12137,14 +12361,12 @@
+@@ -12129,14 +12353,12 @@
    "c1a9fe8e24876f1d": "{count, plural, other {実行中の {count} 個のスレッドは中断されます。}}",
    "ecdf5f108ecc71d0": "{count, plural, other {{count} 件は再起動後に再開できます。}}",
    "0576c87870fb6389": "更新",
@@ -25632,7 +26132,7 @@ index 23f02c5e21b34d44179d166e517728c72082eeb5..d3714c50b26fa616ed434f9e761e618f
    "fa8faa732a2688ef": "{channel} チャネル",
    "e65649675cb4cbaa": "オフ",
    "a1e7c08d9ef315c7": "読み込み中",
-@@ -12161,6 +12383,7 @@
+@@ -12153,6 +12375,7 @@
    "3ac986d604a2ad62": "このアプリは切り替えられません: サーバーが接続されていないため、データベースを確認できません。",
    "3bbb6e9ade0cf7e1": "そこで `{command}` を実行してください",
    "e7194946af611278": "プレビュービルドを実行中",
@@ -25640,7 +26140,7 @@ index 23f02c5e21b34d44179d166e517728c72082eeb5..d3714c50b26fa616ed434f9e761e618f
    "f5eac23351c99297": "その Mac で Mac アプリを切り替えてください",
    "d7444fbde9a80f04": "1 分未満",
    "09c1af20e9323765": "{seconds} 秒後に再起動",
-@@ -12188,7 +12411,6 @@
+@@ -12180,7 +12403,6 @@
    "798e0b640c8a677c": "{providers, plural, other {{providers} 個のプロバイダー}}を更新",
    "66985b1a22e981f8": "{providers, plural, other {{providers} 個のプロバイダー}}を更新しました",
    "d13e6ed5f93fc0a0": "{items} を更新",
@@ -25648,7 +26148,7 @@ index 23f02c5e21b34d44179d166e517728c72082eeb5..d3714c50b26fa616ed434f9e761e618f
    "82583b5a529f0ee4": "{machine}: {failure}",
    "19a7891b5f5274ae": "{minutes} 分経っても復帰しません",
    "ffaa75d2db1e7cc1": "更新は適用されませんでした",
-@@ -12513,9 +12735,14 @@
+@@ -12505,9 +12727,14 @@
    "dd7a1e58c2553933": "{duration} 後にスリープ解除",
    "95cc952724dd7310": "まもなくスリープ解除",
    "3cc34921c0128593": "実行中",
@@ -25664,7 +26164,7 @@ index 23f02c5e21b34d44179d166e517728c72082eeb5..d3714c50b26fa616ed434f9e761e618f
    "a41c8d758121ad81": "スリープ",
    "9db248b770096984": "待機",
    "c76124517af28686": "{duration} 実行中",
-@@ -12550,6 +12777,46 @@
+@@ -12542,6 +12769,46 @@
    "8bffb377e2a6a7de": "そのバージョンはもう登録されていません",
    "f92d9132f7b85d1a": "ステップを読み込んでいます…",
    "6ebc59f64c761a49": "まだ何もありません。",
@@ -25711,7 +26211,7 @@ index 23f02c5e21b34d44179d166e517728c72082eeb5..d3714c50b26fa616ed434f9e761e618f
    "a759dccd157d7dae": [
      "あなたの回答: ",
      {
-@@ -12580,6 +12847,14 @@
+@@ -12572,6 +12839,14 @@
        "v": "v"
      }
    ],
@@ -25726,7 +26226,7 @@ index 23f02c5e21b34d44179d166e517728c72082eeb5..d3714c50b26fa616ed434f9e761e618f
    "c98009be9a273b31": "実行を開く",
    "c8eb9be36d4d51ad": [
      {
-@@ -12604,6 +12879,14 @@
+@@ -12596,6 +12871,14 @@
    ],
    "02dfe6c63fd0b8a1": "理由を追加",
    "19abd94828a3bdbc": "先にエージェントに質問",
@@ -25741,7 +26241,7 @@ index 23f02c5e21b34d44179d166e517728c72082eeb5..d3714c50b26fa616ed434f9e761e618f
    "a18721fa8f328361": "要対応",
    "bbf24e7920c1e86b": "実行中",
    "8d6e18d2ad832db6": "すべて",
-@@ -12618,13 +12901,23 @@
+@@ -12610,13 +12893,23 @@
    "b6409289e0c9a4dd": "ワークフロー",
    "035cb02ca1ae4952": "すべてのワークフロー ({count} 件)",
    "8eeb9cb07d7c59e1": "質問の種類",
@@ -25766,7 +26266,7 @@ index 23f02c5e21b34d44179d166e517728c72082eeb5..d3714c50b26fa616ed434f9e761e618f
    "145e1f7503ba3b2c": [
      "この環境には、そのリンクの実行はありません。",
      " ",
-@@ -12650,16 +12943,6 @@
+@@ -12642,16 +12935,6 @@
        "c": "ガイドを読む"
      }
    ],
@@ -25783,7 +26283,7 @@ index 23f02c5e21b34d44179d166e517728c72082eeb5..d3714c50b26fa616ed434f9e761e618f
    "5d8d278ff828102d": "すべてのワークフロー",
    "3b0f1659172107e4": "すべての種類",
    "39459da07479f482": "エージェント",
-@@ -12804,141 +13087,11 @@
+@@ -12796,141 +13079,11 @@
    "faa3bb26abb39c93": "レビューガイドの作成に失敗しました",
    "b7df38b7d8792d78": "ガイドを開く",
    "9e91e9a77b664e4e": "レビューガイドを開始できませんでした",
@@ -25925,11 +26425,10 @@ index 23f02c5e21b34d44179d166e517728c72082eeb5..d3714c50b26fa616ed434f9e761e618f
    "800966eb58181745": "モデルが対応している言語を確認しています…",
    "410dded6e21c280d": "退避がいっぱいです",
    "1af8d12ac21cb183": "退避できるプロンプトは {max} 件までです。空きを作るには、どれかを復元するか削除してください。入力欄はそのままにしてあります。",
-@@ -12962,49 +13115,5 @@
-       "v": "v"
+@@ -12955,48 +13108,10 @@
      },
      " 件をリンクされた項目で表示"
--  ],
+   ],
 -  "6be71663e706d0f6": "{count} 回試行しましたが、パッチ更新の初期状態を読み込めませんでした。",
 -  "b03aa2bf52a10a9d": "T3 Patcher で更新中…",
 -  "7b3a5c5948fc9952": "アップデートがあります",
@@ -25974,10 +26473,15 @@ index 23f02c5e21b34d44179d166e517728c72082eeb5..d3714c50b26fa616ed434f9e761e618f
 -    }
 -  ],
 -  "9beaa3885c505fd1": "追加、バージョン {version}"
-+  ]
++  "d17c791b9c8bcc6c": "ピックを削除しました: {title}",
++  "4095b28c11a6eac6": "これらのピックを削除しました。",
++  "5b64ad372d386e02": "ピック「{title}」を削除しますか？",
++  "1d72becb90e6b463": "エージェントはこのピックを必須にしているため、作業を止めて次にどうするかをあなたに尋ねます。",
++  "d57a365c7748d28c": "エージェントに通知され、ピックなしで続行します。",
++  "f87ef52b782bf4a8": "ピックを削除"
  }
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index f435e7fc3bbf2621b6edcfbd4fc0614e277a7a56..318399b8e54571cf855ac74c1235628b075c7db5 100644
+index e8b445c15dfb988908c8d0222d9b8a0228c4f858..6a11e822405777e600661a93d9faa67479d3f057 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
 @@ -32,6 +32,7 @@
@@ -26444,7 +26948,7 @@ index f435e7fc3bbf2621b6edcfbd4fc0614e277a7a56..318399b8e54571cf855ac74c1235628b
    "ec7623deed751c05": [
      "브라우저에서 실시간으로 지켜보고 승인한 메시지를 보낼 수 있는 게스트와 스레드를 공유합니다. T3 Connect가 필요합니다. 로그인한 뒤",
      " ",
-@@ -9246,6 +9408,28 @@
+@@ -9238,6 +9400,28 @@
    "d2ad2df4c015f417": "그룹화 규칙은 각 체크아웃이 사이드바의 프로젝트 그룹에 합쳐지는 방식을 결정합니다. 변경하면 체크아웃이 다른 프로젝트로 이동할 수 있습니다.",
    "0bdf6ae2117b6c23": "설정을 찾을 수 없나요? 위에서 이 프로젝트를 선택한 채로 다른 설정 페이지로 이동하세요.",
    "3310e10f1efdc9bd": "아이콘 선택",
@@ -26473,7 +26977,7 @@ index f435e7fc3bbf2621b6edcfbd4fc0614e277a7a56..318399b8e54571cf855ac74c1235628b
    "65ccf4f8e049003e": "이름, 아이콘, 체크아웃, 작업을 관리할 프로젝트를 선택하세요.",
    "067beea7d8f6e2c9": "모든 환경 표시",
    "1bf6da50131340d4": "강조 색상 색조",
-@@ -9807,7 +9991,6 @@
+@@ -9799,7 +9983,6 @@
    "3dd2df6f4840a9cc": "\"{title}\"을(를) 삭제할까요?",
    "0462d816f2982a92": "이 작업은 되돌릴 수 없습니다.",
    "41284a027261e081": "예약된 작업을 업데이트할 수 없습니다",
@@ -26481,7 +26985,7 @@ index f435e7fc3bbf2621b6edcfbd4fc0614e277a7a56..318399b8e54571cf855ac74c1235628b
    "854186eb538620c4": "수신 대기 중",
    "4be6feb63e301484": "{title} 사용",
    "34fb848f079bdf69": "{title} 작업",
-@@ -11113,7 +11296,6 @@
+@@ -11105,7 +11288,6 @@
    "b0d0aebadc521ed1": "저장된 브라우저 캡처를 이 일수가 지나면 삭제합니다. 오래된 캡처 링크는 더 이상 열리지 않습니다.",
    "fe4208562792c313": "오래된 순환 로그 삭제",
    "8debac9c8e9cff47": "비활성 순환 로그 파일을 이 일수가 지나면 삭제합니다. 현재 로그는 유지됩니다.",
@@ -26489,7 +26993,7 @@ index f435e7fc3bbf2621b6edcfbd4fc0614e277a7a56..318399b8e54571cf855ac74c1235628b
    "80d58a3fd4e4212a": "프로젝트",
    "de770505be25f1ff": "폴더",
    "ada7b9a4d96959d2": "스레드",
-@@ -11840,9 +12022,6 @@
+@@ -11832,9 +12014,6 @@
    "6826fa9579c22035": "베타 공유 게스트 초대 링크 팀원 지켜보기 T3 Connect 터널",
    "f10c06cba0cdf7fe": "베타 다른 머신 연결 vps 피어 에이전트 원격 작업 위임",
    "bc0b409d89ce086e": "베타 워크플로 workflow 지속 실행 자동화 단계 일정 webhook 폴더",
@@ -26499,7 +27003,7 @@ index f435e7fc3bbf2621b6edcfbd4fc0614e277a7a56..318399b8e54571cf855ac74c1235628b
    "4b2669dcdb7d3776": "워크플로 기록 보관 삭제 오래된 건너뛴 실행 webhook workflow history retention skipped runs",
    "4a21cf825a2045b0": "베타 탭 자동 완성 다음 메시지 예측 Claude Codex 고스트 텍스트",
    "fea2dc36585c4a20": "Simlock 기기 호스트(알파)",
-@@ -12022,6 +12201,7 @@
+@@ -12014,6 +12193,7 @@
    "2a50e229df85d553": "앞으로",
    "8aa6404c8018ea67": "T3 Code 홈",
    "8e9626aa27cb188a": "이슈",
@@ -26507,7 +27011,7 @@ index f435e7fc3bbf2621b6edcfbd4fc0614e277a7a56..318399b8e54571cf855ac74c1235628b
    "9d2fc1003e82feb1": "사용량",
    "20283eb1dd6119f9": "{count, plural, other {첨부 파일 {count}개}}",
    "ffedb03b620f97a9": "보내지 않은 초안",
-@@ -12035,6 +12215,50 @@
+@@ -12027,6 +12207,50 @@
    "27727bda79d97ffa": "폴더만 프로젝트로 추가할 수 있습니다",
    "eb9f51eb8bd8a43c": "파일을 첨부하려면 스레드에 끌어다 놓으세요.",
    "671a8b8ab44e83e2": "프로젝트를 추가하려면 폴더를 끌어다 놓으세요",
@@ -26558,7 +27062,7 @@ index f435e7fc3bbf2621b6edcfbd4fc0614e277a7a56..318399b8e54571cf855ac74c1235628b
    "3134603052b8f460": ", 응답 필요",
    "18fc8976ddb6783d": ", 실패",
    "10ae251c9435642b": ", 완료",
-@@ -12133,14 +12357,12 @@
+@@ -12125,14 +12349,12 @@
    "c1a9fe8e24876f1d": "{count, plural, other {실행 중인 스레드 {count}개가 중단됩니다.}}",
    "ecdf5f108ecc71d0": "{count, plural, other {{count}개는 다시 시작한 후 재개할 수 있습니다.}}",
    "0576c87870fb6389": "업데이트",
@@ -26574,7 +27078,7 @@ index f435e7fc3bbf2621b6edcfbd4fc0614e277a7a56..318399b8e54571cf855ac74c1235628b
    "fa8faa732a2688ef": "{channel} 채널",
    "e65649675cb4cbaa": "꺼짐",
    "a1e7c08d9ef315c7": "불러오는 중",
-@@ -12157,6 +12379,7 @@
+@@ -12149,6 +12371,7 @@
    "3ac986d604a2ad62": "이 앱은 전환할 수 없습니다. 서버가 연결되어 있지 않아 데이터베이스를 확인할 수 없습니다.",
    "3bbb6e9ade0cf7e1": "그곳에서 `{command}`를 실행하세요",
    "e7194946af611278": "미리 보기 빌드를 실행 중",
@@ -26582,7 +27086,7 @@ index f435e7fc3bbf2621b6edcfbd4fc0614e277a7a56..318399b8e54571cf855ac74c1235628b
    "f5eac23351c99297": "해당 Mac에서 Mac 앱을 전환하세요",
    "d7444fbde9a80f04": "<1분",
    "09c1af20e9323765": "{seconds}초 후 다시 시작",
-@@ -12184,7 +12407,6 @@
+@@ -12176,7 +12399,6 @@
    "798e0b640c8a677c": "{providers, plural, other {제공자 {providers}개}} 업데이트",
    "66985b1a22e981f8": "{providers, plural, other {제공자 {providers}개}} 업데이트됨",
    "d13e6ed5f93fc0a0": "{items} 업데이트",
@@ -26590,7 +27094,7 @@ index f435e7fc3bbf2621b6edcfbd4fc0614e277a7a56..318399b8e54571cf855ac74c1235628b
    "82583b5a529f0ee4": "{machine}: {failure}",
    "19a7891b5f5274ae": "{minutes}분이 지나도 돌아오지 않음",
    "ffaa75d2db1e7cc1": "업데이트가 적용되지 않았습니다",
-@@ -12508,9 +12730,14 @@
+@@ -12500,9 +12722,14 @@
    "dd7a1e58c2553933": "{duration} 후 깨어남",
    "95cc952724dd7310": "곧 깨어남",
    "3cc34921c0128593": "실행 중",
@@ -26606,7 +27110,7 @@ index f435e7fc3bbf2621b6edcfbd4fc0614e277a7a56..318399b8e54571cf855ac74c1235628b
    "a41c8d758121ad81": "슬립",
    "9db248b770096984": "대기",
    "c76124517af28686": "{duration}째 실행 중",
-@@ -12546,6 +12773,46 @@
+@@ -12538,6 +12765,46 @@
    "8bffb377e2a6a7de": "해당 버전이 더 이상 등록되어 있지 않음",
    "f92d9132f7b85d1a": "단계를 불러오는 중…",
    "6ebc59f64c761a49": "아직 아무것도 없습니다.",
@@ -26653,7 +27157,7 @@ index f435e7fc3bbf2621b6edcfbd4fc0614e277a7a56..318399b8e54571cf855ac74c1235628b
    "a759dccd157d7dae": [
      "내 답변: ",
      {
-@@ -12576,6 +12843,15 @@
+@@ -12568,6 +12835,15 @@
        "v": "v"
      }
    ],
@@ -26669,7 +27173,7 @@ index f435e7fc3bbf2621b6edcfbd4fc0614e277a7a56..318399b8e54571cf855ac74c1235628b
    "c98009be9a273b31": "실행 열기",
    "c8eb9be36d4d51ad": [
      {
-@@ -12601,6 +12877,14 @@
+@@ -12593,6 +12869,14 @@
    ],
    "02dfe6c63fd0b8a1": "이유 추가",
    "19abd94828a3bdbc": "먼저 에이전트에게 묻기",
@@ -26684,7 +27188,7 @@ index f435e7fc3bbf2621b6edcfbd4fc0614e277a7a56..318399b8e54571cf855ac74c1235628b
    "a18721fa8f328361": "확인 필요",
    "bbf24e7920c1e86b": "실행 중",
    "8d6e18d2ad832db6": "전체",
-@@ -12615,13 +12899,23 @@
+@@ -12607,13 +12891,23 @@
    "b6409289e0c9a4dd": "워크플로",
    "035cb02ca1ae4952": "워크플로 {count}개 전체",
    "8eeb9cb07d7c59e1": "질문 유형",
@@ -26709,7 +27213,7 @@ index f435e7fc3bbf2621b6edcfbd4fc0614e277a7a56..318399b8e54571cf855ac74c1235628b
    "145e1f7503ba3b2c": [
      "이 환경에는 해당 링크의 실행이 없습니다.",
      " ",
-@@ -12647,16 +12941,6 @@
+@@ -12639,16 +12933,6 @@
        "c": "가이드 읽기"
      }
    ],
@@ -26726,7 +27230,7 @@ index f435e7fc3bbf2621b6edcfbd4fc0614e277a7a56..318399b8e54571cf855ac74c1235628b
    "5d8d278ff828102d": "모든 워크플로",
    "3b0f1659172107e4": "모든 유형",
    "39459da07479f482": "에이전트",
-@@ -12800,142 +13084,11 @@
+@@ -12792,142 +13076,11 @@
    "faa3bb26abb39c93": "검토 가이드 실패",
    "b7df38b7d8792d78": "가이드 열기",
    "9e91e9a77b664e4e": "검토 가이드를 시작할 수 없습니다",
@@ -26869,11 +27373,10 @@ index f435e7fc3bbf2621b6edcfbd4fc0614e277a7a56..318399b8e54571cf855ac74c1235628b
    "800966eb58181745": "모델이 지원하는 언어를 확인하는 중…",
    "410dded6e21c280d": "임시 저장함이 가득 찼습니다",
    "1af8d12ac21cb183": "임시 저장함에는 프롬프트를 {max}개까지 저장할 수 있습니다. 공간을 만들려면 하나를 복원하거나 삭제하세요. 입력란은 그대로 두었습니다.",
-@@ -12959,49 +13112,5 @@
-       "v": "v"
+@@ -12952,48 +13105,10 @@
      },
      "개 더 보기"
--  ],
+   ],
 -  "6be71663e706d0f6": "{count}번 시도했지만 패치 업데이트의 초기 상태를 읽지 못했습니다.",
 -  "b03aa2bf52a10a9d": "T3 Patcher로 업데이트하는 중…",
 -  "7b3a5c5948fc9952": "업데이트 가능",
@@ -26918,10 +27421,15 @@ index f435e7fc3bbf2621b6edcfbd4fc0614e277a7a56..318399b8e54571cf855ac74c1235628b
 -    }
 -  ],
 -  "9beaa3885c505fd1": "추가됨, 버전 {version}"
-+  ]
++  "d17c791b9c8bcc6c": "픽을 삭제했습니다: {title}",
++  "4095b28c11a6eac6": "이 픽을 삭제했습니다.",
++  "5b64ad372d386e02": "\"{title}\" 픽을 삭제할까요?",
++  "1d72becb90e6b463": "에이전트가 이 픽을 필수로 표시했으므로, 멈추고 다음에 무엇을 할지 물어봅니다.",
++  "d57a365c7748d28c": "에이전트에게 알리고, 에이전트는 픽 없이 계속 진행합니다.",
++  "f87ef52b782bf4a8": "픽 삭제"
  }
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index 8ee04d32de82e5f6eec791dc07dd31f8d234c0bd..4d4fd7a4f0994ce49486a0f82d9ca28bc0eaef0f 100644
+index 465b88eae2d4926975f8cfd2ac92ce3a983dc067..32612900fdf788f1d7a402e50a4d4cc5be0c48da 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
 @@ -32,6 +32,7 @@
@@ -27390,7 +27898,7 @@ index 8ee04d32de82e5f6eec791dc07dd31f8d234c0bd..4d4fd7a4f0994ce49486a0f82d9ca28b
    "ec7623deed751c05": [
      "Compartilhe uma thread com um convidado que a acompanha ao vivo no navegador e envia mensagens que você aprova. Requer T3 Connect: entre e vincule esta máquina em",
      " ",
-@@ -9288,6 +9450,28 @@
+@@ -9280,6 +9442,28 @@
    "d2ad2df4c015f417": "A regra de agrupamento define como cada checkout entra nos grupos de projetos da barra lateral. Alterá-la pode mover um checkout para outro projeto.",
    "0bdf6ae2117b6c23": "Não encontrou uma configuração? Mantenha este projeto selecionado acima e vá para qualquer outra página de configurações.",
    "3310e10f1efdc9bd": "Escolher ícone",
@@ -27419,7 +27927,7 @@ index 8ee04d32de82e5f6eec791dc07dd31f8d234c0bd..4d4fd7a4f0994ce49486a0f82d9ca28b
    "65ccf4f8e049003e": "Escolha um projeto para gerenciar o nome, o ícone, os checkouts e as ações dele.",
    "067beea7d8f6e2c9": "Mostrar todos os ambientes",
    "1bf6da50131340d4": "Matiz da cor de destaque",
-@@ -9850,7 +10034,6 @@
+@@ -9842,7 +10026,6 @@
    "3dd2df6f4840a9cc": "Excluir \"{title}\"?",
    "0462d816f2982a92": "Isso não pode ser desfeito.",
    "41284a027261e081": "Não foi possível atualizar a tarefa agendada",
@@ -27427,7 +27935,7 @@ index 8ee04d32de82e5f6eec791dc07dd31f8d234c0bd..4d4fd7a4f0994ce49486a0f82d9ca28b
    "854186eb538620c4": "Aguardando",
    "4be6feb63e301484": "Ativar {title}",
    "34fb848f079bdf69": "Ações de {title}",
-@@ -11163,7 +11346,6 @@
+@@ -11155,7 +11338,6 @@
    "b0d0aebadc521ed1": "Exclui as capturas do navegador salvas após esta quantidade de dias. Links de capturas mais antigas deixarão de abrir.",
    "fe4208562792c313": "Excluir logs rotacionados antigos",
    "8debac9c8e9cff47": "Exclui os arquivos de log rotacionados inativos após esta quantidade de dias. Os logs atuais são mantidos.",
@@ -27435,7 +27943,7 @@ index 8ee04d32de82e5f6eec791dc07dd31f8d234c0bd..4d4fd7a4f0994ce49486a0f82d9ca28b
    "80d58a3fd4e4212a": "Projeto",
    "de770505be25f1ff": "Pasta",
    "ada7b9a4d96959d2": "Thread",
-@@ -11894,9 +12076,6 @@
+@@ -11886,9 +12068,6 @@
    "6826fa9579c22035": "beta compartilhar convidado convite link colega acompanhar t3 connect túnel",
    "f10c06cba0cdf7fe": "beta vincular outra máquina vps par agentes trabalham lá delegar",
    "bc0b409d89ce086e": "beta workflow execuções duráveis automação etapas agendamento webhook pasta",
@@ -27445,7 +27953,7 @@ index 8ee04d32de82e5f6eec791dc07dd31f8d234c0bd..4d4fd7a4f0994ce49486a0f82d9ca28b
    "4b2669dcdb7d3776": "workflow histórico retenção excluir antigas execuções ignoradas webhook history retention skipped runs",
    "4a21cf825a2045b0": "beta tab autocompletar prever próxima mensagem claude codex texto fantasma",
    "fea2dc36585c4a20": "Hosts de dispositivos Simlock (alfa)",
-@@ -12076,6 +12255,7 @@
+@@ -12068,6 +12247,7 @@
    "2a50e229df85d553": "Avançar",
    "8aa6404c8018ea67": "Início do T3 Code",
    "8e9626aa27cb188a": "Issues",
@@ -27453,7 +27961,7 @@ index 8ee04d32de82e5f6eec791dc07dd31f8d234c0bd..4d4fd7a4f0994ce49486a0f82d9ca28b
    "9d2fc1003e82feb1": "Uso",
    "20283eb1dd6119f9": "{count, plural, one {{count} anexo} other {{count} anexos}}",
    "ffedb03b620f97a9": "Rascunho não enviado",
-@@ -12089,6 +12269,50 @@
+@@ -12081,6 +12261,50 @@
    "27727bda79d97ffa": "Só pastas podem ser adicionadas como projetos",
    "eb9f51eb8bd8a43c": "Solte arquivos em uma thread para anexá-los.",
    "671a8b8ab44e83e2": "Solte pastas para adicionar projetos",
@@ -27504,7 +28012,7 @@ index 8ee04d32de82e5f6eec791dc07dd31f8d234c0bd..4d4fd7a4f0994ce49486a0f82d9ca28b
    "3134603052b8f460": ", precisa de você",
    "18fc8976ddb6783d": ", falhou",
    "10ae251c9435642b": ", pronto",
-@@ -12187,14 +12411,12 @@
+@@ -12179,14 +12403,12 @@
    "c1a9fe8e24876f1d": "{count, plural, one {{count} thread em execução será interrompida.} other {{count} threads em execução serão interrompidas.}}",
    "ecdf5f108ecc71d0": "{count, plural, one {{count} pode retomar após a reinicialização.} other {{count} podem retomar após a reinicialização.}}",
    "0576c87870fb6389": "Atualizar",
@@ -27520,7 +28028,7 @@ index 8ee04d32de82e5f6eec791dc07dd31f8d234c0bd..4d4fd7a4f0994ce49486a0f82d9ca28b
    "fa8faa732a2688ef": "no canal {channel}",
    "e65649675cb4cbaa": "desativado",
    "a1e7c08d9ef315c7": "ainda carregando",
-@@ -12211,6 +12433,7 @@
+@@ -12203,6 +12425,7 @@
    "3ac986d604a2ad62": "Este app não pode mudar: o servidor dele não está conectado, então o banco de dados não pode ser verificado.",
    "3bbb6e9ade0cf7e1": "execute `{command}` lá",
    "e7194946af611278": "roda uma build de pré-visualização",
@@ -27528,7 +28036,7 @@ index 8ee04d32de82e5f6eec791dc07dd31f8d234c0bd..4d4fd7a4f0994ce49486a0f82d9ca28b
    "f5eac23351c99297": "mude o app para Mac naquele Mac",
    "d7444fbde9a80f04": "<1 min",
    "09c1af20e9323765": "Reiniciar em {seconds} s",
-@@ -12238,7 +12461,6 @@
+@@ -12230,7 +12453,6 @@
    "798e0b640c8a677c": "Atualizar {providers, plural, one {{providers} provedor} other {{providers} provedores}}",
    "66985b1a22e981f8": "{providers, plural, one {{providers} provedor atualizado} other {{providers} provedores atualizados}}",
    "d13e6ed5f93fc0a0": "Atualizar {items}",
@@ -27536,7 +28044,7 @@ index 8ee04d32de82e5f6eec791dc07dd31f8d234c0bd..4d4fd7a4f0994ce49486a0f82d9ca28b
    "82583b5a529f0ee4": "{machine}: {failure}",
    "19a7891b5f5274ae": "Não voltou após {minutes} minutos",
    "ffaa75d2db1e7cc1": "A atualização não foi aplicada",
-@@ -12566,9 +12788,14 @@
+@@ -12558,9 +12780,14 @@
    "dd7a1e58c2553933": "acorda em {duration}",
    "95cc952724dd7310": "prestes a acordar",
    "3cc34921c0128593": "em execução",
@@ -27552,7 +28060,7 @@ index 8ee04d32de82e5f6eec791dc07dd31f8d234c0bd..4d4fd7a4f0994ce49486a0f82d9ca28b
    "a41c8d758121ad81": "em espera",
    "9db248b770096984": "aguardou",
    "c76124517af28686": "em execução há {duration}",
-@@ -12604,6 +12831,49 @@
+@@ -12596,6 +12823,49 @@
    "8bffb377e2a6a7de": "sua versão não está mais registrada",
    "f92d9132f7b85d1a": "Carregando etapas…",
    "6ebc59f64c761a49": "Nada ainda.",
@@ -27602,7 +28110,7 @@ index 8ee04d32de82e5f6eec791dc07dd31f8d234c0bd..4d4fd7a4f0994ce49486a0f82d9ca28b
    "a759dccd157d7dae": [
      "Você disse",
      " ",
-@@ -12637,6 +12907,15 @@
+@@ -12629,6 +12899,15 @@
        "v": "v"
      }
    ],
@@ -27618,7 +28126,7 @@ index 8ee04d32de82e5f6eec791dc07dd31f8d234c0bd..4d4fd7a4f0994ce49486a0f82d9ca28b
    "c98009be9a273b31": "Abrir execução",
    "c8eb9be36d4d51ad": [
      "Thread em ",
-@@ -12662,6 +12941,14 @@
+@@ -12654,6 +12933,14 @@
    ],
    "02dfe6c63fd0b8a1": "Adicionar um motivo",
    "19abd94828a3bdbc": "Perguntar ao agente primeiro",
@@ -27633,7 +28141,7 @@ index 8ee04d32de82e5f6eec791dc07dd31f8d234c0bd..4d4fd7a4f0994ce49486a0f82d9ca28b
    "a18721fa8f328361": "Precisam de você",
    "bbf24e7920c1e86b": "Em execução",
    "8d6e18d2ad832db6": "Todas",
-@@ -12676,13 +12963,23 @@
+@@ -12668,13 +12955,23 @@
    "b6409289e0c9a4dd": "Workflow",
    "035cb02ca1ae4952": "Todos os workflows ({count})",
    "8eeb9cb07d7c59e1": "Tipo de pergunta",
@@ -27658,7 +28166,7 @@ index 8ee04d32de82e5f6eec791dc07dd31f8d234c0bd..4d4fd7a4f0994ce49486a0f82d9ca28b
    "145e1f7503ba3b2c": [
      "Este ambiente não tem nenhuma execução com esse link.",
      " ",
-@@ -12708,16 +13005,6 @@
+@@ -12700,16 +12997,6 @@
        "c": "Leia o guia"
      }
    ],
@@ -27675,7 +28183,7 @@ index 8ee04d32de82e5f6eec791dc07dd31f8d234c0bd..4d4fd7a4f0994ce49486a0f82d9ca28b
    "5d8d278ff828102d": "Todos os workflows",
    "3b0f1659172107e4": "Todos os tipos",
    "39459da07479f482": "Agente",
-@@ -12864,145 +13151,11 @@
+@@ -12856,145 +13143,11 @@
    "faa3bb26abb39c93": "O guia de revisão falhou",
    "b7df38b7d8792d78": "Abrir guia",
    "9e91e9a77b664e4e": "Não foi possível iniciar um guia de revisão",
@@ -27821,11 +28329,10 @@ index 8ee04d32de82e5f6eec791dc07dd31f8d234c0bd..4d4fd7a4f0994ce49486a0f82d9ca28b
    "800966eb58181745": "Verificando quais idiomas o modelo suporta…",
    "410dded6e21c280d": "Os guardados estão cheios",
    "1af8d12ac21cb183": "Os guardados comportam {max} prompts. Restaure ou exclua um para abrir espaço; o campo de texto ficou como estava.",
-@@ -13026,49 +13179,5 @@
-       "v": "v"
+@@ -13019,48 +13172,10 @@
      },
      " mais em Itens vinculados"
--  ],
+   ],
 -  "6be71663e706d0f6": "Não foi possível ler o estado inicial das atualizações de patches após {count} tentativas.",
 -  "b03aa2bf52a10a9d": "Atualizando com o T3 Patcher…",
 -  "7b3a5c5948fc9952": "Atualizações disponíveis",
@@ -27870,10 +28377,15 @@ index 8ee04d32de82e5f6eec791dc07dd31f8d234c0bd..4d4fd7a4f0994ce49486a0f82d9ca28b
 -    }
 -  ],
 -  "9beaa3885c505fd1": "adicionado, versão {version}"
-+  ]
++  "d17c791b9c8bcc6c": "Você excluiu os picks: {title}",
++  "4095b28c11a6eac6": "Você excluiu estes picks.",
++  "5b64ad372d386e02": "Excluir os picks \"{title}\"?",
++  "1d72becb90e6b463": "O agente marcou estes picks como obrigatórios, então vai parar e perguntar o que fazer em seguida.",
++  "d57a365c7748d28c": "O agente será avisado e continuará sem eles.",
++  "f87ef52b782bf4a8": "Excluir picks"
  }
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index 550d71b1da6451ccb421851cf2e98d28fde9aaf3..48211762b43d58a9ea57b663978df1e579e7b685 100644
+index 037b68e24f9898f8fa2ff47208ba57e48f13df37..247ea63021fe66eb5cce009d7504764417a625e2 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
 @@ -32,6 +32,7 @@
@@ -28342,7 +28854,7 @@ index 550d71b1da6451ccb421851cf2e98d28fde9aaf3..48211762b43d58a9ea57b663978df1e5
    "ec7623deed751c05": [
      "Поделитесь тредом с гостем: он смотрит его в браузере в реальном времени и отправляет сообщения, которые вы одобряете. Нужен T3 Connect: войдите и привяжите эту машину в разделе",
      " ",
-@@ -9289,6 +9451,28 @@
+@@ -9281,6 +9443,28 @@
    "d2ad2df4c015f417": "Правило группировки определяет, как каждая копия попадает в группы проектов на боковой панели. Его изменение может перенести копию в другой проект.",
    "0bdf6ae2117b6c23": "Не нашли настройку? Оставьте этот проект выбранным выше и перейдите на любую другую страницу настроек.",
    "3310e10f1efdc9bd": "Выбрать значок",
@@ -28371,7 +28883,7 @@ index 550d71b1da6451ccb421851cf2e98d28fde9aaf3..48211762b43d58a9ea57b663978df1e5
    "65ccf4f8e049003e": "Выберите проект, чтобы управлять его названием, значком, копиями и действиями.",
    "067beea7d8f6e2c9": "Показать все окружения",
    "1bf6da50131340d4": "Оттенок акцентного цвета",
-@@ -9853,7 +10037,6 @@
+@@ -9845,7 +10029,6 @@
    "3dd2df6f4840a9cc": "Удалить «{title}»?",
    "0462d816f2982a92": "Это действие нельзя отменить.",
    "41284a027261e081": "Не удалось обновить запланированную задачу",
@@ -28379,7 +28891,7 @@ index 550d71b1da6451ccb421851cf2e98d28fde9aaf3..48211762b43d58a9ea57b663978df1e5
    "854186eb538620c4": "Ожидает",
    "4be6feb63e301484": "Включить {title}",
    "34fb848f079bdf69": "Действия для {title}",
-@@ -11164,7 +11347,6 @@
+@@ -11156,7 +11339,6 @@
    "b0d0aebadc521ed1": "Удалять сохранённые захваты браузера через указанное число дней. Старые ссылки на захваты перестанут открываться.",
    "fe4208562792c313": "Удалять старые ротированные логи",
    "8debac9c8e9cff47": "Удалять неактивные ротированные файлы логов через указанное число дней. Текущие логи сохраняются.",
@@ -28387,7 +28899,7 @@ index 550d71b1da6451ccb421851cf2e98d28fde9aaf3..48211762b43d58a9ea57b663978df1e5
    "80d58a3fd4e4212a": "Проект",
    "de770505be25f1ff": "Папка",
    "ada7b9a4d96959d2": "Тред",
-@@ -11895,9 +12077,6 @@
+@@ -11887,9 +12069,6 @@
    "6826fa9579c22035": "бета поделиться гость приглашение ссылка коллега наблюдать t3 connect туннель",
    "f10c06cba0cdf7fe": "бета привязать другой компьютер vps агенты работают там делегировать",
    "bc0b409d89ce086e": "бета воркфлоу workflow надёжные запуски автоматизация шаги расписание webhook папка",
@@ -28397,7 +28909,7 @@ index 550d71b1da6451ccb421851cf2e98d28fde9aaf3..48211762b43d58a9ea57b663978df1e5
    "4b2669dcdb7d3776": "воркфлоу история хранение удалить старые пропущенные запуски webhook workflow history retention skipped runs",
    "4a21cf825a2045b0": "бета tab автодополнение предсказать следующее сообщение claude codex подсказка",
    "fea2dc36585c4a20": "Хосты устройств Simlock (альфа)",
-@@ -12077,6 +12256,7 @@
+@@ -12069,6 +12248,7 @@
    "2a50e229df85d553": "Вперёд",
    "8aa6404c8018ea67": "Главная T3 Code",
    "8e9626aa27cb188a": "Issues",
@@ -28405,7 +28917,7 @@ index 550d71b1da6451ccb421851cf2e98d28fde9aaf3..48211762b43d58a9ea57b663978df1e5
    "9d2fc1003e82feb1": "Использование",
    "20283eb1dd6119f9": "{count, plural, one {{count} вложение} few {{count} вложения} many {{count} вложений} other {{count} вложения}}",
    "ffedb03b620f97a9": "Неотправленный черновик",
-@@ -12090,6 +12270,50 @@
+@@ -12082,6 +12262,50 @@
    "27727bda79d97ffa": "Проектами могут быть только папки",
    "eb9f51eb8bd8a43c": "Перетащите файлы на тред, чтобы прикрепить их.",
    "671a8b8ab44e83e2": "Перетащите папки, чтобы добавить проекты",
@@ -28456,7 +28968,7 @@ index 550d71b1da6451ccb421851cf2e98d28fde9aaf3..48211762b43d58a9ea57b663978df1e5
    "3134603052b8f460": ", ждёт вас",
    "18fc8976ddb6783d": ", ошибка",
    "10ae251c9435642b": ", готово",
-@@ -12188,14 +12412,12 @@
+@@ -12180,14 +12404,12 @@
    "c1a9fe8e24876f1d": "{count, plural, one {{count} запущенный тред будет прерван.} few {{count} запущенных треда будут прерваны.} many {{count} запущенных тредов будут прерваны.} other {{count} запущенного треда будут прерваны.}}",
    "ecdf5f108ecc71d0": "{count, plural, one {{count} можно возобновить после перезапуска.} few {{count} можно возобновить после перезапуска.} many {{count} можно возобновить после перезапуска.} other {{count} можно возобновить после перезапуска.}}",
    "0576c87870fb6389": "Обновить",
@@ -28472,7 +28984,7 @@ index 550d71b1da6451ccb421851cf2e98d28fde9aaf3..48211762b43d58a9ea57b663978df1e5
    "fa8faa732a2688ef": "на канале {channel}",
    "e65649675cb4cbaa": "выключено",
    "a1e7c08d9ef315c7": "ещё загружается",
-@@ -12212,6 +12434,7 @@
+@@ -12204,6 +12426,7 @@
    "3ac986d604a2ad62": "Это приложение нельзя переключить: его сервер не подключён, поэтому базу данных нельзя проверить.",
    "3bbb6e9ade0cf7e1": "выполните там `{command}`",
    "e7194946af611278": "работает предварительная сборка",
@@ -28480,7 +28992,7 @@ index 550d71b1da6451ccb421851cf2e98d28fde9aaf3..48211762b43d58a9ea57b663978df1e5
    "f5eac23351c99297": "переключите приложение для Mac на том Mac",
    "d7444fbde9a80f04": "<1 мин",
    "09c1af20e9323765": "Перезапуск через {seconds} с",
-@@ -12239,7 +12462,6 @@
+@@ -12231,7 +12454,6 @@
    "798e0b640c8a677c": "Обновить {providers, plural, one {{providers} провайдер} few {{providers} провайдера} many {{providers} провайдеров} other {{providers} провайдера}}",
    "66985b1a22e981f8": "{providers, plural, one {Обновлён {providers} провайдер} few {Обновлено {providers} провайдера} many {Обновлено {providers} провайдеров} other {Обновлено {providers} провайдера}}",
    "d13e6ed5f93fc0a0": "Обновить: {items}",
@@ -28488,7 +29000,7 @@ index 550d71b1da6451ccb421851cf2e98d28fde9aaf3..48211762b43d58a9ea57b663978df1e5
    "82583b5a529f0ee4": "{machine}: {failure}",
    "19a7891b5f5274ae": "Не вернулся через {minutes} мин",
    "ffaa75d2db1e7cc1": "Обновление не применилось",
-@@ -12567,9 +12789,14 @@
+@@ -12559,9 +12781,14 @@
    "dd7a1e58c2553933": "проснётся через {duration}",
    "95cc952724dd7310": "вот-вот проснётся",
    "3cc34921c0128593": "выполняется",
@@ -28504,7 +29016,7 @@ index 550d71b1da6451ccb421851cf2e98d28fde9aaf3..48211762b43d58a9ea57b663978df1e5
    "a41c8d758121ad81": "спал",
    "9db248b770096984": "ждал",
    "c76124517af28686": "выполняется {duration}",
-@@ -12605,6 +12832,48 @@
+@@ -12597,6 +12824,48 @@
    "8bffb377e2a6a7de": "его версия больше не зарегистрирована",
    "f92d9132f7b85d1a": "Загрузка шагов…",
    "6ebc59f64c761a49": "Пока ничего.",
@@ -28553,7 +29065,7 @@ index 550d71b1da6451ccb421851cf2e98d28fde9aaf3..48211762b43d58a9ea57b663978df1e5
    "a759dccd157d7dae": [
      "Вы ответили:",
      " ",
-@@ -12638,6 +12907,15 @@
+@@ -12630,6 +12899,15 @@
        "v": "v"
      }
    ],
@@ -28569,7 +29081,7 @@ index 550d71b1da6451ccb421851cf2e98d28fde9aaf3..48211762b43d58a9ea57b663978df1e5
    "c98009be9a273b31": "Открыть запуск",
    "c8eb9be36d4d51ad": [
      "Тред на ",
-@@ -12663,6 +12941,15 @@
+@@ -12655,6 +12933,15 @@
    ],
    "02dfe6c63fd0b8a1": "Добавить причину",
    "19abd94828a3bdbc": "Сначала спросить агента",
@@ -28585,7 +29097,7 @@ index 550d71b1da6451ccb421851cf2e98d28fde9aaf3..48211762b43d58a9ea57b663978df1e5
    "a18721fa8f328361": "Ждут вас",
    "bbf24e7920c1e86b": "Выполняются",
    "8d6e18d2ad832db6": "Все",
-@@ -12677,13 +12964,23 @@
+@@ -12669,13 +12956,23 @@
    "b6409289e0c9a4dd": "Воркфлоу",
    "035cb02ca1ae4952": "Все воркфлоу ({count})",
    "8eeb9cb07d7c59e1": "Тип вопроса",
@@ -28610,7 +29122,7 @@ index 550d71b1da6451ccb421851cf2e98d28fde9aaf3..48211762b43d58a9ea57b663978df1e5
    "145e1f7503ba3b2c": [
      "В этом окружении нет запуска по этой ссылке.",
      " ",
-@@ -12709,16 +13006,6 @@
+@@ -12701,16 +12998,6 @@
        "c": "Читать руководство"
      }
    ],
@@ -28627,7 +29139,7 @@ index 550d71b1da6451ccb421851cf2e98d28fde9aaf3..48211762b43d58a9ea57b663978df1e5
    "5d8d278ff828102d": "Все воркфлоу",
    "3b0f1659172107e4": "Все типы",
    "39459da07479f482": "Агент",
-@@ -12864,145 +13151,11 @@
+@@ -12856,145 +13143,11 @@
    "faa3bb26abb39c93": "Не удалось создать гид по ревью",
    "b7df38b7d8792d78": "Открыть гид",
    "9e91e9a77b664e4e": "Не удалось запустить гид по ревью",
@@ -28773,11 +29285,10 @@ index 550d71b1da6451ccb421851cf2e98d28fde9aaf3..48211762b43d58a9ea57b663978df1e5
    "800966eb58181745": "Проверяем, какие языки поддерживает модель…",
    "410dded6e21c280d": "Тайник заполнен",
    "1af8d12ac21cb183": "В тайнике помещается промптов: {max}. Восстановите или удалите один, чтобы освободить место; поле ввода осталось без изменений.",
-@@ -13025,49 +13178,5 @@
-       "v": "v"
+@@ -13018,48 +13171,10 @@
      },
      " в разделе «Привязанные элементы»"
--  ],
+   ],
 -  "6be71663e706d0f6": "Не удалось прочитать начальное состояние обновлений патчей после {count} попыток.",
 -  "b03aa2bf52a10a9d": "Обновление через T3 Patcher…",
 -  "7b3a5c5948fc9952": "Доступны обновления",
@@ -28822,10 +29333,15 @@ index 550d71b1da6451ccb421851cf2e98d28fde9aaf3..48211762b43d58a9ea57b663978df1e5
 -    }
 -  ],
 -  "9beaa3885c505fd1": "добавлен, версия {version}"
-+  ]
++  "d17c791b9c8bcc6c": "Вы удалили пики: {title}",
++  "4095b28c11a6eac6": "Вы удалили эти пики.",
++  "5b64ad372d386e02": "Удалить пики «{title}»?",
++  "1d72becb90e6b463": "Агент отметил эти пики как обязательные, поэтому он остановится и спросит, что делать дальше.",
++  "d57a365c7748d28c": "Агент получит уведомление и продолжит без них.",
++  "f87ef52b782bf4a8": "Удалить пики"
  }
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index 016c41dfa4cad7cdf5490d80f113133cb6ba099e..f58fafcc6f08bf28d263e8684b1122d37e21a544 100644
+index 73647c33354ae383a76bd8199e11a1f7a278f860..d59f7dd56c0b23c6a7248f5e141ef5b41f2546c9 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
 @@ -32,6 +32,7 @@
@@ -29294,7 +29810,7 @@ index 016c41dfa4cad7cdf5490d80f113133cb6ba099e..f58fafcc6f08bf28d263e8684b1122d3
    "ec7623deed751c05": [
      "Dela en tråd med en gäst som följer den live i en webbläsare och skickar meddelanden som du godkänner. Kräver T3 Connect: logga in och länka den här datorn under",
      " ",
-@@ -9294,6 +9456,28 @@
+@@ -9286,6 +9448,28 @@
    "d2ad2df4c015f417": "Grupperingsregeln avgör hur varje utcheckning ansluter till projektgrupper i sidofältet. Om du ändrar den kan en utcheckning flyttas till ett annat projekt.",
    "0bdf6ae2117b6c23": "Hittar du inte en inställning? Behåll projektet valt ovan och gå till valfri annan inställningssida.",
    "3310e10f1efdc9bd": "Välj ikon",
@@ -29323,7 +29839,7 @@ index 016c41dfa4cad7cdf5490d80f113133cb6ba099e..f58fafcc6f08bf28d263e8684b1122d3
    "65ccf4f8e049003e": "Välj ett projekt för att hantera dess namn, ikon, utcheckningar och åtgärder.",
    "067beea7d8f6e2c9": "Visa alla miljöer",
    "1bf6da50131340d4": "Accentfärgens nyans",
-@@ -9858,7 +10042,6 @@
+@@ -9850,7 +10034,6 @@
    "3dd2df6f4840a9cc": "Ta bort ”{title}”?",
    "0462d816f2982a92": "Det går inte att ångra.",
    "41284a027261e081": "Kunde inte uppdatera den schemalagda uppgiften",
@@ -29331,7 +29847,7 @@ index 016c41dfa4cad7cdf5490d80f113133cb6ba099e..f58fafcc6f08bf28d263e8684b1122d3
    "854186eb538620c4": "Lyssnar",
    "4be6feb63e301484": "Aktivera {title}",
    "34fb848f079bdf69": "Åtgärder för {title}",
-@@ -11171,7 +11354,6 @@
+@@ -11163,7 +11346,6 @@
    "b0d0aebadc521ed1": "Ta bort sparade webbläsarfångster efter så här många dagar. Äldre länkar till fångster öppnas inte längre.",
    "fe4208562792c313": "Ta bort gamla roterade loggar",
    "8debac9c8e9cff47": "Ta bort inaktiva roterade loggfiler efter så här många dagar. Aktuella loggar behålls.",
@@ -29339,7 +29855,7 @@ index 016c41dfa4cad7cdf5490d80f113133cb6ba099e..f58fafcc6f08bf28d263e8684b1122d3
    "80d58a3fd4e4212a": "Projekt",
    "de770505be25f1ff": "Mapp",
    "ada7b9a4d96959d2": "Tråd",
-@@ -11902,9 +12084,6 @@
+@@ -11894,9 +12076,6 @@
    "6826fa9579c22035": "beta dela gäst bjud in länk kollega titta t3 connect tunnel",
    "f10c06cba0cdf7fe": "beta länka en annan dator vps peer agenter arbetar där delegera",
    "bc0b409d89ce086e": "beta arbetsflöde workflow beständiga körningar automatisering steg schema webhook mapp",
@@ -29349,7 +29865,7 @@ index 016c41dfa4cad7cdf5490d80f113133cb6ba099e..f58fafcc6f08bf28d263e8684b1122d3
    "4b2669dcdb7d3776": "arbetsflöde historik lagring ta bort gamla överhoppade körningar webhook workflow history retention skipped runs",
    "4a21cf825a2045b0": "beta tabb autokomplettering förutsäg nästa meddelande claude codex spöktext",
    "fea2dc36585c4a20": "Simlock-enhetsvärdar (alfa)",
-@@ -12084,6 +12263,7 @@
+@@ -12076,6 +12255,7 @@
    "2a50e229df85d553": "Gå framåt",
    "8aa6404c8018ea67": "T3 Code start",
    "8e9626aa27cb188a": "Ärenden",
@@ -29357,7 +29873,7 @@ index 016c41dfa4cad7cdf5490d80f113133cb6ba099e..f58fafcc6f08bf28d263e8684b1122d3
    "9d2fc1003e82feb1": "Användning",
    "20283eb1dd6119f9": "{count, plural, one {{count} bilaga} other {{count} bilagor}}",
    "ffedb03b620f97a9": "Ej skickat utkast",
-@@ -12097,6 +12277,50 @@
+@@ -12089,6 +12269,50 @@
    "27727bda79d97ffa": "Endast mappar kan läggas till som projekt",
    "eb9f51eb8bd8a43c": "Släpp filer på en tråd för att bifoga dem.",
    "671a8b8ab44e83e2": "Släpp mappar för att lägga till projekt",
@@ -29408,7 +29924,7 @@ index 016c41dfa4cad7cdf5490d80f113133cb6ba099e..f58fafcc6f08bf28d263e8684b1122d3
    "3134603052b8f460": ", behöver dig",
    "18fc8976ddb6783d": ", misslyckades",
    "10ae251c9435642b": ", klar",
-@@ -12195,14 +12419,12 @@
+@@ -12187,14 +12411,12 @@
    "c1a9fe8e24876f1d": "{count, plural, one {{count} pågående tråd avbryts.} other {{count} pågående trådar avbryts.}}",
    "ecdf5f108ecc71d0": "{count, plural, one {{count} kan återupptas efter omstarten.} other {{count} kan återupptas efter omstarten.}}",
    "0576c87870fb6389": "Uppdatera",
@@ -29424,7 +29940,7 @@ index 016c41dfa4cad7cdf5490d80f113133cb6ba099e..f58fafcc6f08bf28d263e8684b1122d3
    "fa8faa732a2688ef": "på kanalen {channel}",
    "e65649675cb4cbaa": "avstängd",
    "a1e7c08d9ef315c7": "läses fortfarande in",
-@@ -12219,6 +12441,7 @@
+@@ -12211,6 +12433,7 @@
    "3ac986d604a2ad62": "Den här appen kan inte byta: dess server är inte ansluten, så dess databas kan inte kontrolleras.",
    "3bbb6e9ade0cf7e1": "kör `{command}` där",
    "e7194946af611278": "kör en förhandsversion",
@@ -29432,7 +29948,7 @@ index 016c41dfa4cad7cdf5490d80f113133cb6ba099e..f58fafcc6f08bf28d263e8684b1122d3
    "f5eac23351c99297": "byt Mac-appen på den Macen",
    "d7444fbde9a80f04": "<1 min",
    "09c1af20e9323765": "Startar om om {seconds} s",
-@@ -12246,7 +12469,6 @@
+@@ -12238,7 +12461,6 @@
    "798e0b640c8a677c": "Uppdatera {providers, plural, one {{providers} leverantör} other {{providers} leverantörer}}",
    "66985b1a22e981f8": "Uppdaterade {providers, plural, one {{providers} leverantör} other {{providers} leverantörer}}",
    "d13e6ed5f93fc0a0": "Uppdatera {items}",
@@ -29440,7 +29956,7 @@ index 016c41dfa4cad7cdf5490d80f113133cb6ba099e..f58fafcc6f08bf28d263e8684b1122d3
    "82583b5a529f0ee4": "{machine}: {failure}",
    "19a7891b5f5274ae": "Inte tillbaka efter {minutes} minuter",
    "ffaa75d2db1e7cc1": "Uppdateringen tillämpades inte",
-@@ -12574,9 +12796,14 @@
+@@ -12566,9 +12788,14 @@
    "dd7a1e58c2553933": "vaknar om {duration}",
    "95cc952724dd7310": "vaknar strax",
    "3cc34921c0128593": "körs",
@@ -29456,7 +29972,7 @@ index 016c41dfa4cad7cdf5490d80f113133cb6ba099e..f58fafcc6f08bf28d263e8684b1122d3
    "a41c8d758121ad81": "sov",
    "9db248b770096984": "väntade",
    "c76124517af28686": "har körts i {duration}",
-@@ -12612,6 +12839,49 @@
+@@ -12604,6 +12831,49 @@
    "8bffb377e2a6a7de": "dess version är inte längre registrerad",
    "f92d9132f7b85d1a": "Läser in steg…",
    "6ebc59f64c761a49": "Inget än.",
@@ -29506,7 +30022,7 @@ index 016c41dfa4cad7cdf5490d80f113133cb6ba099e..f58fafcc6f08bf28d263e8684b1122d3
    "a759dccd157d7dae": [
      "Du svarade",
      " ",
-@@ -12645,6 +12915,15 @@
+@@ -12637,6 +12907,15 @@
        "v": "v"
      }
    ],
@@ -29522,7 +30038,7 @@ index 016c41dfa4cad7cdf5490d80f113133cb6ba099e..f58fafcc6f08bf28d263e8684b1122d3
    "c98009be9a273b31": "Öppna körning",
    "c8eb9be36d4d51ad": [
      "Tråd på ",
-@@ -12670,6 +12949,14 @@
+@@ -12662,6 +12941,14 @@
    ],
    "02dfe6c63fd0b8a1": "Lägg till ett skäl",
    "19abd94828a3bdbc": "Fråga agenten först",
@@ -29537,7 +30053,7 @@ index 016c41dfa4cad7cdf5490d80f113133cb6ba099e..f58fafcc6f08bf28d263e8684b1122d3
    "a18721fa8f328361": "Behöver dig",
    "bbf24e7920c1e86b": "Körs",
    "8d6e18d2ad832db6": "Alla",
-@@ -12684,13 +12971,23 @@
+@@ -12676,13 +12963,23 @@
    "b6409289e0c9a4dd": "Arbetsflöde",
    "035cb02ca1ae4952": "Alla arbetsflöden ({count})",
    "8eeb9cb07d7c59e1": "Typ av fråga",
@@ -29562,7 +30078,7 @@ index 016c41dfa4cad7cdf5490d80f113133cb6ba099e..f58fafcc6f08bf28d263e8684b1122d3
    "145e1f7503ba3b2c": [
      "Den här miljön har ingen körning med den länken.",
      " ",
-@@ -12716,16 +13013,6 @@
+@@ -12708,16 +13005,6 @@
        "c": "Läs guiden"
      }
    ],
@@ -29579,7 +30095,7 @@ index 016c41dfa4cad7cdf5490d80f113133cb6ba099e..f58fafcc6f08bf28d263e8684b1122d3
    "5d8d278ff828102d": "Alla arbetsflöden",
    "3b0f1659172107e4": "Alla typer",
    "39459da07479f482": "Agent",
-@@ -12871,145 +13158,11 @@
+@@ -12863,145 +13150,11 @@
    "faa3bb26abb39c93": "Granskningsguiden misslyckades",
    "b7df38b7d8792d78": "Öppna guiden",
    "9e91e9a77b664e4e": "Kunde inte starta en granskningsguide",
@@ -29725,11 +30241,10 @@ index 016c41dfa4cad7cdf5490d80f113133cb6ba099e..f58fafcc6f08bf28d263e8684b1122d3
    "800966eb58181745": "Kontrollerar vilka språk modellen stöder…",
    "410dded6e21c280d": "Undanlagringen är full",
    "1af8d12ac21cb183": "Du kan lägga undan högst {max} promptar. Återställ eller ta bort en för att göra plats; inmatningsfältet lämnades som det var.",
-@@ -13033,49 +13186,5 @@
-       "v": "v"
+@@ -13026,48 +13179,10 @@
      },
      " till i Länkade objekt"
--  ],
+   ],
 -  "6be71663e706d0f6": "Det gick inte att läsa det ursprungliga läget för patchuppdateringar efter {count} försök.",
 -  "b03aa2bf52a10a9d": "Uppdaterar med T3 Patcher…",
 -  "7b3a5c5948fc9952": "Uppdateringar finns",
@@ -29774,10 +30289,15 @@ index 016c41dfa4cad7cdf5490d80f113133cb6ba099e..f58fafcc6f08bf28d263e8684b1122d3
 -    }
 -  ],
 -  "9beaa3885c505fd1": "tillagd, version {version}"
-+  ]
++  "d17c791b9c8bcc6c": "Du tog bort picks: {title}",
++  "4095b28c11a6eac6": "Du tog bort de här picks.",
++  "5b64ad372d386e02": "Ta bort picks ”{title}”?",
++  "1d72becb90e6b463": "Agenten markerade de här picks som obligatoriska, så den stannar och frågar dig vad som ska hända härnäst.",
++  "d57a365c7748d28c": "Agenten får veta det och fortsätter utan dem.",
++  "f87ef52b782bf4a8": "Ta bort picks"
  }
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index 9ecf5059620fafe50545fdceaf484142ab30d161..556e8948c7442ae4aa7e78b9ea0291aadb498954 100644
+index 1eb934867d6871030a196b1784ce9da8b30827fb..d1b2024cc50adbb720bf89abba220eb5f45dfbbe 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
 @@ -32,6 +32,7 @@
@@ -30244,7 +30764,7 @@ index 9ecf5059620fafe50545fdceaf484142ab30d161..556e8948c7442ae4aa7e78b9ea0291aa
    "ec7623deed751c05": [
      "与访客共享会话，访客可在浏览器中实时观看并发送需经你批准的消息。需要 T3 Connect：请登录并在",
      " ",
-@@ -9304,6 +9466,28 @@
+@@ -9296,6 +9458,28 @@
    "d2ad2df4c015f417": "分组规则决定每个工作副本如何加入侧边栏中的项目组。修改规则可能会将工作副本移到其他项目。",
    "0bdf6ae2117b6c23": "找不到某项设置？在上方保持选中此项目，然后前往其他设置页面。",
    "3310e10f1efdc9bd": "选择图标",
@@ -30273,7 +30793,7 @@ index 9ecf5059620fafe50545fdceaf484142ab30d161..556e8948c7442ae4aa7e78b9ea0291aa
    "65ccf4f8e049003e": "选择一个项目，管理其名称、图标、工作副本和操作。",
    "067beea7d8f6e2c9": "显示所有环境",
    "1bf6da50131340d4": "强调色色相",
-@@ -9866,7 +10050,6 @@
+@@ -9858,7 +10042,6 @@
    "3dd2df6f4840a9cc": "删除“{title}”？",
    "0462d816f2982a92": "此操作无法撤销。",
    "41284a027261e081": "无法更新定时任务",
@@ -30281,7 +30801,7 @@ index 9ecf5059620fafe50545fdceaf484142ab30d161..556e8948c7442ae4aa7e78b9ea0291aa
    "854186eb538620c4": "正在监听",
    "4be6feb63e301484": "启用 {title}",
    "34fb848f079bdf69": "{title} 的操作",
-@@ -11184,7 +11367,6 @@
+@@ -11176,7 +11359,6 @@
    "b0d0aebadc521ed1": "删除保存超过设定天数的浏览器截图和录制。旧的截图和录制链接将无法打开。",
    "fe4208562792c313": "删除旧轮转日志",
    "8debac9c8e9cff47": "删除超过设定天数且不再写入的轮转日志文件。保留当前日志。",
@@ -30289,7 +30809,7 @@ index 9ecf5059620fafe50545fdceaf484142ab30d161..556e8948c7442ae4aa7e78b9ea0291aa
    "80d58a3fd4e4212a": "项目",
    "de770505be25f1ff": "文件夹",
    "ada7b9a4d96959d2": "会话",
-@@ -11918,9 +12100,6 @@
+@@ -11910,9 +12092,6 @@
    "6826fa9579c22035": "测试版 共享 访客 邀请 链接 队友 观看 t3 connect 隧道",
    "f10c06cba0cdf7fe": "测试版 关联 另一台机器 vps 对等 智能体 在那里工作 委派",
    "bc0b409d89ce086e": "测试版 工作流 workflow 持久 运行 自动化 步骤 计划 webhook 文件夹",
@@ -30299,7 +30819,7 @@ index 9ecf5059620fafe50545fdceaf484142ab30d161..556e8948c7442ae4aa7e78b9ea0291aa
    "4b2669dcdb7d3776": "工作流 历史 保留 删除 旧的 已跳过 运行 webhook workflow history retention skipped runs",
    "4a21cf825a2045b0": "测试版 tab 自动补全 预测 下一条消息 claude codex 幽灵文本",
    "fea2dc36585c4a20": "Simlock 设备主机（早期测试）",
-@@ -12100,6 +12279,7 @@
+@@ -12092,6 +12271,7 @@
    "2a50e229df85d553": "前进",
    "8aa6404c8018ea67": "T3 Code 首页",
    "8e9626aa27cb188a": "issue",
@@ -30307,7 +30827,7 @@ index 9ecf5059620fafe50545fdceaf484142ab30d161..556e8948c7442ae4aa7e78b9ea0291aa
    "9d2fc1003e82feb1": "用量",
    "20283eb1dd6119f9": "{count, plural, other {{count} 个附件}}",
    "ffedb03b620f97a9": "未发送的草稿",
-@@ -12113,6 +12293,51 @@
+@@ -12105,6 +12285,51 @@
    "27727bda79d97ffa": "只能将文件夹添加为项目",
    "eb9f51eb8bd8a43c": "将文件拖入会话即可添加附件。",
    "671a8b8ab44e83e2": "拖入文件夹以添加项目",
@@ -30359,7 +30879,7 @@ index 9ecf5059620fafe50545fdceaf484142ab30d161..556e8948c7442ae4aa7e78b9ea0291aa
    "3134603052b8f460": "，需要你处理",
    "18fc8976ddb6783d": "，失败",
    "10ae251c9435642b": "，已完成",
-@@ -12212,14 +12437,12 @@
+@@ -12204,14 +12429,12 @@
    "c1a9fe8e24876f1d": "{count, plural, other {{count} 个正在运行的会话将被中断。}}",
    "ecdf5f108ecc71d0": "{count, plural, other {{count} 个可在重启后恢复。}}",
    "0576c87870fb6389": "更新",
@@ -30375,7 +30895,7 @@ index 9ecf5059620fafe50545fdceaf484142ab30d161..556e8948c7442ae4aa7e78b9ea0291aa
    "fa8faa732a2688ef": "使用 {channel} 通道",
    "e65649675cb4cbaa": "已关闭",
    "a1e7c08d9ef315c7": "仍在加载",
-@@ -12236,6 +12459,7 @@
+@@ -12228,6 +12451,7 @@
    "3ac986d604a2ad62": "此应用无法切换：其服务器未连接，因此无法检查其数据库。",
    "3bbb6e9ade0cf7e1": "在那里运行 `{command}`",
    "e7194946af611278": "运行的是预览版",
@@ -30383,7 +30903,7 @@ index 9ecf5059620fafe50545fdceaf484142ab30d161..556e8948c7442ae4aa7e78b9ea0291aa
    "f5eac23351c99297": "需要在那台 Mac 上切换 Mac 应用",
    "d7444fbde9a80f04": "<1分钟",
    "09c1af20e9323765": "{seconds} 秒后重启",
-@@ -12263,7 +12487,6 @@
+@@ -12255,7 +12479,6 @@
    "798e0b640c8a677c": "更新 {providers, plural, other {{providers} 个提供方}}",
    "66985b1a22e981f8": "已更新 {providers, plural, other {{providers} 个提供方}}",
    "d13e6ed5f93fc0a0": "更新 {items}",
@@ -30391,7 +30911,7 @@ index 9ecf5059620fafe50545fdceaf484142ab30d161..556e8948c7442ae4aa7e78b9ea0291aa
    "82583b5a529f0ee4": "{machine}：{failure}",
    "19a7891b5f5274ae": "{minutes} 分钟后仍未恢复",
    "ffaa75d2db1e7cc1": "更新未生效",
-@@ -12589,9 +12812,14 @@
+@@ -12581,9 +12804,14 @@
    "dd7a1e58c2553933": "{duration} 后唤醒",
    "95cc952724dd7310": "即将唤醒",
    "3cc34921c0128593": "运行中",
@@ -30407,7 +30927,7 @@ index 9ecf5059620fafe50545fdceaf484142ab30d161..556e8948c7442ae4aa7e78b9ea0291aa
    "a41c8d758121ad81": "已休眠",
    "9db248b770096984": "已等待",
    "c76124517af28686": "已运行 {duration}",
-@@ -12626,6 +12854,46 @@
+@@ -12618,6 +12846,46 @@
    "8bffb377e2a6a7de": "其版本已不再注册",
    "f92d9132f7b85d1a": "正在加载步骤…",
    "6ebc59f64c761a49": "暂无内容。",
@@ -30454,7 +30974,7 @@ index 9ecf5059620fafe50545fdceaf484142ab30d161..556e8948c7442ae4aa7e78b9ea0291aa
    "a759dccd157d7dae": [
      "你的回答：",
      {
-@@ -12656,6 +12924,14 @@
+@@ -12648,6 +12916,14 @@
        "v": "v"
      }
    ],
@@ -30469,7 +30989,7 @@ index 9ecf5059620fafe50545fdceaf484142ab30d161..556e8948c7442ae4aa7e78b9ea0291aa
    "c98009be9a273b31": "打开运行",
    "c8eb9be36d4d51ad": [
      {
-@@ -12680,6 +12956,14 @@
+@@ -12672,6 +12948,14 @@
    ],
    "02dfe6c63fd0b8a1": "添加理由",
    "19abd94828a3bdbc": "先问问智能体",
@@ -30484,7 +31004,7 @@ index 9ecf5059620fafe50545fdceaf484142ab30d161..556e8948c7442ae4aa7e78b9ea0291aa
    "a18721fa8f328361": "等你处理",
    "bbf24e7920c1e86b": "运行中",
    "8d6e18d2ad832db6": "全部",
-@@ -12694,13 +12978,22 @@
+@@ -12686,13 +12970,22 @@
    "b6409289e0c9a4dd": "工作流",
    "035cb02ca1ae4952": "全部 {count} 个工作流",
    "8eeb9cb07d7c59e1": "问题类型",
@@ -30508,7 +31028,7 @@ index 9ecf5059620fafe50545fdceaf484142ab30d161..556e8948c7442ae4aa7e78b9ea0291aa
    "145e1f7503ba3b2c": [
      "此环境中没有该链接对应的运行。",
      " ",
-@@ -12727,15 +13020,6 @@
+@@ -12719,15 +13012,6 @@
        "c": "阅读指南"
      }
    ],
@@ -30524,7 +31044,7 @@ index 9ecf5059620fafe50545fdceaf484142ab30d161..556e8948c7442ae4aa7e78b9ea0291aa
    "5d8d278ff828102d": "全部工作流",
    "3b0f1659172107e4": "所有类型",
    "39459da07479f482": "智能体",
-@@ -12882,141 +13166,11 @@
+@@ -12874,141 +13158,11 @@
    "faa3bb26abb39c93": "审查导览生成失败",
    "b7df38b7d8792d78": "打开导览",
    "9e91e9a77b664e4e": "无法开始生成审查导览",
@@ -30666,11 +31186,10 @@ index 9ecf5059620fafe50545fdceaf484142ab30d161..556e8948c7442ae4aa7e78b9ea0291aa
    "800966eb58181745": "正在检查模型支持哪些语言…",
    "410dded6e21c280d": "暂存已满",
    "1af8d12ac21cb183": "暂存最多保存 {max} 条提示词。请恢复或删除一条以腾出空间；输入框保持不变。",
-@@ -13040,50 +13194,5 @@
-       "v": "v"
+@@ -13033,49 +13187,10 @@
      },
      " 项"
--  ],
+   ],
 -  "6be71663e706d0f6": "尝试 {count} 次后仍无法读取补丁更新的初始状态。",
 -  "b03aa2bf52a10a9d": "正在通过 T3 Patcher 更新…",
 -  "7b3a5c5948fc9952": "有可用更新",
@@ -30716,7 +31235,12 @@ index 9ecf5059620fafe50545fdceaf484142ab30d161..556e8948c7442ae4aa7e78b9ea0291aa
 -    }
 -  ],
 -  "9beaa3885c505fd1": "已添加，版本 {version}"
-+  ]
++  "d17c791b9c8bcc6c": "你删除了这些 picks：{title}",
++  "4095b28c11a6eac6": "你删除了这些 picks。",
++  "5b64ad372d386e02": "删除 picks“{title}”？",
++  "1d72becb90e6b463": "代理将这些 picks 标记为必需，因此它会停下来询问你下一步怎么做。",
++  "d57a365c7748d28c": "代理会收到通知，并在没有它们的情况下继续。",
++  "f87ef52b782bf4a8": "删除 picks"
  }
 diff --git a/apps/web/src/index.css b/apps/web/src/index.css
 index 7b7f83e80b2a701e7a3afa10f7b847a447967278..e7fb02dec99c735b8d4c09822669b0f91678ad92 100644
@@ -33885,14 +34409,14 @@ index 0000000000000000000000000000000000000000..43b2d35e57e8a858b692a682544aaea5
 +  return queue;
 +}
 diff --git a/packages/client-runtime/src/state/commandPermissions.test.ts b/packages/client-runtime/src/state/commandPermissions.test.ts
-index a3b1861ca035162c603a6358e594031627e41542..8c241d2ff86d06cee46f2a85b4fea830831b9dda 100644
+index a3b1861ca035162c603a6358e594031627e41542..106beb5a81bb05c03c8aa7ab0d309dc3a7ccef84 100644
 --- a/packages/client-runtime/src/state/commandPermissions.test.ts
 +++ b/packages/client-runtime/src/state/commandPermissions.test.ts
 @@ -579,6 +579,23 @@ it.effect("requires thread operation to answer a feedback card", () =>
    }),
  );
  
-+it.effect.each([WS_METHODS.picksAnswer, WS_METHODS.picksComplete])(
++it.effect.each([WS_METHODS.picksAnswer, WS_METHODS.picksComplete, WS_METHODS.picksDelete])(
 +  "requires operating threads for %s, since it wakes the asking agent",
 +  (method) =>
 +    Effect.gen(function* () {
@@ -33914,10 +34438,10 @@ index a3b1861ca035162c603a6358e594031627e41542..8c241d2ff86d06cee46f2a85b4fea830
      const registry = yield* setup;
 diff --git a/packages/client-runtime/src/state/picks.ts b/packages/client-runtime/src/state/picks.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..a9d7a97275cbcffb24c3bd221dfe4de83c9be9e0
+index 0000000000000000000000000000000000000000..fe28c419bfe61a3f9b920e35cdfaea1ada8807c0
 --- /dev/null
 +++ b/packages/client-runtime/src/state/picks.ts
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,69 @@
 +import { WS_METHODS } from "@t3tools/contracts";
 +import * as Effect from "effect/Effect";
 +import { Atom } from "effect/reactivity";
@@ -33971,19 +34495,34 @@ index 0000000000000000000000000000000000000000..a9d7a97275cbcffb24c3bd221dfe4de8
 +          registry.refresh(get({ environmentId, input }));
 +        }),
 +    }),
++    delete: createEnvironmentRpcCommand(runtime, {
++      label: "environment-data:picks:delete",
++      tag: WS_METHODS.picksDelete,
++      concurrency: {
++        mode: "singleFlight",
++        key: ({ environmentId, input }) =>
++          JSON.stringify([environmentId, input.threadId, input.batchId]),
++      },
++      onSuccess: ({ environmentId, input }, registry) =>
++        Effect.sync(() => {
++          registry.refresh(list({ environmentId, input: {} }));
++          registry.refresh(get({ environmentId, input }));
++        }),
++    }),
 +  };
 +}
 diff --git a/packages/contracts/src/clientRpcPermissions.ts b/packages/contracts/src/clientRpcPermissions.ts
-index 7d68cb5114c068035d8a83efbb55feff552ebc0a..f69e73b3e50bc0efb1284ba414db4cffdd0f15f3 100644
+index 7d68cb5114c068035d8a83efbb55feff552ebc0a..3942beb23dbe986350e69b5431d5934d8d0b38db 100644
 --- a/packages/contracts/src/clientRpcPermissions.ts
 +++ b/packages/contracts/src/clientRpcPermissions.ts
-@@ -105,6 +105,9 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
+@@ -105,6 +105,10 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
    [WS_METHODS.peerLinksPairLink]: AuthAccessWriteScope,
    // Send stores and sends a report from a thread's turn: the bar of running that thread.
    [WS_METHODS.agentFeedbackAnswerRequest]: AuthOrchestrationOperateScope,
 +  // Answering wakes the asking agent, as a message to its thread does.
 +  [WS_METHODS.picksAnswer]: AuthOrchestrationOperateScope,
 +  [WS_METHODS.picksComplete]: AuthOrchestrationOperateScope,
++  [WS_METHODS.picksDelete]: AuthOrchestrationOperateScope,
  } as const;
  export type ClientGuardedRpcTag = keyof typeof CLIENT_GUARDED_RPC_SCOPES;
  
@@ -34000,7 +34539,7 @@ index 58863aaebd5e5ff780602231e6c996695899d643..b96b6ed8d164e651fc41fa4447414c93
  export * from "./threadPullRequest.ts";
  export * from "./threadSearch.ts";
 diff --git a/packages/contracts/src/orchestrationV2.ts b/packages/contracts/src/orchestrationV2.ts
-index ded60ba899b37e849112706a394e761dba35a9f0..5cbabe831b14980083b1130899bcf8e680eb2c50 100644
+index ded60ba899b37e849112706a394e761dba35a9f0..3a03a893f927bcfce8deb089ee7cbad264662489 100644
 --- a/packages/contracts/src/orchestrationV2.ts
 +++ b/packages/contracts/src/orchestrationV2.ts
 @@ -52,6 +52,7 @@ import { ChatAttachment } from "./chatAttachment.ts";
@@ -34011,7 +34550,7 @@ index ded60ba899b37e849112706a394e761dba35a9f0..5cbabe831b14980083b1130899bcf8e6
  import {
    OrchestrationSearchThreadsInput,
    OrchestrationSearchThreadsResult,
-@@ -1911,6 +1912,20 @@ const OrchestrationV2FeedbackRequestFields = {
+@@ -1911,6 +1912,22 @@ const OrchestrationV2FeedbackRequestFields = {
    feedbackStatus: AgentFeedbackRequestStatus,
  } as const;
  
@@ -34022,6 +34561,8 @@ index ded60ba899b37e849112706a394e761dba35a9f0..5cbabe831b14980083b1130899bcf8e6
 +const OrchestrationV2PickRequestFields = {
 +  type: Schema.Literal("pick_request"),
 +  allowTie: Schema.Boolean,
++  /** The agent can't go on without the answers. Missing on batches recorded before it existed. */
++  required: Schema.optionalKey(Schema.Boolean),
 +  pickStatus: PickRequestStatus,
 +  questionCount: PositiveInt,
 +  answeredCount: NonNegativeInt,
@@ -34032,7 +34573,7 @@ index ded60ba899b37e849112706a394e761dba35a9f0..5cbabe831b14980083b1130899bcf8e6
  export const OrchestrationV2TurnItem = Schema.Union([
    Schema.Struct({
      ...OrchestrationV2TurnItemBaseFields,
-@@ -2122,6 +2137,10 @@ export const OrchestrationV2TurnItem = Schema.Union([
+@@ -2122,6 +2139,10 @@ export const OrchestrationV2TurnItem = Schema.Union([
      ...OrchestrationV2TurnItemBaseFields,
      ...OrchestrationV2FeedbackRequestFields,
    }),
@@ -34043,7 +34584,7 @@ index ded60ba899b37e849112706a394e761dba35a9f0..5cbabe831b14980083b1130899bcf8e6
    Schema.Struct({
      ...OrchestrationV2TurnItemBaseFields,
      type: Schema.Literal("subagent"),
-@@ -3020,6 +3039,10 @@ export const OrchestrationV2TurnItemJson = Schema.Union([
+@@ -3020,6 +3041,10 @@ export const OrchestrationV2TurnItemJson = Schema.Union([
      ...OrchestrationV2TurnItemJsonBaseFields,
      ...OrchestrationV2FeedbackRequestFields,
    }),
@@ -34054,7 +34595,7 @@ index ded60ba899b37e849112706a394e761dba35a9f0..5cbabe831b14980083b1130899bcf8e6
    Schema.Struct({
      ...OrchestrationV2TurnItemJsonBaseFields,
      type: Schema.Literal("subagent"),
-@@ -4102,6 +4125,35 @@ const OrchestrationV2InternalCommand = Schema.Union([
+@@ -4102,6 +4127,44 @@ const OrchestrationV2InternalCommand = Schema.Union([
        }),
      ),
    }),
@@ -34068,6 +34609,7 @@ index ded60ba899b37e849112706a394e761dba35a9f0..5cbabe831b14980083b1130899bcf8e6
 +    turnItemId: TurnItemId,
 +    title: TrimmedNonEmptyString,
 +    allowTie: Schema.Boolean,
++    required: Schema.Boolean,
 +    questions: Schema.Array(PickStoredQuestion),
 +  }),
 +  /** Saves one answer; nothing wakes until the batch is completed. */
@@ -34087,15 +34629,23 @@ index ded60ba899b37e849112706a394e761dba35a9f0..5cbabe831b14980083b1130899bcf8e6
 +    turnItemId: TurnItemId,
 +    messageId: MessageId,
 +  }),
++  /** Closes an open batch the owner deleted unanswered, and tells its agent so. */
++  Schema.Struct({
++    type: Schema.Literal("pick_request.delete"),
++    commandId: CommandId,
++    threadId: ThreadId,
++    turnItemId: TurnItemId,
++    messageId: MessageId,
++  }),
  ]);
  export type OrchestrationV2InternalCommand = typeof OrchestrationV2InternalCommand.Type;
  
 diff --git a/packages/contracts/src/picks.ts b/packages/contracts/src/picks.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..29d23fe7739c529a4e022fdbd283b0909d41aefd
+index 0000000000000000000000000000000000000000..9c8957fbaa761f3f602c666e920769aaa1b5c8c4
 --- /dev/null
 +++ b/packages/contracts/src/picks.ts
-@@ -0,0 +1,225 @@
+@@ -0,0 +1,235 @@
 +import * as Schema from "effect/Schema";
 +
 +import {
@@ -34131,7 +34681,8 @@ index 0000000000000000000000000000000000000000..29d23fe7739c529a4e022fdbd283b090
 +export const PickTextFormat = Schema.Literals(["markdown", "plain"]);
 +export type PickTextFormat = typeof PickTextFormat.Type;
 +
-+export const PickRequestStatus = Schema.Literals(["pending", "answered", "cancelled"]);
++/** `deleted`: the owner deleted the batch from the inbox instead of answering it. */
++export const PickRequestStatus = Schema.Literals(["pending", "answered", "cancelled", "deleted"]);
 +export type PickRequestStatus = typeof PickRequestStatus.Type;
 +
 +export const PicksRequestInput = Schema.Struct({
@@ -34175,6 +34726,12 @@ index 0000000000000000000000000000000000000000..29d23fe7739c529a4e022fdbd283b090
 +  ).check(Schema.isMinLength(1), Schema.isMaxLength(PICKS_MAX_QUESTIONS)),
 +  allowTie: Schema.optionalKey(
 +    Schema.Boolean.annotate({ description: 'Offer "Can\'t tell". Default true.' }),
++  ),
++  required: Schema.optionalKey(
++    Schema.Boolean.annotate({
++      description:
++        "You can't go on without these answers. If the user deletes the batch, you're told to ask them what next instead of continuing. Default false.",
++    }),
 +  ),
 +  clientRequestId: Schema.optionalKey(
 +    PickText(256).annotate({
@@ -34238,6 +34795,8 @@ index 0000000000000000000000000000000000000000..29d23fe7739c529a4e022fdbd283b090
 +  batchId: TurnItemId,
 +  title: Schema.String,
 +  threadTitle: Schema.String,
++  /** The agent can't go on without the answers, so deleting the batch has it ask what next. */
++  required: Schema.Boolean,
 +  /** The first question's prompt, so the inbox row says what the batch asks. */
 +  firstPrompt: Schema.String,
 +  questionCount: PositiveInt,
@@ -34257,6 +34816,7 @@ index 0000000000000000000000000000000000000000..29d23fe7739c529a4e022fdbd283b090
 +  title: Schema.String,
 +  threadTitle: Schema.String,
 +  allowTie: Schema.Boolean,
++  required: Schema.Boolean,
 +  status: PickRequestStatus,
 +  questions: Schema.Array(
 +    Schema.Struct({
@@ -34322,7 +34882,7 @@ index 0000000000000000000000000000000000000000..29d23fe7739c529a4e022fdbd283b090
 +  }
 +}
 diff --git a/packages/contracts/src/rpc.ts b/packages/contracts/src/rpc.ts
-index f99279b911a14d7705581b1feeb264678fc15512..05878ad92dd6b71bb5dccb1f4e5cd088c3f56f98 100644
+index f99279b911a14d7705581b1feeb264678fc15512..9126ea03e244dec365a2a076de4ad3412ed34c35 100644
 --- a/packages/contracts/src/rpc.ts
 +++ b/packages/contracts/src/rpc.ts
 @@ -41,6 +41,13 @@ import {
@@ -34339,7 +34899,7 @@ index f99279b911a14d7705581b1feeb264678fc15512..05878ad92dd6b71bb5dccb1f4e5cd088
  import * as Schema from "effect/Schema";
  import * as Rpc from "effect/rpc/Rpc";
  import * as RpcGroup from "effect/rpc/RpcGroup";
-@@ -614,6 +621,10 @@ export const WS_METHODS = {
+@@ -614,6 +621,11 @@ export const WS_METHODS = {
    peerLinksThreadItem: "peerLinks.threadItem",
    peerLinksPairClient: "peerLinks.pairClient",
    peerLinksPairLink: "peerLinks.pairLink",
@@ -34347,10 +34907,11 @@ index f99279b911a14d7705581b1feeb264678fc15512..05878ad92dd6b71bb5dccb1f4e5cd088
 +  picksGet: "picks.get",
 +  picksAnswer: "picks.answer",
 +  picksComplete: "picks.complete",
++  picksDelete: "picks.delete",
    serverGetSettings: "server.getSettings",
    serverUpdateSettings: "server.updateSettings",
    serverDiscoverSourceControl: "server.discoverSourceControl",
-@@ -1034,6 +1045,28 @@ const WsPeerLinksAnswerRequestRpc = Rpc.make(WS_METHODS.peerLinksAnswerRequest,
+@@ -1034,6 +1046,33 @@ const WsPeerLinksAnswerRequestRpc = Rpc.make(WS_METHODS.peerLinksAnswerRequest,
    error: Schema.Union([PeerLinkRequestError, EnvironmentAuthorizationError]),
  });
  
@@ -34376,10 +34937,15 @@ index f99279b911a14d7705581b1feeb264678fc15512..05878ad92dd6b71bb5dccb1f4e5cd088
 +  error: Schema.Union([PicksError, EnvironmentAuthorizationError]),
 +});
 +
++const WsPicksDeleteRpc = Rpc.make(WS_METHODS.picksDelete, {
++  payload: PicksBatchInput,
++  error: Schema.Union([PicksError, EnvironmentAuthorizationError]),
++});
++
  // No in-tree caller; installed Swift TestFlight builds still request it.
  const WsServerGetSettingsRpc = Rpc.make(WS_METHODS.serverGetSettings, {
    payload: Schema.Struct({}),
-@@ -2553,6 +2586,10 @@ export const WsRpcGroup = RpcGroup.make(
+@@ -2553,6 +2592,11 @@ export const WsRpcGroup = RpcGroup.make(
    WsPeerLinksThreadItemRpc,
    WsPeerLinksPairClientRpc,
    WsPeerLinksPairLinkRpc,
@@ -34387,22 +34953,29 @@ index f99279b911a14d7705581b1feeb264678fc15512..05878ad92dd6b71bb5dccb1f4e5cd088
 +  WsPicksGetRpc,
 +  WsPicksAnswerRpc,
 +  WsPicksCompleteRpc,
++  WsPicksDeleteRpc,
    WsServerDiscoverSourceControlRpc,
    WsServerCheckSecretSourceRpc,
    WsServerSearchAcpRegistryRpc,
 diff --git a/patcher/journeys/fixtures/picks-agent.mjs b/patcher/journeys/fixtures/picks-agent.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..d1eb7831753f7c92002a9fbef79b78157fb20580
+index 0000000000000000000000000000000000000000..18fb8ad02dccfc531104ffcfc936f74571508cee
 --- /dev/null
 +++ b/patcher/journeys/fixtures/picks-agent.mjs
-@@ -0,0 +1,170 @@
+@@ -0,0 +1,183 @@
 +// A minimal ACP agent for the picks journey. Its first turn asks for two batches of picks through
 +// the T3 MCP server the session was given (the real /mcp endpoint, with this thread's credential);
-+// a later turn that brings the answers replies that it read them. It speaks ACP on stdio.
++// a later turn that brings the answers replies that it read them, and one that says a batch was
++// deleted replies with what it does next. It speaks ACP on stdio.
 +import * as NodeCrypto from "node:crypto";
 +import * as NodeReadline from "node:readline";
 +
-+import { FRAME_PICKS_BATCH, PICKS_BATCH, PICKS_REPLY } from "./picks-batch.mjs";
++import {
++  FRAME_PICKS_BATCH,
++  PICKS_BATCH,
++  PICKS_DELETED_REPLY,
++  PICKS_REPLY,
++} from "./picks-batch.mjs";
 +
 +const send = (message) =>
 +  process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
@@ -34500,6 +35073,13 @@ index 0000000000000000000000000000000000000000..d1eb7831753f7c92002a9fbef79b7815
 +      (answer) => `${answer.questionId}=${answer.choice}${answer.note ? ` (${answer.note})` : ""}`,
 +    );
 +    say(`${PICKS_REPLY} ${answers.join(", ")}.`);
++  } else if (text.includes("deleted the picks")) {
++    const json = JSON.parse(text.slice(text.indexOf("```json") + 7, text.lastIndexOf("```")));
++    say(
++      `${PICKS_DELETED_REPLY} "${json.title}" (${json.status}, required=${json.required}): ${
++        json.required ? "what should I do next?" : "continuing without them."
++      }`,
++    );
 +  } else if (session.target === undefined) {
 +    say("No T3 MCP server was given to this session.");
 +  } else {
@@ -34568,10 +35148,10 @@ index 0000000000000000000000000000000000000000..d1eb7831753f7c92002a9fbef79b7815
 +});
 diff --git a/patcher/journeys/fixtures/picks-batch.mjs b/patcher/journeys/fixtures/picks-batch.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..3a56f4907e97042b1e18982193f4570e195d4881
+index 0000000000000000000000000000000000000000..b787413aaafcd5a11de7d49a6ff0cc645339ad7f
 --- /dev/null
 +++ b/patcher/journeys/fixtures/picks-batch.mjs
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,88 @@
 +// The batches the picks journey's agent asks for, and what it says once it has the answers.
 +import * as NodePath from "node:path";
 +
@@ -34580,6 +35160,7 @@ index 0000000000000000000000000000000000000000..3a56f4907e97042b1e18982193f4570e
 +export const PICKS_TITLE = "Journey picks";
 +export const FRAME_PICKS_TITLE = "Frame picks";
 +export const PICKS_REPLY = "Thanks, I read the picks:";
++export const PICKS_DELETED_REPLY = "You deleted the picks";
 +
 +/** The batch the journey answers and sends: default sizes for 2 and 4 options, video, and Markdown text. */
 +export const PICKS_BATCH = {
@@ -34629,10 +35210,14 @@ index 0000000000000000000000000000000000000000..3a56f4907e97042b1e18982193f4570e
 +  ],
 +};
 +
-+/** The batch the journey answers and leaves unsent: an exact box too wide to show side by side. */
++/**
++ * The batch the journey answers, leaves unsent and then deletes: an exact box too wide to show
++ * side by side. The agent can't go on without it, so deleting it has the agent ask what next.
++ */
 +export const FRAME_PICKS_BATCH = {
 +  title: FRAME_PICKS_TITLE,
 +  clientRequestId: "journey-frame-picks",
++  required: true,
 +  questions: [
 +    {
 +      id: "frame",
@@ -35647,20 +36232,25 @@ HcmV?d00001
 
 diff --git a/patcher/journeys/picks.mjs b/patcher/journeys/picks.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..6d553174feea242fa20fe912677d899d30e8a91e
+index 0000000000000000000000000000000000000000..8c54de4fa112f1fe72f4b7be81f043923fc01ef6
 --- /dev/null
 +++ b/patcher/journeys/picks.mjs
-@@ -0,0 +1,272 @@
-+// Journey: an agent (fixtures/picks-agent.mjs, a provider in the journey's own T3 home) asks for two
-+// batches of picks over the real MCP endpoint; the user answers one and leaves it unsent, answers
-+// and sends the other with the keyboard, and the asking thread wakes with every answer.
+@@ -0,0 +1,314 @@
++// Journey: an agent (fixtures/picks-agent.mjs) asks for two batches of picks over the real MCP
++// endpoint; the user leaves one unsent, sends the other, and the thread wakes with every answer.
++// Then the user deletes the unsent, required batch, and the agent is told to ask what next.
 +//   T3_PATCHER_APP=<built .app> T3_PATCHER_EVIDENCE=<dir> node patcher/journeys/picks.mjs
 +import * as NodeChildProcess from "node:child_process";
 +import * as NodeFS from "node:fs";
 +import * as NodeOS from "node:os";
 +import * as NodePath from "node:path";
 +
-+import { FRAME_PICKS_TITLE, PICKS_REPLY, PICKS_TITLE } from "./fixtures/picks-batch.mjs";
++import {
++  FRAME_PICKS_TITLE,
++  PICKS_DELETED_REPLY,
++  PICKS_REPLY,
++  PICKS_TITLE,
++} from "./fixtures/picks-batch.mjs";
 +import { FIXTURE_DB, STEP_TIMEOUT_MS, journey, journeyCliEnv, serverBinPath } from "./support.mjs";
 +
 +const repoRoot = NodePath.resolve(import.meta.dirname, "../..");
@@ -35912,6 +36502,43 @@ index 0000000000000000000000000000000000000000..6d553174feea242fa20fe912677d899d
 +      await answers.getByText("both loop cleanly").waitFor({ timeout: STEP_TIMEOUT_MS });
 +      await answers.getByText("Can't tell").waitFor({ timeout: STEP_TIMEOUT_MS });
 +      console.log(await screenshot("picks-woken-thread"));
++
++      step("deleting the unsent frame batch from the inbox");
++      await page.getByRole("button", { name: "Picks, 1 waiting" }).click();
++      await page.getByTestId("picks-list").waitFor({ timeout: STEP_TIMEOUT_MS });
++      await row(FRAME_PICKS_TITLE).getByText("Not sent").waitFor({ timeout: STEP_TIMEOUT_MS });
++      await row(FRAME_PICKS_TITLE).getByTestId("picks-row-delete").click();
++      const confirm = page.getByRole("alertdialog");
++      await confirm
++        .getByText(`Delete the picks "${FRAME_PICKS_TITLE}"?`)
++        .waitFor({ timeout: STEP_TIMEOUT_MS });
++      await confirm
++        .getByText(
++          "The agent marked these picks required, so it will stop and ask you what to do next.",
++        )
++        .waitFor({ timeout: STEP_TIMEOUT_MS });
++      await settled();
++      console.log(await screenshot("picks-delete-confirm"));
++      await confirm.getByRole("button", { name: "Confirm" }).click();
++      await page.getByText("No picks waiting").waitFor({ timeout: STEP_TIMEOUT_MS });
++      console.log(await screenshot("picks-inbox-empty"));
++
++      step(
++        "going back to the thread: the deleted card, the notice, and the agent asking what next",
++      );
++      await page.goBack();
++      await page
++        .getByText(`You deleted the picks: ${FRAME_PICKS_TITLE}`)
++        .waitFor({ timeout: STEP_TIMEOUT_MS });
++      await page
++        .getByText(`Picks deleted: ${FRAME_PICKS_TITLE}`)
++        .waitFor({ timeout: STEP_TIMEOUT_MS });
++      await page
++        .getByText(
++          `${PICKS_DELETED_REPLY} "${FRAME_PICKS_TITLE}" (deleted, required=true): what should I do next?`,
++        )
++        .waitFor({ timeout: STEP_TIMEOUT_MS });
++      console.log(await screenshot("picks-deleted-thread"));
 +    },
 +    { seed: false, env: { T3CODE_HOME: t3Home } },
 +  );
