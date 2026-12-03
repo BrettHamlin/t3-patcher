@@ -321,10 +321,10 @@ index 9e10380295de25ab421ecd69fe7eb93e0a348c24..5aba73d1db0e10d83d7c5af8b53bbc23
    }),
  })
 diff --git a/apps/server/vite.config.ts b/apps/server/vite.config.ts
-index 2fd852304dec5925f046630f422e46157d56126c..e5960362fbd9199c2de7c0accfd4e6eac7fe9888 100644
+index 2bec8830d86c51b2fff6883b2e8d232741fa8800..12d58a2e00841dd3be46ffcda8e7ebeb9dcab5f6 100644
 --- a/apps/server/vite.config.ts
 +++ b/apps/server/vite.config.ts
-@@ -177,6 +177,7 @@ export default mergeConfig(
+@@ -168,6 +168,7 @@ export default mergeConfig(
          __T3CODE_BUILD_RELAY_CLIENT_OTLP_TRACES_TOKEN__: JSON.stringify(
            repoEnv.T3CODE_RELAY_CLIENT_OTLP_TRACES_TOKEN?.trim() ?? "",
          ),
@@ -1215,10 +1215,10 @@ index 0000000000000000000000000000000000000000..016fc2a982827c7286be247f5d8cc885
 +  };
 +}
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index ae73fa39e07d3e0bf8ee479cee33ce907795d7a1..be7d69f6cc4cdccd15730c63c74525634d4a8658 100644
+index ebebb8d288b1f801ca9db4addc7720f739052541..71717b635388bb71e51e72ca37923706dfd862ae 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
-@@ -9202,6 +9202,14 @@
+@@ -9049,6 +9049,14 @@
    "d1781a918f8a11cf": "Agenten auf diesem Computer ausführen. Ausschalten, um T3 Code nur mit Remote-Umgebungen zu nutzen.",
    "e1391d08740f38f0": "Ausgeschaltet. Agenten laufen nur in Remote-Umgebungen.",
    "1bb6eb8f0604ec00": "Lokale Umgebung",
@@ -1234,10 +1234,10 @@ index ae73fa39e07d3e0bf8ee479cee33ce907795d7a1..be7d69f6cc4cdccd15730c63c7452563
    "4ced358c0a88e181": "Lokale Umgebung einschalten?",
    "2bb64ad2007e3c6a": "T3 Code startet neu, ohne einen Server auf diesem Computer auszuführen. Hier laufende Agenten und Terminals werden beendet, und andere Geräte können sich nicht mehr mit diesem Computer verbinden. Deine Projekte, dein Verlauf und deine Remote-Umgebungen sind nicht betroffen.",
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index 7f45c4c2318fc775af3381a2787cb5dffd27f8ab..6f1f407a5353db3fe562d26b4d7357a2dd23f704 100644
+index f07c9c1f0d6da89c18783f24078c82d9251f67a2..13ad1e91106e661ee8921f5d18021fd24c9653a2 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
-@@ -9210,6 +9210,14 @@
+@@ -9057,6 +9057,14 @@
    "d1781a918f8a11cf": "Run agents on this computer. Turn off to use T3 Code only with remote environments.",
    "e1391d08740f38f0": "Turned off. Agents only run in remote environments.",
    "1bb6eb8f0604ec00": "Local environment",
@@ -1253,10 +1253,10 @@ index 7f45c4c2318fc775af3381a2787cb5dffd27f8ab..6f1f407a5353db3fe562d26b4d7357a2
    "4ced358c0a88e181": "Turn on local environment?",
    "2bb64ad2007e3c6a": "T3 Code will restart without running a server on this computer. Any agents and terminals running here will stop, and other devices will no longer be able to connect to this computer. Your projects, history, and remote environments are unaffected.",
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index b412dd8019ca581eb920e5a416ef6f55351f3cd3..39e25e5d617444084a495c743df727450ad5339a 100644
+index 51ad556830c87183b8295e6b880869ba6069912f..191e9c15a3b265a89a659f8e79352369a6c41cce 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
-@@ -9200,6 +9200,14 @@
+@@ -9047,6 +9047,14 @@
    "d1781a918f8a11cf": "Ejecuta agentes en este equipo. Desactívalo para usar T3 Code solo con entornos remotos.",
    "e1391d08740f38f0": "Desactivado. Los agentes solo se ejecutan en entornos remotos.",
    "1bb6eb8f0604ec00": "Entorno local",
@@ -1272,10 +1272,10 @@ index b412dd8019ca581eb920e5a416ef6f55351f3cd3..39e25e5d617444084a495c743df72745
    "4ced358c0a88e181": "¿Activar el entorno local?",
    "2bb64ad2007e3c6a": "T3 Code se reiniciará sin ejecutar un servidor en este equipo. Se detendrán los agentes y terminales que se ejecuten aquí, y otros dispositivos ya no podrán conectarse a este equipo. Tus proyectos, el historial y los entornos remotos no se ven afectados.",
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index 79a195da392d7891374a7d139b2a0ed946798016..b2843657724e338c7a6d818fb116b164fb490046 100644
+index 7cb78bf164b121d4df7193840a118430fb73bddd..f080390c5e16f5937d7d5aae00107f93499b35ea 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
-@@ -9202,6 +9202,14 @@
+@@ -9049,6 +9049,14 @@
    "d1781a918f8a11cf": "Exécute des agents sur cet ordinateur. Désactivez l’option pour utiliser T3 Code uniquement avec des environnements distants.",
    "e1391d08740f38f0": "Désactivé. Les agents ne s’exécutent que dans des environnements distants.",
    "1bb6eb8f0604ec00": "Environnement local",
@@ -1291,10 +1291,10 @@ index 79a195da392d7891374a7d139b2a0ed946798016..b2843657724e338c7a6d818fb116b164
    "4ced358c0a88e181": "Activer l’environnement local ?",
    "2bb64ad2007e3c6a": "T3 Code va redémarrer sans exécuter de serveur sur cet ordinateur. Les agents et terminaux en cours ici s’arrêteront, et les autres appareils ne pourront plus se connecter à cet ordinateur. Vos projets, votre historique et vos environnements distants ne sont pas affectés.",
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index 6bbe3d0ddcf0aadad812f3f1845ebccf35e57007..381a5cdd5e1b4c0d27ea4101295805f74dd3c70a 100644
+index ba87bfdead1ad49bdd110f97af7cdd4fc039c4e4..b75c1eb63861ee052211b5ccfbe11ba9706489c1 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
-@@ -9157,6 +9157,14 @@
+@@ -9004,6 +9004,14 @@
    "d1781a918f8a11cf": "このコンピューターでエージェントを実行します。オフにすると、T3 Code はリモート環境でのみ使用します。",
    "e1391d08740f38f0": "オフになっています。エージェントはリモート環境でのみ実行されます。",
    "1bb6eb8f0604ec00": "ローカル環境",
@@ -1310,10 +1310,10 @@ index 6bbe3d0ddcf0aadad812f3f1845ebccf35e57007..381a5cdd5e1b4c0d27ea4101295805f7
    "4ced358c0a88e181": "ローカル環境をオンにしますか？",
    "2bb64ad2007e3c6a": "T3 Code はこのコンピューターでサーバーを実行せずに再起動します。ここで実行中のエージェントとターミナルは停止し、他のデバイスはこのコンピューターに接続できなくなります。プロジェクト、履歴、リモート環境には影響しません。",
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index ba50a84746350ee381b4441274127323fbdb2308..8e911de8bdd51efc7a950260bbf1b6b13503a6dc 100644
+index 99a605a50ae9239d8fec8435d6154b0521a681cb..3f31195356f8cb095d5c67152f8bb9beb5349e54 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
-@@ -9160,6 +9160,14 @@
+@@ -9007,6 +9007,14 @@
    "d1781a918f8a11cf": "이 컴퓨터에서 에이전트를 실행합니다. 끄면 원격 환경에서만 T3 Code를 사용합니다.",
    "e1391d08740f38f0": "꺼져 있습니다. 에이전트는 원격 환경에서만 실행됩니다.",
    "1bb6eb8f0604ec00": "로컬 환경",
@@ -1329,10 +1329,10 @@ index ba50a84746350ee381b4441274127323fbdb2308..8e911de8bdd51efc7a950260bbf1b6b1
    "4ced358c0a88e181": "로컬 환경을 켤까요?",
    "2bb64ad2007e3c6a": "T3 Code가 이 컴퓨터에서 서버를 실행하지 않은 상태로 다시 시작됩니다. 여기서 실행 중인 에이전트와 터미널은 중지되고, 다른 기기는 더 이상 이 컴퓨터에 연결할 수 없습니다. 프로젝트, 기록, 원격 환경에는 영향이 없습니다.",
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index fa5021aed42fecc2d74bb49bc6590aa3a54c7298..5e63141b0928d1e9010658665663bd653b874265 100644
+index 4b25fae6328b0e0caf88ebd89f877df58eab288b..3d43b615c9e07dcf7ef6d38642841fcb46cd23b4 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
-@@ -9201,6 +9201,14 @@
+@@ -9048,6 +9048,14 @@
    "d1781a918f8a11cf": "Executa agentes neste computador. Desative para usar o T3 Code só com ambientes remotos.",
    "e1391d08740f38f0": "Desativado. Os agentes só rodam em ambientes remotos.",
    "1bb6eb8f0604ec00": "Ambiente local",
@@ -1348,10 +1348,10 @@ index fa5021aed42fecc2d74bb49bc6590aa3a54c7298..5e63141b0928d1e9010658665663bd65
    "4ced358c0a88e181": "Ativar o ambiente local?",
    "2bb64ad2007e3c6a": "O T3 Code vai reiniciar sem executar um servidor neste computador. Agentes e terminais em execução aqui vão parar, e outros dispositivos não poderão mais se conectar a este computador. Seus projetos, histórico e ambientes remotos não são afetados.",
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index e5e30b0b05456e56ae098024d9b155fc6b4cd73a..bdc3aec7f3124b69d143b57fef199c597d8d736d 100644
+index 20cdd8617f61ba05b169155ca204d84fce36b5c6..5737e00024c951b479c31035f223e8e36a7a669d 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
-@@ -9202,6 +9202,14 @@
+@@ -9049,6 +9049,14 @@
    "d1781a918f8a11cf": "Запускать агентов на этом компьютере. Выключите, чтобы использовать T3 Code только с удалёнными окружениями.",
    "e1391d08740f38f0": "Выключено. Агенты работают только в удалённых окружениях.",
    "1bb6eb8f0604ec00": "Локальное окружение",
@@ -1367,10 +1367,10 @@ index e5e30b0b05456e56ae098024d9b155fc6b4cd73a..bdc3aec7f3124b69d143b57fef199c59
    "4ced358c0a88e181": "Включить локальное окружение?",
    "2bb64ad2007e3c6a": "T3 Code перезапустится без сервера на этом компьютере. Все агенты и терминалы, запущенные здесь, остановятся, а другие устройства больше не смогут подключаться к этому компьютеру. Ваши проекты, история и удалённые окружения не затрагиваются.",
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index de2909f749581c3c8f95a154e8b1dd37539ec0ee..d8785ff2908ddedb0b0116177a26e2d59f042053 100644
+index dec8130de522acd420e5084593075c519002eec3..75a0b4d43e1e15c4ed5c6cdea0e8dd2b84e19d31 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
-@@ -9208,6 +9208,14 @@
+@@ -9055,6 +9055,14 @@
    "d1781a918f8a11cf": "Kör agenter på den här datorn. Stäng av för att bara använda T3 Code med fjärrmiljöer.",
    "e1391d08740f38f0": "Avstängd. Agenter körs bara i fjärrmiljöer.",
    "1bb6eb8f0604ec00": "Lokal miljö",
@@ -1386,10 +1386,10 @@ index de2909f749581c3c8f95a154e8b1dd37539ec0ee..d8785ff2908ddedb0b0116177a26e2d5
    "4ced358c0a88e181": "Aktivera den lokala miljön?",
    "2bb64ad2007e3c6a": "T3 Code startar om utan att köra en server på den här datorn. Agenter och terminaler som körs här stoppas, och andra enheter kan inte längre ansluta till den här datorn. Dina projekt, din historik och dina fjärrmiljöer påverkas inte.",
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index 0ce1cd3da985c34cd3125040108d2f5ed5121d9f..00fc451562792c9a0f026d92b9c32486e3502b9b 100644
+index bb54babd6289397d32f2f9ded9805013049a8423..2f6fd725ebd4b249e764d8c6fc8e6f8d05a50a37 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
-@@ -9217,6 +9217,14 @@
+@@ -9064,6 +9064,14 @@
    "d1781a918f8a11cf": "在本机上运行智能体。关闭后，T3 Code 将仅使用远程环境。",
    "e1391d08740f38f0": "已关闭。智能体仅在远程环境中运行。",
    "1bb6eb8f0604ec00": "本地环境",
@@ -1467,15 +1467,16 @@ index b07eeb04f5bb7ccbc2231a08bfe69bd6c7da80d4..beaf66c555d35e1d857ab51c1d8eebe4
  export type ExecutionEnvironmentDescriptor = typeof ExecutionEnvironmentDescriptor.Type;
 diff --git a/patcher/journeys/environment-patches.mjs b/patcher/journeys/environment-patches.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..f693884b902864a6075f73be4143c562d62859d4
+index 0000000000000000000000000000000000000000..53ea5648885b186ee12745574933dbafe8e11025
 --- /dev/null
 +++ b/patcher/journeys/environment-patches.mjs
-@@ -0,0 +1,287 @@
+@@ -0,0 +1,368 @@
 +// Journey: Settings → Environments shows each environment's version (even when matching the client)
 +// and installed patches with their version and included features in both Map view and List view,
 +// preserving disclosure state across Map ↔ List switches.
 +//   T3_PATCHER_APP=<built .app> T3_PATCHER_EVIDENCE=<dir> node patcher/journeys/environment-patches.mjs
 +import * as NodeChildProcess from "node:child_process";
++import * as NodeCrypto from "node:crypto";
 +import * as NodeFS from "node:fs";
 +import * as NodeOS from "node:os";
 +import * as NodePath from "node:path";
@@ -1547,6 +1548,7 @@ index 0000000000000000000000000000000000000000..f693884b902864a6075f73be4143c562
 +);
 +
 +const remotePort = await freePort();
++const remoteLaunchId = NodeCrypto.randomUUID();
 +const remoteLog = NodePath.join(root, "remote-server.log");
 +const remoteOut = NodeFS.openSync(remoteLog, "a");
 +const remoteServer = NodeChildProcess.spawn(
@@ -1571,18 +1573,97 @@ index 0000000000000000000000000000000000000000..f693884b902864a6075f73be4143c562
 +      T3CODE_HOME: remoteHome,
 +      T3CODE_ENVIRONMENT_LABEL: "Archduke Avacado Odyssey",
 +      T3CODE_TELEMETRY_ENABLED: "false",
++      BSTACK_LAUNCH_ID: remoteLaunchId,
 +    },
++    detached: true,
 +    stdio: ["ignore", remoteOut, remoteOut],
 +  },
 +);
++
++function liveTaggedPids(launchId) {
++  const tag = `BSTACK_LAUNCH_ID=${launchId}`;
++  const pids = [];
++  if (NodeFS.existsSync("/proc")) {
++    for (const name of NodeFS.readdirSync("/proc")) {
++      if (!/^\d+$/.test(name)) continue;
++      const pid = Number.parseInt(name, 10);
++      if (pid <= 1 || pid === process.pid) continue;
++      try {
++        const entries = NodeFS.readFileSync(`/proc/${pid}/environ`, "utf8").split("\0");
++        if (entries.includes(tag)) pids.push(pid);
++      } catch {}
++    }
++  } else if (process.getuid !== undefined && NodeFS.existsSync("/bin/ps")) {
++    const res = NodeChildProcess.spawnSync(
++      "/bin/ps",
++      ["-E", "-u", String(process.getuid()), "-ww", "-o", "pid=,command="],
++      { encoding: "utf8" },
++    );
++    for (const line of (res.stdout ?? "").split("\n")) {
++      const trimmed = line.trim();
++      const space = trimmed.indexOf(" ");
++      if (space <= 0) continue;
++      const pid = Number.parseInt(trimmed.slice(0, space), 10);
++      const rest = trimmed.slice(space + 1);
++      if (pid > 1 && pid !== process.pid && new RegExp(`(?:^|\\s)${tag}(?:\\s|$)`).test(rest)) {
++        pids.push(pid);
++      }
++    }
++  }
++  return pids;
++}
++
++async function stopRemoteServer() {
++  const exited =
++    remoteServer.exitCode !== null || remoteServer.signalCode !== null
++      ? Promise.resolve()
++      : new Promise((resolve) => remoteServer.once("exit", resolve));
++  if (remoteServer.pid) {
++    try {
++      process.kill(-remoteServer.pid, "SIGTERM");
++    } catch {}
++  }
++  try {
++    remoteServer.kill("SIGTERM");
++  } catch {}
++  await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 2_000).unref())]);
++  if (remoteServer.exitCode === null && remoteServer.signalCode === null) {
++    if (remoteServer.pid) {
++      try {
++        process.kill(-remoteServer.pid, "SIGKILL");
++      } catch {}
++    }
++    try {
++      remoteServer.kill("SIGKILL");
++    } catch {}
++    await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 2_000).unref())]);
++  }
++  const deadline = Date.now() + 5_000;
++  while (Date.now() < deadline) {
++    if (remoteServer.pid) {
++      try {
++        process.kill(-remoteServer.pid, "SIGKILL");
++      } catch {}
++    }
++    const survivors = liveTaggedPids(remoteLaunchId);
++    if (survivors.length === 0) break;
++    for (const pid of survivors) {
++      try {
++        process.kill(pid, "SIGKILL");
++      } catch {}
++    }
++    await new Promise((resolve) => setTimeout(resolve, 50));
++  }
++  remoteServer.unref?.();
++}
 +
 +async function waitForRemoteRuntime() {
 +  const runtimePath = NodePath.join(remoteHome, "userdata/server-runtime.json");
 +  const deadline = Date.now() + STEP_TIMEOUT_MS;
 +  while (!NodeFS.existsSync(runtimePath)) {
-+    if (remoteServer.exitCode !== null) {
++    if (remoteServer.exitCode !== null || remoteServer.signalCode !== null) {
 +      throw new Error(
-+        `remote server exited (${remoteServer.exitCode}):\n${NodeFS.readFileSync(remoteLog, "utf8")}`,
++        `remote server exited (${remoteServer.exitCode ?? remoteServer.signalCode}):\n${NodeFS.readFileSync(remoteLog, "utf8")}`,
 +      );
 +    }
 +    if (Date.now() > deadline) {
@@ -1750,7 +1831,7 @@ index 0000000000000000000000000000000000000000..f693884b902864a6075f73be4143c562
 +    },
 +  );
 +} finally {
-+  remoteServer.kill("SIGKILL");
++  await stopRemoteServer();
 +  NodeFS.closeSync(remoteOut);
 +  const evidence = evidenceDir();
 +  if (NodeFS.existsSync(remoteLog)) {
