@@ -2891,10 +2891,10 @@ index 0000000000000000000000000000000000000000..f2f46873b9f35ee442bed5538b7e31bc
 +});
 diff --git a/apps/mobile/src/features/picks/PicksInboxScreen.tsx b/apps/mobile/src/features/picks/PicksInboxScreen.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..dce691b2799ca25f5779f4a687177e0b4d8eac24
+index 0000000000000000000000000000000000000000..26154deec0ca487ec77b70480f87c67c3ed1c519
 --- /dev/null
 +++ b/apps/mobile/src/features/picks/PicksInboxScreen.tsx
-@@ -0,0 +1,578 @@
+@@ -0,0 +1,580 @@
 +import { useNavigation } from "@react-navigation/native";
 +import { PICK_TIE, type PickViewChoice } from "@t3tools/contracts";
 +import * as DateTime from "effect/DateTime";
@@ -2911,6 +2911,7 @@ index 0000000000000000000000000000000000000000..dce691b2799ca25f5779f4a687177e0b
 +  View,
 +  type ViewStyle,
 +} from "react-native";
++import { useSafeAreaInsets } from "react-native-safe-area-context";
 +
 +import { useNativeLayoutMetrics } from "../../native/native-layout-metrics";
 +import {
@@ -2927,6 +2928,7 @@ index 0000000000000000000000000000000000000000..dce691b2799ca25f5779f4a687177e0b
 +  const navigation = useNavigation();
 +  const window = useWindowDimensions();
 +  const metrics = useNativeLayoutMetrics();
++  const insets = useSafeAreaInsets();
 +  const batches = useOpenPicks();
 +  const deleteBatch = useDeletePickBatch();
 +
@@ -3051,7 +3053,7 @@ index 0000000000000000000000000000000000000000..dce691b2799ca25f5779f4a687177e0b
 +
 +  return (
 +    <View style={styles.screen}>
-+      <View style={styles.header}>
++      <View style={[styles.header, { paddingTop: insets.top, minHeight: 56 + insets.top }]}>
 +        <Text style={styles.headerTitle}>{gt("Picks")}</Text>
 +        <View style={styles.openCountPill}>
 +          <Text style={styles.openCountText}>{gt("{count} open", { count: batches.length })}</Text>
