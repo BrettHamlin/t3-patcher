@@ -714,19 +714,21 @@ index 0000000000000000000000000000000000000000..b82b6125c5d70b76ff963b7e15a25403
 +} from "./records.ts";
 diff --git a/apps/server/src/modelRouting/ledgerService.ts b/apps/server/src/modelRouting/ledgerService.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb3d19b843
+index 0000000000000000000000000000000000000000..9728e01f3466d8b2f89d247d213714aa396a4e2d
 --- /dev/null
 +++ b/apps/server/src/modelRouting/ledgerService.ts
-@@ -0,0 +1,1158 @@
+@@ -0,0 +1,1755 @@
 +import {
 +  DEFAULT_MAX_OFFLINE_POLICY_AGE_MS,
 +  MODEL_ROUTING_SYNC_INTERVAL_MS,
 +  ModelRoutingConfig,
++  isSafeLedgerRelativePath,
 +  type ModelRoutingLedgerStatus,
 +  type ModelRoutingPolicySnapshot,
 +  type ModelRoutingRecord,
 +  type ModelRoutingRecordStatus,
 +  type ModelRoutingSetupStatus,
++  type Sha256Hex,
 +} from "@t3tools/contracts";
 +import * as Clock from "effect/Clock";
 +import * as Config from "effect/Config";
@@ -747,8 +749,13 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +import * as ChildProcess from "effect/process/ChildProcess";
 +import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 +import * as ServerConfig from "../config.ts";
-+import { canonicalJson } from "./canonicalJson.ts";
-+import { validateCatalogAdditionsFile, validateEvalsFile, validateOverridesFile } from "./evals.ts";
++import { canonicalJson, compareCodeUnits, sha256Hex } from "./canonicalJson.ts";
++import {
++  type EvalDigestSpec,
++  validateCatalogAdditionsFile,
++  validateEvalsFile,
++  validateOverridesFile,
++} from "./evals.ts";
 +import { computePolicyDigest } from "./policyDigest.ts";
 +import { encodeRecordPath, resolveRecordConflict, validateRecordAtPath } from "./records.ts";
 +
@@ -761,7 +768,17 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +  "commit.gpgsign=false",
 +] as const;
 +
++const PersistedSyncState = Schema.Struct({
++  lastValidatedCommit: Schema.NullOr(Schema.String),
++  lastPulledAtMs: Schema.NullOr(Schema.Number),
++  pendingBootstrapCommit: Schema.optional(Schema.NullOr(Schema.String)),
++});
++type PersistedSyncState = typeof PersistedSyncState.Type;
++
 +const decodeConfigFromJson = Schema.decodeUnknownOption(Schema.fromJsonString(ModelRoutingConfig));
++const decodeSyncStateFromJson = Schema.decodeUnknownOption(
++  Schema.fromJsonString(PersistedSyncState),
++);
 +const decodeUnknownJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
 +
 +export class ModelRoutingLedgerError extends Schema.TaggedError<ModelRoutingLedgerError>()(
@@ -830,6 +847,24 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +  readonly stderr: string;
 +}
 +
++interface GitBytesResult {
++  readonly code: number;
++  readonly stdout: Uint8Array;
++  readonly stderr: string;
++}
++
++interface SyncResult {
++  readonly pulled: boolean;
++  readonly error: string | null;
++}
++
++interface LsTreeEntry {
++  readonly mode: string;
++  readonly type: string;
++  readonly sha: string;
++  readonly filePath: string;
++}
++
 +interface InternalState {
 +  readonly setupStatus: ModelRoutingSetupStatus;
 +  readonly snapshot: ModelRoutingPolicySnapshot | null;
@@ -856,6 +891,63 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +  relPath.startsWith("records/") &&
 +  relPath.endsWith(".json") &&
 +  !relPath.slice("records/".length).includes("/");
++
++const parseLsTreeEntries = (stdout: string): ReadonlyArray<LsTreeEntry> => {
++  const entries: Array<LsTreeEntry> = [];
++  for (const raw of stdout.split("\0")) {
++    if (raw.length === 0) continue;
++    const tabIndex = raw.indexOf("\t");
++    if (tabIndex <= 0) continue;
++    const meta = raw.slice(0, tabIndex).split(" ");
++    const mode = meta[0];
++    const type = meta[1];
++    const sha = meta[2];
++    const filePath = raw.slice(tabIndex + 1);
++    if (mode !== undefined && type !== undefined && sha !== undefined && filePath.length > 0) {
++      entries.push({ mode, type, sha, filePath });
++    }
++  }
++  return entries;
++};
++
++const resolveSymlinkTargetInTree = (currentPath: string, linkTarget: string): string | null => {
++  if (linkTarget.length === 0 || linkTarget.startsWith("/") || linkTarget.includes("\\")) {
++    return null;
++  }
++  const segments = currentPath.split("/").slice(0, -1);
++  for (const part of linkTarget.split("/")) {
++    if (part === "" || part === ".") continue;
++    if (part === "..") {
++      if (segments.length === 0) return null;
++      segments.pop();
++    } else {
++      segments.push(part);
++    }
++  }
++  if (segments.length === 0) return null;
++  const resolved = segments.join("/");
++  return isSafeLedgerRelativePath(resolved) ? resolved : null;
++};
++
++const collectStreamBytes = (
++  stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>,
++): Effect.Effect<Uint8Array> =>
++  Stream.runCollect(stream).pipe(
++    Effect.map((chunks) => {
++      let totalLength = 0;
++      for (const chunk of chunks) {
++        totalLength += chunk.byteLength;
++      }
++      const combined = new Uint8Array(totalLength);
++      let offset = 0;
++      for (const chunk of chunks) {
++        combined.set(chunk, offset);
++        offset += chunk.byteLength;
++      }
++      return combined;
++    }),
++    Effect.catchCause(() => Effect.succeed(new Uint8Array(0))),
++  );
 +
 +const collectStreamText = (
 +  stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>,
@@ -884,6 +976,8 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +  const configPath = path.join(rootDir, "config.json");
 +  const ledgerDir = path.join(rootDir, "ledger");
 +  const retryQueuePath = path.join(rootDir, "retry-queue.json");
++  const syncStatePath = path.join(rootDir, "sync-state.json");
++  const serviceMergeMarkerPath = path.join(rootDir, "service-merge-in-progress");
 +
 +  const ambientSshCommand = yield* Config.option(Config.String("GIT_SSH_COMMAND")).pipe(
 +    Effect.orElseSucceed(() => Option.none<string>()),
@@ -945,6 +1039,63 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +        }),
 +      ),
 +    );
++  });
++
++  const runGitBytes = Effect.fn("ModelRoutingLedgerService.runGitBytes")(function* (
++    cwd: string | undefined,
++    args: ReadonlyArray<string>,
++  ): Effect.fn.Return<GitBytesResult> {
++    return yield* Effect.scoped(
++      Effect.gen(function* () {
++        const command = ChildProcess.make("git", [...args], {
++          ...(cwd !== undefined ? { cwd } : {}),
++          env: gitEnv,
++          extendEnv: true,
++          stdin: "ignore",
++          stdout: "pipe",
++          stderr: "pipe",
++        });
++        const handle = yield* spawner.spawn(command);
++        const [stdout, stderr, exitCode] = yield* Effect.all(
++          [collectStreamBytes(handle.stdout), collectStreamText(handle.stderr), handle.exitCode],
++          { concurrency: "unbounded" },
++        );
++        return {
++          code: Number(exitCode),
++          stdout,
++          stderr,
++        };
++      }),
++    ).pipe(
++      Effect.catchCause((cause) =>
++        Effect.succeed<GitBytesResult>({
++          code: 1,
++          stdout: new Uint8Array(0),
++          stderr: String(cause),
++        }),
++      ),
++    );
++  });
++
++  const readSyncState = Effect.gen(function* (): Effect.fn.Return<PersistedSyncState | null> {
++    const exists = yield* fs.exists(syncStatePath).pipe(Effect.orElseSucceed(() => false));
++    if (!exists) return null;
++    const raw = yield* fs.readFileString(syncStatePath).pipe(Effect.option);
++    if (Option.isNone(raw)) return null;
++    const decoded = decodeSyncStateFromJson(raw.value);
++    return Option.isSome(decoded) ? decoded.value : null;
++  });
++
++  const writeSyncState = Effect.fn("ModelRoutingLedgerService.writeSyncState")(function* (
++    nextState: PersistedSyncState,
++  ) {
++    yield* fs.makeDirectory(rootDir, { recursive: true }).pipe(Effect.ignore);
++    const payload = canonicalJson({
++      lastPulledAtMs: nextState.lastPulledAtMs,
++      lastValidatedCommit: nextState.lastValidatedCommit,
++      pendingBootstrapCommit: nextState.pendingBootstrapCommit ?? null,
++    });
++    yield* fs.writeFileString(syncStatePath, `${payload}\n`).pipe(Effect.ignore);
 +  });
 +
 +  const readConfig = Effect.gen(function* (): Effect.fn.Return<ResolvedConfig> {
@@ -1067,69 +1218,88 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +    yield* fs.writeFileString(retryQueuePath, `${payload}\n`).pipe(Effect.ignore);
 +  });
 +
++  const resolveCommitSha = Effect.fn("ModelRoutingLedgerService.resolveCommitSha")(function* (
++    dir: string,
++    revision: string,
++  ) {
++    const res = yield* runGit(dir, ["rev-parse", "--verify", `${revision}^{commit}`]);
++    return res.code === 0 ? res.stdout.trim() : null;
++  });
++
 +  const readCommittedSnapshot = Effect.fn("ModelRoutingLedgerService.readCommittedSnapshot")(
 +    function* (
 +      dir: string,
++      revision?: string,
 +    ): Effect.fn.Return<
 +      | { readonly ok: true; readonly snapshot: ModelRoutingPolicySnapshot }
 +      | { readonly ok: false; readonly error: string }
 +    > {
-+      const head = yield* headCommitOf(dir);
-+      if (head === null) {
++      const rev =
++        revision !== undefined ? yield* resolveCommitSha(dir, revision) : yield* headCommitOf(dir);
++      if (rev === null) {
 +        return { ok: false as const, error: "Ledger clone has no committed HEAD." };
 +      }
 +
-+      const treeRes = yield* runGit(dir, ["ls-tree", "-r", "--name-only", "-z", "HEAD"]);
++      const treeRes = yield* runGit(dir, ["ls-tree", "-r", "--name-only", "-z", rev]);
 +      if (treeRes.code !== 0) {
 +        return { ok: false as const, error: formatGitError(["ls-tree"], treeRes) };
 +      }
 +      const treePaths = treeRes.stdout.split("\0").filter((entry) => entry.length > 0);
 +
-+      const readHeadJson = Effect.fn("ModelRoutingLedgerService.readHeadJson")(function* (
++      const readRevisionJson = Effect.fn("ModelRoutingLedgerService.readRevisionJson")(function* (
 +        relPath: string,
 +      ) {
-+        const showRes = yield* runGit(dir, ["show", `HEAD:${relPath}`]);
++        const showRes = yield* runGit(dir, ["show", `${rev}:${relPath}`]);
 +        if (showRes.code !== 0) {
-+          return { ok: false as const, error: `Missing ${relPath} in committed HEAD.` };
++          return { ok: false as const, error: `Missing ${relPath} in committed revision ${rev}.` };
 +        }
 +        const parsed = decodeUnknownJson(showRes.stdout);
 +        if (Option.isNone(parsed)) {
-+          return { ok: false as const, error: `Invalid JSON in ${relPath} at committed HEAD.` };
++          return {
++            ok: false as const,
++            error: `Invalid JSON in ${relPath} at committed revision ${rev}.`,
++          };
 +        }
 +        return { ok: true as const, value: parsed.value };
 +      });
 +
-+      const evalsRaw = yield* readHeadJson("evals.json");
++      const evalsRaw = yield* readRevisionJson("evals.json");
 +      if (!evalsRaw.ok) return evalsRaw;
 +      const evals = validateEvalsFile(evalsRaw.value);
 +      if (Option.isNone(evals)) {
-+        return { ok: false as const, error: "Invalid evals.json in committed HEAD." };
++        return { ok: false as const, error: `Invalid evals.json in committed revision ${rev}.` };
 +      }
 +
-+      const additionsRaw = yield* readHeadJson("catalog-additions.json");
++      const additionsRaw = yield* readRevisionJson("catalog-additions.json");
 +      if (!additionsRaw.ok) return additionsRaw;
 +      const catalogAdditions = validateCatalogAdditionsFile(additionsRaw.value);
 +      if (Option.isNone(catalogAdditions)) {
-+        return { ok: false as const, error: "Invalid catalog-additions.json in committed HEAD." };
++        return {
++          ok: false as const,
++          error: `Invalid catalog-additions.json in committed revision ${rev}.`,
++        };
 +      }
 +
-+      const overridesRaw = yield* readHeadJson("overrides.json");
++      const overridesRaw = yield* readRevisionJson("overrides.json");
 +      if (!overridesRaw.ok) return overridesRaw;
 +      const overrides = validateOverridesFile(overridesRaw.value);
 +      if (Option.isNone(overrides)) {
-+        return { ok: false as const, error: "Invalid overrides.json in committed HEAD." };
++        return {
++          ok: false as const,
++          error: `Invalid overrides.json in committed revision ${rev}.`,
++        };
 +      }
 +
 +      const records: Record<string, ModelRoutingRecord> = {};
 +      const recordPaths = treePaths.filter(isRecordJsonPath);
 +      for (const recPath of recordPaths) {
-+        const recRaw = yield* readHeadJson(recPath);
++        const recRaw = yield* readRevisionJson(recPath);
 +        if (!recRaw.ok) return recRaw;
 +        const validated = validateRecordAtPath(recPath, recRaw.value);
 +        if (Option.isNone(validated)) {
 +          return {
 +            ok: false as const,
-+            error: `Invalid or mismatched record at ${recPath} in committed HEAD.`,
++            error: `Invalid or mismatched record at ${recPath} in committed revision ${rev}.`,
 +          };
 +        }
 +        records[recPath] = validated.value;
@@ -1145,7 +1315,7 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +      return {
 +        ok: true as const,
 +        snapshot: {
-+          headCommit: head,
++          headCommit: rev,
 +          policyDigest,
 +          evals: evals.value,
 +          catalogAdditions: catalogAdditions.value,
@@ -1155,6 +1325,219 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +      };
 +    },
 +  );
++
++  const listRecordBlobs = Effect.fn("ModelRoutingLedgerService.listRecordBlobs")(function* (
++    dir: string,
++    rev: string,
++  ): Effect.fn.Return<ReadonlyMap<string, string>> {
++    const res = yield* runGit(dir, ["ls-tree", "-r", "-z", rev, "--", "records"]);
++    const blobs = new Map<string, string>();
++    if (res.code !== 0) return blobs;
++    for (const entry of parseLsTreeEntries(res.stdout)) {
++      if (entry.type === "blob" && isRecordJsonPath(entry.filePath)) {
++        blobs.set(entry.filePath, entry.sha);
++      }
++    }
++    return blobs;
++  });
++
++  const computeEvalDigestAtRevision = Effect.fn(
++    "ModelRoutingLedgerService.computeEvalDigestAtRevision",
++  )(function* (
++    dir: string,
++    rev: string,
++    spec: EvalDigestSpec,
++  ): Effect.fn.Return<
++    | { readonly ok: true; readonly digest: Sha256Hex }
++    | { readonly ok: false; readonly error: string }
++  > {
++    if (spec.command.length === 0 || spec.command.some((part) => part.length === 0)) {
++      return {
++        ok: false as const,
++        error: "Eval command must be a non-empty argv array of non-empty strings.",
++      };
++    }
++    if (spec.inputs.length === 0) {
++      return {
++        ok: false as const,
++        error: "Eval inputs must list at least one ledger-relative file path.",
++      };
++    }
++
++    const seenPaths = new Set<string>();
++    const hashedInputs: Array<{ readonly path: string; readonly sha256: Sha256Hex }> = [];
++
++    for (const inputPath of spec.inputs) {
++      if (!isSafeLedgerRelativePath(inputPath)) {
++        return {
++          ok: false as const,
++          error: `Eval input path escapes or is not a safe ledger-relative path: ${inputPath}`,
++        };
++      }
++      if (seenPaths.has(inputPath)) {
++        return {
++          ok: false as const,
++          error: `Duplicate eval input path: ${inputPath}`,
++        };
++      }
++      seenPaths.add(inputPath);
++
++      let currentPath = inputPath;
++      let resolvedBlobSha: string | null = null;
++      const visitedLinks = new Set<string>();
++
++      for (let hop = 0; hop < 16; hop += 1) {
++        const treeRes = yield* runGit(dir, ["ls-tree", "-z", rev, "--", currentPath]);
++        if (treeRes.code !== 0) {
++          return {
++            ok: false as const,
++            error: `Eval input is missing or unreadable in revision ${rev}: ${inputPath}`,
++          };
++        }
++        const entry = parseLsTreeEntries(treeRes.stdout).find(
++          (candidate) => candidate.filePath === currentPath,
++        );
++        if (entry === undefined || entry.type !== "blob") {
++          return {
++            ok: false as const,
++            error: `Eval input is missing or not a regular file in revision ${rev}: ${inputPath}`,
++          };
++        }
++        if (entry.mode === "100644" || entry.mode === "100755") {
++          resolvedBlobSha = entry.sha;
++          break;
++        }
++        if (entry.mode === "120000") {
++          if (visitedLinks.has(currentPath)) {
++            return {
++              ok: false as const,
++              error: `Eval input symlink loop in revision ${rev}: ${inputPath}`,
++            };
++          }
++          visitedLinks.add(currentPath);
++          const linkTargetRes = yield* runGit(dir, ["cat-file", "blob", entry.sha]);
++          if (linkTargetRes.code !== 0) {
++            return {
++              ok: false as const,
++              error: `Could not read symlink target for eval input: ${inputPath}`,
++            };
++          }
++          const nextPath = resolveSymlinkTargetInTree(currentPath, linkTargetRes.stdout);
++          if (nextPath === null) {
++            return {
++              ok: false as const,
++              error: `Eval input resolves outside ledger checkout: ${inputPath}`,
++            };
++          }
++          currentPath = nextPath;
++          continue;
++        }
++        return {
++          ok: false as const,
++          error: `Eval input has unsupported git mode ${entry.mode} in revision ${rev}: ${inputPath}`,
++        };
++      }
++
++      if (resolvedBlobSha === null) {
++        return {
++          ok: false as const,
++          error: `Eval input exceeded symlink resolution limit in revision ${rev}: ${inputPath}`,
++        };
++      }
++
++      const blobRes = yield* runGitBytes(dir, ["cat-file", "blob", resolvedBlobSha]);
++      if (blobRes.code !== 0) {
++        return {
++          ok: false as const,
++          error: `Could not read eval input blob in revision ${rev}: ${inputPath}`,
++        };
++      }
++      hashedInputs.push({
++        path: inputPath,
++        sha256: sha256Hex(blobRes.stdout),
++      });
++    }
++
++    hashedInputs.sort((left, right) => compareCodeUnits(left.path, right.path));
++    const digestPayload = canonicalJson({
++      command: [...spec.command],
++      inputs: hashedInputs,
++    });
++    return {
++      ok: true as const,
++      digest: sha256Hex(digestPayload),
++    };
++  });
++
++  const isUnpublishedServiceBootstrap = Effect.fn(
++    "ModelRoutingLedgerService.isUnpublishedServiceBootstrap",
++  )(function* (dir: string, rev: string, persisted: PersistedSyncState | null) {
++    if (persisted === null || persisted.pendingBootstrapCommit !== rev) {
++      return false;
++    }
++    const countRes = yield* runGit(dir, ["rev-list", "--count", rev]);
++    if (countRes.code !== 0 || countRes.stdout.trim() !== "1") {
++      return false;
++    }
++    const treeRes = yield* runGit(dir, ["ls-tree", "-r", "--name-only", "-z", rev]);
++    if (treeRes.code !== 0) {
++      return false;
++    }
++    const files = treeRes.stdout
++      .split("\0")
++      .filter((entry) => entry.length > 0)
++      .toSorted(compareCodeUnits);
++    const expectedFiles = [
++      "catalog-additions.json",
++      "evals.json",
++      "overrides.json",
++      "records/.gitkeep",
++    ];
++    if (
++      files.length !== expectedFiles.length ||
++      files.some((file, index) => file !== expectedFiles[index])
++    ) {
++      return false;
++    }
++    const snap = yield* readCommittedSnapshot(dir, rev);
++    if (!snap.ok) return false;
++    return (
++      snap.snapshot.evals.defaultOptionTargets.length === 0 &&
++      snap.snapshot.evals.evals.length === 0 &&
++      snap.snapshot.catalogAdditions.additions.length === 0 &&
++      snap.snapshot.overrides.bans.length === 0 &&
++      Object.keys(snap.snapshot.records).length === 0
++    );
++  });
++
++  const restoreCachedSnapshotIfNeeded = Effect.fn(
++    "ModelRoutingLedgerService.restoreCachedSnapshotIfNeeded",
++  )(function* () {
++    const current = yield* Ref.get(stateRef);
++    if (current.snapshot !== null) return;
++    const persisted = yield* readSyncState;
++    if (
++      persisted === null ||
++      persisted.lastValidatedCommit === null ||
++      persisted.lastPulledAtMs === null
++    ) {
++      return;
++    }
++    const headLoaded = yield* readCommittedSnapshot(ledgerDir);
++    const restored = headLoaded.ok
++      ? headLoaded
++      : yield* readCommittedSnapshot(ledgerDir, persisted.lastValidatedCommit);
++    if (!restored.ok) return;
++    yield* Ref.update(stateRef, (prev) =>
++      prev.snapshot !== null
++        ? prev
++        : {
++            ...prev,
++            snapshot: restored.snapshot,
++            lastPulledAtMs: persisted.lastPulledAtMs,
++          },
++    );
++  });
 +
 +  const bootstrapEmptyClone = Effect.fn("ModelRoutingLedgerService.bootstrapEmptyClone")(
 +    function* (branch: string) {
@@ -1195,6 +1578,15 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +        return { ok: false as const, error: formatGitError(["commit"], commitRes) };
 +      }
 +
++      const bootHead = yield* headCommitOf(ledgerDir);
++      if (bootHead !== null) {
++        yield* writeSyncState({
++          lastValidatedCommit: null,
++          lastPulledAtMs: null,
++          pendingBootstrapCommit: bootHead,
++        });
++      }
++
 +      const pushRes = yield* runGit(ledgerDir, ["push", "-u", "origin", `HEAD:${branch}`]);
 +      if (pushRes.code !== 0) {
 +        return { ok: false as const, error: formatGitError(["push"], pushRes) };
@@ -1204,98 +1596,133 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +    Effect.catch((error) => Effect.succeed({ ok: false as const, error: String(error) })),
 +  );
 +
++  const clearServiceMergeMarkerIfDone = Effect.gen(function* () {
++    const mergeHead = yield* runGit(ledgerDir, ["rev-parse", "--verify", "-q", "MERGE_HEAD"]);
++    if (mergeHead.code !== 0) {
++      yield* fs.remove(serviceMergeMarkerPath, { force: true }).pipe(Effect.ignore);
++    }
++  });
++
 +  const resolveDivergentMerge = Effect.fn("ModelRoutingLedgerService.resolveDivergentMerge")(
 +    function* (remoteRef: string) {
-+      const mergeRes = yield* runGit(ledgerDir, ["merge", "--no-commit", "--no-ff", remoteRef]);
-+      if (mergeRes.code === 0) {
++      const localHead = yield* headCommitOf(ledgerDir);
++      const remoteHead = yield* resolveCommitSha(ledgerDir, remoteRef);
++      if (localHead === null || remoteHead === null) {
++        return {
++          ok: false as const,
++          error: "Unable to resolve parent commits for divergent ledger merge.",
++        };
++      }
++
++      const baseRes = yield* runGit(ledgerDir, ["merge-base", localHead, remoteHead]);
++      const mergeBase = baseRes.code === 0 ? baseRes.stdout.trim() : null;
++
++      yield* fs.makeDirectory(rootDir, { recursive: true }).pipe(Effect.ignore);
++      yield* fs
++        .writeFileString(serviceMergeMarkerPath, `${localHead}\n${remoteHead}\n`)
++        .pipe(Effect.ignore);
++
++      return yield* Effect.gen(function* () {
++        const mergeRes = yield* runGit(ledgerDir, ["merge", "--no-commit", "--no-ff", remoteRef]);
++        const unmergedRes = yield* runGit(ledgerDir, ["diff", "--name-only", "--diff-filter=U"]);
++        const unmerged = unmergedRes.stdout
++          .split("\n")
++          .map((line) => line.trim())
++          .filter((line) => line.length > 0);
++
++        if (mergeRes.code !== 0) {
++          if (unmerged.length === 0 || unmerged.some((file) => !isRecordJsonPath(file))) {
++            yield* runGit(ledgerDir, ["merge", "--abort"]);
++            return {
++              ok: false as const,
++              error: `Unresolvable policy-file conflict on: ${unmerged.join(", ") || "unknown files"}`,
++            };
++          }
++        }
++
++        const [localRecords, remoteRecords, baseRecords] = yield* Effect.all([
++          listRecordBlobs(ledgerDir, localHead),
++          listRecordBlobs(ledgerDir, remoteHead),
++          mergeBase !== null && mergeBase.length > 0
++            ? listRecordBlobs(ledgerDir, mergeBase)
++            : Effect.succeed<ReadonlyMap<string, string>>(new Map()),
++        ]);
++
++        const pathsToResolve = new Set<string>(unmerged);
++        for (const [recPath, localBlob] of localRecords) {
++          const remoteBlob = remoteRecords.get(recPath);
++          if (remoteBlob === undefined || remoteBlob === localBlob) continue;
++          const baseBlob = baseRecords.get(recPath);
++          if (localBlob !== baseBlob && remoteBlob !== baseBlob) {
++            pathsToResolve.add(recPath);
++          }
++        }
++
++        const sortedPaths = [...pathsToResolve].toSorted(compareCodeUnits);
++        for (const recPath of sortedPaths) {
++          const oursRes = yield* runGit(ledgerDir, ["show", `${localHead}:${recPath}`]);
++          const theirsRes = yield* runGit(ledgerDir, ["show", `${remoteHead}:${recPath}`]);
++          if (oursRes.code !== 0 || theirsRes.code !== 0) {
++            yield* runGit(ledgerDir, ["merge", "--abort"]);
++            return {
++              ok: false as const,
++              error: `Unresolvable record conflict missing side on: ${recPath}`,
++            };
++          }
++          const oursParsed = decodeUnknownJson(oursRes.stdout);
++          const theirsParsed = decodeUnknownJson(theirsRes.stdout);
++          if (Option.isNone(oursParsed) || Option.isNone(theirsParsed)) {
++            yield* runGit(ledgerDir, ["merge", "--abort"]);
++            return {
++              ok: false as const,
++              error: `Invalid JSON in conflicted record: ${recPath}`,
++            };
++          }
++          const oursValid = validateRecordAtPath(recPath, oursParsed.value);
++          const theirsValid = validateRecordAtPath(recPath, theirsParsed.value);
++          if (Option.isNone(oursValid) || Option.isNone(theirsValid)) {
++            yield* runGit(ledgerDir, ["merge", "--abort"]);
++            return {
++              ok: false as const,
++              error: `Invalid record schema in conflicted record: ${recPath}`,
++            };
++          }
++
++          const winner = resolveRecordConflict(oursValid.value, theirsValid.value);
++          const absPath = path.join(ledgerDir, ...recPath.split("/"));
++          yield* fs.makeDirectory(path.dirname(absPath), { recursive: true }).pipe(Effect.ignore);
++          const writeOk = yield* fs.writeFileString(absPath, `${canonicalJson(winner)}\n`).pipe(
++            Effect.as(true),
++            Effect.orElseSucceed(() => false),
++          );
++          if (!writeOk) {
++            yield* runGit(ledgerDir, ["merge", "--abort"]);
++            return {
++              ok: false as const,
++              error: `Failed to write resolved record: ${recPath}`,
++            };
++          }
++          const addRes = yield* runGit(ledgerDir, ["add", "--", recPath]);
++          if (addRes.code !== 0) {
++            yield* runGit(ledgerDir, ["merge", "--abort"]);
++            return { ok: false as const, error: formatGitError(["add"], addRes) };
++          }
++        }
++
 +        const commitRes = yield* runGit(ledgerDir, [
 +          ...GIT_AUTHOR_ARGS,
 +          "commit",
 +          "-m",
-+          "Merge model routing ledger updates",
++          sortedPaths.length > 0
++            ? "Merge divergent model routing ledger records"
++            : "Merge model routing ledger updates",
 +        ]);
 +        if (commitRes.code !== 0) {
 +          yield* runGit(ledgerDir, ["merge", "--abort"]);
 +          return { ok: false as const, error: formatGitError(["commit"], commitRes) };
 +        }
 +        return { ok: true as const };
-+      }
-+
-+      const unmergedRes = yield* runGit(ledgerDir, ["diff", "--name-only", "--diff-filter=U"]);
-+      const unmerged = unmergedRes.stdout
-+        .split("\n")
-+        .map((line) => line.trim())
-+        .filter((line) => line.length > 0);
-+
-+      if (unmerged.length === 0 || unmerged.some((file) => !isRecordJsonPath(file))) {
-+        yield* runGit(ledgerDir, ["merge", "--abort"]);
-+        return {
-+          ok: false as const,
-+          error: `Unresolvable policy-file conflict on: ${unmerged.join(", ") || "unknown files"}`,
-+        };
-+      }
-+
-+      for (const recPath of unmerged) {
-+        const oursRes = yield* runGit(ledgerDir, ["show", `:2:${recPath}`]);
-+        const theirsRes = yield* runGit(ledgerDir, ["show", `:3:${recPath}`]);
-+        if (oursRes.code !== 0 || theirsRes.code !== 0) {
-+          yield* runGit(ledgerDir, ["merge", "--abort"]);
-+          return {
-+            ok: false as const,
-+            error: `Unresolvable record conflict missing side on: ${recPath}`,
-+          };
-+        }
-+        const oursParsed = decodeUnknownJson(oursRes.stdout);
-+        const theirsParsed = decodeUnknownJson(theirsRes.stdout);
-+        if (Option.isNone(oursParsed) || Option.isNone(theirsParsed)) {
-+          yield* runGit(ledgerDir, ["merge", "--abort"]);
-+          return {
-+            ok: false as const,
-+            error: `Invalid JSON in conflicted record: ${recPath}`,
-+          };
-+        }
-+        const oursValid = validateRecordAtPath(recPath, oursParsed.value);
-+        const theirsValid = validateRecordAtPath(recPath, theirsParsed.value);
-+        if (Option.isNone(oursValid) || Option.isNone(theirsValid)) {
-+          yield* runGit(ledgerDir, ["merge", "--abort"]);
-+          return {
-+            ok: false as const,
-+            error: `Invalid record schema in conflicted record: ${recPath}`,
-+          };
-+        }
-+
-+        const winner = resolveRecordConflict(oursValid.value, theirsValid.value);
-+        const absPath = path.join(ledgerDir, ...recPath.split("/"));
-+        yield* fs.makeDirectory(path.dirname(absPath), { recursive: true }).pipe(Effect.ignore);
-+        const writeOk = yield* fs.writeFileString(absPath, `${canonicalJson(winner)}\n`).pipe(
-+          Effect.as(true),
-+          Effect.orElseSucceed(() => false),
-+        );
-+        if (!writeOk) {
-+          yield* runGit(ledgerDir, ["merge", "--abort"]);
-+          return {
-+            ok: false as const,
-+            error: `Failed to write resolved record: ${recPath}`,
-+          };
-+        }
-+        const addRes = yield* runGit(ledgerDir, ["add", "--", recPath]);
-+        if (addRes.code !== 0) {
-+          yield* runGit(ledgerDir, ["merge", "--abort"]);
-+          return { ok: false as const, error: formatGitError(["add"], addRes) };
-+        }
-+      }
-+
-+      const commitRes = yield* runGit(ledgerDir, [
-+        ...GIT_AUTHOR_ARGS,
-+        "commit",
-+        "-m",
-+        "Merge divergent model routing ledger records",
-+      ]);
-+      if (commitRes.code !== 0) {
-+        yield* runGit(ledgerDir, ["merge", "--abort"]);
-+        return { ok: false as const, error: formatGitError(["commit"], commitRes) };
-+      }
-+      return { ok: true as const };
++      }).pipe(Effect.ensuring(clearServiceMergeMarkerIfDone));
 +    },
 +  );
 +
@@ -1344,7 +1771,7 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +    };
 +  });
 +
-+  const syncUnlocked = Effect.gen(function* () {
++  const syncUnlocked = Effect.gen(function* (): Effect.fn.Return<SyncResult> {
 +    const config = yield* readConfig;
 +    const fallbackOrigin =
 +      config.ledgerRemoteUrl === undefined ? yield* existingCloneOrigin : undefined;
@@ -1358,7 +1785,7 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +        maxOfflinePolicyAgeMs: config.maxOfflinePolicyAgeMs,
 +        failClosedOnSnapshotDrift: config.failClosedOnSnapshotDrift,
 +      }));
-+      return;
++      return { pulled: false, error: config.configError };
 +    }
 +
 +    if (remoteUrl === undefined) {
@@ -1372,7 +1799,7 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +        maxOfflinePolicyAgeMs: config.maxOfflinePolicyAgeMs,
 +        failClosedOnSnapshotDrift: config.failClosedOnSnapshotDrift,
 +      }));
-+      return;
++      return { pulled: false, error: "Model routing ledger remote is not configured." };
 +    }
 +
 +    yield* Ref.update(stateRef, (prev) => ({
@@ -1401,12 +1828,13 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +        tempCloneDir,
 +      ]);
 +      if (cloneRes.code !== 0) {
++        const error = formatGitError(["clone"], cloneRes);
 +        yield* fs.remove(tempCloneDir, { recursive: true, force: true }).pipe(Effect.ignore);
 +        yield* Ref.update(stateRef, (prev) => ({
 +          ...prev,
-+          lastSyncError: formatGitError(["clone"], cloneRes),
++          lastSyncError: error,
 +        }));
-+        return;
++        return { pulled: false, error };
 +      }
 +
 +      yield* runGit(tempCloneDir, ["config", "core.autocrlf", "false"]);
@@ -1415,12 +1843,13 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +        Effect.orElseSucceed(() => false),
 +      );
 +      if (!renameOk) {
++        const error = `Failed to place cloned ledger at ${ledgerDir}`;
 +        yield* fs.remove(tempCloneDir, { recursive: true, force: true }).pipe(Effect.ignore);
 +        yield* Ref.update(stateRef, (prev) => ({
 +          ...prev,
-+          lastSyncError: `Failed to place cloned ledger at ${ledgerDir}`,
++          lastSyncError: error,
 +        }));
-+        return;
++        return { pulled: false, error };
 +      }
 +
 +      const initialHead = yield* headCommitOf(ledgerDir);
@@ -1436,7 +1865,7 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +            unpushedCount: ahead,
 +            lastSyncError: boot.error,
 +          }));
-+          return;
++          return { pulled: false, error: boot.error };
 +        }
 +      }
 +
@@ -1446,10 +1875,15 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +          ...prev,
 +          lastSyncError: loaded.error,
 +        }));
-+        return;
++        return { pulled: false, error: loaded.error };
 +      }
 +
 +      const pulledAtMs = yield* Clock.currentTimeMillis;
++      yield* writeSyncState({
++        lastValidatedCommit: loaded.snapshot.headCommit,
++        lastPulledAtMs: pulledAtMs,
++        pendingBootstrapCommit: null,
++      });
 +      yield* persistRetryQueue(0, loaded.snapshot.headCommit);
 +      yield* Ref.update(stateRef, (prev) => ({
 +        ...prev,
@@ -1458,7 +1892,7 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +        unpushedCount: 0,
 +        lastSyncError: null,
 +      }));
-+      return;
++      return { pulled: true, error: null };
 +    }
 +
 +    if (config.ledgerRemoteUrl !== undefined) {
@@ -1468,26 +1902,58 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +      }
 +    }
 +
++    const branch = yield* currentBranch;
 +    const mergeHead = yield* runGit(ledgerDir, ["rev-parse", "--verify", "-q", "MERGE_HEAD"]);
 +    if (mergeHead.code === 0) {
-+      yield* runGit(ledgerDir, ["merge", "--abort"]);
++      const hasServiceMergeMarker = yield* fs
++        .exists(serviceMergeMarkerPath)
++        .pipe(Effect.orElseSucceed(() => false));
++      if (hasServiceMergeMarker) {
++        const abortRes = yield* runGit(ledgerDir, ["merge", "--abort"]);
++        yield* clearServiceMergeMarkerIfDone;
++        if (abortRes.code !== 0) {
++          yield* restoreCachedSnapshotIfNeeded();
++          const error = formatGitError(["merge"], abortRes);
++          const ahead = yield* countUnpushed(branch);
++          yield* Ref.update(stateRef, (prev) => ({
++            ...prev,
++            unpushedCount: ahead,
++            lastSyncError: error,
++          }));
++          return { pulled: false, error };
++        }
++      } else {
++        yield* restoreCachedSnapshotIfNeeded();
++        const error =
++          "A manual git merge is in progress in the ledger working tree; finish or abort it to resume syncing.";
++        const ahead = yield* countUnpushed(branch);
++        yield* Ref.update(stateRef, (prev) => ({
++          ...prev,
++          unpushedCount: ahead,
++          lastSyncError: error,
++        }));
++        return { pulled: false, error };
++      }
++    } else {
++      yield* fs.remove(serviceMergeMarkerPath, { force: true }).pipe(Effect.ignore);
 +    }
 +
 +    const statusRes = yield* runGit(ledgerDir, ["status", "--porcelain"]);
 +    const isDirty = statusRes.code === 0 && statusRes.stdout.trim().length > 0;
-+    const branch = yield* currentBranch;
 +
 +    const fetchRes = yield* runGit(ledgerDir, ["fetch", "origin"]);
 +    if (fetchRes.code !== 0) {
++      yield* restoreCachedSnapshotIfNeeded();
++      const error = formatGitError(["fetch"], fetchRes);
 +      const ahead = yield* countUnpushed(branch);
 +      const head = yield* headCommitOf(ledgerDir);
 +      yield* persistRetryQueue(ahead, head);
 +      yield* Ref.update(stateRef, (prev) => ({
 +        ...prev,
 +        unpushedCount: ahead,
-+        lastSyncError: formatGitError(["fetch"], fetchRes),
++        lastSyncError: error,
 +      }));
-+      return;
++      return { pulled: false, error };
 +    }
 +
 +    const localHead = yield* headCommitOf(ledgerDir);
@@ -1504,84 +1970,132 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +          unpushedCount: ahead,
 +          lastSyncError: boot.error,
 +        }));
-+        return;
++        return { pulled: false, error: boot.error };
 +      }
 +    } else if (localHead === null && remoteRef !== null) {
 +      const checkoutRes = yield* runGit(ledgerDir, ["checkout", "-B", branch, remoteRef]);
 +      if (checkoutRes.code !== 0) {
++        const error = formatGitError(["checkout"], checkoutRes);
 +        yield* Ref.update(stateRef, (prev) => ({
 +          ...prev,
-+          lastSyncError: formatGitError(["checkout"], checkoutRes),
++          lastSyncError: error,
 +        }));
-+        return;
++        return { pulled: false, error };
 +      }
 +    } else if (localHead !== null && remoteRef !== null) {
-+      const remoteHeadRes = yield* runGit(ledgerDir, ["rev-parse", "--verify", remoteRef]);
-+      const remoteHead = remoteHeadRes.code === 0 ? remoteHeadRes.stdout.trim() : null;
++      const remoteHead = yield* resolveCommitSha(ledgerDir, remoteRef);
 +
 +      if (isDirty) {
++        yield* restoreCachedSnapshotIfNeeded();
 +        const loaded = yield* readCommittedSnapshot(ledgerDir);
 +        const ahead = yield* countUnpushed(branch);
 +        const pulledAtMs = yield* Clock.currentTimeMillis;
++        const error =
++          "Uncommitted edits in the ledger working tree are ignored for routing; commit policy edits explicitly.";
++        if (loaded.ok && localHead === remoteHead) {
++          yield* writeSyncState({
++            lastValidatedCommit: loaded.snapshot.headCommit,
++            lastPulledAtMs: pulledAtMs,
++            pendingBootstrapCommit: null,
++          });
++        }
 +        yield* Ref.update(stateRef, (prev) => ({
 +          ...prev,
 +          ...(loaded.ok ? { snapshot: loaded.snapshot } : {}),
 +          ...(localHead === remoteHead ? { lastPulledAtMs: pulledAtMs } : {}),
 +          unpushedCount: ahead,
-+          lastSyncError:
-+            "Uncommitted edits in the ledger working tree are ignored for routing; commit policy edits explicitly.",
++          lastSyncError: error,
 +        }));
-+        return;
++        return { pulled: false, error };
 +      }
 +
 +      if (remoteHead !== null && localHead !== remoteHead) {
 +        const localIsAncestor = yield* runGit(ledgerDir, [
 +          "merge-base",
 +          "--is-ancestor",
-+          "HEAD",
-+          remoteRef,
++          localHead,
++          remoteHead,
 +        ]);
 +        if (localIsAncestor.code === 0) {
 +          const ffRes = yield* runGit(ledgerDir, ["merge", "--ff-only", remoteRef]);
 +          if (ffRes.code !== 0) {
++            const error = formatGitError(["merge"], ffRes);
 +            yield* Ref.update(stateRef, (prev) => ({
 +              ...prev,
-+              lastSyncError: formatGitError(["merge"], ffRes),
++              lastSyncError: error,
 +            }));
-+            return;
++            return { pulled: false, error };
 +          }
 +        } else {
 +          const remoteIsAncestor = yield* runGit(ledgerDir, [
 +            "merge-base",
 +            "--is-ancestor",
-+            remoteRef,
-+            "HEAD",
++            remoteHead,
++            localHead,
 +          ]);
 +          if (remoteIsAncestor.code !== 0) {
-+            const mergeOutcome = yield* resolveDivergentMerge(remoteRef);
-+            if (!mergeOutcome.ok) {
-+              const ahead = yield* countUnpushed(branch);
-+              yield* Ref.update(stateRef, (prev) => ({
-+                ...prev,
-+                unpushedCount: ahead,
-+                lastSyncError: mergeOutcome.error,
-+              }));
-+              return;
++            const commonBase = yield* runGit(ledgerDir, ["merge-base", localHead, remoteHead]);
++            let adoptedBootstrap = false;
++            if (commonBase.code !== 0) {
++              const persisted = yield* readSyncState;
++              const isLosingBootstrap = yield* isUnpublishedServiceBootstrap(
++                ledgerDir,
++                localHead,
++                persisted,
++              );
++              if (isLosingBootstrap) {
++                const remoteSnap = yield* readCommittedSnapshot(ledgerDir, remoteHead);
++                if (!remoteSnap.ok) {
++                  const ahead = yield* countUnpushed(branch);
++                  yield* Ref.update(stateRef, (prev) => ({
++                    ...prev,
++                    unpushedCount: ahead,
++                    lastSyncError: remoteSnap.error,
++                  }));
++                  return { pulled: false, error: remoteSnap.error };
++                }
++                const resetRes = yield* runGit(ledgerDir, ["reset", "--hard", remoteRef]);
++                if (resetRes.code !== 0) {
++                  const error = formatGitError(["reset"], resetRes);
++                  yield* Ref.update(stateRef, (prev) => ({
++                    ...prev,
++                    lastSyncError: error,
++                  }));
++                  return { pulled: false, error };
++                }
++                yield* runGit(ledgerDir, ["branch", "--set-upstream-to", remoteRef, branch]);
++                adoptedBootstrap = true;
++              }
++            }
++
++            if (!adoptedBootstrap) {
++              const mergeOutcome = yield* resolveDivergentMerge(remoteRef);
++              if (!mergeOutcome.ok) {
++                const ahead = yield* countUnpushed(branch);
++                yield* Ref.update(stateRef, (prev) => ({
++                  ...prev,
++                  unpushedCount: ahead,
++                  lastSyncError: mergeOutcome.error,
++                }));
++                return { pulled: false, error: mergeOutcome.error };
++              }
 +            }
 +          }
 +        }
 +      }
 +    } else if (isDirty) {
++      yield* restoreCachedSnapshotIfNeeded();
 +      const loaded = yield* readCommittedSnapshot(ledgerDir);
 +      const ahead = yield* countUnpushed(branch);
++      const error =
++        "Uncommitted edits in the ledger working tree are ignored for routing; commit policy edits explicitly.";
 +      yield* Ref.update(stateRef, (prev) => ({
 +        ...prev,
 +        ...(loaded.ok ? { snapshot: loaded.snapshot } : {}),
 +        unpushedCount: ahead,
-+        lastSyncError:
-+          "Uncommitted edits in the ledger working tree are ignored for routing; commit policy edits explicitly.",
++        lastSyncError: error,
 +      }));
-+      return;
++      return { pulled: false, error };
 +    }
 +
 +    const loaded = yield* readCommittedSnapshot(ledgerDir);
@@ -1590,12 +2104,31 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +        ...prev,
 +        lastSyncError: loaded.error,
 +      }));
-+      return;
++      return { pulled: false, error: loaded.error };
 +    }
++
++    const persistedBeforePush = yield* readSyncState;
++    const isPendingBootstrap =
++      remoteRef === null &&
++      persistedBeforePush !== null &&
++      persistedBeforePush.pendingBootstrapCommit === loaded.snapshot.headCommit;
 +
 +    const pulledAtMs = yield* Clock.currentTimeMillis;
 +    const pushResult = yield* pushIfAhead(branch);
 +    if (!pushResult.ok) {
++      if (isPendingBootstrap) {
++        yield* Ref.update(stateRef, (prev) => ({
++          ...prev,
++          unpushedCount: pushResult.unpushedCount,
++          lastSyncError: pushResult.error,
++        }));
++        return { pulled: false, error: pushResult.error };
++      }
++      yield* writeSyncState({
++        lastValidatedCommit: loaded.snapshot.headCommit,
++        lastPulledAtMs: pulledAtMs,
++        pendingBootstrapCommit: null,
++      });
 +      yield* Ref.update(stateRef, (prev) => ({
 +        ...prev,
 +        snapshot: loaded.snapshot,
@@ -1603,9 +2136,14 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +        unpushedCount: pushResult.unpushedCount,
 +        lastSyncError: pushResult.error,
 +      }));
-+      return;
++      return { pulled: true, error: null };
 +    }
 +
++    yield* writeSyncState({
++      lastValidatedCommit: loaded.snapshot.headCommit,
++      lastPulledAtMs: pulledAtMs,
++      pendingBootstrapCommit: null,
++    });
 +    yield* Ref.update(stateRef, (prev) => ({
 +      ...prev,
 +      snapshot: loaded.snapshot,
@@ -1613,6 +2151,7 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +      unpushedCount: pushResult.unpushedCount,
 +      lastSyncError: null,
 +    }));
++    return { pulled: true, error: null };
 +  });
 +
 +  const sync = mutex.withPermit(syncUnlocked.pipe(Effect.andThen(buildStatus)));
@@ -1634,6 +2173,14 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +        });
 +      }
 +
++      const mergeHead = yield* runGit(ledgerDir, ["rev-parse", "--verify", "-q", "MERGE_HEAD"]);
++      if (mergeHead.code === 0) {
++        return yield* new ModelRoutingLedgerError({
++          code: "dirty_working_tree",
++          detail: "Ledger working tree has a merge in progress; refusing to commit record.",
++        });
++      }
++
 +      const statusRes = yield* runGit(ledgerDir, ["status", "--porcelain"]);
 +      if (statusRes.code === 0 && statusRes.stdout.trim().length > 0) {
 +        return yield* new ModelRoutingLedgerError({
@@ -1642,14 +2189,17 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +        });
 +      }
 +
++      const baseHead = yield* headCommitOf(ledgerDir);
 +      let finalRecord = validated.value;
-+      const existingShow = yield* runGit(ledgerDir, ["show", `HEAD:${recPath}`]);
-+      if (existingShow.code === 0) {
-+        const parsed = decodeUnknownJson(existingShow.stdout);
-+        if (Option.isSome(parsed)) {
-+          const existingValid = validateRecordAtPath(recPath, parsed.value);
-+          if (Option.isSome(existingValid)) {
-+            finalRecord = resolveRecordConflict(existingValid.value, finalRecord);
++      if (baseHead !== null) {
++        const existingShow = yield* runGit(ledgerDir, ["show", `${baseHead}:${recPath}`]);
++        if (existingShow.code === 0) {
++          const parsed = decodeUnknownJson(existingShow.stdout);
++          if (Option.isSome(parsed)) {
++            const existingValid = validateRecordAtPath(recPath, parsed.value);
++            if (Option.isSome(existingValid)) {
++              finalRecord = resolveRecordConflict(existingValid.value, finalRecord);
++            }
 +          }
 +        }
 +      }
@@ -1708,6 +2258,14 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +
 +      const branch = yield* currentBranch;
 +      const pushResult = yield* pushIfAhead(branch);
++      const currentState = yield* Ref.get(stateRef);
++      if (currentState.lastPulledAtMs !== null) {
++        yield* writeSyncState({
++          lastValidatedCommit: loaded.snapshot.headCommit,
++          lastPulledAtMs: currentState.lastPulledAtMs,
++          pendingBootstrapCommit: null,
++        });
++      }
 +      yield* Ref.update(stateRef, (prev) => ({
 +        ...prev,
 +        snapshot: loaded.snapshot,
@@ -1769,7 +2327,7 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +        }
 +
 +        // Pre-skip fetch and pull first.
-+        yield* syncUnlocked;
++        const syncResult = yield* syncUnlocked;
 +        const state = yield* Ref.get(stateRef);
 +        if (state.setupStatus === "ledger_not_configured") {
 +          return yield* new ModelRoutingLedgerError({
@@ -1777,11 +2335,50 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +            detail: "Model routing ledger remote is not configured.",
 +          });
 +        }
++        if (!syncResult.pulled) {
++          return yield* new ModelRoutingLedgerError({
++            code: "git_error",
++            detail:
++              syncResult.error ??
++              "Pre-skip pull from ledger origin did not succeed; refusing to write skip record.",
++          });
++        }
 +        if (state.snapshot === null) {
 +          return yield* new ModelRoutingLedgerError({
 +            code: "policy_unavailable",
 +            detail:
 +              "Model routing policy is unavailable until the first successful pull or bootstrap.",
++          });
++        }
++
++        const evalDef = state.snapshot.evals.evals.find(
++          (entry) => entry.evalId === record.evalId && entry.evalVersion === record.evalVersion,
++        );
++        if (evalDef === undefined) {
++          return yield* new ModelRoutingLedgerError({
++            code: "invalid_record",
++            detail: `Cannot skip unknown eval ${record.evalId} v${String(record.evalVersion)} at committed revision ${state.snapshot.headCommit}.`,
++          });
++        }
++
++        const expectedDigest = yield* computeEvalDigestAtRevision(
++          ledgerDir,
++          state.snapshot.headCommit,
++          {
++            command: evalDef.command,
++            inputs: evalDef.inputs,
++          },
++        );
++        if (!expectedDigest.ok) {
++          return yield* new ModelRoutingLedgerError({
++            code: "invalid_record",
++            detail: expectedDigest.error,
++          });
++        }
++        if (expectedDigest.digest !== record.evalDigest) {
++          return yield* new ModelRoutingLedgerError({
++            code: "invalid_record",
++            detail: `Skip record evalDigest ${record.evalDigest} does not match committed eval digest ${expectedDigest.digest} at revision ${state.snapshot.headCommit}.`,
 +          });
 +        }
 +
@@ -1878,10 +2475,10 @@ index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb
 +  );
 diff --git a/apps/server/src/modelRouting/modelRouting.test.ts b/apps/server/src/modelRouting/modelRouting.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..e32594fd22028878fe3026198424f29616fa06ce
+index 0000000000000000000000000000000000000000..92858c1fc5af93f0cc2220411a522343c4cfc1e4
 --- /dev/null
 +++ b/apps/server/src/modelRouting/modelRouting.test.ts
-@@ -0,0 +1,838 @@
+@@ -0,0 +1,1089 @@
 +import * as NodeServices from "@effect/platform-node/NodeServices";
 +import { expect, it } from "@effect/vitest";
 +import {
@@ -2172,6 +2769,7 @@ index 0000000000000000000000000000000000000000..e32594fd22028878fe3026198424f296
 +    expect(lookupHarnessProfile(" claudeAgent:v1")).toBe(undefined);
 +
 +    // Options normalization & SHA-256 optionsHash verified against WebCrypto.
++    // Explicit isDefault choice on select descriptors takes precedence over currentValue.
 +    const schema: ReadonlyArray<ProviderOptionDescriptor> = [
 +      {
 +        id: "fastMode",
@@ -2183,6 +2781,7 @@ index 0000000000000000000000000000000000000000..e32594fd22028878fe3026198424f296
 +        id: "effort",
 +        label: "Effort",
 +        type: "select",
++        currentValue: "high",
 +        options: [
 +          { id: "low", label: "Low" },
 +          { id: "medium", label: "Medium", isDefault: true },
@@ -2589,12 +3188,54 @@ index 0000000000000000000000000000000000000000..e32594fd22028878fe3026198424f296
 +        maxOfflinePolicyAgeMs: 1_000,
 +      });
 +
-+      // 3. Divergent Skip-vs-Pass history merge (Pass beats Skip regardless of timestamp).
++      // 3. Skip on empty ledger rejects nonexistent eval; seed real eval and verify stale digest rejection.
++      const unseededSkip = yield* makeSkippedRecord({
++        evaluatedAt: "2026-11-30T00:00:00.000Z",
++        evaluatedOnMachine: "machine-z",
++      });
++      const unseededExit = yield* Effect.exit(booted.service.skipRecord(unseededSkip));
++      expect(Exit.isFailure(unseededExit)).toBe(true);
++
++      const peerDir = path.join(sandbox, "peer");
++      yield* runGitOk(undefined, ["clone", emptyOrigin, peerDir]);
++      yield* fs.makeDirectory(path.join(peerDir, "evals"), { recursive: true });
++      yield* fs.writeFileString(path.join(peerDir, "evals", "run.mjs"), "console.log('ok');\n");
++      yield* fs.writeFileString(
++        path.join(peerDir, "evals.json"),
++        `${canonicalJson({
++          defaultOptionTargets: [],
++          evals: [
++            {
++              evalId: "coding_eval",
++              evalVersion: 1,
++              name: "Coding Eval",
++              command: ["node", "evals/run.mjs"],
++              inputs: ["evals/run.mjs"],
++              passBar: 0.8,
++              harnessAccess: "read_only",
++              requiresStructuredOutput: false,
++            },
++          ],
++        })}\n`,
++      );
++      yield* runGitOk(peerDir, ["add", "--", "evals/run.mjs", "evals.json"]);
++      yield* runGitOk(peerDir, [...GIT_AUTHOR, "commit", "-m", "Seed coding_eval"]);
++      yield* runGitOk(peerDir, ["push", "origin", "HEAD:main"]);
++
++      const realEvalDigest = yield* computeEvalDigest(peerDir, {
++        command: ["node", "evals/run.mjs"],
++        inputs: ["evals/run.mjs"],
++      });
++      const staleSkipExit = yield* Effect.exit(booted.service.skipRecord(unseededSkip));
++      expect(Exit.isFailure(staleSkipExit)).toBe(true);
++
++      // Divergent Skip-vs-Pass history merge (Pass beats Skip regardless of timestamp).
 +      const preReceiveHook = path.join(emptyOrigin, "hooks", "pre-receive");
 +      yield* fs.writeFileString(preReceiveHook, "#!/bin/sh\nexit 1\n");
 +      yield* fs.chmod(preReceiveHook, 0o755);
 +
 +      const localSkip = yield* makeSkippedRecord({
++        evalDigest: realEvalDigest,
 +        evaluatedAt: "2026-11-30T00:00:00.000Z",
 +        evaluatedOnMachine: "machine-z",
 +      });
@@ -2604,10 +3245,8 @@ index 0000000000000000000000000000000000000000..e32594fd22028878fe3026198424f296
 +
 +      yield* fs.remove(preReceiveHook, { force: true });
 +
-+      // Peer pushes a Pass record at the exact same record path.
-+      const peerDir = path.join(sandbox, "peer");
-+      yield* runGitOk(undefined, ["clone", emptyOrigin, peerDir]);
 +      const remotePass = yield* makeOutcomeRecord({
++        evalDigest: realEvalDigest,
 +        status: "passed",
 +        score: 0.91,
 +        evaluatedAt: "2026-11-10T00:00:00.000Z",
@@ -2639,6 +3278,64 @@ index 0000000000000000000000000000000000000000..e32594fd22028878fe3026198424f296
 +        headMatches: true,
 +      });
 +
++      // 3b. Clean-mergeable non-overlapping line edits in same record path pick newer whole record.
++      const baseMultiRec = yield* makeOutcomeRecord({
++        evalDigest: "1".repeat(64),
++        score: 0.8,
++        evaluatedAt: "2026-11-01T00:00:00.000Z",
++        evaluatedOnMachine: "machine-a",
++        options: { effort: "low", fastMode: false },
++      });
++      const multiRecPath = encodeRecordPath(baseMultiRec);
++      yield* runGitOk(peerDir, ["pull", "--ff-only", "origin", "main"]);
++      yield* fs.writeFileString(
++        path.join(peerDir, ...multiRecPath.split("/")),
++        `${JSON.stringify(baseMultiRec, null, 2)}\n`,
++      );
++      yield* runGitOk(peerDir, ["add", "--", multiRecPath]);
++      yield* runGitOk(peerDir, [...GIT_AUTHOR, "commit", "-m", "Seed multiline record"]);
++      yield* runGitOk(peerDir, ["push", "origin", "HEAD:main"]);
++      yield* booted.service.sync;
++
++      // Local edits evalDigest only (older evaluatedAt); peer edits evaluatedAt + score only (newer).
++      const localOlderRec = { ...baseMultiRec, evalDigest: "2".repeat(64) };
++      const remoteNewerRec = {
++        ...baseMultiRec,
++        score: 0.97,
++        evaluatedAt: "2026-11-20T00:00:00.000Z",
++      };
++      yield* fs.writeFileString(
++        path.join(booted.service.ledgerDir, ...multiRecPath.split("/")),
++        `${JSON.stringify(localOlderRec, null, 2)}\n`,
++      );
++      yield* runGitOk(booted.service.ledgerDir, ["add", "--", multiRecPath]);
++      yield* runGitOk(booted.service.ledgerDir, [
++        ...GIT_AUTHOR,
++        "commit",
++        "-m",
++        "Local older digest edit",
++      ]);
++
++      yield* fs.writeFileString(
++        path.join(peerDir, ...multiRecPath.split("/")),
++        `${JSON.stringify(remoteNewerRec, null, 2)}\n`,
++      );
++      yield* runGitOk(peerDir, ["add", "--", multiRecPath]);
++      yield* runGitOk(peerDir, [...GIT_AUTHOR, "commit", "-m", "Peer newer score edit"]);
++      yield* runGitOk(peerDir, ["push", "origin", "HEAD:main"]);
++
++      const cleanMergeStatus = yield* booted.service.sync;
++      const cleanMergeSnap = yield* booted.service.getActiveSnapshot;
++      expect({
++        unpushedCount: cleanMergeStatus.unpushedCount,
++        lastSyncError: cleanMergeStatus.lastSyncError,
++        resolvedRecord: cleanMergeSnap?.records[multiRecPath],
++      }).toEqual({
++        unpushedCount: 0,
++        lastSyncError: null,
++        resolvedRecord: remoteNewerRec,
++      });
++
 +      // 4. Pre-skip abort when outcome already exists at recordPath.
 +      const abortRes = yield* booted.service.skipRecord(localSkip);
 +      expect(abortRes).toEqual({
@@ -2648,17 +3345,28 @@ index 0000000000000000000000000000000000000000..e32594fd22028878fe3026198424f296
 +        existingStatus: "passed",
 +      });
 +
-+      // 5. Offline retry queue across restart + staleness reported only.
++      // 5. Offline write, offline skip rejection, offline restart restores snapshot/lastPulledAt/staleness, and retry on reconnect.
 +      const parkedOrigin = path.join(sandbox, "origin-offline.git");
 +      yield* fs.rename(emptyOrigin, parkedOrigin);
 +
 +      const offlinePass = yield* makeOutcomeRecord({
++        evalDigest: realEvalDigest,
 +        status: "passed",
 +        score: 0.99,
 +        evaluatedAt: "2026-12-01T00:00:00.000Z",
 +        evaluatedOnMachine: "machine-a",
 +      });
 +      yield* booted.service.writeRecord(offlinePass);
++
++      const offlineSkip = yield* makeSkippedRecord({
++        evalDigest: realEvalDigest,
++        evaluatedAt: "2026-12-02T00:00:00.000Z",
++        evaluatedOnMachine: "machine-z",
++        options: { effort: "medium", fastMode: false },
++      });
++      const offlineSkipExit = yield* Effect.exit(booted.service.skipRecord(offlineSkip));
++      expect(Exit.isFailure(offlineSkipExit)).toBe(true);
++
 +      yield* TestClock.adjust(Duration.millis(1_500));
 +      const offlineStatus = yield* booted.service.getStatus;
 +      expect({
@@ -2673,6 +3381,24 @@ index 0000000000000000000000000000000000000000..e32594fd22028878fe3026198424f296
 +        hasError: true,
 +      });
 +      yield* booted.close;
++
++      // Restart while origin is STILL offline -> restores persisted validated snapshot, lastPulledAt, and staleness.
++      const restartedOffline = yield* startLedger(homeBoot);
++      const restartedOfflineStatus = yield* restartedOffline.service.getStatus;
++      expect({
++        policyAvailable: restartedOfflineStatus.policyAvailable,
++        hasLastPulledAt: restartedOfflineStatus.lastPulledAt !== null,
++        policyStale: restartedOfflineStatus.policyStale,
++        unpushedCount: restartedOfflineStatus.unpushedCount,
++        hasError: restartedOfflineStatus.lastSyncError !== null,
++      }).toEqual({
++        policyAvailable: true,
++        hasLastPulledAt: true,
++        policyStale: true,
++        unpushedCount: 1,
++        hasError: true,
++      });
++      yield* restartedOffline.close;
 +
 +      // Bring origin back and restart service -> retries and clears queue.
 +      yield* fs.rename(parkedOrigin, emptyOrigin);
@@ -2717,12 +3443,134 @@ index 0000000000000000000000000000000000000000..e32594fd22028878fe3026198424f296
 +      const periodicSnap = yield* restarted.service.getActiveSnapshot;
 +      expect(periodicSnap?.overrides.bans.length).toBe(1);
 +      expect(DEFAULT_MAX_OFFLINE_POLICY_AGE_MS).toBe(86_400_000);
++
++      // 7. User-initiated in-progress merge (MERGE_HEAD) is preserved across sync.
++      yield* runGitOk(restarted.service.ledgerDir, ["checkout", "-b", "user-conflict-branch"]);
++      yield* fs.writeFileString(
++        path.join(restarted.service.ledgerDir, "overrides.json"),
++        `${canonicalJson({
++          bans: [
++            {
++              canonicalModel: "user-side-model",
++              reason: "user-branch-ban",
++              since: "2026-12-05T00:00:00.000Z",
++            },
++          ],
++        })}\n`,
++      );
++      yield* runGitOk(restarted.service.ledgerDir, ["add", "--", "overrides.json"]);
++      yield* runGitOk(restarted.service.ledgerDir, [
++        ...GIT_AUTHOR,
++        "commit",
++        "-m",
++        "User branch ban",
++      ]);
++      yield* runGitOk(restarted.service.ledgerDir, ["checkout", "main"]);
++      yield* fs.writeFileString(
++        path.join(restarted.service.ledgerDir, "overrides.json"),
++        `${canonicalJson({
++          bans: [
++            {
++              canonicalModel: "main-side-model",
++              reason: "main-branch-ban",
++              since: "2026-12-06T00:00:00.000Z",
++            },
++          ],
++        })}\n`,
++      );
++      yield* runGitOk(restarted.service.ledgerDir, ["add", "--", "overrides.json"]);
++      yield* runGitOk(restarted.service.ledgerDir, [...GIT_AUTHOR, "commit", "-m", "Main ban"]);
++      const userMergeRes = yield* runGit(restarted.service.ledgerDir, [
++        "merge",
++        "user-conflict-branch",
++      ]);
++      expect(userMergeRes.code !== 0).toBe(true);
++      const userMergeSync = yield* restarted.service.sync;
++      const mergeHeadStillPresent = yield* runGit(restarted.service.ledgerDir, [
++        "rev-parse",
++        "--verify",
++        "-q",
++        "MERGE_HEAD",
++      ]);
++      expect({
++        mergeHeadCode: mergeHeadStillPresent.code,
++        policyAvailable: userMergeSync.policyAvailable,
++        hasError: userMergeSync.lastSyncError !== null,
++      }).toEqual({
++        mergeHeadCode: 0,
++        policyAvailable: true,
++        hasError: true,
++      });
 +      yield* restarted.close;
++
++      // 8. Losing bootstrap race adopts peer's valid bootstrap cleanly.
++      const raceOrigin = path.join(sandbox, "origin-race.git");
++      yield* fs.makeDirectory(raceOrigin, { recursive: true });
++      yield* runGitOk(raceOrigin, ["init", "--bare", "-b", "main"]);
++      const raceHook = path.join(raceOrigin, "hooks", "pre-receive");
++      yield* fs.writeFileString(raceHook, "#!/bin/sh\nexit 1\n");
++      yield* fs.chmod(raceHook, 0o755);
++
++      const raceHome = path.join(sandbox, "home-race");
++      const raceRoot = path.join(raceHome, "userdata", "patches", "model-routing");
++      yield* fs.makeDirectory(raceRoot, { recursive: true });
++      yield* fs.writeFileString(
++        path.join(raceRoot, "config.json"),
++        JSON.stringify({ ledgerRemoteUrl: raceOrigin }),
++      );
++      const racer = yield* startLedger(raceHome);
++      const failedBootStatus = yield* racer.service.getStatus;
++      expect({
++        policyAvailable: failedBootStatus.policyAvailable,
++        unpushedCount: failedBootStatus.unpushedCount,
++        hasError: failedBootStatus.lastSyncError !== null,
++      }).toEqual({
++        policyAvailable: false,
++        unpushedCount: 1,
++        hasError: true,
++      });
++
++      yield* fs.remove(raceHook, { force: true });
++      const racePeer = path.join(sandbox, "race-peer");
++      yield* runGitOk(undefined, ["clone", raceOrigin, racePeer]);
++      yield* fs.makeDirectory(path.join(racePeer, "records"), { recursive: true });
++      yield* fs.writeFileString(
++        path.join(racePeer, "evals.json"),
++        `${canonicalJson({ defaultOptionTargets: [], evals: [] })}\n`,
++      );
++      yield* fs.writeFileString(
++        path.join(racePeer, "catalog-additions.json"),
++        `${canonicalJson({ additions: [] })}\n`,
++      );
++      yield* fs.writeFileString(
++        path.join(racePeer, "overrides.json"),
++        `${canonicalJson({ bans: [] })}\n`,
++      );
++      yield* fs.writeFileString(path.join(racePeer, "records", ".gitkeep"), "");
++      yield* runGitOk(racePeer, ["add", "."]);
++      yield* runGitOk(racePeer, [...GIT_AUTHOR, "commit", "-m", "Peer bootstrap"]);
++      yield* runGitOk(racePeer, ["push", "-u", "origin", "HEAD:main"]);
++
++      const adoptedStatus = yield* racer.service.sync;
++      expect({
++        policyAvailable: adoptedStatus.policyAvailable,
++        unpushedCount: adoptedStatus.unpushedCount,
++        lastSyncError: adoptedStatus.lastSyncError,
++        headMatches:
++          (yield* runGitOk(racer.service.ledgerDir, ["rev-parse", "HEAD"])) ===
++          (yield* runGitOk(raceOrigin, ["rev-parse", "refs/heads/main"])),
++      }).toEqual({
++        policyAvailable: true,
++        unpushedCount: 0,
++        lastSyncError: null,
++        headMatches: true,
++      });
++      yield* racer.close;
 +    }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, TestClock.layer()))),
 +);
 diff --git a/apps/server/src/modelRouting/options.ts b/apps/server/src/modelRouting/options.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d9dc13a9625a5dfbd0ebdccb91abdfb6d1e514c2
+index 0000000000000000000000000000000000000000..52af8baf1f47d7b3e2e75e5d0d62862602182d29
 --- /dev/null
 +++ b/apps/server/src/modelRouting/options.ts
 @@ -0,0 +1,109 @@
@@ -2757,12 +3605,12 @@ index 0000000000000000000000000000000000000000..d9dc13a9625a5dfbd0ebdccb91abdfb6
 +  if (descriptor.type === "boolean") {
 +    return descriptor.currentValue ?? false;
 +  }
-+  if (descriptor.currentValue !== undefined) {
-+    return descriptor.currentValue;
-+  }
 +  const explicitDefault = descriptor.options.find((choice) => choice.isDefault);
 +  if (explicitDefault !== undefined) {
 +    return explicitDefault.id;
++  }
++  if (descriptor.currentValue !== undefined) {
++    return descriptor.currentValue;
 +  }
 +  return descriptor.options[0]?.id;
 +}
