@@ -714,10 +714,10 @@ index 0000000000000000000000000000000000000000..b82b6125c5d70b76ff963b7e15a25403
 +} from "./records.ts";
 diff --git a/apps/server/src/modelRouting/ledgerService.ts b/apps/server/src/modelRouting/ledgerService.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..1753f57c9f79c0f24c03095441f5674ce04c1d50
+index 0000000000000000000000000000000000000000..d3e21c8d7822c06f42de6a38b8d5f4fb3d19b843
 --- /dev/null
 +++ b/apps/server/src/modelRouting/ledgerService.ts
-@@ -0,0 +1,1155 @@
+@@ -0,0 +1,1158 @@
 +import {
 +  DEFAULT_MAX_OFFLINE_POLICY_AGE_MS,
 +  MODEL_ROUTING_SYNC_INTERVAL_MS,
@@ -894,6 +894,7 @@ index 0000000000000000000000000000000000000000..1753f57c9f79c0f24c03095441f5674c
 +    SSH_ASKPASS: "",
 +    GCM_INTERACTIVE: "never",
 +    GIT_SSH_COMMAND: Option.getOrElse(ambientSshCommand, () => "ssh -o BatchMode=yes"),
++    GIT_CEILING_DIRECTORIES: rootDir,
 +  };
 +
 +  const mutex = yield* Semaphore.make(1);
@@ -984,7 +985,9 @@ index 0000000000000000000000000000000000000000..1753f57c9f79c0f24c03095441f5674c
 +  });
 +
 +  const existingCloneOrigin = Effect.gen(function* () {
-+    const exists = yield* fs.exists(ledgerDir).pipe(Effect.orElseSucceed(() => false));
++    const exists = yield* fs
++      .exists(path.join(ledgerDir, ".git"))
++      .pipe(Effect.orElseSucceed(() => false));
 +    if (!exists) return undefined;
 +    const res = yield* runGit(ledgerDir, ["remote", "get-url", "origin"]);
 +    const url = res.stdout.trim();

@@ -130,8 +130,21 @@ const resolveWorkDir = Effect.fn("gradeRunner.resolveWorkDir")(function* () {
   if (Option.isSome(cacheDir) && cacheDir.value.length > 0) {
     return path.join(cacheDir.value, "t3-patcher");
   }
+  if (Option.isSome(home) && home.value.length > 0) {
+    const configPath = path.join(home.value, ".config", "b-stack", "config.toml");
+    if (yield* fs.exists(configPath).pipe(Effect.orElseSucceed(() => false))) {
+      const raw = yield* fs.readFileString(configPath).pipe(Effect.option);
+      if (Option.isSome(raw)) {
+        const match = /^\s*cache_dir\s*=\s*"([^"]+)"/m.exec(raw.value);
+        if (match?.[1] !== undefined && match[1].length > 0) {
+          return path.join(match[1], "t3-patcher");
+        }
+      }
+    }
+  }
   return yield* new GradeRunnerError({
-    detail: "Could not resolve t3-patcher work directory from settings.json or BSTACK_CACHE_DIR.",
+    detail:
+      "Could not resolve t3-patcher work directory from settings.json, BSTACK_CACHE_DIR, or ~/.config/b-stack/config.toml.",
   });
 });
 
