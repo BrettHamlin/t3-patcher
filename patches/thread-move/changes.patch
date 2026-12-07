@@ -1,3 +1,15 @@
+diff --git a/apps/server/src/mcp/OrchestratorMcpToolkit.integration.test.ts b/apps/server/src/mcp/OrchestratorMcpToolkit.integration.test.ts
+index 777a5d6df3a561753c0312e4cb198f84b0e1fa51..40c4cf41f88047aa2524507331467cf32f786d31 100644
+--- a/apps/server/src/mcp/OrchestratorMcpToolkit.integration.test.ts
++++ b/apps/server/src/mcp/OrchestratorMcpToolkit.integration.test.ts
+@@ -196,6 +196,7 @@ const layerUnusedScheduledTaskStub = Layer.succeed(
+     delete: () => Effect.die("ScheduledTaskService.delete is unused in this test"),
+     deleteForThread: () => Effect.die("unused in this test"),
+     moveThreadTasks: () => Effect.die("unused in this test"),
++    announceThreadMoves: Effect.die("unused in this test"),
+     runNow: () => Effect.die("ScheduledTaskService.runNow is unused in this test"),
+     rotateWebhookToken: () => Effect.die("unused in this test"),
+     listWebhookDeliveries: () => Effect.die("unused in this test"),
 diff --git a/apps/server/src/mcp/toolkits/core.test.ts b/apps/server/src/mcp/toolkits/core.test.ts
 index 9d8268c5f228b26b8657ef52bdb90c0eeb148bca..f329f31fc2f456429e2c2c8f98abfdf2ae6fd697 100644
 --- a/apps/server/src/mcp/toolkits/core.test.ts
@@ -35,7 +47,7 @@ index 9d8268c5f228b26b8657ef52bdb90c0eeb148bca..f329f31fc2f456429e2c2c8f98abfdf2
          Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
          Layer.provide(NodeCrypto.layer),
 diff --git a/apps/server/src/mcp/toolkits/thread/handlers.ts b/apps/server/src/mcp/toolkits/thread/handlers.ts
-index 92220a4742c75fb7f37c7910111b24725296a031..40da4b157bb9bde2160f9ae3a10b6dbe64126c74 100644
+index 92220a4742c75fb7f37c7910111b24725296a031..045d7587787b21a6af6718a98617afded90bab9c 100644
 --- a/apps/server/src/mcp/toolkits/thread/handlers.ts
 +++ b/apps/server/src/mcp/toolkits/thread/handlers.ts
 @@ -1,5 +1,5 @@
@@ -121,11 +133,11 @@ index 92220a4742c75fb7f37c7910111b24725296a031..40da4b157bb9bde2160f9ae3a10b6dbe
 +            message: `This move request already ran earlier; thread ${threadId} is now in project ${current.projectId}. Use a new clientRequestId to move it again.`,
 +          });
 +        }
-+      } else if (movedEvent !== undefined) {
++      }
++      if (result.replayed || movedEvent !== undefined) {
++        // The move's commit already pointed the thread's schedule tasks at the new project.
 +        const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
-+        yield* scheduledTasks
-+          .moveThreadTasks({ threadIds: [threadId], projectId: targetProject.id })
-+          .pipe(Effect.ignoreCause({ log: true }));
++        yield* scheduledTasks.announceThreadMoves.pipe(Effect.ignoreCause({ log: true }));
 +      }
 +      return {
 +        threadId,
@@ -140,10 +152,10 @@ index 92220a4742c75fb7f37c7910111b24725296a031..40da4b157bb9bde2160f9ae3a10b6dbe
  });
 diff --git a/apps/server/src/mcp/toolkits/thread/move.test.ts b/apps/server/src/mcp/toolkits/thread/move.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c200efc7e23e13580c11bf429ee4d633d05f8ce0
+index 0000000000000000000000000000000000000000..1df25974c1f7f94bbc6efd855f8544439e37a1fc
 --- /dev/null
 +++ b/apps/server/src/mcp/toolkits/thread/move.test.ts
-@@ -0,0 +1,665 @@
+@@ -0,0 +1,700 @@
 +import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 +import * as NodeServices from "@effect/platform-node/NodeServices";
 +import { expect, it } from "@effect/vitest";
@@ -171,6 +183,7 @@ index 0000000000000000000000000000000000000000..c200efc7e23e13580c11bf429ee4d633
 +import * as Fiber from "effect/Fiber";
 +import * as Layer from "effect/Layer";
 +import * as Option from "effect/Option";
++import * as SqlClient from "effect/sql/SqlClient";
 +import * as Stream from "effect/Stream";
 +
 +import * as CheckpointStore from "../../../checkpointing/CheckpointStore.ts";
@@ -257,9 +270,7 @@ index 0000000000000000000000000000000000000000..c200efc7e23e13580c11bf429ee4d633
 +  capabilities: new Set(["orchestration"]),
 +};
 +
-+function makeHarnessLayer(
-+  movedTasks: Array<{ readonly threadIds: ReadonlyArray<ThreadId>; readonly projectId: ProjectId }>,
-+) {
++function makeHarnessLayer(taskAnnouncements: { count: number }) {
 +  const layerPlatform = Layer.mergeAll(
 +    Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
 +      runForThread: () => Effect.succeed({ status: "no-script" }),
@@ -290,10 +301,9 @@ index 0000000000000000000000000000000000000000..c200efc7e23e13580c11bf429ee4d633
 +    }),
 +  );
 +  const layerScheduledTasks = Layer.mock(ScheduledTaskService.ScheduledTaskService)({
-+    moveThreadTasks: (input) =>
-+      Effect.sync(() => {
-+        movedTasks.push(input);
-+      }),
++    announceThreadMoves: Effect.sync(() => {
++      taskAnnouncements.count += 1;
++    }),
 +  });
 +  const layerRuntime = Layer.mergeAll(
 +    RuntimeLayer.layer.pipe(Layer.provide(RuntimeLayer.layerProjectService)),
@@ -304,7 +314,7 @@ index 0000000000000000000000000000000000000000..c200efc7e23e13580c11bf429ee4d633
 +  ).pipe(
 +    Layer.provide(McpSessionRegistryTestkit.layer),
 +    Layer.provide(McpProviderSessions.layer),
-+    Layer.provide(SqlitePersistence.layerMemory),
++    Layer.provideMerge(SqlitePersistence.layerMemory),
 +    Layer.provide(CheckpointStore.layer.pipe(Layer.provide(layerVcs))),
 +    Layer.provide(layerServerConfig),
 +    Layer.provide(ServerSettings.layerTest()),
@@ -420,6 +430,35 @@ index 0000000000000000000000000000000000000000..c200efc7e23e13580c11bf429ee4d633
 +  }
 +});
 +
++const seedScheduledTask = Effect.fn("seedScheduledTask")(function* (input: {
++  readonly taskId: string;
++  readonly threadId: ThreadId;
++  readonly projectId: ProjectId;
++}) {
++  const sql = yield* SqlClient.SqlClient;
++  yield* sql`
++    INSERT INTO scheduled_tasks (
++      task_id, title, prompt, enabled, schedule_json, project_id, thread_id,
++      workspace_strategy_json, model_selection_json, runtime_mode, interaction_mode,
++      created_by, creation_source, created_at, updated_at, next_run_at, last_run_at,
++      last_run_status, last_run_error, run_count
++    )
++    VALUES (
++      ${input.taskId}, 'Nightly check', 'Check the build', 1,
++      '{"type":"interval","everyMinutes":60}', ${input.projectId}, ${input.threadId},
++      '{"type":"root"}', '{}', 'full-access', 'default', 'user', 'web',
++      '2025-10-09T08:00:00.000Z', '2025-10-09T08:00:00.000Z', NULL, NULL, 'never', NULL, 0
++    )
++  `;
++});
++
++const readTaskProjects = Effect.fn("readTaskProjects")(function* () {
++  const sql = yield* SqlClient.SqlClient;
++  return yield* sql<{ readonly task_id: string; readonly project_id: string }>`
++    SELECT task_id, project_id FROM scheduled_tasks ORDER BY task_id
++  `;
++});
++
 +const readThreadState = Effect.fn("readThreadState")(function* (threadId: ThreadId) {
 +  const threads = yield* ThreadManagementService.ThreadManagementService;
 +  const projects = yield* ProjectService.ProjectService;
@@ -437,10 +476,7 @@ index 0000000000000000000000000000000000000000..c200efc7e23e13580c11bf429ee4d633
 +});
 +
 +it.effect("t3_thread_move enforces move, preservation, workspace, noop, and error rules", () => {
-+  const movedTasks: Array<{
-+    readonly threadIds: ReadonlyArray<ThreadId>;
-+    readonly projectId: ProjectId;
-+  }> = [];
++  const taskAnnouncements = { count: 0 };
 +  return Effect.gen(function* () {
 +    const projects = yield* ProjectService.ProjectService;
 +    const mcp = yield* McpServer.McpServer;
@@ -476,6 +512,8 @@ index 0000000000000000000000000000000000000000..c200efc7e23e13580c11bf429ee4d633
 +      title: "Stays behind",
 +      messages: ["Hello"],
 +    });
++    yield* seedScheduledTask({ taskId: "task-1", threadId: thread1, projectId: projAlpha });
++    yield* seedScheduledTask({ taskId: "task-2", threadId: thread2, projectId: projAlpha });
 +
 +    const callMove = (args: Record<string, unknown>) =>
 +      mcp
@@ -509,11 +547,19 @@ index 0000000000000000000000000000000000000000..c200efc7e23e13580c11bf429ee4d633
 +      messages: ["Hello"],
 +      workspaceRoot: "/workspaces/alpha",
 +    });
-+    expect(movedTasks).toEqual([{ threadIds: [thread1], projectId: projBeta }]);
++    expect(yield* readTaskProjects()).toEqual([
++      { task_id: "task-1", project_id: projBeta },
++      { task_id: "task-2", project_id: projAlpha },
++    ]);
++    expect(taskAnnouncements.count).toEqual(1);
 +
 +    const noop = yield* callMove({ threadId: thread1, projectId: projBeta });
 +    expect(noop.isError).toBe(false);
-+    expect(movedTasks).toEqual([{ threadIds: [thread1], projectId: projBeta }]);
++    expect(yield* readTaskProjects()).toEqual([
++      { task_id: "task-1", project_id: projBeta },
++      { task_id: "task-2", project_id: projAlpha },
++    ]);
++    expect(taskAnnouncements.count).toEqual(1);
 +    expect(yield* readThreadState(thread1)).toEqual({
 +      threadId: thread1,
 +      projectId: projBeta,
@@ -541,16 +587,13 @@ index 0000000000000000000000000000000000000000..c200efc7e23e13580c11bf429ee4d633
 +      messages: ["Hello"],
 +      workspaceRoot: "/workspaces/alpha",
 +    });
-+  }).pipe(Effect.provide(makeHarnessLayer(movedTasks)));
++  }).pipe(Effect.provide(makeHarnessLayer(taskAnnouncements)));
 +});
 +
 +it.effect(
 +  "t3_thread_move coordinates active turns, detaches idle sessions, and rejects stale replays",
 +  () => {
-+    const movedTasks: Array<{
-+      readonly threadIds: ReadonlyArray<ThreadId>;
-+      readonly projectId: ProjectId;
-+    }> = [];
++    const taskAnnouncements = { count: 0 };
 +    return Effect.gen(function* () {
 +      const projects = yield* ProjectService.ProjectService;
 +      const eventSink = yield* EventSink.EventSinkV2;
@@ -586,6 +629,7 @@ index 0000000000000000000000000000000000000000..c200efc7e23e13580c11bf429ee4d633
 +        title: "Idle session thread",
 +        messages: ["First"],
 +      });
++      yield* seedScheduledTask({ taskId: "task-session", threadId, projectId: projAlpha });
 +      const sessionId = ProviderSessionId.make("session:live-1");
 +      const now = DateTime.makeUnsafe(1_760_000_010_000);
 +      const attachCommandId = CommandId.make("seed:session-attached");
@@ -641,7 +685,10 @@ index 0000000000000000000000000000000000000000..c200efc7e23e13580c11bf429ee4d633
 +        clientRequestId: "req-beta",
 +      });
 +      expect(replaySame.isError).toBe(false);
-+      expect(movedTasks).toEqual([{ threadIds: [threadId], projectId: projBeta }]);
++      expect(yield* readTaskProjects()).toEqual([
++        { task_id: "task-session", project_id: projBeta },
++      ]);
++      expect(taskAnnouncements.count).toEqual(2);
 +
 +      const records = yield* threads.getThreadRecords(threadId, ["providerSessions"]);
 +      expect(records.thread.projectId).toEqual(projBeta);
@@ -662,10 +709,10 @@ index 0000000000000000000000000000000000000000..c200efc7e23e13580c11bf429ee4d633
 +        clientRequestId: "req-beta",
 +      });
 +      expect(staleReplay.isError).toBe(true);
-+      expect(movedTasks).toEqual([
-+        { threadIds: [threadId], projectId: projBeta },
-+        { threadIds: [threadId], projectId: projGamma },
++      expect(yield* readTaskProjects()).toEqual([
++        { task_id: "task-session", project_id: projGamma },
 +      ]);
++      expect(taskAnnouncements.count).toEqual(3);
 +      expect((yield* threads.getThreadShell(threadId))?.projectId).toEqual(projGamma);
 +
 +      // Active-turn move: keeps the live session attached until the run ends and does not break waitForThread.
@@ -806,7 +853,7 @@ index 0000000000000000000000000000000000000000..c200efc7e23e13580c11bf429ee4d633
 +      expect(Option.isSome(detachedAfterRun)).toBe(true);
 +      const afterRun = yield* threads.getThreadRecords(busyThreadId, ["providerSessions"]);
 +      expect(afterRun.providerSessions).toEqual([]);
-+    }).pipe(Effect.provide(makeHarnessLayer(movedTasks)));
++    }).pipe(Effect.provide(makeHarnessLayer(taskAnnouncements)));
 +  },
 +);
 diff --git a/apps/server/src/mcp/toolkits/thread/tools.ts b/apps/server/src/mcp/toolkits/thread/tools.ts
@@ -865,10 +912,22 @@ index 121a4370fa4dd89422ad7d45b71f78979a661147..c9c6aeebc0f7ead8d36eee3c76dfcc2a
    QueueTool,
    SubmitOutputTool,
 diff --git a/apps/server/src/orchestration-v2/Orchestrator.ts b/apps/server/src/orchestration-v2/Orchestrator.ts
-index 9a4d6c6d747f56bb499cc692d39e04b8078ceb1e..c2399958750396ee21daef9ce57d9d5d1f9d9479 100644
+index 9a4d6c6d747f56bb499cc692d39e04b8078ceb1e..fa1946b65c7d16039cdcd9f1ecb02a79bc39fc40 100644
 --- a/apps/server/src/orchestration-v2/Orchestrator.ts
 +++ b/apps/server/src/orchestration-v2/Orchestrator.ts
-@@ -681,6 +681,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
+@@ -207,7 +207,10 @@ import * as ProviderContinuationRequests from "@t3tools/provider-core/server/Pro
+ import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
+ import * as RunExecutionService from "./RunExecutionService.ts";
+ import { makeInterruptResultTurnItem } from "./runInterruptResult.ts";
+-import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
++import {
++  ProviderSessionManagerV2,
++  sessionHasBackgroundWork as providerSessionHasBackgroundWork,
++} from "./ProviderSessionManager.ts";
+ import { ProviderSwitchServiceV2 } from "./ProviderSwitchService.ts";
+ import { isAutomaticCompletionRun, queuedRunsInDeliveryOrder } from "./QueuedRunOrder.ts";
+ import { isRuntimePolicyAboveCeilingError, RuntimePolicyV2 } from "./RuntimePolicy.ts";
+@@ -681,6 +684,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
      case "thread.pull-request.sync":
      case "thread.title.regeneration.complete":
      case "thread.project.adopt-folder":
@@ -876,7 +935,44 @@ index 9a4d6c6d747f56bb499cc692d39e04b8078ceb1e..c2399958750396ee21daef9ce57d9d5d
      case "thread.runtime-mode.set":
      case "thread.interaction-mode.set":
      case "thread.model-selection.set":
-@@ -6038,6 +6039,110 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -1823,34 +1827,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+         return withId;
+       });
+ 
+-  // Detaching kills background work running inside the provider process.
+-  // Probe even with an empty roster: Claude's native subagents never reach
+-  // pendingBackgroundTasks. Sessions shared across threads probe per thread.
+-  const sessionHasBackgroundWork = Effect.fn("Orchestrator.sessionHasBackgroundWork")(function* (
++  const sessionHasBackgroundWork = (
+     detaching: OrchestrationV2ThreadProjection["providerSessions"][number],
+     providerThreads: OrchestrationV2ThreadProjection["providerThreads"],
+-  ) {
+-    const session = yield* providerSessions
+-      .get(detaching.id)
+-      .pipe(Effect.orElseSucceed(() => Option.none()));
+-    if (Option.isNone(session)) return false;
+-    const runtime = session.value;
+-    const probes =
+-      !detaching.capabilities.sessions.supportsMultipleProviderThreadsPerSession &&
+-      runtime.hasPendingBackgroundWork !== undefined
+-        ? [runtime.hasPendingBackgroundWork]
+-        : providerThreads.flatMap((providerThread) =>
+-            providerThread.providerSessionId === detaching.id &&
+-            runtime.hasPendingBackgroundWorkForThread !== undefined
+-              ? [runtime.hasPendingBackgroundWorkForThread(providerThread)]
+-              : [],
+-          );
+-    for (const probe of probes) {
+-      // A failed probe cannot confirm that the work ended.
+-      if (yield* probe.pipe(Effect.catchCause(() => Effect.succeed(true)))) return true;
+-    }
+-    return false;
+-  });
++  ) => providerSessionHasBackgroundWork(providerSessions, detaching, providerThreads);
+ 
+   // Runs in every command transaction; avoid reading thousands of finished leaf nodes.
+   const readCommandProjection = (
+@@ -6038,6 +6018,110 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
      });
    });
  
@@ -987,7 +1083,7 @@ index 9a4d6c6d747f56bb499cc692d39e04b8078ceb1e..c2399958750396ee21daef9ce57d9d5d
    // A turn keeps the modes it started with, so a thread lowered since can hold a broader one.
    // A turn that recorded none is taken as unrestricted.
    const turnStartedModes = (
-@@ -16625,6 +16730,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -16625,6 +16709,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
        case "thread.project.adopt-folder":
          yield* dispatchThreadProjectAdoptFolder(command, events);
          break;
@@ -997,7 +1093,7 @@ index 9a4d6c6d747f56bb499cc692d39e04b8078ceb1e..c2399958750396ee21daef9ce57d9d5d
        case "message.dispatch": {
          const thread = yield* refuseNativeSubagentMessage(command);
          const guestSend =
-@@ -17006,6 +17114,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -17006,6 +17093,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
            command.type === "subagent.stop" ||
            // Closing a share again, or after it ended, is not an error.
            command.type === "thread.guest-share.close" ||
@@ -1006,11 +1102,78 @@ index 9a4d6c6d747f56bb499cc692d39e04b8078ceb1e..c2399958750396ee21daef9ce57d9d5d
            (command.type === "thread.delete" && command.onlyIfUnused === true),
          (_planned) =>
            new OrchestratorDispatchError({
+diff --git a/apps/server/src/orchestration-v2/ProjectionStore.ts b/apps/server/src/orchestration-v2/ProjectionStore.ts
+index e0bd680bf6fd8f9fc320123fdd1b0900801b8912..8aec8c51b9a4bf5709137399308617b127b5dc62 100644
+--- a/apps/server/src/orchestration-v2/ProjectionStore.ts
++++ b/apps/server/src/orchestration-v2/ProjectionStore.ts
+@@ -2610,6 +2610,13 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
+                 deleted_at = excluded.deleted_at,
+                 payload_json = excluded.payload_json
+             `;
++              // Bound schedule tasks follow a moved thread in the commit that moves it.
++              if (event.type === "thread.metadata-updated") {
++                yield* sql`
++                  UPDATE scheduled_tasks SET project_id = ${event.payload.projectId}
++                  WHERE thread_id = ${event.payload.id} AND project_id != ${event.payload.projectId}
++                `;
++              }
+               // EventSink applies committed events serially; retries retain the original membership.
+               if (event.type === "thread.created" && event.payload.forkedFrom?.type === "run") {
+                 const fork = event.payload.forkedFrom;
 diff --git a/apps/server/src/orchestration-v2/ProviderSessionManager.ts b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
-index 291ac02272a264db7123a2afddcb94f4d3a4fc02..0abb29fd6a8829dc4d48d8056f319db079d2d262 100644
+index 291ac02272a264db7123a2afddcb94f4d3a4fc02..0f11c53c378195b15f22890d5edb2f48a021c743 100644
 --- a/apps/server/src/orchestration-v2/ProviderSessionManager.ts
 +++ b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
-@@ -2454,6 +2454,34 @@ export const layerWithOptions = (
+@@ -324,6 +324,48 @@ export class ProviderSessionManagerV2 extends Context.Service<
+   ProviderSessionManagerV2Shape
+ >()("t3/orchestration-v2/ProviderSessionManager/ProviderSessionManagerV2") {}
+ 
++/** Whether two paths name one workspace; a provider may record its real path instead. */
++export const sameWorkspace = Effect.fn("ProviderSessionManager.sameWorkspace")(function* (
++  fileSystem: FileSystem.FileSystem,
++  left: string,
++  right: string,
++) {
++  if (left === right) return true;
++  const real = (candidate: string) =>
++    fileSystem.realPath(candidate).pipe(Effect.orElseSucceed(() => candidate));
++  return (yield* real(left)) === (yield* real(right));
++});
++
++// Detaching kills background work running inside the provider process.
++// Probe even with an empty roster: Claude's native subagents never reach
++// pendingBackgroundTasks. Sessions shared across threads probe per thread.
++export const sessionHasBackgroundWork = Effect.fn(
++  "ProviderSessionManager.sessionHasBackgroundWork",
++)(function* (
++  manager: ProviderSessionManagerV2Shape,
++  detaching: OrchestrationV2ProviderSession,
++  providerThreads: ReadonlyArray<OrchestrationV2ProviderThread>,
++) {
++  const session = yield* manager.get(detaching.id).pipe(Effect.orElseSucceed(() => Option.none()));
++  if (Option.isNone(session)) return false;
++  const runtime = session.value;
++  const probes =
++    !detaching.capabilities.sessions.supportsMultipleProviderThreadsPerSession &&
++    runtime.hasPendingBackgroundWork !== undefined
++      ? [runtime.hasPendingBackgroundWork]
++      : providerThreads.flatMap((providerThread) =>
++          providerThread.providerSessionId === detaching.id &&
++          runtime.hasPendingBackgroundWorkForThread !== undefined
++            ? [runtime.hasPendingBackgroundWorkForThread(providerThread)]
++            : [],
++        );
++  for (const probe of probes) {
++    // A failed probe cannot confirm that the work ended.
++    if (yield* probe.pipe(Effect.catchCause(() => Effect.succeed(true)))) return true;
++  }
++  return false;
++});
++
+ interface LiveSessionEntry {
+   readonly attachedThreadIds: ReadonlySet<ThreadId>;
+   readonly loadedProviderThreadKeyByThread: ReadonlyMap<ThreadId, string>;
+@@ -2454,6 +2496,49 @@ export const layerWithOptions = (
          }).pipe(logReleaseFailure(providerSessionId));
        });
  
@@ -1021,7 +1184,7 @@ index 291ac02272a264db7123a2afddcb94f4d3a4fc02..0abb29fd6a8829dc4d48d8056f319db0
 +          entry.supportsMultipleProviderThreads ||
 +          entry.busyTurns.size > 0 ||
 +          cwd === null ||
-+          entry.runtime.providerSession.cwd === cwd
++          (yield* sameWorkspace(fileSystem, entry.runtime.providerSession.cwd, cwd))
 +        ) {
 +          return;
 +        }
@@ -1033,19 +1196,34 @@ index 291ac02272a264db7123a2afddcb94f4d3a4fc02..0abb29fd6a8829dc4d48d8056f319db0
 +            : yield* entry.runtime.hasPendingBackgroundWork.pipe(
 +                Effect.catchCause(() => Effect.succeed(true)),
 +              );
-+        if (hasPendingWork) return;
-+        yield* releaseEntry({
-+          providerSessionId,
-+          reason: "manual_shutdown",
-+          detail: "Project changed; reopening the provider session.",
-+          onlyIfIdleGeneration: generation,
-+        }).pipe(logReleaseFailure(providerSessionId));
++        if (!hasPendingWork) {
++          yield* releaseEntry({
++            providerSessionId,
++            reason: "manual_shutdown",
++            detail: "Project changed; reopening the provider session.",
++            onlyIfIdleGeneration: generation,
++          }).pipe(logReleaseFailure(providerSessionId));
++        }
++        // A session still draining work in the previous workspace must not take the next turn there.
++        const remaining = (yield* Ref.get(sessions)).get(sessionKey(providerSessionId));
++        if (
++          remaining !== undefined &&
++          remaining.busyTurns.size === 0 &&
++          !(yield* sameWorkspace(fileSystem, remaining.runtime.providerSession.cwd, cwd))
++        ) {
++          return yield* new ProviderSessionOpenError({
++            instanceId: entry.runtime.instanceId,
++            providerSessionId,
++            cause:
++              "This thread's workspace changed while its session in the previous workspace is still running background agents or commands. Wait for them to finish, or press Stop, then send the message again.",
++          });
++        }
 +      });
 +
        const observeActivity = (
          providerSessionId: ProviderSessionId,
          activity: Effect.Effect<void, ProviderSessionActivityError>,
-@@ -3257,6 +3285,8 @@ export const layerWithOptions = (
+@@ -3257,6 +3342,8 @@ export const layerWithOptions = (
                const key = sessionKey(input.providerSessionId);
                const live = (yield* Ref.get(sessions)).get(key);
                if (live !== undefined) yield* releaseForLinkedEnvironments(live);
@@ -1055,17 +1233,21 @@ index 291ac02272a264db7123a2afddcb94f4d3a4fc02..0abb29fd6a8829dc4d48d8056f319db0
                if (existing !== undefined) {
                  const attached = existing.attachedThreadIds.has(input.threadId);
 diff --git a/apps/server/src/orchestration-v2/ProviderTurnStartService.ts b/apps/server/src/orchestration-v2/ProviderTurnStartService.ts
-index 7fcd9ce50b602a37cae866e08cefef180f131283..ab4833bccbbe8a835ba91b17f1e82e6ae6bc98dc 100644
+index 7fcd9ce50b602a37cae866e08cefef180f131283..66282dd9716ec6ce4262be679d6592c120b83106 100644
 --- a/apps/server/src/orchestration-v2/ProviderTurnStartService.ts
 +++ b/apps/server/src/orchestration-v2/ProviderTurnStartService.ts
-@@ -1079,13 +1079,17 @@ export const layer: Layer.Layer<
+@@ -1079,13 +1079,21 @@ export const layer: Layer.Layer<
          brokenNativeThread &&
          providerThread.nativeThreadRef !== null &&
          !(yield* providerSessions.isLive(providerSessionId));
 +      const workspaceChanged =
 +        existingSessionProjection !== undefined &&
 +        resolvedRuntimePolicy.cwd !== null &&
-+        path.resolve(existingSessionProjection.cwd) !== path.resolve(resolvedRuntimePolicy.cwd);
++        !(yield* ProviderSessionManager.sameWorkspace(
++          fileSystem,
++          path.resolve(existingSessionProjection.cwd),
++          path.resolve(resolvedRuntimePolicy.cwd),
++        ));
        const sessionResult = yield* Effect.result(
          providerSessions.open({
            threadId: projection.thread.id,
@@ -1078,10 +1260,10 @@ index 7fcd9ce50b602a37cae866e08cefef180f131283..ab4833bccbbe8a835ba91b17f1e82e6a
              : { resumeFromSession: existingSessionProjection }),
            ...(providerThread.nativeThreadRef?.nativeId == null || brokenNativeThread
 diff --git a/apps/server/src/orchestration-v2/ThreadManagementService.ts b/apps/server/src/orchestration-v2/ThreadManagementService.ts
-index b3c7a1042b3879bdadacae3b3d3f57185d83b0a1..1d0ea802547478a9d12aac90e4a80e73415de69a 100644
+index b3c7a1042b3879bdadacae3b3d3f57185d83b0a1..8691d42d60470cb7ca67bdb2a498f74dda24fd6d 100644
 --- a/apps/server/src/orchestration-v2/ThreadManagementService.ts
 +++ b/apps/server/src/orchestration-v2/ThreadManagementService.ts
-@@ -846,10 +846,89 @@ const make = Effect.gen(function* () {
+@@ -846,10 +846,109 @@ const make = Effect.gen(function* () {
      }
    };
  
@@ -1099,10 +1281,14 @@ index b3c7a1042b3879bdadacae3b3d3f57185d83b0a1..1d0ea802547478a9d12aac90e4a80e73
 +    );
 +    if (staleSessionIds.size === 0) return;
 +
++    // The move's own turn finishes first, and so does any background work it left running in
++    // the previous workspace: detaching ends it, so the session stays until it drains.
 +    const tryDetach = Effect.gen(function* () {
-+      const records = yield* orchestrator.getThreadRecords(threadId, ["runs", "providerSessions"], {
-+        turnItemTypes: [],
-+      });
++      const records = yield* orchestrator.getThreadRecords(
++        threadId,
++        ["runs", "providerSessions", "providerThreads"],
++        { turnItemTypes: [] },
++      );
 +      if (records.thread.deletedAt !== null) return true;
 +      const stillLive = records.providerSessions.filter(
 +        (session) =>
@@ -1123,6 +1309,17 @@ index b3c7a1042b3879bdadacae3b3d3f57185d83b0a1..1d0ea802547478a9d12aac90e4a80e73
 +        return false;
 +      }
 +      for (const session of stillLive) {
++        if (
++          yield* ProviderSessionManager.sessionHasBackgroundWork(
++            sessions,
++            session,
++            records.providerThreads,
++          )
++        ) {
++          return false;
++        }
++      }
++      for (const session of stillLive) {
 +        yield* orchestrator
 +          .dispatch({
 +            type: "provider-session.detach",
@@ -1136,16 +1333,21 @@ index b3c7a1042b3879bdadacae3b3d3f57185d83b0a1..1d0ea802547478a9d12aac90e4a80e73
 +      return true;
 +    });
 +
-+    yield* Stream.fromEffect(tryDetach).pipe(
-+      Stream.concat(
-+        orchestrator
-+          .streamStoredEventsFrom({
-+            threadId,
-+            afterSequence,
-+            eventType: "run.updated",
-+          })
-+          .pipe(Stream.mapEffect(() => tryDetach)),
-+      ),
++    yield* Stream.merge(
++      // Background work can end without a projected event, so look again now and then.
++      Stream.tick(Duration.seconds(10)),
++      orchestrator
++        .streamStoredEventsFrom({ threadId, afterSequence })
++        .pipe(
++          Stream.filter(
++            (stored) =>
++              stored.event.type === "run.updated" ||
++              stored.event.type === "provider-thread.updated" ||
++              stored.event.type === "provider-session.updated",
++          ),
++        ),
++    ).pipe(
++      Stream.mapEffect(() => tryDetach),
 +      Stream.filter((done) => done),
 +      Stream.runHead,
 +      Effect.timeoutOption(Duration.millis(SETTLE_AFTER_RUN_WAIT_MS)),
@@ -1171,7 +1373,7 @@ index b3c7a1042b3879bdadacae3b3d3f57185d83b0a1..1d0ea802547478a9d12aac90e4a80e73
      );
  
    const getProjectThreadRecords: ThreadManagementServiceShape["getProjectThreadRecords"] = (
-@@ -1120,6 +1199,24 @@ const make = Effect.gen(function* () {
+@@ -1120,6 +1219,24 @@ const make = Effect.gen(function* () {
        .getThreadEventSequence(input.threadId)
        .pipe(Effect.mapError(loadError));
      const target = yield* getProjectThreadRecords(input, ["runs"]);
@@ -1196,7 +1398,7 @@ index b3c7a1042b3879bdadacae3b3d3f57185d83b0a1..1d0ea802547478a9d12aac90e4a80e73
      const selectedRun =
        input.runId === undefined
          ? latestRun(target)
-@@ -1156,8 +1253,7 @@ const make = Effect.gen(function* () {
+@@ -1156,8 +1273,7 @@ const make = Effect.gen(function* () {
      });
      const untilDelegatedWorkSettled = input.untilDelegatedWorkSettled === true;
      const delegatedWorkResult = Effect.gen(function* () {
@@ -1206,7 +1408,7 @@ index b3c7a1042b3879bdadacae3b3d3f57185d83b0a1..1d0ea802547478a9d12aac90e4a80e73
          ["runs", "messages", "subagents", "providerThreads"],
          { messageRoles: ["user"], monitorNotificationsOnly: true },
        );
-@@ -1232,9 +1328,7 @@ const make = Effect.gen(function* () {
+@@ -1232,9 +1348,7 @@ const make = Effect.gen(function* () {
          : Stream.empty,
      ).pipe(
        Stream.mapEffect(() =>
@@ -1217,7 +1419,7 @@ index b3c7a1042b3879bdadacae3b3d3f57185d83b0a1..1d0ea802547478a9d12aac90e4a80e73
        ),
        Stream.filter((current) => current.settled),
        Stream.runHead,
-@@ -1245,7 +1339,7 @@ const make = Effect.gen(function* () {
+@@ -1245,7 +1359,7 @@ const make = Effect.gen(function* () {
      // The run may have reached a terminal status while the timeout was
      // winning the race; the final projection read decides what actually
      // happened, so only a still-active run counts as timed out.
@@ -1237,6 +1439,129 @@ index 9d6a7b521fe18895db60095926040f5ac52098ad..f07a35cfa7bac122c8ea2d4c5d84a737
 -  "mcpToolListJsonBytes": 63800
 +  "mcpToolListJsonBytes": 64192
  }
+diff --git a/apps/server/src/scheduledTasks/ScheduledTaskService.ts b/apps/server/src/scheduledTasks/ScheduledTaskService.ts
+index 7e2d21ef59dbea1055db76453b8aaae86f0418e7..8e183b8f1c8403826ffd22a2f6b00c576ee1af7a 100644
+--- a/apps/server/src/scheduledTasks/ScheduledTaskService.ts
++++ b/apps/server/src/scheduledTasks/ScheduledTaskService.ts
+@@ -289,6 +289,8 @@ export class ScheduledTaskService extends Context.Service<
+       readonly threadIds: ReadonlyArray<ThreadId>;
+       readonly projectId: ProjectId;
+     }) => Effect.Effect<void, ScheduledTaskError>;
++    /** Tells list subscribers that tasks followed their threads to another project. */
++    readonly announceThreadMoves: Effect.Effect<void>;
+     /** The dispatched thread, or null if dispatch failed; leaves the task's binding unchanged. */
+     readonly runNow: (
+       input: ScheduledTaskRunNowInput,
+@@ -2705,6 +2707,7 @@ export const layer = Layer.effect(
+       delete: deleteTask,
+       deleteForThread,
+       moveThreadTasks,
++      announceThreadMoves: notifyChanged,
+       runNow,
+       rotateWebhookToken,
+       listWebhookDeliveries,
+diff --git a/apps/server/src/workflows/WorkflowAgentThreads.ts b/apps/server/src/workflows/WorkflowAgentThreads.ts
+index b3e4fde23dd9d8304a3585609a0a6be745392c4d..11b90af8f1ee2f66f53b8c5d1ea1bc6617046792 100644
+--- a/apps/server/src/workflows/WorkflowAgentThreads.ts
++++ b/apps/server/src/workflows/WorkflowAgentThreads.ts
+@@ -237,25 +237,45 @@ const make = Effect.gen(function* () {
+       const environment = elsewhere(turn.environment);
+       if (environment !== undefined) return yield* linked.result(turn, environment, options);
+       const threadId = ThreadId.make(turn.threadId);
+-      const shell = yield* threads
+-        .getThreadShell(threadId)
+-        .pipe(Effect.mapError(failed("Could not read the thread")));
+-      if (shell === null) {
+-        return yield* new WorkflowAgentError({
+-          reason: `Thread ${turn.threadId} no longer exists.`,
+-        });
+-      }
++      // The agent can move its thread to another project, so each wait reads where it is now.
++      const waitInCurrentProject = Effect.fn("WorkflowAgentThreads.waitInCurrentProject")(
++        function* (
++          reason: string,
++          input: Omit<ThreadManagement.ThreadManagementWaitInput, "projectId">,
++        ) {
++          let waitedIn: ProjectId | undefined;
++          while (true) {
++            const shell = yield* threads
++              .getThreadShell(threadId)
++              .pipe(Effect.mapError(failed("Could not read the thread")));
++            if (shell === null || shell.projectId === waitedIn) {
++              return yield* new WorkflowAgentError({
++                reason: `Thread ${turn.threadId} no longer exists.`,
++              });
++            }
++            waitedIn = shell.projectId;
++            const waited = yield* threads
++              .waitForThread({ ...input, projectId: shell.projectId })
++              .pipe(
++                Effect.asSome,
++                // Moved between the read and the wait: wait again where it went.
++                Effect.catchTags({
++                  ThreadManagementThreadNotFoundError: () => Effect.succeedNone,
++                }),
++                Effect.mapError(failed(reason)),
++              );
++            if (Option.isSome(waited)) return waited.value;
++          }
++        },
++      );
+       // The newest turn already seen to end without the result, so quiet is not restarted by it.
+       let quietSince = -1;
+       while (true) {
+-        const waited = yield* threads
+-          .waitForThread({
+-            projectId: shell.projectId,
+-            threadId,
+-            runId: turn.turnId as RunId,
+-            timeoutMs: Duration.toMillis(WAIT_SLICE),
+-          })
+-          .pipe(Effect.mapError(failed("Could not wait for the turn")));
++        const waited = yield* waitInCurrentProject("Could not wait for the turn", {
++          threadId,
++          runId: turn.turnId as RunId,
++          timeoutMs: Duration.toMillis(WAIT_SLICE),
++        });
+         let run = waited.run;
+         if (waited.timedOut || run === null) continue;
+         // The agent may have ended its turn to wait for something that will wake it.
+@@ -266,26 +286,23 @@ const make = Effect.gen(function* () {
+           candidate.output === undefined;
+         while (owes(run)) {
+           if (quiet === undefined) break;
+-          const owed: ThreadManagement.ThreadManagementWaitResult = yield* threads
+-            .waitForThread({
+-              projectId: shell.projectId,
++          const owed: ThreadManagement.ThreadManagementWaitResult = yield* waitInCurrentProject(
++            "Could not wait for the turn's result",
++            {
+               threadId,
+               runId: run.id,
+               untilOutput: true,
+               timeoutMs: Duration.toMillis(quiet),
+-            })
+-            .pipe(Effect.mapError(failed("Could not wait for the turn's result")));
++            },
++          );
+           if (owed.run === null) break;
+           run = owed.run;
+           if (!owed.timedOut) continue;
+           // Quiet is counted from the thread's last turn, so one under way is waited out first.
+-          const latest = yield* threads
+-            .waitForThread({
+-              projectId: shell.projectId,
+-              threadId,
+-              timeoutMs: Duration.toMillis(WAIT_SLICE),
+-            })
+-            .pipe(Effect.mapError(failed("Could not wait for the thread")));
++          const latest = yield* waitInCurrentProject("Could not wait for the thread", {
++            threadId,
++            timeoutMs: Duration.toMillis(WAIT_SLICE),
++          });
+           if (latest.run === null || latest.run.id === run.id) break;
+           if (!latest.timedOut && latest.run.ordinal <= quietSince) break;
+           quietSince = latest.timedOut ? quietSince : latest.run.ordinal;
 diff --git a/packages/contracts/src/orchestrationV2.ts b/packages/contracts/src/orchestrationV2.ts
 index 3a03a893f927bcfce8deb089ee7cbad264662489..aeb2356d6ce424b2271259c4cfd01bbe96feeec6 100644
 --- a/packages/contracts/src/orchestrationV2.ts

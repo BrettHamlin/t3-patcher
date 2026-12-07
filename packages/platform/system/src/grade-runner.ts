@@ -232,6 +232,7 @@ function makeCaseLayer() {
       Layer.provide(
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({
           moveThreadTasks: () => Effect.void,
+          announceThreadMoves: Effect.void,
         }),
       ),
       Layer.provide(Layer.mock(ThreadSearch.ThreadSearch)({})),
