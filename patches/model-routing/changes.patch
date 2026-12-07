@@ -383,10 +383,10 @@ index 0000000000000000000000000000000000000000..6925671e62407d02908cea146ddf6413
 +}
 diff --git a/apps/server/src/modelRouting/evals.ts b/apps/server/src/modelRouting/evals.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..cf50bd8f598adc3a6229ba842a58be19e886decb
+index 0000000000000000000000000000000000000000..d2705c573e763e288eb1eae18ae95148bd74006f
 --- /dev/null
 +++ b/apps/server/src/modelRouting/evals.ts
-@@ -0,0 +1,188 @@
+@@ -0,0 +1,221 @@
 +import {
 +  ModelRoutingCatalogAdditionsFile,
 +  ModelRoutingEvalsFile,
@@ -473,6 +473,22 @@ index 0000000000000000000000000000000000000000..cf50bd8f598adc3a6229ba842a58be19
 +  readonly command: ReadonlyArray<string>;
 +  readonly inputs: ReadonlyArray<string>;
 +}
++
++/** Command arguments that name a ledger-relative path; any that exists in the ledger must be a declared input. */
++export function commandLedgerPathCandidates(command: ReadonlyArray<string>): ReadonlyArray<string> {
++  const candidates: Array<string> = [];
++  for (const arg of command) {
++    let candidate = arg;
++    while (candidate.startsWith("./")) candidate = candidate.slice(2);
++    if (isSafeLedgerRelativePath(candidate) && !candidates.includes(candidate)) {
++      candidates.push(candidate);
++    }
++  }
++  return candidates;
++}
++
++export const uncoveredCommandPathError = (ledgerPath: string): string =>
++  `Eval command names ledger path ${ledgerPath} that is not declared in inputs.`;
 +
 +export const computeEvalDigest = Effect.fn("modelRouting.computeEvalDigest")(function* (
 +  ledgerRootDir: string,
@@ -567,6 +583,23 @@ index 0000000000000000000000000000000000000000..cf50bd8f598adc3a6229ba842a58be19
 +    });
 +  }
 +
++  for (const candidate of commandLedgerPathCandidates(spec.command)) {
++    if (seenPaths.has(candidate)) continue;
++    const existsInLedger = yield* fs.stat(path.join(realRoot, ...candidate.split("/"))).pipe(
++      Effect.as(true),
++      Effect.orElseSucceed(() => false),
++    );
++    const isLink = yield* fs.readLink(path.join(realRoot, ...candidate.split("/"))).pipe(
++      Effect.as(true),
++      Effect.orElseSucceed(() => false),
++    );
++    if (existsInLedger || isLink) {
++      return yield* new ModelRoutingEvalDigestError({
++        detail: uncoveredCommandPathError(candidate),
++      });
++    }
++  }
++
 +  hashedInputs.sort((left, right) => compareCodeUnits(left.path, right.path));
 +
 +  const digestPayload = canonicalJson({
@@ -577,10 +610,10 @@ index 0000000000000000000000000000000000000000..cf50bd8f598adc3a6229ba842a58be19
 +});
 diff --git a/apps/server/src/modelRouting/harnessProfiles.ts b/apps/server/src/modelRouting/harnessProfiles.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ec5d7ce0289c057c18a1f43804ee95fc7702c4e4
+index 0000000000000000000000000000000000000000..15221a54efb78791086fef711e4f7a37bebfcd97
 --- /dev/null
 +++ b/apps/server/src/modelRouting/harnessProfiles.ts
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,95 @@
 +import type {
 +  ModelRoutingHarnessProfile,
 +  ModelRoutingHarnessProfileVersion,
@@ -615,6 +648,10 @@ index 0000000000000000000000000000000000000000..ec5d7ce0289c057c18a1f43804ee95fc
 +        supported: true,
 +        rule: "Pin ANTHROPIC_DEFAULT_SONNET_MODEL / CLAUDE_CODE_SUBAGENT_MODEL and effort/options to the assigned route and refuse Agent-tool model overrides.",
 +      },
++      smallFastPinningContract: {
++        supported: true,
++        rule: "Pin ANTHROPIC_DEFAULT_HAIKU_MODEL / ANTHROPIC_SMALL_FAST_MODEL to the assigned route's provider model with the assigned effort/options; any other small-fast request must be an auxiliaryAllowlist helper within the assigned family.",
++      },
 +      auxiliaryAllowlist: ["claude-haiku-5-5", "claude-haiku-4-5"],
 +      evidenceComplete: false,
 +    },
@@ -633,6 +670,10 @@ index 0000000000000000000000000000000000000000..ec5d7ce0289c057c18a1f43804ee95fc
 +        supported: false,
 +        rule: "Codex driver exposes no subagent or small-fast model pinning mechanism.",
 +      },
++      smallFastPinningContract: {
++        supported: false,
++        rule: "Codex driver exposes no small-fast model or options pinning mechanism.",
++      },
 +      auxiliaryAllowlist: [],
 +      evidenceComplete: false,
 +    },
@@ -650,6 +691,10 @@ index 0000000000000000000000000000000000000000..ec5d7ce0289c057c18a1f43804ee95fc
 +      subagentPinningContract: {
 +        supported: false,
 +        rule: "Antigravity ACP driver exposes no subagent or small-fast model pinning mechanism.",
++      },
++      smallFastPinningContract: {
++        supported: false,
++        rule: "Antigravity ACP driver exposes no small-fast model or options pinning mechanism.",
 +      },
 +      auxiliaryAllowlist: [],
 +      evidenceComplete: false,
@@ -714,10 +759,10 @@ index 0000000000000000000000000000000000000000..b82b6125c5d70b76ff963b7e15a25403
 +} from "./records.ts";
 diff --git a/apps/server/src/modelRouting/ledgerService.ts b/apps/server/src/modelRouting/ledgerService.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..9728e01f3466d8b2f89d247d213714aa396a4e2d
+index 0000000000000000000000000000000000000000..bc8dec6d1ff972d0934e9a06f0bde0a24db62ae5
 --- /dev/null
 +++ b/apps/server/src/modelRouting/ledgerService.ts
-@@ -0,0 +1,1755 @@
+@@ -0,0 +1,1900 @@
 +import {
 +  DEFAULT_MAX_OFFLINE_POLICY_AGE_MS,
 +  MODEL_ROUTING_SYNC_INTERVAL_MS,
@@ -752,6 +797,8 @@ index 0000000000000000000000000000000000000000..9728e01f3466d8b2f89d247d213714aa
 +import { canonicalJson, compareCodeUnits, sha256Hex } from "./canonicalJson.ts";
 +import {
 +  type EvalDigestSpec,
++  commandLedgerPathCandidates,
++  uncoveredCommandPathError,
 +  validateCatalogAdditionsFile,
 +  validateEvalsFile,
 +  validateOverridesFile,
@@ -772,6 +819,7 @@ index 0000000000000000000000000000000000000000..9728e01f3466d8b2f89d247d213714aa
 +  lastValidatedCommit: Schema.NullOr(Schema.String),
 +  lastPulledAtMs: Schema.NullOr(Schema.Number),
 +  pendingBootstrapCommit: Schema.optional(Schema.NullOr(Schema.String)),
++  configuredSinceMs: Schema.optional(Schema.NullOr(Schema.Number)),
 +});
 +type PersistedSyncState = typeof PersistedSyncState.Type;
 +
@@ -869,6 +917,7 @@ index 0000000000000000000000000000000000000000..9728e01f3466d8b2f89d247d213714aa
 +  readonly setupStatus: ModelRoutingSetupStatus;
 +  readonly snapshot: ModelRoutingPolicySnapshot | null;
 +  readonly lastPulledAtMs: number | null;
++  readonly configuredSinceMs: number | null;
 +  readonly unpushedCount: number;
 +  readonly lastSyncError: string | null;
 +  readonly maxOfflinePolicyAgeMs: number;
@@ -999,6 +1048,7 @@ index 0000000000000000000000000000000000000000..9728e01f3466d8b2f89d247d213714aa
 +    setupStatus: "ledger_not_configured",
 +    snapshot: null,
 +    lastPulledAtMs: null,
++    configuredSinceMs: null,
 +    unpushedCount: 0,
 +    lastSyncError: null,
 +    maxOfflinePolicyAgeMs: DEFAULT_MAX_OFFLINE_POLICY_AGE_MS,
@@ -1090,7 +1140,9 @@ index 0000000000000000000000000000000000000000..9728e01f3466d8b2f89d247d213714aa
 +    nextState: PersistedSyncState,
 +  ) {
 +    yield* fs.makeDirectory(rootDir, { recursive: true }).pipe(Effect.ignore);
++    const { configuredSinceMs } = yield* Ref.get(stateRef);
 +    const payload = canonicalJson({
++      configuredSinceMs,
 +      lastPulledAtMs: nextState.lastPulledAtMs,
 +      lastValidatedCommit: nextState.lastValidatedCommit,
 +      pendingBootstrapCommit: nextState.pendingBootstrapCommit ?? null,
@@ -1341,6 +1393,83 @@ index 0000000000000000000000000000000000000000..9728e01f3466d8b2f89d247d213714aa
 +    return blobs;
 +  });
 +
++  const lsTreeEntry = Effect.fn("ModelRoutingLedgerService.lsTreeEntry")(function* (
++    dir: string,
++    rev: string,
++    relPath: string,
++  ) {
++    const res = yield* runGit(dir, ["--literal-pathspecs", "ls-tree", "-z", rev, "--", relPath]);
++    if (res.code !== 0) return { ok: false as const };
++    const entry = parseLsTreeEntries(res.stdout).find(
++      (candidate) => candidate.filePath === relPath,
++    );
++    return { ok: true as const, entry };
++  });
++
++  /** Resolves a ledger-relative path inside a committed tree, following symlinks in every component. */
++  const resolveTreePath = Effect.fn("ModelRoutingLedgerService.resolveTreePath")(function* (
++    dir: string,
++    rev: string,
++    relPath: string,
++  ): Effect.fn.Return<
++    | { readonly kind: "blob"; readonly sha: string }
++    | { readonly kind: "tree" }
++    | { readonly kind: "missing" }
++    | { readonly kind: "escape" }
++    | { readonly kind: "error"; readonly error: string }
++  > {
++    let remaining = relPath.split("/");
++    let resolvedPrefix: Array<string> = [];
++    for (let hop = 0; hop < 64; hop += 1) {
++      const component = remaining[0];
++      if (component === undefined) return { kind: "tree" as const };
++      const currentPath = [...resolvedPrefix, component].join("/");
++      const listed = yield* lsTreeEntry(dir, rev, currentPath);
++      if (!listed.ok) return { kind: "error" as const, error: "Could not list committed tree" };
++      const entry = listed.entry;
++      if (entry === undefined) return { kind: "missing" as const };
++      const rest = remaining.slice(1);
++      if (entry.mode === "120000") {
++        const linkTargetRes = yield* runGit(dir, ["cat-file", "blob", entry.sha]);
++        if (linkTargetRes.code !== 0) {
++          return { kind: "error" as const, error: "Could not read committed symlink target" };
++        }
++        const target = resolveSymlinkTargetInTree(currentPath, linkTargetRes.stdout);
++        if (target === null) return { kind: "escape" as const };
++        resolvedPrefix = [];
++        remaining = [...target.split("/"), ...rest];
++        continue;
++      }
++      if (entry.type === "tree") {
++        resolvedPrefix = [...resolvedPrefix, component];
++        remaining = rest;
++        continue;
++      }
++      if (entry.type === "blob" && (entry.mode === "100644" || entry.mode === "100755")) {
++        return rest.length === 0
++          ? { kind: "blob" as const, sha: entry.sha }
++          : { kind: "missing" as const };
++      }
++      return { kind: "error" as const, error: `Unsupported git mode ${entry.mode}` };
++    }
++    return { kind: "error" as const, error: "Exceeded symlink resolution limit" };
++  });
++
++  const listPolicyEntries = Effect.fn("ModelRoutingLedgerService.listPolicyEntries")(function* (
++    dir: string,
++    rev: string,
++  ): Effect.fn.Return<ReadonlyMap<string, string>> {
++    const res = yield* runGit(dir, ["ls-tree", "-r", "-z", rev]);
++    const entries = new Map<string, string>();
++    if (res.code !== 0) return entries;
++    for (const entry of parseLsTreeEntries(res.stdout)) {
++      if (!isRecordJsonPath(entry.filePath)) {
++        entries.set(entry.filePath, `${entry.mode} ${entry.sha}`);
++      }
++    }
++    return entries;
++  });
++
 +  const computeEvalDigestAtRevision = Effect.fn(
 +    "ModelRoutingLedgerService.computeEvalDigestAtRevision",
 +  )(function* (
@@ -1382,68 +1511,19 @@ index 0000000000000000000000000000000000000000..9728e01f3466d8b2f89d247d213714aa
 +      }
 +      seenPaths.add(inputPath);
 +
-+      let currentPath = inputPath;
-+      let resolvedBlobSha: string | null = null;
-+      const visitedLinks = new Set<string>();
-+
-+      for (let hop = 0; hop < 16; hop += 1) {
-+        const treeRes = yield* runGit(dir, ["ls-tree", "-z", rev, "--", currentPath]);
-+        if (treeRes.code !== 0) {
-+          return {
-+            ok: false as const,
-+            error: `Eval input is missing or unreadable in revision ${rev}: ${inputPath}`,
-+          };
-+        }
-+        const entry = parseLsTreeEntries(treeRes.stdout).find(
-+          (candidate) => candidate.filePath === currentPath,
-+        );
-+        if (entry === undefined || entry.type !== "blob") {
-+          return {
-+            ok: false as const,
-+            error: `Eval input is missing or not a regular file in revision ${rev}: ${inputPath}`,
-+          };
-+        }
-+        if (entry.mode === "100644" || entry.mode === "100755") {
-+          resolvedBlobSha = entry.sha;
-+          break;
-+        }
-+        if (entry.mode === "120000") {
-+          if (visitedLinks.has(currentPath)) {
-+            return {
-+              ok: false as const,
-+              error: `Eval input symlink loop in revision ${rev}: ${inputPath}`,
-+            };
-+          }
-+          visitedLinks.add(currentPath);
-+          const linkTargetRes = yield* runGit(dir, ["cat-file", "blob", entry.sha]);
-+          if (linkTargetRes.code !== 0) {
-+            return {
-+              ok: false as const,
-+              error: `Could not read symlink target for eval input: ${inputPath}`,
-+            };
-+          }
-+          const nextPath = resolveSymlinkTargetInTree(currentPath, linkTargetRes.stdout);
-+          if (nextPath === null) {
-+            return {
-+              ok: false as const,
-+              error: `Eval input resolves outside ledger checkout: ${inputPath}`,
-+            };
-+          }
-+          currentPath = nextPath;
-+          continue;
-+        }
++      const resolved = yield* resolveTreePath(dir, rev, inputPath);
++      if (resolved.kind !== "blob") {
 +        return {
 +          ok: false as const,
-+          error: `Eval input has unsupported git mode ${entry.mode} in revision ${rev}: ${inputPath}`,
++          error:
++            resolved.kind === "escape"
++              ? `Eval input resolves outside ledger checkout: ${inputPath}`
++              : resolved.kind === "error"
++                ? `${resolved.error} in revision ${rev}: ${inputPath}`
++                : `Eval input is missing or not a regular file in revision ${rev}: ${inputPath}`,
 +        };
 +      }
-+
-+      if (resolvedBlobSha === null) {
-+        return {
-+          ok: false as const,
-+          error: `Eval input exceeded symlink resolution limit in revision ${rev}: ${inputPath}`,
-+        };
-+      }
++      const resolvedBlobSha = resolved.sha;
 +
 +      const blobRes = yield* runGitBytes(dir, ["cat-file", "blob", resolvedBlobSha]);
 +      if (blobRes.code !== 0) {
@@ -1456,6 +1536,14 @@ index 0000000000000000000000000000000000000000..9728e01f3466d8b2f89d247d213714aa
 +        path: inputPath,
 +        sha256: sha256Hex(blobRes.stdout),
 +      });
++    }
++
++    for (const candidate of commandLedgerPathCandidates(spec.command)) {
++      if (seenPaths.has(candidate)) continue;
++      const resolved = yield* resolveTreePath(dir, rev, candidate);
++      if (resolved.kind !== "missing") {
++        return { ok: false as const, error: uncoveredCommandPathError(candidate) };
++      }
 +    }
 +
 +    hashedInputs.sort((left, right) => compareCodeUnits(left.path, right.path));
@@ -1514,7 +1602,7 @@ index 0000000000000000000000000000000000000000..9728e01f3466d8b2f89d247d213714aa
 +    "ModelRoutingLedgerService.restoreCachedSnapshotIfNeeded",
 +  )(function* () {
 +    const current = yield* Ref.get(stateRef);
-+    if (current.snapshot !== null) return;
++    if (current.snapshot !== null && current.lastPulledAtMs !== null) return;
 +    const persisted = yield* readSyncState;
 +    if (
 +      persisted === null ||
@@ -1523,20 +1611,22 @@ index 0000000000000000000000000000000000000000..9728e01f3466d8b2f89d247d213714aa
 +    ) {
 +      return;
 +    }
-+    const headLoaded = yield* readCommittedSnapshot(ledgerDir);
-+    const restored = headLoaded.ok
-+      ? headLoaded
-+      : yield* readCommittedSnapshot(ledgerDir, persisted.lastValidatedCommit);
-+    if (!restored.ok) return;
-+    yield* Ref.update(stateRef, (prev) =>
-+      prev.snapshot !== null
-+        ? prev
-+        : {
-+            ...prev,
-+            snapshot: restored.snapshot,
-+            lastPulledAtMs: persisted.lastPulledAtMs,
-+          },
-+    );
++    const persistedPulledAtMs = persisted.lastPulledAtMs;
++    let restoredSnapshot = current.snapshot;
++    if (restoredSnapshot === null) {
++      const headLoaded = yield* readCommittedSnapshot(ledgerDir);
++      const restored = headLoaded.ok
++        ? headLoaded
++        : yield* readCommittedSnapshot(ledgerDir, persisted.lastValidatedCommit);
++      if (!restored.ok) return;
++      restoredSnapshot = restored.snapshot;
++    }
++    const snapshot = restoredSnapshot;
++    yield* Ref.update(stateRef, (prev) => ({
++      ...prev,
++      snapshot: prev.snapshot ?? snapshot,
++      lastPulledAtMs: prev.lastPulledAtMs ?? persistedPulledAtMs,
++    }));
 +  });
 +
 +  const bootstrapEmptyClone = Effect.fn("ModelRoutingLedgerService.bootstrapEmptyClone")(
@@ -1594,6 +1684,52 @@ index 0000000000000000000000000000000000000000..9728e01f3466d8b2f89d247d213714aa
 +      return { ok: true as const };
 +    },
 +    Effect.catch((error) => Effect.succeed({ ok: false as const, error: String(error) })),
++  );
++
++  /** Initializes a clone with no checked-out HEAD: bootstraps only an origin with no branches. */
++  const initializeUnbornClone = Effect.fn("ModelRoutingLedgerService.initializeUnbornClone")(
++    function* (unbornBranch: string) {
++      const listRes = yield* runGit(ledgerDir, [
++        "for-each-ref",
++        "--format=%(refname)",
++        "refs/remotes/origin/",
++      ]);
++      if (listRes.code !== 0) {
++        return { ok: false as const, error: formatGitError(["for-each-ref"], listRes) };
++      }
++      const remoteBranches = listRes.stdout
++        .split("\n")
++        .map((line) => line.trim())
++        .filter((line) => line.length > 0 && line !== "refs/remotes/origin/HEAD")
++        .map((line) => line.slice("refs/remotes/origin/".length))
++        .toSorted(compareCodeUnits);
++      if (remoteBranches.length === 0) {
++        const boot = yield* bootstrapEmptyClone(unbornBranch);
++        return boot.ok ? { ok: true as const, branch: unbornBranch } : boot;
++      }
++      const target = remoteBranches.includes(unbornBranch)
++        ? unbornBranch
++        : remoteBranches.length === 1
++          ? remoteBranches[0]
++          : undefined;
++      if (target === undefined) {
++        return {
++          ok: false as const,
++          error: `Ambiguous ledger origin: no default branch is checked out and origin has branches ${remoteBranches.join(", ")}.`,
++        };
++      }
++      const checkoutRes = yield* runGit(ledgerDir, [
++        "checkout",
++        "-B",
++        target,
++        "--track",
++        `refs/remotes/origin/${target}`,
++      ]);
++      if (checkoutRes.code !== 0) {
++        return { ok: false as const, error: formatGitError(["checkout"], checkoutRes) };
++      }
++      return { ok: true as const, branch: target };
++    },
 +  );
 +
 +  const clearServiceMergeMarkerIfDone = Effect.gen(function* () {
@@ -1656,6 +1792,31 @@ index 0000000000000000000000000000000000000000..9728e01f3466d8b2f89d247d213714aa
 +          if (localBlob !== baseBlob && remoteBlob !== baseBlob) {
 +            pathsToResolve.add(recPath);
 +          }
++        }
++
++        const [localPolicy, remotePolicy, basePolicy] = yield* Effect.all([
++          listPolicyEntries(ledgerDir, localHead),
++          listPolicyEntries(ledgerDir, remoteHead),
++          mergeBase !== null && mergeBase.length > 0
++            ? listPolicyEntries(ledgerDir, mergeBase)
++            : Effect.succeed<ReadonlyMap<string, string>>(new Map()),
++        ]);
++        const policyConflicts = [...new Set([...localPolicy.keys(), ...remotePolicy.keys()])]
++          .filter((policyPath) => {
++            const localEntry = localPolicy.get(policyPath);
++            const remoteEntry = remotePolicy.get(policyPath);
++            const baseEntry = basePolicy.get(policyPath);
++            return (
++              localEntry !== baseEntry && remoteEntry !== baseEntry && localEntry !== remoteEntry
++            );
++          })
++          .toSorted(compareCodeUnits);
++        if (policyConflicts.length > 0) {
++          yield* runGit(ledgerDir, ["merge", "--abort"]);
++          return {
++            ok: false as const,
++            error: `Unresolvable policy-file conflict on: ${policyConflicts.join(", ")}`,
++          };
 +        }
 +
 +        const sortedPaths = [...pathsToResolve].toSorted(compareCodeUnits);
@@ -1752,8 +1913,11 @@ index 0000000000000000000000000000000000000000..9728e01f3466d8b2f89d247d213714aa
 +  const buildStatus = Effect.gen(function* (): Effect.fn.Return<ModelRoutingLedgerStatus> {
 +    const nowMs = yield* Clock.currentTimeMillis;
 +    const state = yield* Ref.get(stateRef);
++    const freshSinceMs = state.lastPulledAtMs ?? state.configuredSinceMs;
 +    const policyStale =
-+      state.lastPulledAtMs !== null && nowMs - state.lastPulledAtMs > state.maxOfflinePolicyAgeMs;
++      state.setupStatus === "configured" &&
++      freshSinceMs !== null &&
++      nowMs - freshSinceMs > state.maxOfflinePolicyAgeMs;
 +    return {
 +      setupStatus: state.setupStatus,
 +      policyAvailable: state.snapshot !== null,
@@ -1771,7 +1935,23 @@ index 0000000000000000000000000000000000000000..9728e01f3466d8b2f89d247d213714aa
 +    };
 +  });
 +
-+  const syncUnlocked = Effect.gen(function* (): Effect.fn.Return<SyncResult> {
++  const recordConfiguredSince = Effect.gen(function* () {
++    const current = yield* Ref.get(stateRef);
++    if (current.configuredSinceMs !== null) return;
++    const persisted = yield* readSyncState;
++    const persistedSince = persisted?.configuredSinceMs ?? null;
++    const sinceMs = persistedSince ?? (yield* Clock.currentTimeMillis);
++    yield* Ref.update(stateRef, (prev) => ({ ...prev, configuredSinceMs: sinceMs }));
++    if (persistedSince === null) {
++      yield* writeSyncState({
++        lastValidatedCommit: persisted?.lastValidatedCommit ?? null,
++        lastPulledAtMs: persisted?.lastPulledAtMs ?? null,
++        pendingBootstrapCommit: persisted?.pendingBootstrapCommit ?? null,
++      });
++    }
++  });
++
++  const syncOnce = Effect.gen(function* (): Effect.fn.Return<SyncResult> {
 +    const config = yield* readConfig;
 +    const fallbackOrigin =
 +      config.ledgerRemoteUrl === undefined ? yield* existingCloneOrigin : undefined;
@@ -1794,6 +1974,7 @@ index 0000000000000000000000000000000000000000..9728e01f3466d8b2f89d247d213714aa
 +        setupStatus: "ledger_not_configured" as const,
 +        snapshot: null,
 +        lastPulledAtMs: null,
++        configuredSinceMs: null,
 +        unpushedCount: 0,
 +        lastSyncError: null,
 +        maxOfflinePolicyAgeMs: config.maxOfflinePolicyAgeMs,
@@ -1808,6 +1989,7 @@ index 0000000000000000000000000000000000000000..9728e01f3466d8b2f89d247d213714aa
 +      maxOfflinePolicyAgeMs: config.maxOfflinePolicyAgeMs,
 +      failClosedOnSnapshotDrift: config.failClosedOnSnapshotDrift,
 +    }));
++    yield* recordConfiguredSince;
 +
 +    const hasGitDir = yield* fs
 +      .exists(path.join(ledgerDir, ".git"))
@@ -1855,7 +2037,7 @@ index 0000000000000000000000000000000000000000..9728e01f3466d8b2f89d247d213714aa
 +      const initialHead = yield* headCommitOf(ledgerDir);
 +      if (initialHead === null) {
 +        const branch = yield* currentBranch;
-+        const boot = yield* bootstrapEmptyClone(branch);
++        const boot = yield* initializeUnbornClone(branch);
 +        if (!boot.ok) {
 +          const ahead = yield* countUnpushed(branch);
 +          const head = yield* headCommitOf(ledgerDir);
@@ -1902,7 +2084,7 @@ index 0000000000000000000000000000000000000000..9728e01f3466d8b2f89d247d213714aa
 +      }
 +    }
 +
-+    const branch = yield* currentBranch;
++    let branch = yield* currentBranch;
 +    const mergeHead = yield* runGit(ledgerDir, ["rev-parse", "--verify", "-q", "MERGE_HEAD"]);
 +    if (mergeHead.code === 0) {
 +      const hasServiceMergeMarker = yield* fs
@@ -1957,10 +2139,10 @@ index 0000000000000000000000000000000000000000..9728e01f3466d8b2f89d247d213714aa
 +    }
 +
 +    const localHead = yield* headCommitOf(ledgerDir);
-+    const remoteRef = yield* remoteTrackingRef(branch);
++    let remoteRef = yield* remoteTrackingRef(branch);
 +
-+    if (localHead === null && remoteRef === null) {
-+      const boot = yield* bootstrapEmptyClone(branch);
++    if (localHead === null) {
++      const boot = yield* initializeUnbornClone(branch);
 +      if (!boot.ok) {
 +        const ahead = yield* countUnpushed(branch);
 +        const head = yield* headCommitOf(ledgerDir);
@@ -1972,16 +2154,8 @@ index 0000000000000000000000000000000000000000..9728e01f3466d8b2f89d247d213714aa
 +        }));
 +        return { pulled: false, error: boot.error };
 +      }
-+    } else if (localHead === null && remoteRef !== null) {
-+      const checkoutRes = yield* runGit(ledgerDir, ["checkout", "-B", branch, remoteRef]);
-+      if (checkoutRes.code !== 0) {
-+        const error = formatGitError(["checkout"], checkoutRes);
-+        yield* Ref.update(stateRef, (prev) => ({
-+          ...prev,
-+          lastSyncError: error,
-+        }));
-+        return { pulled: false, error };
-+      }
++      branch = boot.branch;
++      remoteRef = yield* remoteTrackingRef(branch);
 +    } else if (localHead !== null && remoteRef !== null) {
 +      const remoteHead = yield* resolveCommitSha(ledgerDir, remoteRef);
 +
@@ -2072,8 +2246,10 @@ index 0000000000000000000000000000000000000000..9728e01f3466d8b2f89d247d213714aa
 +              const mergeOutcome = yield* resolveDivergentMerge(remoteRef);
 +              if (!mergeOutcome.ok) {
 +                const ahead = yield* countUnpushed(branch);
++                const localLoaded = yield* readCommittedSnapshot(ledgerDir);
 +                yield* Ref.update(stateRef, (prev) => ({
 +                  ...prev,
++                  ...(localLoaded.ok ? { snapshot: localLoaded.snapshot } : {}),
 +                  unpushedCount: ahead,
 +                  lastSyncError: mergeOutcome.error,
 +                }));
@@ -2152,6 +2328,14 @@ index 0000000000000000000000000000000000000000..9728e01f3466d8b2f89d247d213714aa
 +      lastSyncError: null,
 +    }));
 +    return { pulled: true, error: null };
++  });
++
++  const syncUnlocked = Effect.gen(function* (): Effect.fn.Return<SyncResult> {
++    const result = yield* syncOnce;
++    if (!result.pulled && (yield* Ref.get(stateRef)).setupStatus === "configured") {
++      yield* restoreCachedSnapshotIfNeeded();
++    }
++    return result;
 +  });
 +
 +  const sync = mutex.withPermit(syncUnlocked.pipe(Effect.andThen(buildStatus)));
@@ -2280,6 +2464,12 @@ index 0000000000000000000000000000000000000000..9728e01f3466d8b2f89d247d213714aa
 +  const writeRecord = Effect.fn("ModelRoutingLedgerService.writeRecord")(function* (
 +    record: ModelRoutingRecord,
 +  ): Effect.fn.Return<ModelRoutingWriteRecordResult, ModelRoutingLedgerError> {
++    if (record.status === "skipped") {
++      return yield* new ModelRoutingLedgerError({
++        code: "invalid_record",
++        detail: "writeRecord accepts only 'passed' or 'failed' outcomes; use skipRecord for skips.",
++      });
++    }
 +    return yield* mutex.withPermit(
 +      Effect.gen(function* () {
 +        yield* syncUnlocked;
@@ -2475,10 +2665,10 @@ index 0000000000000000000000000000000000000000..9728e01f3466d8b2f89d247d213714aa
 +  );
 diff --git a/apps/server/src/modelRouting/modelRouting.test.ts b/apps/server/src/modelRouting/modelRouting.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..92858c1fc5af93f0cc2220411a522343c4cfc1e4
+index 0000000000000000000000000000000000000000..773380ad1728ec9de31cec8646dc1b2469966579
 --- /dev/null
 +++ b/apps/server/src/modelRouting/modelRouting.test.ts
-@@ -0,0 +1,1089 @@
+@@ -0,0 +1,1325 @@
 +import * as NodeServices from "@effect/platform-node/NodeServices";
 +import { expect, it } from "@effect/vitest";
 +import {
@@ -2632,6 +2822,7 @@ index 0000000000000000000000000000000000000000..92858c1fc5af93f0cc2220411a522343
 +});
 +
 +const makeSkippedRecord = Effect.fn("modelRoutingTest.makeSkippedRecord")(function* (overrides: {
++  readonly evalId?: string;
 +  readonly evaluatedAt?: string;
 +  readonly evaluatedOnMachine?: string;
 +  readonly evalDigest?: string;
@@ -2647,7 +2838,7 @@ index 0000000000000000000000000000000000000000..92858c1fc5af93f0cc2220411a522343
 +    family: "anthropic",
 +    options,
 +    optionsHash,
-+    evalId: "coding_eval",
++    evalId: overrides.evalId ?? "coding_eval",
 +    evalVersion: 1,
 +    evalDigest: overrides.evalDigest ?? "a".repeat(64),
 +    status: "skipped",
@@ -2765,6 +2956,31 @@ index 0000000000000000000000000000000000000000..92858c1fc5af93f0cc2220411a522343
 +    expect(lookupHarnessProfile("claudeAgent:v1")?.subagentPinningContract.supported).toBe(true);
 +    expect(lookupHarnessProfile("codex:v1")?.subagentPinningContract.supported).toBe(false);
 +    expect(lookupHarnessProfile("antigravity:v1")?.subagentPinningContract.supported).toBe(false);
++    expect(
++      listHarnessProfiles().map((p) => [p.harnessProfileVersion, p.smallFastPinningContract]),
++    ).toEqual([
++      [
++        "claudeAgent:v1",
++        {
++          supported: true,
++          rule: "Pin ANTHROPIC_DEFAULT_HAIKU_MODEL / ANTHROPIC_SMALL_FAST_MODEL to the assigned route's provider model with the assigned effort/options; any other small-fast request must be an auxiliaryAllowlist helper within the assigned family.",
++        },
++      ],
++      [
++        "codex:v1",
++        {
++          supported: false,
++          rule: "Codex driver exposes no small-fast model or options pinning mechanism.",
++        },
++      ],
++      [
++        "antigravity:v1",
++        {
++          supported: false,
++          rule: "Antigravity ACP driver exposes no small-fast model or options pinning mechanism.",
++        },
++      ],
++    ]);
 +    expect(lookupHarnessProfile("claudeAgent:v2")).toBe(undefined);
 +    expect(lookupHarnessProfile(" claudeAgent:v1")).toBe(undefined);
 +
@@ -2874,6 +3090,19 @@ index 0000000000000000000000000000000000000000..92858c1fc5af93f0cc2220411a522343
 +        computeEvalDigest(ledgerDir, { command: ["node"], inputs: badInputs }),
 +      );
 +      expect(Exit.isFailure(exit)).toBe(true);
++    }
++
++    // A ledger runner named in command must be a declared input.
++    for (const runnerArg of ["evals/run.mjs", "./evals/run.mjs"]) {
++      const uncovered = yield* Effect.flip(
++        computeEvalDigest(ledgerDir, {
++          command: ["node", runnerArg],
++          inputs: ["evals/prompt.txt"],
++        }),
++      );
++      expect(uncovered.detail).toBe(
++        "Eval command names ledger path evals/run.mjs that is not declared in inputs.",
++      );
 +    }
 +
 +    // Record path encoding injectivity: underscore, percent, slash, colon, non-BMP Unicode.
@@ -3200,6 +3429,8 @@ index 0000000000000000000000000000000000000000..92858c1fc5af93f0cc2220411a522343
 +      yield* runGitOk(undefined, ["clone", emptyOrigin, peerDir]);
 +      yield* fs.makeDirectory(path.join(peerDir, "evals"), { recursive: true });
 +      yield* fs.writeFileString(path.join(peerDir, "evals", "run.mjs"), "console.log('ok');\n");
++      yield* fs.writeFileString(path.join(peerDir, "evals", "data.json"), "{}\n");
++      yield* fs.symlink("evals", path.join(peerDir, "runner"));
 +      yield* fs.writeFileString(
 +        path.join(peerDir, "evals.json"),
 +        `${canonicalJson({
@@ -3215,10 +3446,37 @@ index 0000000000000000000000000000000000000000..92858c1fc5af93f0cc2220411a522343
 +              harnessAccess: "read_only",
 +              requiresStructuredOutput: false,
 +            },
++            {
++              evalId: "linked_eval",
++              evalVersion: 1,
++              name: "Linked Eval",
++              command: ["node", "runner/run.mjs"],
++              inputs: ["runner/run.mjs"],
++              passBar: 0.8,
++              harnessAccess: "read_only",
++              requiresStructuredOutput: false,
++            },
++            {
++              evalId: "uncovered_eval",
++              evalVersion: 1,
++              name: "Uncovered Eval",
++              command: ["node", "evals/run.mjs"],
++              inputs: ["evals/data.json"],
++              passBar: 0.8,
++              harnessAccess: "read_only",
++              requiresStructuredOutput: false,
++            },
 +          ],
 +        })}\n`,
 +      );
-+      yield* runGitOk(peerDir, ["add", "--", "evals/run.mjs", "evals.json"]);
++      yield* runGitOk(peerDir, [
++        "add",
++        "--",
++        "evals/run.mjs",
++        "evals/data.json",
++        "runner",
++        "evals.json",
++      ]);
 +      yield* runGitOk(peerDir, [...GIT_AUTHOR, "commit", "-m", "Seed coding_eval"]);
 +      yield* runGitOk(peerDir, ["push", "origin", "HEAD:main"]);
 +
@@ -3228,6 +3486,35 @@ index 0000000000000000000000000000000000000000..92858c1fc5af93f0cc2220411a522343
 +      });
 +      const staleSkipExit = yield* Effect.exit(booted.service.skipRecord(unseededSkip));
 +      expect(Exit.isFailure(staleSkipExit)).toBe(true);
++
++      // Inputs under a committed in-ledger directory symlink hash identically in the working tree and the commit.
++      const linkedDigest = yield* computeEvalDigest(peerDir, {
++        command: ["node", "runner/run.mjs"],
++        inputs: ["runner/run.mjs"],
++      });
++      const linkedSkip = yield* makeSkippedRecord({
++        evalId: "linked_eval",
++        evalDigest: linkedDigest,
++        evaluatedAt: "2026-11-30T00:00:00.000Z",
++        evaluatedOnMachine: "machine-z",
++      });
++      expect((yield* booted.service.skipRecord(linkedSkip)).status).toBe("written");
++      yield* runGitOk(peerDir, ["pull", "--ff-only", "origin", "main"]);
++
++      // A committed eval whose runner is missing from inputs never yields a digest.
++      const uncoveredSkipError = yield* Effect.flip(
++        booted.service.skipRecord(
++          yield* makeSkippedRecord({
++            evalId: "uncovered_eval",
++            evaluatedAt: "2026-11-30T00:00:00.000Z",
++            evaluatedOnMachine: "machine-z",
++          }),
++        ),
++      );
++      expect({ code: uncoveredSkipError.code, detail: uncoveredSkipError.detail }).toEqual({
++        code: "invalid_record",
++        detail: "Eval command names ledger path evals/run.mjs that is not declared in inputs.",
++      });
 +
 +      // Divergent Skip-vs-Pass history merge (Pass beats Skip regardless of timestamp).
 +      const preReceiveHook = path.join(emptyOrigin, "hooks", "pre-receive");
@@ -3366,6 +3653,11 @@ index 0000000000000000000000000000000000000000..92858c1fc5af93f0cc2220411a522343
 +      });
 +      const offlineSkipExit = yield* Effect.exit(booted.service.skipRecord(offlineSkip));
 +      expect(Exit.isFailure(offlineSkipExit)).toBe(true);
++      const offlineWriteSkipError = yield* Effect.flip(booted.service.writeRecord(offlineSkip));
++      expect({ code: offlineWriteSkipError.code, detail: offlineWriteSkipError.detail }).toEqual({
++        code: "invalid_record",
++        detail: "writeRecord accepts only 'passed' or 'failed' outcomes; use skipRecord for skips.",
++      });
 +
 +      yield* TestClock.adjust(Duration.millis(1_500));
 +      const offlineStatus = yield* booted.service.getStatus;
@@ -3501,7 +3793,85 @@ index 0000000000000000000000000000000000000000..92858c1fc5af93f0cc2220411a522343
 +        policyAvailable: true,
 +        hasError: true,
 +      });
++
++      // 7b. Both sides edit different lines of one policy file: the service never merges or publishes it,
++      // and a restart whose first sync hits that conflict keeps the persisted snapshot and pull time.
++      yield* runGitOk(restarted.service.ledgerDir, ["merge", "--abort"]);
++      yield* runGitOk(restarted.service.ledgerDir, ["reset", "--hard", "origin/main"]);
++      yield* runGitOk(peerDir, ["pull", "--ff-only", "origin", "main"]);
++      const twoBans = (firstReason: string, secondReason: string) =>
++        `${JSON.stringify(
++          {
++            bans: [
++              {
++                canonicalModel: "model-one",
++                reason: firstReason,
++                since: "2026-12-01T00:00:00.000Z",
++              },
++              {
++                canonicalModel: "model-two",
++                reason: secondReason,
++                since: "2026-12-01T00:00:00.000Z",
++              },
++            ],
++          },
++          null,
++          2,
++        )}\n`;
++      yield* fs.writeFileString(path.join(peerDir, "overrides.json"), twoBans("one", "two"));
++      yield* runGitOk(peerDir, ["add", "--", "overrides.json"]);
++      yield* runGitOk(peerDir, [...GIT_AUTHOR, "commit", "-m", "Two bans"]);
++      yield* runGitOk(peerDir, ["push", "origin", "HEAD:main"]);
++      const twoBansStatus = yield* restarted.service.sync;
++
++      yield* fs.writeFileString(
++        path.join(restarted.service.ledgerDir, "overrides.json"),
++        twoBans("one-local", "two"),
++      );
++      yield* runGitOk(restarted.service.ledgerDir, ["add", "--", "overrides.json"]);
++      yield* runGitOk(restarted.service.ledgerDir, [
++        ...GIT_AUTHOR,
++        "commit",
++        "-m",
++        "Local ban edit",
++      ]);
++      const localPolicyHead = yield* runGitOk(restarted.service.ledgerDir, ["rev-parse", "HEAD"]);
++      yield* fs.writeFileString(path.join(peerDir, "overrides.json"), twoBans("one", "two-peer"));
++      yield* runGitOk(peerDir, ["add", "--", "overrides.json"]);
++      yield* runGitOk(peerDir, [...GIT_AUTHOR, "commit", "-m", "Peer ban edit"]);
++      yield* runGitOk(peerDir, ["push", "origin", "HEAD:main"]);
++      const peerPolicyHead = yield* runGitOk(peerDir, ["rev-parse", "HEAD"]);
++
++      const policyConflictStatus = yield* restarted.service.sync;
++      const expectedPolicyConflict = {
++        policyAvailable: true,
++        headCommit: localPolicyHead,
++        lastPulledAt: twoBansStatus.lastPulledAt,
++        lastSyncError: "Unresolvable policy-file conflict on: overrides.json",
++        cloneHead: localPolicyHead,
++        originHead: peerPolicyHead,
++      };
++      expect({
++        policyAvailable: policyConflictStatus.policyAvailable,
++        headCommit: policyConflictStatus.headCommit,
++        lastPulledAt: policyConflictStatus.lastPulledAt,
++        lastSyncError: policyConflictStatus.lastSyncError,
++        cloneHead: yield* runGitOk(restarted.service.ledgerDir, ["rev-parse", "HEAD"]),
++        originHead: yield* runGitOk(emptyOrigin, ["rev-parse", "refs/heads/main"]),
++      }).toEqual(expectedPolicyConflict);
 +      yield* restarted.close;
++
++      const restartedConflict = yield* startLedger(homeBoot);
++      const restartedConflictStatus = yield* restartedConflict.service.getStatus;
++      expect({
++        policyAvailable: restartedConflictStatus.policyAvailable,
++        headCommit: restartedConflictStatus.headCommit,
++        lastPulledAt: restartedConflictStatus.lastPulledAt,
++        lastSyncError: restartedConflictStatus.lastSyncError,
++        cloneHead: yield* runGitOk(restartedConflict.service.ledgerDir, ["rev-parse", "HEAD"]),
++        originHead: yield* runGitOk(emptyOrigin, ["rev-parse", "refs/heads/main"]),
++      }).toEqual(expectedPolicyConflict);
++      yield* restartedConflict.close;
 +
 +      // 8. Losing bootstrap race adopts peer's valid bootstrap cleanly.
 +      const raceOrigin = path.join(sandbox, "origin-race.git");
@@ -3516,18 +3886,32 @@ index 0000000000000000000000000000000000000000..92858c1fc5af93f0cc2220411a522343
 +      yield* fs.makeDirectory(raceRoot, { recursive: true });
 +      yield* fs.writeFileString(
 +        path.join(raceRoot, "config.json"),
-+        JSON.stringify({ ledgerRemoteUrl: raceOrigin }),
++        JSON.stringify({ ledgerRemoteUrl: raceOrigin, maxOfflinePolicyAgeMs: 1_000 }),
 +      );
 +      const racer = yield* startLedger(raceHome);
 +      const failedBootStatus = yield* racer.service.getStatus;
 +      expect({
 +        policyAvailable: failedBootStatus.policyAvailable,
++        policyStale: failedBootStatus.policyStale,
 +        unpushedCount: failedBootStatus.unpushedCount,
 +        hasError: failedBootStatus.lastSyncError !== null,
 +      }).toEqual({
 +        policyAvailable: false,
++        policyStale: false,
 +        unpushedCount: 1,
 +        hasError: true,
++      });
++      // A configured ledger that never pulled within maxOfflinePolicyAgeMs reports staleness.
++      yield* TestClock.adjust(Duration.millis(1_500));
++      const neverPulledStatus = yield* racer.service.getStatus;
++      expect({
++        policyAvailable: neverPulledStatus.policyAvailable,
++        policyStale: neverPulledStatus.policyStale,
++        lastPulledAt: neverPulledStatus.lastPulledAt,
++      }).toEqual({
++        policyAvailable: false,
++        policyStale: true,
++        lastPulledAt: null,
 +      });
 +
 +      yield* fs.remove(raceHook, { force: true });
@@ -3553,6 +3937,7 @@ index 0000000000000000000000000000000000000000..92858c1fc5af93f0cc2220411a522343
 +
 +      const adoptedStatus = yield* racer.service.sync;
 +      expect({
++        policyStale: adoptedStatus.policyStale,
 +        policyAvailable: adoptedStatus.policyAvailable,
 +        unpushedCount: adoptedStatus.unpushedCount,
 +        lastSyncError: adoptedStatus.lastSyncError,
@@ -3560,12 +3945,53 @@ index 0000000000000000000000000000000000000000..92858c1fc5af93f0cc2220411a522343
 +          (yield* runGitOk(racer.service.ledgerDir, ["rev-parse", "HEAD"])) ===
 +          (yield* runGitOk(raceOrigin, ["rev-parse", "refs/heads/main"])),
 +      }).toEqual({
++        policyStale: false,
 +        policyAvailable: true,
 +        unpushedCount: 0,
 +        lastSyncError: null,
 +        headMatches: true,
 +      });
 +      yield* racer.close;
++
++      // 9. Origin whose symbolic HEAD names an unborn branch while the ledger lives on another branch.
++      const offHeadOrigin = path.join(sandbox, "origin-off-head.git");
++      yield* fs.makeDirectory(offHeadOrigin, { recursive: true });
++      yield* runGitOk(offHeadOrigin, ["init", "--bare", "-b", "master"]);
++      yield* runGitOk(racePeer, ["push", offHeadOrigin, "HEAD:refs/heads/main"]);
++      const offHeadHome = path.join(sandbox, "home-off-head");
++      const offHeadRoot = path.join(offHeadHome, "userdata", "patches", "model-routing");
++      yield* fs.makeDirectory(offHeadRoot, { recursive: true });
++      yield* fs.writeFileString(
++        path.join(offHeadRoot, "config.json"),
++        JSON.stringify({ ledgerRemoteUrl: offHeadOrigin }),
++      );
++      const offHead = yield* startLedger(offHeadHome);
++      const offHeadStatus = yield* offHead.service.getStatus;
++      const peerBootstrapHead = yield* runGitOk(racePeer, ["rev-parse", "HEAD"]);
++      expect({
++        policyAvailable: offHeadStatus.policyAvailable,
++        lastSyncError: offHeadStatus.lastSyncError,
++        headCommit: offHeadStatus.headCommit,
++        cloneBranch: yield* runGitOk(offHead.service.ledgerDir, [
++          "symbolic-ref",
++          "--short",
++          "HEAD",
++        ]),
++        cloneHead: yield* runGitOk(offHead.service.ledgerDir, ["rev-parse", "HEAD"]),
++        originBranches: yield* runGitOk(offHeadOrigin, [
++          "for-each-ref",
++          "--format=%(refname)",
++          "refs/heads/",
++        ]),
++      }).toEqual({
++        policyAvailable: true,
++        lastSyncError: null,
++        headCommit: peerBootstrapHead,
++        cloneBranch: "main",
++        cloneHead: peerBootstrapHead,
++        originBranches: "refs/heads/main",
++      });
++      yield* offHead.close;
 +    }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, TestClock.layer()))),
 +);
 diff --git a/apps/server/src/modelRouting/options.ts b/apps/server/src/modelRouting/options.ts
@@ -3982,10 +4408,10 @@ index 0000000000000000000000000000000000000000..c1f56becd44610ca5fc8e01f42743181
 +  return bytesOrder >= 0 ? left : right;
 +}
 diff --git a/apps/server/src/server.ts b/apps/server/src/server.ts
-index 491669209f7bf5e4e149f378720a9ab2bb11c64b..acd92099bfd728d39204c3d486113b8e3646f2f0 100644
+index 624e0db7d9c0bb04ceadf67336f1eabdd75ac406..de13b647c70d33b6d38656dfeb1d8335439aa3e8 100644
 --- a/apps/server/src/server.ts
 +++ b/apps/server/src/server.ts
-@@ -128,6 +128,7 @@ import { hasCloudPublicConfig } from "./cloud/publicConfig.ts";
+@@ -129,6 +129,7 @@ import { hasCloudPublicConfig } from "./cloud/publicConfig.ts";
  import * as ServerSettings from "./serverSettings.ts";
  import * as ManagedLimits from "./policy/managedLimits.ts";
  import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
@@ -3993,7 +4419,7 @@ index 491669209f7bf5e4e149f378720a9ab2bb11c64b..acd92099bfd728d39204c3d486113b8e
  import * as ProjectEnrichmentService from "./project/ProjectEnrichmentService.ts";
  import * as NativeAppIconResolver from "./assets/NativeAppIconResolver.ts";
  import * as AntigravityInstallation from "./provider/AntigravityInstallation.ts";
-@@ -1423,6 +1424,7 @@ const layerMakeServer = Layer.unwrap(
+@@ -1426,6 +1427,7 @@ const layerMakeServer = Layer.unwrap(
        layerTailscaleServe,
        layerCloudDesiredLinkReconcile,
        HeapSnapshot.layer,
@@ -4002,7 +4428,7 @@ index 491669209f7bf5e4e149f378720a9ab2bb11c64b..acd92099bfd728d39204c3d486113b8e
  
      return layerServerApplication.pipe(
 diff --git a/packages/contracts/src/index.ts b/packages/contracts/src/index.ts
-index 58863aaebd5e5ff780602231e6c996695899d643..271b6854bc6d01da6fe11736c86832fc9316f813 100644
+index b96b6ed8d164e651fc41fa4447414c936ba221d0..0361c80eb36be7c9a9a81c4f67fe161804f770e3 100644
 --- a/packages/contracts/src/index.ts
 +++ b/packages/contracts/src/index.ts
 @@ -25,6 +25,7 @@ export * from "./modelSelection.ts";
@@ -4015,10 +4441,10 @@ index 58863aaebd5e5ff780602231e6c996695899d643..271b6854bc6d01da6fe11736c86832fc
  export * from "./settings.ts";
 diff --git a/packages/contracts/src/modelRouting.ts b/packages/contracts/src/modelRouting.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..7c2a7286adfdc4b5683f73972790f4eb3da59c49
+index 0000000000000000000000000000000000000000..1c88fa42388e5b04f220fb486d584be39be85602
 --- /dev/null
 +++ b/packages/contracts/src/modelRouting.ts
-@@ -0,0 +1,361 @@
+@@ -0,0 +1,362 @@
 +import * as Schema from "effect/Schema";
 +import { NonNegativeInt, PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
 +
@@ -4106,6 +4532,7 @@ index 0000000000000000000000000000000000000000..7c2a7286adfdc4b5683f73972790f4eb
 +  toolset: Schema.Array(TrimmedNonEmptyString),
 +  structuredOutputContract: ModelRoutingStructuredOutputContract,
 +  subagentPinningContract: ModelRoutingSubagentPinningContract,
++  smallFastPinningContract: ModelRoutingSubagentPinningContract,
 +  auxiliaryAllowlist: Schema.Array(TrimmedNonEmptyString),
 +  evidenceComplete: Schema.Boolean,
 +});
