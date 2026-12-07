@@ -148,7 +148,9 @@ const resolveWorkDir = Effect.fn("gradeRunner.resolveWorkDir")(function* () {
   });
 });
 
-const ensureAppliedCheckout = Effect.fn("gradeRunner.ensureAppliedCheckout")(function* () {
+const ensureAppliedCheckout = Effect.fn("gradeRunner.ensureAppliedCheckout")(function* (
+  tmpDir: string,
+) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const repoRoot = path.resolve(import.meta.dirname, "../../../..");
@@ -229,6 +231,7 @@ const ensureAppliedCheckout = Effect.fn("gradeRunner.ensureAppliedCheckout")(fun
       command: "sh",
       args: ["-c", installCmd],
       cwd: stagingDir,
+      env: { TMPDIR: tmpDir, T3_PATCHER_TMP: tmpDir },
     });
     if (installRes.code !== 0) {
       return yield* new GradeRunnerError({
@@ -265,7 +268,7 @@ const runAdapterBatch = Effect.fn("gradeRunner.runAdapterBatch")(function* (stdi
   yield* fs
     .makeDirectory(tmpDir, { recursive: true })
     .pipe(Effect.mapError((cause) => new GradeRunnerError({ detail: String(cause) })));
-  const checkoutDir = yield* ensureAppliedCheckout();
+  const checkoutDir = yield* ensureAppliedCheckout(tmpDir);
   const adapterPath = path.join(checkoutDir, ".grade-adapter.mjs");
   yield* fs
     .writeFileString(adapterPath, ADAPTER_SOURCE)
