@@ -47,7 +47,7 @@ index 9d8268c5f228b26b8657ef52bdb90c0eeb148bca..f329f31fc2f456429e2c2c8f98abfdf2
          Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
          Layer.provide(NodeCrypto.layer),
 diff --git a/apps/server/src/mcp/toolkits/thread/handlers.ts b/apps/server/src/mcp/toolkits/thread/handlers.ts
-index 92220a4742c75fb7f37c7910111b24725296a031..045d7587787b21a6af6718a98617afded90bab9c 100644
+index 92220a4742c75fb7f37c7910111b24725296a031..ee0e94832714a47d9a31a096edc6bf7b61bf58ee 100644
 --- a/apps/server/src/mcp/toolkits/thread/handlers.ts
 +++ b/apps/server/src/mcp/toolkits/thread/handlers.ts
 @@ -1,5 +1,5 @@
@@ -77,7 +77,7 @@ index 92220a4742c75fb7f37c7910111b24725296a031..045d7587787b21a6af6718a98617afde
  import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
  import type * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
  import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
-@@ -454,4 +457,72 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
+@@ -454,4 +457,76 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
        return { sequence: result.sequence };
      }),
    ),
@@ -96,7 +96,6 @@ index 92220a4742c75fb7f37c7910111b24725296a031..045d7587787b21a6af6718a98617afde
 +      }
 +      const targetProject = targetOption.value;
 +      const threadId = projection.thread.id;
-+      const previousProjectId = projection.thread.projectId;
 +      const commandId =
 +        input.clientRequestId === undefined
 +          ? yield* newCommandId()
@@ -139,6 +138,11 @@ index 92220a4742c75fb7f37c7910111b24725296a031..045d7587787b21a6af6718a98617afde
 +        const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
 +        yield* scheduledTasks.announceThreadMoves.pipe(Effect.ignoreCause({ log: true }));
 +      }
++      const previousProjectId =
++        movedEvent?.event.type === "thread.metadata-updated" &&
++        movedEvent.event.previousProjectId !== undefined
++          ? movedEvent.event.previousProjectId
++          : targetProject.id;
 +      return {
 +        threadId,
 +        projectId: targetProject.id,
@@ -152,10 +156,10 @@ index 92220a4742c75fb7f37c7910111b24725296a031..045d7587787b21a6af6718a98617afde
  });
 diff --git a/apps/server/src/mcp/toolkits/thread/move.test.ts b/apps/server/src/mcp/toolkits/thread/move.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..1d7496554b01d7c147d6b47f18b5d05815a4e8cb
+index 0000000000000000000000000000000000000000..e5a46e6d63c59231e219b4028e4db882e759decc
 --- /dev/null
 +++ b/apps/server/src/mcp/toolkits/thread/move.test.ts
-@@ -0,0 +1,838 @@
+@@ -0,0 +1,915 @@
 +import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 +import * as NodeServices from "@effect/platform-node/NodeServices";
 +import { expect, it } from "@effect/vitest";
@@ -197,6 +201,7 @@ index 0000000000000000000000000000000000000000..1d7496554b01d7c147d6b47f18b5d058
 +import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
 +import * as ProjectionStore from "../../../orchestration-v2/ProjectionStore.ts";
 +import * as ProjectStore from "../../../orchestration-v2/ProjectStore.ts";
++import * as ProviderSessionManager from "../../../orchestration-v2/ProviderSessionManager.ts";
 +import { layerNoTaskFolders } from "../../../orchestration-v2/ProviderTurnStartService.testkit.ts";
 +import * as RuntimeLayer from "../../../orchestration-v2/runtimeLayer.ts";
 +import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
@@ -229,7 +234,36 @@ index 0000000000000000000000000000000000000000..1d7496554b01d7c147d6b47f18b5d058
 +  driver,
 +  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
 +  planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
-+  openSession: () => Effect.die("unused in move test"),
++  openSession: (input: ProviderAdapter.ProviderAdapterV2OpenSessionInput) =>
++    Effect.gen(function* () {
++      const now = yield* DateTime.now;
++      const providerSession = {
++        id: input.providerSessionId,
++        driver,
++        providerInstanceId: modelSelection.instanceId,
++        status: "running" as const,
++        cwd: input.runtimePolicy.cwd ?? "/workspaces/alpha",
++        model: input.modelSelection.model,
++        capabilities: CodexProviderCapabilitiesV2,
++        extensionStatuses: [],
++        createdAt: now,
++        updatedAt: now,
++        lastError: null,
++      };
++      return {
++        instanceId: modelSelection.instanceId,
++        driver,
++        providerSessionId: input.providerSessionId,
++        providerSession,
++        events: Stream.never,
++        startTurn: () => Effect.die("unused"),
++        steerTurn: () => Effect.die("unused"),
++        interruptTurn: () => Effect.die("unused"),
++        respondToRequest: () => Effect.die("unused"),
++        rollbackThread: () => Effect.die("unused"),
++        close: Effect.void,
++      } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime;
++    }),
 +} as ProviderAdapter.ProviderAdapterV2["Service"];
 +
 +const providerInstance = {
@@ -790,14 +824,31 @@ index 0000000000000000000000000000000000000000..1d7496554b01d7c147d6b47f18b5d058
 +      const beforeRecords = yield* threads.getThreadRecords(threadId, ["providerSessions"]);
 +      expect(beforeRecords.providerSessions.map((session) => session.id)).toEqual([sessionId]);
 +
++      const parseToolJson = (result: {
++        readonly content: ReadonlyArray<{ readonly type: string; readonly text?: string }>;
++      }) => {
++        const text = result.content.find((entry) => entry.type === "text")?.text;
++        return typeof text === "string" ? (JSON.parse(text) as Record<string, unknown>) : null;
++      };
++
 +      const first = yield* callMove({ threadId, projectId: projBeta, clientRequestId: "req-beta" });
 +      expect(first.isError).toBe(false);
++      expect(parseToolJson(first)).toMatchObject({
++        threadId,
++        projectId: projBeta,
++        previousProjectId: projAlpha,
++      });
 +      const replaySame = yield* callMove({
 +        threadId,
 +        projectId: projBeta,
 +        clientRequestId: "req-beta",
 +      });
 +      expect(replaySame.isError).toBe(false);
++      expect(parseToolJson(replaySame)).toMatchObject({
++        threadId,
++        projectId: projBeta,
++        previousProjectId: projAlpha,
++      });
 +      expect(yield* readTaskProjects()).toEqual([
 +        { task_id: "task-session", project_id: projBeta },
 +      ]);
@@ -922,6 +973,7 @@ index 0000000000000000000000000000000000000000..1d7496554b01d7c147d6b47f18b5d058
 +      });
 +
 +      const orchestrator = yield* Orchestrator.OrchestratorV2;
++      const providerSessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
 +      const waitFiber = yield* Effect.forkChild(
 +        threads.waitForThread({
 +          projectId: projAlpha,
@@ -932,9 +984,38 @@ index 0000000000000000000000000000000000000000..1d7496554b01d7c147d6b47f18b5d058
 +      );
 +      yield* Effect.yieldNow;
 +
++      // A running run whose bound session is not live in ProviderSessionManagerV2 rejects retryably.
++      const nonLiveMove = yield* callMove({
++        threadId: busyThreadId,
++        projectId: projBeta,
++        clientRequestId: "req-active-live",
++      });
++      expect(nonLiveMove.isError).toBe(true);
++      expect((yield* threads.getThreadShell(busyThreadId))?.projectId).toEqual(projAlpha);
++
++      yield* providerSessions.open({
++        threadId: busyThreadId,
++        providerSessionId: activeSessionId,
++        modelSelection,
++        runtimePolicy: {
++          cwd: process.cwd(),
++          runtimeMode: "full-access",
++          interactionMode: "default",
++        },
++      });
++
 +      const beforeActiveMoveSeq = yield* orchestrator.getThreadEventSequence(busyThreadId);
-+      const activeMove = yield* callMove({ threadId: busyThreadId, projectId: projBeta });
++      const activeMove = yield* callMove({
++        threadId: busyThreadId,
++        projectId: projBeta,
++        clientRequestId: "req-active-live",
++      });
 +      expect(activeMove.isError).toBe(false);
++      expect(parseToolJson(activeMove)).toMatchObject({
++        threadId: busyThreadId,
++        projectId: projBeta,
++        previousProjectId: projAlpha,
++      });
 +
 +      // Mid-turn, the thread belongs to Beta while its active session remains attached so the turn can finish.
 +      const duringRun = yield* threads.getThreadRecords(busyThreadId, ["providerSessions"]);
@@ -1050,7 +1131,7 @@ index 121a4370fa4dd89422ad7d45b71f78979a661147..c9c6aeebc0f7ead8d36eee3c76dfcc2a
    QueueTool,
    SubmitOutputTool,
 diff --git a/apps/server/src/orchestration-v2/Orchestrator.ts b/apps/server/src/orchestration-v2/Orchestrator.ts
-index 9a4d6c6d747f56bb499cc692d39e04b8078ceb1e..577bde69302444f2c2b86702f781d4bce15f919f 100644
+index 9a4d6c6d747f56bb499cc692d39e04b8078ceb1e..a88ce0a2e53c96e0f264a74bf1d47f01a80a8fe7 100644
 --- a/apps/server/src/orchestration-v2/Orchestrator.ts
 +++ b/apps/server/src/orchestration-v2/Orchestrator.ts
 @@ -207,7 +207,10 @@ import * as ProviderContinuationRequests from "@t3tools/provider-core/server/Pro
@@ -1136,7 +1217,7 @@ index 9a4d6c6d747f56bb499cc692d39e04b8078ceb1e..577bde69302444f2c2b86702f781d4bc
      if (command.type === "thread.metadata.update" && command.expectedEmpty === true) {
        const records = yield* projectionStore
          .getThreadRecords(command.threadId, ["runs"])
-@@ -6038,6 +6030,156 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -6038,6 +6030,162 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
      });
    });
  
@@ -1193,20 +1274,25 @@ index 9a4d6c6d747f56bb499cc692d39e04b8078ceb1e..577bde69302444f2c2b86702f781d4bc
 +        status === "cancelled" ||
 +        status === "interrupted" ||
 +        status === "rolled_back";
-+      const hasOpenProviderSession = (run: OrchestrationV2Run): boolean => {
-+        if (run.providerThreadId === null) return false;
++      const hasLiveOpenProviderSession = (run: OrchestrationV2Run): Effect.Effect<boolean> => {
++        if (run.providerThreadId === null) return Effect.succeed(false);
 +        const providerThread = providerThreadById.get(run.providerThreadId);
-+        return (
-+          providerThread !== undefined &&
-+          providerThread.providerSessionId !== null &&
-+          openSessionIds.has(providerThread.providerSessionId)
-+        );
++        if (
++          providerThread === undefined ||
++          providerThread.providerSessionId === null ||
++          !openSessionIds.has(providerThread.providerSessionId)
++        ) {
++          return Effect.succeed(false);
++        }
++        return providerSessions.isLive(providerThread.providerSessionId);
 +      };
-+      const blockingRun = projection.runs.find(
-+        (run) =>
-+          !isTerminalMoveRun(run.status) &&
-+          !(run.status === "running" && hasOpenProviderSession(run)),
-+      );
++      let blockingRun: OrchestrationV2Run | undefined;
++      for (const run of projection.runs) {
++        if (isTerminalMoveRun(run.status)) continue;
++        if (run.status === "running" && (yield* hasLiveOpenProviderSession(run))) continue;
++        blockingRun = run;
++        break;
++      }
 +      if (blockingRun !== undefined) {
 +        const state =
 +          blockingRun.status === "running" ? "starting its provider session" : blockingRun.status;
@@ -1238,10 +1324,11 @@ index 9a4d6c6d747f56bb499cc692d39e04b8078ceb1e..577bde69302444f2c2b86702f781d4bc
 +      yield* emit(
 +        events,
 +        command,
-+      )({
++      )<Extract<OrchestrationV2DomainEvent, { readonly type: "thread.metadata-updated" }>>({
 +        type: "thread.metadata-updated",
 +        threadId: command.threadId,
 +        providerInstanceId: thread.providerInstanceId,
++        previousProjectId: thread.projectId,
 +        occurredAt: now,
 +        payload: {
 +          ...thread,
@@ -1293,7 +1380,7 @@ index 9a4d6c6d747f56bb499cc692d39e04b8078ceb1e..577bde69302444f2c2b86702f781d4bc
    // A turn keeps the modes it started with, so a thread lowered since can hold a broader one.
    // A turn that recorded none is taken as unrestricted.
    const turnStartedModes = (
-@@ -16625,6 +16767,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -16625,6 +16773,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
        case "thread.project.adopt-folder":
          yield* dispatchThreadProjectAdoptFolder(command, events);
          break;
@@ -1303,7 +1390,7 @@ index 9a4d6c6d747f56bb499cc692d39e04b8078ceb1e..577bde69302444f2c2b86702f781d4bc
        case "message.dispatch": {
          const thread = yield* refuseNativeSubagentMessage(command);
          const guestSend =
-@@ -17006,6 +17151,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -17006,6 +17157,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
            command.type === "subagent.stop" ||
            // Closing a share again, or after it ended, is not an error.
            command.type === "thread.guest-share.close" ||
@@ -1312,7 +1399,7 @@ index 9a4d6c6d747f56bb499cc692d39e04b8078ceb1e..577bde69302444f2c2b86702f781d4bc
            (command.type === "thread.delete" && command.onlyIfUnused === true),
          (_planned) =>
            new OrchestratorDispatchError({
-@@ -17016,10 +17163,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -17016,10 +17169,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
        ),
        Effect.catch((cause) =>
          Effect.gen(function* () {
@@ -1674,6 +1761,30 @@ index b3c7a1042b3879bdadacae3b3d3f57185d83b0a1..8691d42d60470cb7ca67bdb2a498f74d
    });
  
    const settleAfterRun: ThreadManagementServiceShape["settleAfterRun"] = Effect.fn(
+diff --git a/apps/server/src/persistence/OrchestrationEventStore.ts b/apps/server/src/persistence/OrchestrationEventStore.ts
+index 69b1b7be063227a1499596719c18598ed8589405..a986f88884223c54a477a166f9d1bd7df67ad823 100644
+--- a/apps/server/src/persistence/OrchestrationEventStore.ts
++++ b/apps/server/src/persistence/OrchestrationEventStore.ts
+@@ -207,6 +207,9 @@ function metadataForV2Event(event: OrchestrationV2DomainEvent): Record<string, u
+       ? {}
+       : { providerInstanceId: event.providerInstanceId }),
+     ...(event.rawEventId === undefined ? {} : { rawEventId: event.rawEventId }),
++    ...(event.type === "thread.metadata-updated" && event.previousProjectId !== undefined
++      ? { previousProjectId: event.previousProjectId }
++      : {}),
+   };
+ }
+ 
+@@ -229,6 +232,9 @@ const rowToV2StoredEvent = Effect.fnUntraced(function* (row: ApplicationEventRow
+       ? {}
+       : { providerInstanceId: values.providerInstanceId }),
+     ...(values.rawEventId === undefined ? {} : { rawEventId: values.rawEventId }),
++    ...(values.previousProjectId === undefined
++      ? {}
++      : { previousProjectId: values.previousProjectId }),
+   });
+   const { sequence, commandId } = yield* decodeV2StoredEventHeader({
+     sequence: row.sequence,
 diff --git a/apps/server/src/provider/agentContextBudget.json b/apps/server/src/provider/agentContextBudget.json
 index 9d6a7b521fe18895db60095926040f5ac52098ad..f07a35cfa7bac122c8ea2d4c5d84a73798905b44 100644
 --- a/apps/server/src/provider/agentContextBudget.json
@@ -1809,10 +1920,52 @@ index b3e4fde23dd9d8304a3585609a0a6be745392c4d..11b90af8f1ee2f66f53b8c5d1ea1bc66
            if (!latest.timedOut && latest.run.ordinal <= quietSince) break;
            quietSince = latest.timedOut ? quietSince : latest.run.ordinal;
 diff --git a/packages/contracts/src/orchestrationV2.ts b/packages/contracts/src/orchestrationV2.ts
-index 3a03a893f927bcfce8deb089ee7cbad264662489..ec0e4e5ffae19dc2a12ff32a4e36fd201dca5769 100644
+index 3a03a893f927bcfce8deb089ee7cbad264662489..04807e36f7de87e6be2187341c02695070c7b0ed 100644
 --- a/packages/contracts/src/orchestrationV2.ts
 +++ b/packages/contracts/src/orchestrationV2.ts
-@@ -3521,6 +3521,8 @@ export const OrchestrationV2Command = Schema.Union([
+@@ -2239,7 +2239,6 @@ export const OrchestrationV2DomainEvent = Schema.Union([
+       "thread.tags-updated",
+       "thread.visited",
+       "thread.marked-unread",
+-      "thread.metadata-updated",
+       "thread.pull-request-synced",
+       "thread.issue-synced",
+       "thread.runtime-mode-updated",
+@@ -2250,6 +2249,12 @@ export const OrchestrationV2DomainEvent = Schema.Union([
+     ]),
+     payload: OrchestrationV2AppThread,
+   }),
++  Schema.Struct({
++    ...OrchestrationV2EventBase.fields,
++    type: Schema.Literal("thread.metadata-updated"),
++    previousProjectId: Schema.optional(ProjectId),
++    payload: OrchestrationV2AppThread,
++  }),
+   Schema.Struct({
+     ...OrchestrationV2EventBase.fields,
+     type: Schema.Literal("thread.pull-request-link-updated"),
+@@ -3206,7 +3211,6 @@ export const OrchestrationV2DomainEventJson = Schema.Union([
+       "thread.marked-unread",
+       "thread.pull-request-synced",
+       "thread.issue-synced",
+-      "thread.metadata-updated",
+       "thread.runtime-mode-updated",
+       "thread.interaction-mode-updated",
+       "thread.model-selection-updated",
+@@ -3215,6 +3219,12 @@ export const OrchestrationV2DomainEventJson = Schema.Union([
+     ]),
+     payload: OrchestrationV2AppThreadJson,
+   }),
++  Schema.Struct({
++    ...OrchestrationV2JsonEventBaseFields,
++    type: Schema.Literal("thread.metadata-updated"),
++    previousProjectId: Schema.optional(ProjectId),
++    payload: OrchestrationV2AppThreadJson,
++  }),
+   Schema.Struct({
+     ...OrchestrationV2JsonEventBaseFields,
+     type: Schema.Literal("thread.pull-request-link-updated"),
+@@ -3521,6 +3531,8 @@ export const OrchestrationV2Command = Schema.Union([
      worktreePath: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
      expectedWorktreePath: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
      expectedBranch: Schema.optional(Schema.NullOr(GitRefName)),
@@ -1821,7 +1974,7 @@ index 3a03a893f927bcfce8deb089ee7cbad264662489..ec0e4e5ffae19dc2a12ff32a4e36fd20
      /** A message queued in the same commit, so a workspace change cannot settle the thread first. */
      continuation: Schema.optional(Schema.Struct({ messageId: MessageId, text: Schema.String })),
      /** Reject unless no message or run has landed on this thread. */
-@@ -3916,6 +3918,13 @@ const OrchestrationV2InternalCommand = Schema.Union([
+@@ -3916,6 +3928,13 @@ const OrchestrationV2InternalCommand = Schema.Union([
      threadId: ThreadId,
      projectId: ProjectId,
    }),
