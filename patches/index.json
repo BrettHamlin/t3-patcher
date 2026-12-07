@@ -31,6 +31,12 @@
       "version": 8
     },
     {
+      "id": "thread-move",
+      "title": "Move thread to project",
+      "summary": "Adds the t3_thread_move MCP tool and thread.project.move orchestration command so agents and MCP clients can move an existing thread into another project. Moving preserves the thread's id, title, and message history, points its workspace at the destination project's root (clearing any prior worktree or branch binding), detaches live provider sessions unless background work is active, moves thread-bound scheduled tasks, treats moving to the current project as an idempotent no-op, and rejects unknown threads or projects without modifying state.",
+      "version": 1
+    },
+    {
       "id": "work-timestamps",
       "title": "Work timestamps",
       "summary": "Each finished turn's fold row in the thread timeline names when the work ended, next to how long it took: \"Worked for 3m 30s · 9:42 PM EST\", \"You stopped after 12s · 9:42 PM EST\", and \"Continued for …\" on the rows below a steer. The time is the instant the duration is measured to, in the system's locale (12- or 24-hour) and time zone, without seconds, with the month and day added when the turn ended before today; the label gains its date at local midnight. Rows still working, and rows without a duration, show no time. The label strings take the time as a placeholder, translated in every web catalog.",

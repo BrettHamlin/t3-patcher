@@ -1,0 +1,23 @@
+{
+  "id": "thread-move",
+  "title": "Move thread to project",
+  "summary": "Adds the t3_thread_move MCP tool and thread.project.move orchestration command so agents and MCP clients can move an existing thread into another project. Moving preserves the thread's id, title, and message history, points its workspace at the destination project's root (clearing any prior worktree or branch binding), detaches live provider sessions unless background work is active, moves thread-bound scheduled tasks, treats moving to the current project as an idempotent no-op, and rejects unknown threads or projects without modifying state.",
+  "version": 1,
+  "base": {
+    "version": "0.1.13",
+    "commit": "bc0f04da94f64b5e487c598761a43b4cf06b2ac9"
+  },
+  "checks": [
+    {
+      "name": "thread move MCP and orchestrator tests",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest apps/server/src/mcp/toolkits/thread/move.test.ts apps/server/src/mcp/toolkits/core.test.ts apps/server/src/provider/AgentContextBudget.test.ts"
+    }
+  ],
+  "journeys": [
+    {
+      "name": "thread_move",
+      "proves": "An agent calls t3_thread_move over the real /mcp endpoint to move an existing thread from Project Alpha to Project Beta; the thread keeps its id, title, and message history, handles same-project no-op cleanly, rejects unknown thread or project ids, runs its next turn in Project Beta's workspace root, and displays both pre-move and post-move turns in the built app.",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/journeys/thread-move.mjs"
+    }
+  ]
+}

@@ -1,0 +1,1231 @@
+diff --git a/apps/server/src/mcp/toolkits/core.test.ts b/apps/server/src/mcp/toolkits/core.test.ts
+index 9d8268c5f228b26b8657ef52bdb90c0eeb148bca..f329f31fc2f456429e2c2c8f98abfdf2ae6fd697 100644
+--- a/apps/server/src/mcp/toolkits/core.test.ts
++++ b/apps/server/src/mcp/toolkits/core.test.ts
+@@ -88,6 +88,7 @@ const decodeThreadSearchResult = Schema.decodeUnknownEffect(
+ 
+ const layerThreadToolkit = McpHttpServer.layerThreadToolkit.pipe(
+   Layer.provide(Layer.mock(ThreadSearch.ThreadSearch)({})),
++  Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
+   Layer.provide(Layer.mock(ScheduledTaskService.ScheduledTaskService)({})),
+   Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
+   Layer.provide(Layer.mock(PeerLinkRequests.PeerLinkRequests)({})),
+@@ -939,6 +940,7 @@ it.effect("search names the calling thread, so an agent can tell its own match a
+   }).pipe(
+     Effect.provide(
+       McpHttpServer.layerThreadToolkit.pipe(
++        Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
+         Layer.provide(Layer.mock(ProviderRegistry.ProviderRegistry)({})),
+         Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+         Layer.provide(NodeCrypto.layer),
+@@ -1257,6 +1259,7 @@ it.effect.each([
+   }).pipe(
+     Effect.provide(
+       McpHttpServer.layerThreadToolkit.pipe(
++        Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
+         Layer.provide(Layer.mock(ProviderRegistry.ProviderRegistry)({})),
+         Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+         Layer.provide(NodeCrypto.layer),
+@@ -1297,6 +1300,7 @@ it.effect("run_scheduled_task_now reports why a started run failed to dispatch",
+   }).pipe(
+     Effect.provide(
+       McpHttpServer.layerThreadToolkit.pipe(
++        Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
+         Layer.provide(Layer.mock(ProviderRegistry.ProviderRegistry)({})),
+         Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+         Layer.provide(NodeCrypto.layer),
+diff --git a/apps/server/src/mcp/toolkits/thread/handlers.ts b/apps/server/src/mcp/toolkits/thread/handlers.ts
+index 92220a4742c75fb7f37c7910111b24725296a031..56b258e162bed71cdc8ecf4044b858b032045b0e 100644
+--- a/apps/server/src/mcp/toolkits/thread/handlers.ts
++++ b/apps/server/src/mcp/toolkits/thread/handlers.ts
+@@ -1,5 +1,5 @@
+ import {
+-  type CommandId,
++  CommandId,
+   type RuntimeRequestId,
+   ThreadId,
+   type OrchestrationV2ThreadProjection,
+@@ -8,6 +8,7 @@ import {
+   type OrchestrationV2Command,
+ } from "@t3tools/contracts";
+ import * as Effect from "effect/Effect";
++import * as Option from "effect/Option";
+ import { modelSelectionCommandType } from "@t3tools/shared/model";
+ import { topOfPinnedRunOrderKey } from "@t3tools/shared/pinOrderKey";
+ 
+@@ -21,6 +22,7 @@ import {
+   unavailable,
+ } from "../../threadAccess.ts";
+ import { providerOptionDescriptors, refuseAgentModePick } from "../../delegatedTaskModes.ts";
++import * as ProjectService from "../../../project/ProjectService.ts";
+ import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
+ import type * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
+ import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
+@@ -454,4 +456,58 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
+       return { sequence: result.sequence };
+     }),
+   ),
++  t3_thread_move: writesThread((input) =>
++    Effect.gen(function* () {
++      const { scope, threads, projection } = yield* readThread(input.threadId);
++      const projects = yield* ProjectService.ProjectService;
++      const targetOption = yield* projects
++        .getById(input.projectId)
++        .pipe(Effect.mapError(unavailable));
++      if (Option.isNone(targetOption) || targetOption.value.deletedAt !== null) {
++        return yield* new OrchestratorMcpFailure({
++          code: "invalid_request",
++          message: `Project ${input.projectId} was not found.`,
++        });
++      }
++      const targetProject = targetOption.value;
++      const threadId = projection.thread.id;
++      const previousProjectId = projection.thread.projectId;
++      const commandId =
++        input.clientRequestId === undefined
++          ? yield* newCommandId()
++          : CommandId.make(
++              [
++                "command",
++                "mcp",
++                encodeURIComponent(scope.requestNamespace),
++                "thread-move",
++                encodeURIComponent(threadId),
++                encodeURIComponent(targetProject.id),
++                encodeURIComponent(input.clientRequestId),
++              ].join(":"),
++            );
++      const result = yield* threads
++        .dispatch({
++          type: "thread.project.move",
++          commandId,
++          threadId,
++          projectId: targetProject.id,
++        })
++        .pipe(Effect.mapError(dispatchFailure));
++      if (previousProjectId !== targetProject.id) {
++        const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
++        yield* scheduledTasks
++          .moveThreadTasks({ threadIds: [threadId], projectId: targetProject.id })
++          .pipe(Effect.ignoreCause({ log: true }));
++      }
++      return {
++        threadId,
++        projectId: targetProject.id,
++        previousProjectId,
++        workspaceRoot: targetProject.workspaceRoot,
++        sequence: result.sequence,
++        link: McpInvocationContext.threadLinkFor(scope, threadId, projection.thread.title),
++      };
++    }),
++  ),
+ });
+diff --git a/apps/server/src/mcp/toolkits/thread/move.test.ts b/apps/server/src/mcp/toolkits/thread/move.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..064b3727af56ea3a6228810bd90cf11b88e6b8b7
+--- /dev/null
++++ b/apps/server/src/mcp/toolkits/thread/move.test.ts
+@@ -0,0 +1,488 @@
++import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
++import * as NodeServices from "@effect/platform-node/NodeServices";
++import { expect, it } from "@effect/vitest";
++import {
++  CommandId,
++  EnvironmentId,
++  EventId,
++  MessageId,
++  type ModelSelection,
++  ProjectId,
++  ProviderDriverKind,
++  ProviderInstanceId,
++  ProviderSessionId,
++  ThreadId,
++} from "@t3tools/contracts";
++import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
++import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
++import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
++import { McpSchema, McpServer } from "effect/ai";
++import * as DateTime from "effect/DateTime";
++import * as Effect from "effect/Effect";
++import * as Layer from "effect/Layer";
++import * as Option from "effect/Option";
++import * as Stream from "effect/Stream";
++
++import * as CheckpointStore from "../../../checkpointing/CheckpointStore.ts";
++import * as ServerConfig from "../../../config.ts";
++import * as GitWorkflow from "../../../git/GitWorkflowService.ts";
++import * as McpHttpServer from "../../McpHttpServer.ts";
++import * as McpInvocationContext from "../../McpInvocationContext.ts";
++import * as McpSessionRegistryTestkit from "../../McpSessionRegistry.testkit.ts";
++import { CodexProviderCapabilitiesV2 } from "../../../orchestration-v2/Adapters/CodexAdapterV2.ts";
++import * as EventSink from "../../../orchestration-v2/EventSink.ts";
++import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
++import * as ProjectionStore from "../../../orchestration-v2/ProjectionStore.ts";
++import * as ProjectStore from "../../../orchestration-v2/ProjectStore.ts";
++import { layerNoTaskFolders } from "../../../orchestration-v2/ProviderTurnStartService.testkit.ts";
++import * as RuntimeLayer from "../../../orchestration-v2/runtimeLayer.ts";
++import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
++import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
++import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
++import * as PeerLinkRequests from "../../../peer/PeerLinkRequests.ts";
++import * as PeerLinks from "../../../peer/PeerLinks.ts";
++import * as SqlitePersistence from "../../../persistence/Sqlite.ts";
++import * as ProjectEnrichmentService from "../../../project/ProjectEnrichmentService.ts";
++import * as ProjectService from "../../../project/ProjectService.ts";
++import * as ProjectSetupScriptRunner from "../../../project/ProjectSetupScriptRunner.ts";
++import * as ModelManifest from "../../../provider/ModelManifest.ts";
++import * as ProviderInstanceRegistry from "../../../provider/ProviderInstanceRegistry.ts";
++import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
++import * as ScheduledTaskService from "../../../scheduledTasks/ScheduledTaskService.ts";
++import * as ServerSettings from "../../../serverSettings.ts";
++import * as SourceControlProviderRegistry from "../../../sourceControl/SourceControlProviderRegistry.ts";
++import * as VcsDriverRegistry from "../../../vcs/VcsDriverRegistry.ts";
++import * as VcsProcess from "../../../vcs/VcsProcess.ts";
++import * as WorkspacePaths from "../../../workspace/WorkspacePaths.ts";
++
++const modelSelection = {
++  instanceId: ProviderInstanceId.make("codex"),
++  model: "gpt-5.4",
++} satisfies ModelSelection;
++
++const driver = ProviderDriverKind.make("codex");
++const orchestrationAdapter = {
++  instanceId: modelSelection.instanceId,
++  driver,
++  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
++  planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
++  openSession: () => Effect.die("unused in move test"),
++} as ProviderAdapter.ProviderAdapterV2["Service"];
++
++const providerInstance = {
++  instanceId: modelSelection.instanceId,
++  driverKind: driver,
++  continuationIdentity: { driverKind: driver, continuationKey: "codex:move-test" },
++  displayName: "Codex test",
++  enabled: true,
++  snapshot: { getSnapshot: Effect.succeed({}) } as unknown as ProviderInstance["snapshot"],
++  orchestrationAdapter,
++  textGeneration: {} as ProviderInstance["textGeneration"],
++} satisfies ProviderInstance;
++
++const client = McpSchema.McpServerClient.of({
++  clientId: 1,
++  protocolVersion: "2025-06-18",
++  clientCapabilities: {},
++  clientInfo: { name: "thread-move-test", version: "1.0.0" },
++  initializePayload: {
++    protocolVersion: "2025-06-18",
++    capabilities: {},
++    clientInfo: { name: "thread-move-test", version: "1.0.0" },
++  },
++  getClient: Effect.die("unused"),
++});
++
++const clientScope: McpInvocationContext.McpInvocationScope = {
++  environmentId: EnvironmentId.make("env:move-test"),
++  requestNamespace: "move-test-session",
++  thread: undefined,
++  client: {
++    sessionId: "client:move-test",
++    label: "Move Test Client",
++    access: "full-access",
++    linked: false,
++  },
++  issuedAt: 0,
++  capabilities: new Set(["orchestration"]),
++};
++
++function makeHarnessLayer(
++  movedTasks: Array<{ readonly threadIds: ReadonlyArray<ThreadId>; readonly projectId: ProjectId }>,
++) {
++  const layerPlatform = Layer.mergeAll(
++    Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
++      runForThread: () => Effect.succeed({ status: "no-script" }),
++    }),
++    NodeServices.layer,
++    NodeCrypto.layer,
++    Layer.mock(SourceControlProviderRegistry.SourceControlProviderRegistry)({
++      resolveLink: () => Effect.die("unused"),
++    }),
++  );
++  const layerServerConfig = ServerConfig.layerTest(process.cwd(), {
++    prefix: "t3-thread-move-test-",
++  });
++  const layerVcs = VcsDriverRegistry.layer.pipe(
++    Layer.provide(VcsProcess.layer),
++    Layer.provide(layerServerConfig),
++    Layer.provide(layerPlatform),
++  );
++  const layerProviders = Layer.merge(
++    ModelManifest.layerTest,
++    Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
++      getInstance: (instanceId) =>
++        Effect.succeed(instanceId === providerInstance.instanceId ? providerInstance : undefined),
++      listInstances: Effect.succeed([providerInstance]),
++      listUnavailable: Effect.succeed([]),
++      streamChanges: Stream.empty,
++      subscribeChanges: Effect.never,
++    }),
++  );
++  const layerScheduledTasks = Layer.mock(ScheduledTaskService.ScheduledTaskService)({
++    moveThreadTasks: (input) =>
++      Effect.sync(() => {
++        movedTasks.push(input);
++      }),
++  });
++  const layerRuntime = Layer.mergeAll(
++    RuntimeLayer.layer.pipe(Layer.provide(RuntimeLayer.layerProjectService)),
++    RuntimeLayer.layerProjectService,
++    RuntimeLayer.layerEventSink,
++    ProjectStore.layer,
++    ProjectionStore.layer,
++  ).pipe(
++    Layer.provide(McpSessionRegistryTestkit.layer),
++    Layer.provide(McpProviderSessions.layer),
++    Layer.provide(SqlitePersistence.layerMemory),
++    Layer.provide(CheckpointStore.layer.pipe(Layer.provide(layerVcs))),
++    Layer.provide(layerServerConfig),
++    Layer.provide(ServerSettings.layerTest()),
++    Layer.provide(layerProviders),
++    Layer.provide(
++      Layer.merge(
++        Layer.mock(GitWorkflow.GitWorkflowService)({
++          pruneWorktrees: () => Effect.void,
++          createWorktree: () => Effect.succeed({} as never),
++        }),
++        layerNoTaskFolders,
++      ),
++    ),
++    Layer.provide(
++      Layer.mock(ProjectEnrichmentService.ProjectEnrichmentService)({
++        peek: () =>
++          Effect.succeed({
++            repositoryIdentity: null,
++            faviconPath: null,
++            repositoryIdentityResolved: false,
++          }),
++        getAvailable: () =>
++          Effect.succeed({
++            repositoryIdentity: null,
++            faviconPath: null,
++            repositoryIdentityResolved: false,
++          }),
++        invalidate: () => Effect.void,
++      }),
++    ),
++    Layer.provide(
++      Layer.mock(WorkspacePaths.WorkspacePaths)({
++        normalizeWorkspaceRoot: (workspaceRoot) => Effect.succeed(workspaceRoot),
++      }),
++    ),
++    Layer.provide(layerPlatform),
++  );
++
++  return Layer.mergeAll(
++    layerRuntime,
++    McpHttpServer.layerThreadToolkit.pipe(
++      Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
++      Layer.provide(layerRuntime),
++      Layer.provide(layerScheduledTasks),
++      Layer.provide(Layer.mock(ThreadSearch.ThreadSearch)({})),
++      Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
++      Layer.provide(Layer.mock(PeerLinkRequests.PeerLinkRequests)({})),
++      Layer.provide(Layer.mock(PeerLinks.PeerLinks)({})),
++      Layer.provide(
++        Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
++      ),
++      Layer.provide(NodeCrypto.layer),
++    ),
++  );
++}
++
++const seedThread = Effect.fn("seedThread")(function* (input: {
++  readonly threadId: ThreadId;
++  readonly projectId: ProjectId;
++  readonly title: string;
++  readonly messages: ReadonlyArray<string>;
++  readonly branch?: string | null;
++  readonly worktreePath?: string | null;
++}) {
++  const orchestrator = yield* Orchestrator.OrchestratorV2;
++  const eventSink = yield* EventSink.EventSinkV2;
++  yield* orchestrator.dispatch({
++    type: "thread.create",
++    createdBy: "user",
++    creationSource: "web",
++    commandId: CommandId.make(`seed:create:${input.threadId}`),
++    threadId: input.threadId,
++    projectId: input.projectId,
++    title: input.title,
++    modelSelection,
++    runtimeMode: "full-access",
++    interactionMode: "default",
++    branch: input.branch ?? null,
++    worktreePath: input.worktreePath ?? null,
++  });
++  for (const [index, text] of input.messages.entries()) {
++    const at = DateTime.makeUnsafe(1_760_000_000_000 + index * 1_000);
++    const commandId = CommandId.make(`seed:msg:${input.threadId}:${index}`);
++    yield* eventSink.commitCommand({
++      commandId,
++      threadId: input.threadId,
++      commandType: "seed.message",
++      acceptedAt: at,
++      effects: [],
++      events: [
++        {
++          id: EventId.make(`seed:msg:${input.threadId}:${index}`),
++          type: "message.updated",
++          threadId: input.threadId,
++          occurredAt: at,
++          payload: {
++            id: MessageId.make(`msg:${input.threadId}:${index}`),
++            threadId: input.threadId,
++            runId: null,
++            nodeId: null,
++            role: index % 2 === 0 ? "user" : "assistant",
++            text,
++            attachments: [],
++            streaming: false,
++            createdAt: at,
++            updatedAt: at,
++            createdBy: index % 2 === 0 ? "user" : "agent",
++            creationSource: "web",
++          },
++        },
++      ],
++    });
++  }
++});
++
++const readThreadState = Effect.fn("readThreadState")(function* (threadId: ThreadId) {
++  const threads = yield* ThreadManagementService.ThreadManagementService;
++  const projects = yield* ProjectService.ProjectService;
++  const records = yield* threads.getThreadRecords(threadId, ["messages"]);
++  const project = yield* projects.getById(records.thread.projectId);
++  const workspaceRoot =
++    records.thread.worktreePath ?? Option.getOrUndefined(project)?.workspaceRoot ?? "";
++  return {
++    threadId: records.thread.id,
++    projectId: records.thread.projectId,
++    title: records.thread.title,
++    messages: records.messages.map((message) => message.text),
++    workspaceRoot,
++  };
++});
++
++it.effect("t3_thread_move enforces move, preservation, workspace, noop, and error rules", () => {
++  const movedTasks: Array<{
++    readonly threadIds: ReadonlyArray<ThreadId>;
++    readonly projectId: ProjectId;
++  }> = [];
++  return Effect.gen(function* () {
++    const projects = yield* ProjectService.ProjectService;
++    const mcp = yield* McpServer.McpServer;
++
++    const projAlpha = ProjectId.make("proj-alpha");
++    const projBeta = ProjectId.make("proj-beta");
++    yield* projects.create({
++      commandId: CommandId.make("seed:proj-alpha"),
++      projectId: projAlpha,
++      title: "Alpha",
++      workspaceRoot: "/workspaces/alpha",
++    });
++    yield* projects.create({
++      commandId: CommandId.make("seed:proj-beta"),
++      projectId: projBeta,
++      title: "Beta",
++      workspaceRoot: "/workspaces/beta",
++    });
++
++    const thread1 = ThreadId.make("thread-1");
++    const thread2 = ThreadId.make("thread-2");
++    yield* seedThread({
++      threadId: thread1,
++      projectId: projAlpha,
++      title: "Investigate bug",
++      messages: ["Initial prompt", "Agent reply"],
++      branch: "feat/old-branch",
++      worktreePath: "/workspaces/alpha/.worktrees/old",
++    });
++    yield* seedThread({
++      threadId: thread2,
++      projectId: projAlpha,
++      title: "Stays behind",
++      messages: ["Hello"],
++    });
++
++    const callMove = (args: Record<string, unknown>) =>
++      mcp
++        .callTool({ name: "t3_thread_move", arguments: args })
++        .pipe(
++          Effect.provideService(McpInvocationContext.McpInvocationContext, clientScope),
++          Effect.provideService(McpSchema.McpServerClient, client),
++        );
++
++    const moved = yield* callMove({ threadId: thread1, projectId: projBeta });
++    expect(moved.isError).toBe(false);
++    expect(moved.structuredContent).toEqual({
++      threadId: thread1,
++      projectId: projBeta,
++      previousProjectId: projAlpha,
++      workspaceRoot: "/workspaces/beta",
++      sequence: expect.any(Number),
++      link: expect.any(String),
++    });
++    expect(yield* readThreadState(thread1)).toEqual({
++      threadId: thread1,
++      projectId: projBeta,
++      title: "Investigate bug",
++      messages: ["Initial prompt", "Agent reply"],
++      workspaceRoot: "/workspaces/beta",
++    });
++    expect(yield* readThreadState(thread2)).toEqual({
++      threadId: thread2,
++      projectId: projAlpha,
++      title: "Stays behind",
++      messages: ["Hello"],
++      workspaceRoot: "/workspaces/alpha",
++    });
++    expect(movedTasks).toEqual([{ threadIds: [thread1], projectId: projBeta }]);
++
++    const noop = yield* callMove({ threadId: thread1, projectId: projBeta });
++    expect(noop.isError).toBe(false);
++    expect(movedTasks).toEqual([{ threadIds: [thread1], projectId: projBeta }]);
++    expect(yield* readThreadState(thread1)).toEqual({
++      threadId: thread1,
++      projectId: projBeta,
++      title: "Investigate bug",
++      messages: ["Initial prompt", "Agent reply"],
++      workspaceRoot: "/workspaces/beta",
++    });
++
++    const missingThread = yield* callMove({ threadId: "thread-missing", projectId: projBeta });
++    expect(missingThread.isError).toBe(true);
++    const missingProject = yield* callMove({ threadId: thread1, projectId: "proj-missing" });
++    expect(missingProject.isError).toBe(true);
++
++    expect(yield* readThreadState(thread1)).toEqual({
++      threadId: thread1,
++      projectId: projBeta,
++      title: "Investigate bug",
++      messages: ["Initial prompt", "Agent reply"],
++      workspaceRoot: "/workspaces/beta",
++    });
++    expect(yield* readThreadState(thread2)).toEqual({
++      threadId: thread2,
++      projectId: projAlpha,
++      title: "Stays behind",
++      messages: ["Hello"],
++      workspaceRoot: "/workspaces/alpha",
++    });
++  }).pipe(Effect.provide(makeHarnessLayer(movedTasks)));
++});
++
++it.effect("t3_thread_move detaches live sessions and supports idempotent clientRequestId", () => {
++  const movedTasks: Array<{
++    readonly threadIds: ReadonlyArray<ThreadId>;
++    readonly projectId: ProjectId;
++  }> = [];
++  return Effect.gen(function* () {
++    const projects = yield* ProjectService.ProjectService;
++    const eventSink = yield* EventSink.EventSinkV2;
++    const threads = yield* ThreadManagementService.ThreadManagementService;
++    const mcp = yield* McpServer.McpServer;
++
++    const projAlpha = ProjectId.make("proj-alpha");
++    const projBeta = ProjectId.make("proj-beta");
++    yield* projects.create({
++      commandId: CommandId.make("seed:proj-alpha-2"),
++      projectId: projAlpha,
++      title: "Alpha",
++      workspaceRoot: "/workspaces/alpha",
++    });
++    yield* projects.create({
++      commandId: CommandId.make("seed:proj-beta-2"),
++      projectId: projBeta,
++      title: "Beta",
++      workspaceRoot: "/workspaces/beta",
++    });
++
++    const threadId = ThreadId.make("thread-session");
++    yield* seedThread({
++      threadId,
++      projectId: projAlpha,
++      title: "Active session thread",
++      messages: ["First"],
++    });
++    const sessionId = ProviderSessionId.make("session:live-1");
++    const now = DateTime.makeUnsafe(1_760_000_010_000);
++    const attachCommandId = CommandId.make("seed:session-attached");
++    yield* eventSink.commitCommand({
++      commandId: attachCommandId,
++      threadId,
++      commandType: "seed.session-attach",
++      acceptedAt: now,
++      effects: [],
++      events: [
++        {
++          id: EventId.make("seed:session-attached"),
++          type: "provider-session.attached",
++          threadId,
++          driver,
++          providerInstanceId: modelSelection.instanceId,
++          occurredAt: now,
++          payload: {
++            id: sessionId,
++            driver,
++            providerInstanceId: modelSelection.instanceId,
++            status: "ready",
++            cwd: "/workspaces/alpha",
++            model: modelSelection.model,
++            capabilities: CodexProviderCapabilitiesV2,
++            createdAt: now,
++            updatedAt: now,
++            lastError: null,
++          },
++        },
++      ],
++    });
++
++    const callMove = () =>
++      mcp
++        .callTool({
++          name: "t3_thread_move",
++          arguments: { threadId, projectId: projBeta, clientRequestId: "req-1" },
++        })
++        .pipe(
++          Effect.provideService(McpInvocationContext.McpInvocationContext, clientScope),
++          Effect.provideService(McpSchema.McpServerClient, client),
++        );
++
++    const beforeRecords = yield* threads.getThreadRecords(threadId, ["providerSessions"]);
++    expect(beforeRecords.providerSessions.map((session) => session.id)).toEqual([sessionId]);
++
++    const first = yield* callMove();
++    expect(first.isError).toBe(false);
++    const replay = yield* callMove();
++    expect(replay.isError).toBe(false);
++
++    const records = yield* threads.getThreadRecords(threadId, ["providerSessions"]);
++    expect(records.thread.projectId).toEqual(projBeta);
++    expect(records.thread.worktreePath).toEqual(null);
++    expect(records.thread.branch).toEqual(null);
++    expect(records.providerSessions).toEqual([]);
++  }).pipe(Effect.provide(makeHarnessLayer(movedTasks)));
++});
+diff --git a/apps/server/src/mcp/toolkits/thread/tools.ts b/apps/server/src/mcp/toolkits/thread/tools.ts
+index 121a4370fa4dd89422ad7d45b71f78979a661147..c9c6aeebc0f7ead8d36eee3c76dfcc2a62a650d5 100644
+--- a/apps/server/src/mcp/toolkits/thread/tools.ts
++++ b/apps/server/src/mcp/toolkits/thread/tools.ts
+@@ -26,6 +26,7 @@ import * as Schema from "effect/Schema";
+ import { McpSchema, Tool, Toolkit } from "effect/ai";
+ 
+ import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
++import * as ProjectService from "../../../project/ProjectService.ts";
+ import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
+ import * as ScheduledTaskService from "../../../scheduledTasks/ScheduledTaskService.ts";
+ import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
+@@ -256,12 +257,42 @@ const SubmitOutputTool = Tool.make("t3_submit_output", {
+   .annotate(Tool.Destructive, false)
+   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+ 
++const ThreadMoveTool = Tool.make("t3_thread_move", {
++  ...commandTool,
++  description:
++    "Move a thread into another project. Omit `threadId` for this thread. Keeps id, title, and history; workspace becomes the destination project's root.",
++  parameters: Schema.Struct({
++    environmentId: OrchestratorMcpEnvironmentTarget,
++    threadId: Schema.optional(ThreadId),
++    projectId: ProjectId,
++    clientRequestId: Schema.optional(TrimmedNonEmptyString),
++  }),
++  success: Schema.Struct({
++    threadId: ThreadId,
++    projectId: ProjectId,
++    previousProjectId: ProjectId,
++    workspaceRoot: Schema.String,
++    sequence: NonNegativeInt,
++    link: Schema.optional(Schema.String),
++  }),
++  dependencies: [
++    ...commandTool.dependencies,
++    ProjectService.ProjectService,
++    ScheduledTaskService.ScheduledTaskService,
++  ],
++})
++  .annotate(Tool.Title, "Move a thread to another project")
++  .annotate(Tool.Strict, true)
++  .annotate(Tool.Destructive, true)
++  .annotate(Tool.Idempotent, true);
++
+ export const ThreadToolkit = Toolkit.make(
+   ScheduledTaskRunTool,
+   ThreadSearchTool,
+   ThreadConfigureTool,
+   ThreadTransferTool,
+   ThreadOrganizeTool,
++  ThreadMoveTool,
+   PendingRequestTool,
+   QueueTool,
+   SubmitOutputTool,
+diff --git a/apps/server/src/orchestration-v2/Orchestrator.ts b/apps/server/src/orchestration-v2/Orchestrator.ts
+index 9a4d6c6d747f56bb499cc692d39e04b8078ceb1e..737722cd195d906499b8185f42c1701b434aaa1f 100644
+--- a/apps/server/src/orchestration-v2/Orchestrator.ts
++++ b/apps/server/src/orchestration-v2/Orchestrator.ts
+@@ -681,6 +681,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
+     case "thread.pull-request.sync":
+     case "thread.title.regeneration.complete":
+     case "thread.project.adopt-folder":
++    case "thread.project.move":
+     case "thread.runtime-mode.set":
+     case "thread.interaction-mode.set":
+     case "thread.model-selection.set":
+@@ -6038,6 +6039,106 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+     });
+   });
+ 
++  const dispatchThreadProjectMove = Effect.fn("orchestrationV2.dispatch.threadProjectMove")(
++    function* (
++      command: Extract<OrchestrationV2ServerCommand, { readonly type: "thread.project.move" }>,
++      events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
++      effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
++    ) {
++      const reject = (cause: string) =>
++        new OrchestratorDispatchError({
++          commandId: command.commandId,
++          commandType: command.type,
++          cause: `Thread ${command.threadId} ${cause}`,
++        });
++      const projection = yield* projectionStore
++        .getThreadRecords(command.threadId, ["providerSessions", "providerThreads"], {
++          turnItemTypes: [],
++          omitSettledSubagentRecords: true,
++        })
++        .pipe(
++          Effect.mapError(
++            (cause) => new OrchestratorProjectionError({ threadId: command.threadId, cause }),
++          ),
++        );
++      const thread = projection.thread;
++      if (thread.deletedAt !== null) return yield* reject("is deleted.");
++      yield* refuseAboveDispatchModeLimit(command, command.threadId, thread);
++      const target = yield* projects.get(command.projectId).pipe(mapDispatchError(command));
++      if (Option.isNone(target) || target.value.deletedAt !== null) {
++        return yield* reject(`cannot move to missing project ${command.projectId}.`);
++      }
++      if (thread.projectId === command.projectId) {
++        return;
++      }
++      const liveSessions = projection.providerSessions.filter(
++        (session) => session.status !== "stopped" && session.status !== "error",
++      );
++      for (const session of liveSessions) {
++        if (yield* sessionHasBackgroundWork(session, projection.providerThreads)) {
++          return yield* new OrchestratorDispatchError({
++            commandId: command.commandId,
++            commandType: command.type,
++            cause:
++              "The current session is still running background agents or commands, and moving this thread would end them. Wait for them to finish, or press Stop, then try again.",
++          });
++        }
++      }
++      const now = yield* DateTime.now;
++      yield* emit(
++        events,
++        command,
++      )({
++        type: "thread.metadata-updated",
++        threadId: command.threadId,
++        providerInstanceId: thread.providerInstanceId,
++        occurredAt: now,
++        payload: {
++          ...thread,
++          projectId: command.projectId,
++          worktreePath: null,
++          branch: null,
++          updatedAt: now,
++        },
++      });
++      if (liveSessions.length > 0) {
++        yield* Effect.forEach(
++          liveSessions,
++          (session) =>
++            Effect.gen(function* () {
++              yield* emit(
++                events,
++                command,
++              )({
++                type: "provider-session.detached",
++                threadId: command.threadId,
++                driver: session.driver,
++                providerInstanceId: session.providerInstanceId,
++                occurredAt: now,
++                payload: {
++                  providerSessionId: session.id,
++                  detachedAt: now,
++                  reason: "Project changed.",
++                },
++              });
++              const pendingEffect = {
++                id: `effect:${command.commandId}:provider-session.detach:${session.id}`,
++                commandId: command.commandId,
++                threadId: command.threadId,
++                request: {
++                  type: "provider-session.detach",
++                  providerSessionId: session.id,
++                  detail: "Project changed.",
++                },
++              } satisfies PendingOrchestrationEffectV2;
++              yield* Ref.update(effects, (existing) => [...existing, pendingEffect]);
++            }),
++          { concurrency: 1, discard: true },
++        );
++      }
++    },
++  );
++
+   // A turn keeps the modes it started with, so a thread lowered since can hold a broader one.
+   // A turn that recorded none is taken as unrestricted.
+   const turnStartedModes = (
+@@ -16625,6 +16726,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+       case "thread.project.adopt-folder":
+         yield* dispatchThreadProjectAdoptFolder(command, events);
+         break;
++      case "thread.project.move":
++        yield* dispatchThreadProjectMove(command, events, effects);
++        break;
+       case "message.dispatch": {
+         const thread = yield* refuseNativeSubagentMessage(command);
+         const guestSend =
+@@ -17006,6 +17110,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+           command.type === "subagent.stop" ||
+           // Closing a share again, or after it ended, is not an error.
+           command.type === "thread.guest-share.close" ||
++          // Moving a thread to the project it already belongs to is a no-op.
++          command.type === "thread.project.move" ||
+           (command.type === "thread.delete" && command.onlyIfUnused === true),
+         (_planned) =>
+           new OrchestratorDispatchError({
+diff --git a/apps/server/src/provider/agentContextBudget.json b/apps/server/src/provider/agentContextBudget.json
+index 9d6a7b521fe18895db60095926040f5ac52098ad..f07a35cfa7bac122c8ea2d4c5d84a73798905b44 100644
+--- a/apps/server/src/provider/agentContextBudget.json
++++ b/apps/server/src/provider/agentContextBudget.json
+@@ -1,5 +1,5 @@
+ {
+   "claudeSystemAppendBytes": 6245,
+   "codexAdditionalContextBytes": 7814,
+-  "mcpToolListJsonBytes": 63800
++  "mcpToolListJsonBytes": 64192
+ }
+diff --git a/packages/contracts/src/orchestrationV2.ts b/packages/contracts/src/orchestrationV2.ts
+index 3a03a893f927bcfce8deb089ee7cbad264662489..aeb2356d6ce424b2271259c4cfd01bbe96feeec6 100644
+--- a/packages/contracts/src/orchestrationV2.ts
++++ b/packages/contracts/src/orchestrationV2.ts
+@@ -3916,6 +3916,13 @@ const OrchestrationV2InternalCommand = Schema.Union([
+     threadId: ThreadId,
+     projectId: ProjectId,
+   }),
++  /** Moves a thread to another project and points its workspace at the destination project's root. */
++  Schema.Struct({
++    type: Schema.Literal("thread.project.move"),
++    commandId: CommandId,
++    threadId: ThreadId,
++    projectId: ProjectId,
++  }),
+   /**
+    * After a push, the thread's watches forget whether their checks were running, since the push
+    * can start new ones. Applied to the watches as they are then, so no earlier read overwrites them.
+diff --git a/packages/shared/src/t3McpToolPresentation.ts b/packages/shared/src/t3McpToolPresentation.ts
+index 860f28c44f0a163cc1433c89f0b71099141ba508..e02444222156290f7f4efad566b6cf2ada84a14e 100644
+--- a/packages/shared/src/t3McpToolPresentation.ts
++++ b/packages/shared/src/t3McpToolPresentation.ts
+@@ -396,6 +396,7 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
+   t3_thread_search: tool(["Search", "Searching", "Searched", "thread content"], "thread-search"),
+   t3_thread_transfers: tool(["Read", "Reading", "Read", "thread transfers"], "thread-transfers"),
+   t3_thread_organize: tool(["Organize", "Organizing", "Organized", "a thread"], "thread-organize"),
++  t3_thread_move: tool(["Move", "Moving", "Moved", "a thread"], "thread-update"),
+   t3_thread_update: tool(["Update", "Updating", "Updated", "T3 thread metadata"], "thread-update"),
+   t3_worktree_list: tool(["List", "Listing", "Listed", "workspace branches"], "worktree-list"),
+   t3_preview_list: tool(["List", "Listing", "Listed", "preview tabs"], "browser", "browser"),
+diff --git a/patcher/journeys/fixtures/thread-move-agent.mjs b/patcher/journeys/fixtures/thread-move-agent.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e8d43567b1bf51d53aa72ad18d0b90b558b826ae
+--- /dev/null
++++ b/patcher/journeys/fixtures/thread-move-agent.mjs
+@@ -0,0 +1,210 @@
++// Minimal ACP agent for the thread-move journey.
++// - On "REPORT_CWD", replies with the session's cwd so the journey proves which workspace it ran in.
++// - On "MOVE_JSON:<json>", calls t3_thread_move, t3_thread_read, and error checks over the real
++//   /mcp endpoint using this thread's MCP credential, and replies with a JSON summary.
++import * as NodeCrypto from "node:crypto";
++import * as NodeReadline from "node:readline";
++
++const send = (message) =>
++  process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
++
++function mcpTarget(mcpServers) {
++  for (const server of mcpServers ?? []) {
++    const env = Object.fromEntries((server.env ?? []).map(({ name, value }) => [name, value]));
++    const headers = Object.fromEntries(
++      (server.headers ?? []).map(({ name, value }) => [name, value]),
++    );
++    if (env.T3_ACP_MCP_ENDPOINT) {
++      return { url: env.T3_ACP_MCP_ENDPOINT, authorization: env.T3_ACP_MCP_AUTHORIZATION };
++    }
++    if (server.url && headers.Authorization) {
++      return { url: server.url, authorization: headers.Authorization };
++    }
++  }
++  return process.env.T3_ACP_MCP_ENDPOINT
++    ? { url: process.env.T3_ACP_MCP_ENDPOINT, authorization: process.env.T3_ACP_MCP_AUTHORIZATION }
++    : undefined;
++}
++
++async function mcpPost(target, sessionId, body) {
++  const response = await fetch(target.url, {
++    method: "POST",
++    headers: {
++      authorization: target.authorization,
++      "content-type": "application/json",
++      accept: "application/json, text/event-stream",
++      "mcp-protocol-version": "2025-06-18",
++      ...(sessionId ? { "mcp-session-id": sessionId } : {}),
++    },
++    body: JSON.stringify(body),
++  });
++  const text = await response.text();
++  if (!response.ok) throw new Error(`MCP ${body.method} answered ${response.status}: ${text}`);
++  const json = response.headers.get("content-type")?.includes("text/event-stream")
++    ? text
++        .split("\n")
++        .filter((line) => line.startsWith("data:"))
++        .map((line) => JSON.parse(line.slice(5)))
++        .find((message) => message.id === body.id)
++    : text
++      ? JSON.parse(text)
++      : undefined;
++  return { sessionId: response.headers.get("mcp-session-id") ?? sessionId, json };
++}
++
++async function callMcpSequence(target, plan) {
++  const init = await mcpPost(target, undefined, {
++    jsonrpc: "2.0",
++    id: 1,
++    method: "initialize",
++    params: {
++      protocolVersion: "2025-06-18",
++      capabilities: {},
++      clientInfo: { name: "thread-move-journey-agent", version: "1" },
++    },
++  });
++  await mcpPost(target, init.sessionId, { jsonrpc: "2.0", method: "notifications/initialized" });
++  const callTool = async (id, name, args) => {
++    const response = await mcpPost(target, init.sessionId, {
++      jsonrpc: "2.0",
++      id,
++      method: "tools/call",
++      params: { name, arguments: args },
++    });
++    return response.json?.result;
++  };
++  const listed = await callTool(2, "t3_project_list", {});
++  const listedProjects = listed?.structuredContent?.projects ?? [];
++  const betaProject = listedProjects.find((project) => project.title === plan.targetProjectTitle);
++  if (!betaProject?.id) {
++    throw new Error(`Project ${plan.targetProjectTitle} not found in ${JSON.stringify(listed)}`);
++  }
++  const moved = await callTool(3, "t3_thread_move", {
++    threadId: plan.threadId,
++    projectId: betaProject.id,
++  });
++  const noop = await callTool(4, "t3_thread_move", {
++    threadId: plan.threadId,
++    projectId: betaProject.id,
++  });
++  const missingThread = await callTool(5, "t3_thread_move", {
++    threadId: "thread-missing",
++    projectId: betaProject.id,
++  });
++  const missingProject = await callTool(6, "t3_thread_move", {
++    threadId: plan.threadId,
++    projectId: "proj-missing",
++  });
++  const readAfter = await callTool(7, "t3_thread_read", {
++    threadId: plan.threadId,
++  });
++  return {
++    betaProjectId: betaProject.id,
++    movedOk: moved?.isError === false,
++    movedProjectId: moved?.structuredContent?.projectId ?? null,
++    movedWorkspaceRoot: moved?.structuredContent?.workspaceRoot ?? null,
++    noopOk: noop?.isError === false,
++    missingThreadError: missingThread?.isError === true,
++    missingProjectError: missingProject?.isError === true,
++    readProjectId: readAfter?.structuredContent?.thread?.projectId ?? null,
++    readTitle: readAfter?.structuredContent?.thread?.title ?? null,
++  };
++}
++
++const sessions = new Map();
++
++async function prompt(params) {
++  const session = sessions.get(String(params.sessionId));
++  if (session === undefined) throw new Error(`Unknown session ${params.sessionId}`);
++  const text = (params.prompt ?? []).map((block) => block.text ?? "").join("\n");
++  const say = (words) =>
++    send({
++      method: "session/update",
++      params: {
++        sessionId: params.sessionId,
++        update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: words } },
++      },
++    });
++  const marker = "MOVE_JSON:";
++  const idx = text.indexOf(marker);
++  if (idx !== -1) {
++    if (session.mcp === undefined) throw new Error("No MCP target on mover session");
++    const plan = JSON.parse(
++      text
++        .slice(idx + marker.length)
++        .split("\n")[0]
++        .trim(),
++    );
++    const report = await callMcpSequence(session.mcp, plan);
++    say(`MOVE_REPORT:${JSON.stringify(report)}`);
++  } else {
++    say(`Working in ${session.cwd}`);
++  }
++  return { stopReason: "end_turn" };
++}
++
++async function handle(message) {
++  const params = message.params ?? {};
++  switch (message.method) {
++    case "initialize":
++      return {
++        protocolVersion: 1,
++        agentCapabilities: {
++          loadSession: true,
++          promptCapabilities: { image: false, audio: false, embeddedContext: true },
++          mcpCapabilities: { http: true, sse: false },
++        },
++        authMethods: [],
++        agentInfo: { name: "thread-move-journey-agent", version: "1" },
++      };
++    case "session/new": {
++      const sessionId = NodeCrypto.randomUUID();
++      sessions.set(sessionId, {
++        cwd: params.cwd ?? "",
++        mcp: mcpTarget(params.mcpServers),
++      });
++      return {
++        sessionId,
++        models: {
++          currentModelId: "default",
++          availableModels: [{ modelId: "default", name: "Default" }],
++        },
++      };
++    }
++    case "session/load": {
++      const sessionId = String(params.sessionId);
++      const existing = sessions.get(sessionId);
++      sessions.set(sessionId, {
++        cwd: params.cwd ?? existing?.cwd ?? "",
++        mcp: mcpTarget(params.mcpServers) ?? existing?.mcp,
++      });
++      return {
++        models: {
++          currentModelId: "default",
++          availableModels: [{ modelId: "default", name: "Default" }],
++        },
++      };
++    }
++    case "session/set_model":
++    case "session/set_mode":
++      return {};
++    case "session/prompt":
++      return prompt(params);
++    default:
++      throw Object.assign(new Error(`Method not found: ${message.method}`), { code: -32601 });
++  }
++}
++
++NodeReadline.createInterface({ input: process.stdin }).on("line", (line) => {
++  if (line.trim() === "") return;
++  const message = JSON.parse(line);
++  if (message.method === undefined || message.id === undefined) return;
++  handle(message).then(
++    (result) => send({ id: message.id, result }),
++    (error) =>
++      send({
++        id: message.id,
++        error: { code: error.code ?? -32603, message: String(error.message) },
++      }),
++  );
++});
+diff --git a/patcher/journeys/thread-move.mjs b/patcher/journeys/thread-move.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..db06215aa92cacfea2a340634406c694a0d44511
+--- /dev/null
++++ b/patcher/journeys/thread-move.mjs
+@@ -0,0 +1,159 @@
++// Journey: an agent calls t3_thread_move over the real /mcp endpoint to move an existing thread
++// from Project Alpha into Project Beta. The thread keeps its id, title, and message history,
++// appears under Project Beta in the UI, and runs its next turn in Project Beta's workspace root.
++//   T3_PATCHER_APP=<built .app> T3_PATCHER_EVIDENCE=<dir> node patcher/journeys/thread-move.mjs
++import * as NodeChildProcess from "node:child_process";
++import * as NodeFS from "node:fs";
++import * as NodeOS from "node:os";
++import * as NodePath from "node:path";
++
++import { FIXTURE_DB, STEP_TIMEOUT_MS, journey, journeyCliEnv, serverBinPath } from "./support.mjs";
++
++const repoRoot = NodePath.resolve(import.meta.dirname, "../..");
++const agent = NodePath.join(import.meta.dirname, "fixtures/thread-move-agent.mjs");
++const TARGET_TITLE = "Migrate billing worker";
++const MOVER_TITLE = "Project mover";
++
++const parent = process.env.T3_PATCHER_TMP || process.env.TMPDIR || NodeOS.tmpdir();
++NodeFS.mkdirSync(parent, { recursive: true });
++const base = NodeFS.mkdtempSync(NodePath.join(parent, "t3-thread-move-"));
++const t3Home = NodePath.join(base, "t3");
++const alphaDir = NodePath.join(base, "alpha");
++const betaDir = NodePath.join(base, "beta");
++
++NodeFS.mkdirSync(NodePath.join(t3Home, "userdata"), { recursive: true });
++NodeFS.copyFileSync(FIXTURE_DB, NodePath.join(t3Home, "userdata/statev2.sqlite"));
++NodeFS.writeFileSync(
++  NodePath.join(t3Home, "userdata/settings.json"),
++  JSON.stringify({
++    providerInstances: {
++      moveAgent: {
++        displayName: "Move agent",
++        driver: "acpRegistry",
++        config: { source: "local", commandPath: process.execPath, commandArgs: [agent] },
++      },
++    },
++  }),
++);
++
++for (const [dir, label] of [
++  [alphaDir, "Alpha"],
++  [betaDir, "Beta"],
++]) {
++  NodeFS.mkdirSync(dir);
++  NodeFS.writeFileSync(NodePath.join(dir, "README.md"), `${label} workspace\n`);
++  const git = (...args) =>
++    NodeChildProcess.execFileSync("git", args, { cwd: dir, stdio: "ignore" });
++  git("init", "--quiet", "--initial-branch=main");
++  git("add", "--all");
++  git(
++    "-c",
++    "user.name=Journey",
++    "-c",
++    "user.email=journey@example.invalid",
++    "commit",
++    "-qm",
++    "init",
++  );
++}
++const realAlpha = NodeFS.realpathSync(alphaDir);
++const realBeta = NodeFS.realpathSync(betaDir);
++
++function cli(...args) {
++  return NodeChildProcess.execFileSync(
++    process.execPath,
++    [serverBinPath(), ...args, "--base-dir", t3Home],
++    { cwd: repoRoot, env: journeyCliEnv(), encoding: "utf8", timeout: STEP_TIMEOUT_MS * 2 },
++  );
++}
++
++async function untilServerListens() {
++  const runtime = NodePath.join(t3Home, "userdata/server-runtime.json");
++  const deadline = Date.now() + STEP_TIMEOUT_MS;
++  while (!NodeFS.existsSync(runtime)) {
++    if (Date.now() > deadline) throw new Error("the app's server never wrote server-runtime.json");
++    await new Promise((resolve) => setTimeout(resolve, 50));
++  }
++}
++
++try {
++  await journey(
++    "thread-move",
++    async ({ page, screenshot }, step) => {
++      step("waiting for the app's server");
++      await untilServerListens();
++
++      step("adding Project Alpha and Project Beta");
++      cli("project", "add", alphaDir, "--title", "Project Alpha");
++      cli("project", "add", betaDir, "--title", "Project Beta");
++
++      step("starting the target thread in Project Alpha");
++      const target = JSON.parse(
++        cli(
++          "thread",
++          "start",
++          alphaDir,
++          "REPORT_CWD",
++          "--title",
++          TARGET_TITLE,
++          "--provider",
++          "moveAgent",
++          "--model",
++          "default",
++          "--wait",
++          "--json",
++        ),
++      );
++
++      step("calling t3_thread_move via the MCP endpoint from another thread");
++      const mover = JSON.parse(
++        cli(
++          "thread",
++          "start",
++          alphaDir,
++          `MOVE_JSON:${JSON.stringify({ threadId: target.threadId, targetProjectTitle: "Project Beta" })}`,
++          "--title",
++          MOVER_TITLE,
++          "--provider",
++          "moveAgent",
++          "--model",
++          "default",
++          "--wait",
++          "--json",
++        ),
++      );
++      const moverText = mover.assistantText ?? mover.reply ?? JSON.stringify(mover);
++      const reportIndex = moverText.indexOf("MOVE_REPORT:");
++      if (reportIndex === -1) {
++        throw new Error(`Mover reply did not contain MOVE_REPORT: ${moverText}`);
++      }
++      const report = JSON.parse(moverText.slice(reportIndex + "MOVE_REPORT:".length));
++      if (
++        !report.betaProjectId ||
++        report.movedOk !== true ||
++        report.movedProjectId !== report.betaProjectId ||
++        report.noopOk !== true ||
++        report.missingThreadError !== true ||
++        report.missingProjectError !== true ||
++        report.readProjectId !== report.betaProjectId ||
++        report.readTitle !== TARGET_TITLE
++      ) {
++        throw new Error(`Unexpected MCP move report: ${JSON.stringify(report)}`);
++      }
++
++      step("sending a follow-up turn to the moved thread to verify destination workspace");
++      cli("thread", "send", target.threadId, "REPORT_CWD", "--wait", "--json");
++
++      step("opening the moved thread in the UI and verifying history and workspaces");
++      const row = page.getByTestId("sidebar-row-card").filter({ hasText: TARGET_TITLE });
++      await row.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await row.press("Enter");
++      await page.getByText(`Working in ${realAlpha}`).waitFor({ timeout: STEP_TIMEOUT_MS });
++      await page.getByText(`Working in ${realBeta}`).waitFor({ timeout: STEP_TIMEOUT_MS });
++      await screenshot("thread-moved-to-beta");
++    },
++    { seed: false, env: { T3CODE_HOME: t3Home } },
++  );
++} finally {
++  NodeFS.rmSync(base, { recursive: true, force: true, maxRetries: 5 });
++}
