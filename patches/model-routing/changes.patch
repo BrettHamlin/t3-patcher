@@ -1,0 +1,4727 @@
+diff --git a/apps/server/src/modelRouting/canonicalCatalog.ts b/apps/server/src/modelRouting/canonicalCatalog.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f0c556276c2d194155942b5201a6f6c0c31d0e27
+--- /dev/null
++++ b/apps/server/src/modelRouting/canonicalCatalog.ts
+@@ -0,0 +1,239 @@
++import {
++  MODEL_ROUTING_UNKNOWN,
++  MODEL_SLUG_ALIASES_BY_PROVIDER,
++  ProviderDriverKind,
++  isValidGregorianDate,
++  type ModelRoutingAccessMode,
++  type ModelRoutingCatalogEntry,
++  type ModelRoutingResolvedProviderModel,
++  type ModelRoutingResolvedServedModel,
++} from "@t3tools/contracts";
++import { BUNDLED_MODEL_MANIFEST } from "../provider/ModelManifest.ts";
++
++const BUILTIN_DRIVERS = ["claudeAgent", "codex", "antigravity"] as const;
++type BuiltinDriver = (typeof BUILTIN_DRIVERS)[number];
++
++const DRIVER_FAMILY: Readonly<Record<BuiltinDriver, string>> = {
++  claudeAgent: "anthropic",
++  codex: "openai",
++  antigravity: "google",
++};
++
++const DRIVER_CAPABILITIES: Readonly<
++  Record<
++    BuiltinDriver,
++    {
++      readonly access: ReadonlyArray<ModelRoutingAccessMode>;
++      readonly structuredOutput: boolean;
++    }
++  >
++> = {
++  claudeAgent: {
++    access: ["read_only", "worktree_write"],
++    structuredOutput: true,
++  },
++  codex: {
++    access: ["read_only", "worktree_write"],
++    structuredOutput: true,
++  },
++  antigravity: {
++    access: ["worktree_write"],
++    structuredOutput: false,
++  },
++};
++
++function collectOfferedModelSlugs(driver: BuiltinDriver): ReadonlyArray<string> {
++  const slugs = new Set<string>();
++  const providerCatalog = BUNDLED_MODEL_MANIFEST.providers?.[driver];
++  if (providerCatalog) {
++    for (const model of providerCatalog.models) {
++      slugs.add(model.slug);
++    }
++  }
++  const current = BUNDLED_MODEL_MANIFEST.currentModels[driver];
++  if (current) {
++    for (const slug of current) {
++      slugs.add(slug);
++    }
++  }
++  const aliases = MODEL_SLUG_ALIASES_BY_PROVIDER[ProviderDriverKind.make(driver)];
++  if (aliases) {
++    for (const target of Object.values(aliases)) {
++      slugs.add(target);
++    }
++  }
++  return [...slugs];
++}
++
++function buildBuiltinCatalogEntries(): ReadonlyArray<ModelRoutingCatalogEntry> {
++  const entries: Array<ModelRoutingCatalogEntry> = [];
++  for (const driver of BUILTIN_DRIVERS) {
++    const family = DRIVER_FAMILY[driver];
++    const caps = DRIVER_CAPABILITIES[driver];
++    const slugs = collectOfferedModelSlugs(driver);
++    for (const slug of slugs) {
++      const base: ModelRoutingCatalogEntry = {
++        driverKind: driver,
++        providerModelId: slug,
++        canonicalModel: slug,
++        family,
++        harnessCapabilities: {
++          access: [...caps.access],
++          structuredOutput: caps.structuredOutput,
++        },
++        rawModelIds: [slug],
++        ...(driver === "claudeAgent" ? { datedSuffixPrefix: `${slug}-` } : {}),
++      };
++      entries.push(base);
++    }
++  }
++  return entries;
++}
++
++export const BUILTIN_CANONICAL_CATALOG_ENTRIES: ReadonlyArray<ModelRoutingCatalogEntry> =
++  buildBuiltinCatalogEntries();
++
++function providerKey(driverKind: string, providerModelId: string): string {
++  return `${driverKind}\0${providerModelId}`;
++}
++
++const EIGHT_ASCII_DIGITS = /^[0-9]{8}$/;
++
++function matchesDatedSuffix(rawModelId: string, datedSuffixPrefix: string): boolean {
++  if (!rawModelId.startsWith(datedSuffixPrefix)) return false;
++  const suffix = rawModelId.slice(datedSuffixPrefix.length);
++  if (!EIGHT_ASCII_DIGITS.test(suffix)) return false;
++  const year = Number(suffix.slice(0, 4));
++  const month = Number(suffix.slice(4, 6));
++  const day = Number(suffix.slice(6, 8));
++  return isValidGregorianDate(year, month, day);
++}
++
++export interface CanonicalCatalog {
++  readonly entries: ReadonlyArray<ModelRoutingCatalogEntry>;
++  readonly resolveProviderModel: (
++    driverKind: string,
++    providerModelId: string,
++  ) => ModelRoutingResolvedProviderModel;
++  readonly resolveServedModel: (rawModelId: string) => ModelRoutingResolvedServedModel;
++}
++
++export function createCanonicalCatalog(
++  additions: ReadonlyArray<ModelRoutingCatalogEntry> = [],
++): CanonicalCatalog {
++  const byProviderKey = new Map<string, ModelRoutingCatalogEntry>();
++  for (const entry of BUILTIN_CANONICAL_CATALOG_ENTRIES) {
++    byProviderKey.set(providerKey(entry.driverKind, entry.providerModelId), entry);
++  }
++  for (const addition of additions) {
++    byProviderKey.set(providerKey(addition.driverKind, addition.providerModelId), addition);
++  }
++
++  const mergedEntries = [...byProviderKey.values()];
++
++  const byRawModelId = new Map<
++    string,
++    { readonly canonicalModel: string; readonly family: string }
++  >();
++  const datedRules: Array<{
++    readonly datedSuffixPrefix: string;
++    readonly canonicalModel: string;
++    readonly family: string;
++  }> = [];
++
++  for (const entry of mergedEntries) {
++    if (entry.rawModelIds) {
++      for (const rawId of entry.rawModelIds) {
++        byRawModelId.set(rawId, {
++          canonicalModel: entry.canonicalModel,
++          family: entry.family,
++        });
++      }
++    }
++    if (entry.datedSuffixPrefix !== undefined) {
++      datedRules.push({
++        datedSuffixPrefix: entry.datedSuffixPrefix,
++        canonicalModel: entry.canonicalModel,
++        family: entry.family,
++      });
++    }
++  }
++
++  // Additions also override any rawModelId or datedSuffixPrefix that a non-overridden built-in declared.
++  for (const addition of additions) {
++    if (addition.rawModelIds) {
++      for (const rawId of addition.rawModelIds) {
++        byRawModelId.set(rawId, {
++          canonicalModel: addition.canonicalModel,
++          family: addition.family,
++        });
++      }
++    }
++  }
++
++  // Prefer additions' dated rules before built-in dated rules.
++  const orderedDatedRules = [
++    ...additions.flatMap((addition) =>
++      addition.datedSuffixPrefix !== undefined
++        ? [
++            {
++              datedSuffixPrefix: addition.datedSuffixPrefix,
++              canonicalModel: addition.canonicalModel,
++              family: addition.family,
++            },
++          ]
++        : [],
++    ),
++    ...datedRules,
++  ];
++
++  return {
++    entries: mergedEntries,
++    resolveProviderModel(
++      driverKind: string,
++      providerModelId: string,
++    ): ModelRoutingResolvedProviderModel {
++      const entry = byProviderKey.get(providerKey(driverKind, providerModelId));
++      if (!entry) {
++        return {
++          mapped: false,
++          canonicalModel: MODEL_ROUTING_UNKNOWN,
++          family: MODEL_ROUTING_UNKNOWN,
++        };
++      }
++      return {
++        mapped: true,
++        canonicalModel: entry.canonicalModel,
++        family: entry.family,
++        harnessCapabilities: {
++          access: [...entry.harnessCapabilities.access],
++          structuredOutput: entry.harnessCapabilities.structuredOutput,
++        },
++      };
++    },
++    resolveServedModel(rawModelId: string): ModelRoutingResolvedServedModel {
++      const exact = byRawModelId.get(rawModelId);
++      if (exact) {
++        return {
++          mapped: true,
++          canonicalModel: exact.canonicalModel,
++          family: exact.family,
++        };
++      }
++      for (const rule of orderedDatedRules) {
++        if (matchesDatedSuffix(rawModelId, rule.datedSuffixPrefix)) {
++          return {
++            mapped: true,
++            canonicalModel: rule.canonicalModel,
++            family: rule.family,
++          };
++        }
++      }
++      return {
++        mapped: false,
++        canonicalModel: MODEL_ROUTING_UNKNOWN,
++        family: MODEL_ROUTING_UNKNOWN,
++      };
++    },
++  };
++}
+diff --git a/apps/server/src/modelRouting/canonicalJson.ts b/apps/server/src/modelRouting/canonicalJson.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6925671e62407d02908cea146ddf6413f3ebe5c2
+--- /dev/null
++++ b/apps/server/src/modelRouting/canonicalJson.ts
+@@ -0,0 +1,132 @@
++import type { Sha256Hex } from "@t3tools/contracts";
++
++const UTF8_ENCODER = new TextEncoder();
++
++const SHA256_K = new Uint32Array([
++  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
++  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
++  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
++  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
++  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
++  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
++  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
++  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
++]);
++
++export function utf8Bytes(text: string): Uint8Array {
++  return UTF8_ENCODER.encode(text);
++}
++
++export function compareUtf8Bytes(left: string, right: string): number {
++  const a = utf8Bytes(left);
++  const b = utf8Bytes(right);
++  const len = Math.min(a.length, b.length);
++  for (let i = 0; i < len; i += 1) {
++    const av = a[i] ?? 0;
++    const bv = b[i] ?? 0;
++    if (av !== bv) return av < bv ? -1 : 1;
++  }
++  return a.length === b.length ? 0 : a.length < b.length ? -1 : 1;
++}
++
++export function compareCodeUnits(left: string, right: string): number {
++  return left < right ? -1 : left > right ? 1 : 0;
++}
++
++export function canonicalJson(value: unknown): string {
++  if (value === null || typeof value !== "object") {
++    return JSON.stringify(value);
++  }
++  if (Array.isArray(value)) {
++    const items = value.map((item) => (item === undefined ? "null" : canonicalJson(item)));
++    return `[${items.join(",")}]`;
++  }
++  const entries = Object.entries(value).toSorted(([a], [b]) => compareCodeUnits(a, b));
++  const parts: Array<string> = [];
++  for (const [key, entry] of entries) {
++    if (entry === undefined) continue;
++    parts.push(`${JSON.stringify(key)}:${canonicalJson(entry)}`);
++  }
++  return `{${parts.join(",")}}`;
++}
++
++function rotr(value: number, bits: number): number {
++  return (value >>> bits) | (value << (32 - bits));
++}
++
++export function sha256Hex(input: string | Uint8Array): Sha256Hex {
++  const bytes = typeof input === "string" ? utf8Bytes(input) : input;
++  const byteLen = bytes.length;
++  const paddedLen = Math.ceil((byteLen + 9) / 64) * 64;
++  const padded = new Uint8Array(paddedLen);
++  padded.set(bytes);
++  padded[byteLen] = 0x80;
++
++  const view = new DataView(padded.buffer);
++  const bitLen = byteLen * 8;
++  view.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
++  view.setUint32(paddedLen - 4, bitLen >>> 0, false);
++
++  let h0 = 0x6a09e667;
++  let h1 = 0xbb67ae85;
++  let h2 = 0x3c6ef372;
++  let h3 = 0xa54ff53a;
++  let h4 = 0x510e527f;
++  let h5 = 0x9b05688c;
++  let h6 = 0x1f83d9ab;
++  let h7 = 0x5be0cd19;
++
++  const w = new Uint32Array(64);
++  for (let offset = 0; offset < paddedLen; offset += 64) {
++    for (let i = 0; i < 16; i += 1) {
++      w[i] = view.getUint32(offset + i * 4, false);
++    }
++    for (let i = 16; i < 64; i += 1) {
++      const w15 = w[i - 15] ?? 0;
++      const w2 = w[i - 2] ?? 0;
++      const s0 = rotr(w15, 7) ^ rotr(w15, 18) ^ (w15 >>> 3);
++      const s1 = rotr(w2, 17) ^ rotr(w2, 19) ^ (w2 >>> 10);
++      w[i] = ((w[i - 16] ?? 0) + s0 + (w[i - 7] ?? 0) + s1) >>> 0;
++    }
++
++    let a = h0;
++    let b = h1;
++    let c = h2;
++    let d = h3;
++    let e = h4;
++    let f = h5;
++    let g = h6;
++    let h = h7;
++
++    for (let i = 0; i < 64; i += 1) {
++      const s1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
++      const ch = (e & f) ^ (~e & g);
++      const temp1 = (h + s1 + ch + (SHA256_K[i] ?? 0) + (w[i] ?? 0)) >>> 0;
++      const s0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
++      const maj = (a & b) ^ (a & c) ^ (b & c);
++      const temp2 = (s0 + maj) >>> 0;
++
++      h = g;
++      g = f;
++      f = e;
++      e = (d + temp1) >>> 0;
++      d = c;
++      c = b;
++      b = a;
++      a = (temp1 + temp2) >>> 0;
++    }
++
++    h0 = (h0 + a) >>> 0;
++    h1 = (h1 + b) >>> 0;
++    h2 = (h2 + c) >>> 0;
++    h3 = (h3 + d) >>> 0;
++    h4 = (h4 + e) >>> 0;
++    h5 = (h5 + f) >>> 0;
++    h6 = (h6 + g) >>> 0;
++    h7 = (h7 + h) >>> 0;
++  }
++
++  return [h0, h1, h2, h3, h4, h5, h6, h7]
++    .map((word) => word.toString(16).padStart(8, "0"))
++    .join("");
++}
+diff --git a/apps/server/src/modelRouting/evals.ts b/apps/server/src/modelRouting/evals.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..cf50bd8f598adc3a6229ba842a58be19e886decb
+--- /dev/null
++++ b/apps/server/src/modelRouting/evals.ts
+@@ -0,0 +1,188 @@
++import {
++  ModelRoutingCatalogAdditionsFile,
++  ModelRoutingEvalsFile,
++  ModelRoutingOverridesFile,
++  isPlainObject,
++  isSafeLedgerRelativePath,
++  type Sha256Hex,
++} from "@t3tools/contracts";
++import * as Effect from "effect/Effect";
++import * as FileSystem from "effect/FileSystem";
++import * as Option from "effect/Option";
++import * as Path from "effect/Path";
++import * as Schema from "effect/Schema";
++import { canonicalJson, compareCodeUnits, sha256Hex } from "./canonicalJson.ts";
++
++export class ModelRoutingValidationError extends Schema.TaggedError<ModelRoutingValidationError>()(
++  "ModelRoutingValidationError",
++  {
++    subject: Schema.String,
++    detail: Schema.String,
++  },
++) {
++  override get message(): string {
++    return `${this.subject}: ${this.detail}`;
++  }
++}
++
++export class ModelRoutingEvalDigestError extends Schema.TaggedError<ModelRoutingEvalDigestError>()(
++  "ModelRoutingEvalDigestError",
++  {
++    detail: Schema.String,
++  },
++) {
++  override get message(): string {
++    return this.detail;
++  }
++}
++
++const decodeEvalsOption = Schema.decodeUnknownOption(ModelRoutingEvalsFile);
++const decodeOverridesOption = Schema.decodeUnknownOption(ModelRoutingOverridesFile);
++const decodeCatalogAdditionsOption = Schema.decodeUnknownOption(ModelRoutingCatalogAdditionsFile);
++
++const STRICT_OPTIONS = { onExcessProperty: "error" } as const;
++
++export function validateEvalsFile(raw: unknown): Option.Option<ModelRoutingEvalsFile> {
++  if (!isPlainObject(raw)) return Option.none();
++  const decoded = decodeEvalsOption(raw, STRICT_OPTIONS);
++  if (Option.isNone(decoded)) return Option.none();
++  // Re-verify plain-object checks on raw targets/grader options in case of non-plain inputs.
++  if (
++    !Array.isArray(raw.defaultOptionTargets) ||
++    !raw.defaultOptionTargets.every((item) => isPlainObject(item))
++  ) {
++    return Option.none();
++  }
++  if (!Array.isArray(raw.evals)) return Option.none();
++  for (const entry of raw.evals) {
++    if (!isPlainObject(entry)) return Option.none();
++    if (entry.grader !== undefined) {
++      if (!isPlainObject(entry.grader) || !isPlainObject(entry.grader.options)) {
++        return Option.none();
++      }
++    }
++  }
++  return decoded;
++}
++
++export function validateOverridesFile(raw: unknown): Option.Option<ModelRoutingOverridesFile> {
++  if (!isPlainObject(raw)) return Option.none();
++  if (!Array.isArray(raw.bans) || !raw.bans.every((ban) => isPlainObject(ban))) {
++    return Option.none();
++  }
++  return decodeOverridesOption(raw, STRICT_OPTIONS);
++}
++
++export function validateCatalogAdditionsFile(
++  raw: unknown,
++): Option.Option<ModelRoutingCatalogAdditionsFile> {
++  if (!isPlainObject(raw)) return Option.none();
++  return decodeCatalogAdditionsOption(raw, STRICT_OPTIONS);
++}
++
++export interface EvalDigestSpec {
++  readonly command: ReadonlyArray<string>;
++  readonly inputs: ReadonlyArray<string>;
++}
++
++export const computeEvalDigest = Effect.fn("modelRouting.computeEvalDigest")(function* (
++  ledgerRootDir: string,
++  spec: EvalDigestSpec,
++) {
++  const fs = yield* FileSystem.FileSystem;
++  const path = yield* Path.Path;
++
++  if (spec.command.length === 0 || spec.command.some((part) => part.length === 0)) {
++    return yield* new ModelRoutingEvalDigestError({
++      detail: "Eval command must be a non-empty argv array of non-empty strings.",
++    });
++  }
++  if (spec.inputs.length === 0) {
++    return yield* new ModelRoutingEvalDigestError({
++      detail: "Eval inputs must list at least one ledger-relative file path.",
++    });
++  }
++
++  const realRoot = yield* fs.realPath(ledgerRootDir).pipe(
++    Effect.mapError(
++      () =>
++        new ModelRoutingEvalDigestError({
++          detail: `Ledger root directory is not accessible: ${ledgerRootDir}`,
++        }),
++    ),
++  );
++
++  const seenPaths = new Set<string>();
++  const hashedInputs: Array<{ readonly path: string; readonly sha256: Sha256Hex }> = [];
++
++  for (const inputPath of spec.inputs) {
++    if (!isSafeLedgerRelativePath(inputPath)) {
++      return yield* new ModelRoutingEvalDigestError({
++        detail: `Eval input path escapes or is not a safe ledger-relative path: ${inputPath}`,
++      });
++    }
++    if (seenPaths.has(inputPath)) {
++      return yield* new ModelRoutingEvalDigestError({
++        detail: `Duplicate eval input path: ${inputPath}`,
++      });
++    }
++    seenPaths.add(inputPath);
++
++    const candidate = path.join(realRoot, ...inputPath.split("/"));
++    const realCandidate = yield* fs.realPath(candidate).pipe(
++      Effect.mapError(
++        () =>
++          new ModelRoutingEvalDigestError({
++            detail: `Eval input is missing or unreadable: ${inputPath}`,
++          }),
++      ),
++    );
++    const relative = path.relative(realRoot, realCandidate);
++    if (
++      relative.length === 0 ||
++      relative === ".." ||
++      relative.startsWith(`..${path.sep}`) ||
++      relative.startsWith("../") ||
++      path.isAbsolute(relative)
++    ) {
++      return yield* new ModelRoutingEvalDigestError({
++        detail: `Eval input resolves outside ledger checkout: ${inputPath}`,
++      });
++    }
++
++    const stat = yield* fs.stat(realCandidate).pipe(
++      Effect.mapError(
++        () =>
++          new ModelRoutingEvalDigestError({
++            detail: `Could not stat eval input: ${inputPath}`,
++          }),
++      ),
++    );
++    if (stat.type !== "File") {
++      return yield* new ModelRoutingEvalDigestError({
++        detail: `Eval input is not a regular file: ${inputPath}`,
++      });
++    }
++
++    const rawBytes = yield* fs.readFile(realCandidate).pipe(
++      Effect.mapError(
++        () =>
++          new ModelRoutingEvalDigestError({
++            detail: `Could not read eval input: ${inputPath}`,
++          }),
++      ),
++    );
++    hashedInputs.push({
++      path: inputPath,
++      sha256: sha256Hex(rawBytes),
++    });
++  }
++
++  hashedInputs.sort((left, right) => compareCodeUnits(left.path, right.path));
++
++  const digestPayload = canonicalJson({
++    command: [...spec.command],
++    inputs: hashedInputs,
++  });
++  return sha256Hex(digestPayload);
++});
+diff --git a/apps/server/src/modelRouting/harnessProfiles.ts b/apps/server/src/modelRouting/harnessProfiles.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ec5d7ce0289c057c18a1f43804ee95fc7702c4e4
+--- /dev/null
++++ b/apps/server/src/modelRouting/harnessProfiles.ts
+@@ -0,0 +1,83 @@
++import type {
++  ModelRoutingHarnessProfile,
++  ModelRoutingHarnessProfileVersion,
++} from "@t3tools/contracts";
++
++const HARNESS_PROFILES: ReadonlyMap<string, ModelRoutingHarnessProfile> = new Map<
++  ModelRoutingHarnessProfileVersion,
++  ModelRoutingHarnessProfile
++>([
++  [
++    "claudeAgent:v1",
++    {
++      harnessProfileVersion: "claudeAgent:v1",
++      driverKind: "claudeAgent",
++      toolset: [
++        "Bash",
++        "Read",
++        "Edit",
++        "Write",
++        "Glob",
++        "Grep",
++        "WebFetch",
++        "WebSearch",
++        "Agent",
++        "MCP",
++      ],
++      structuredOutputContract: {
++        supported: true,
++        mechanism: "t3_submit_output JSON Schema enforcement with structured output validation",
++      },
++      subagentPinningContract: {
++        supported: true,
++        rule: "Pin ANTHROPIC_DEFAULT_SONNET_MODEL / CLAUDE_CODE_SUBAGENT_MODEL and effort/options to the assigned route and refuse Agent-tool model overrides.",
++      },
++      auxiliaryAllowlist: ["claude-haiku-5-5", "claude-haiku-4-5"],
++      evidenceComplete: false,
++    },
++  ],
++  [
++    "codex:v1",
++    {
++      harnessProfileVersion: "codex:v1",
++      driverKind: "codex",
++      toolset: ["shell", "apply_patch", "view_image", "web_search", "MCP"],
++      structuredOutputContract: {
++        supported: true,
++        mechanism: "Codex outputSchema / t3_submit_output JSON Schema enforcement",
++      },
++      subagentPinningContract: {
++        supported: false,
++        rule: "Codex driver exposes no subagent or small-fast model pinning mechanism.",
++      },
++      auxiliaryAllowlist: [],
++      evidenceComplete: false,
++    },
++  ],
++  [
++    "antigravity:v1",
++    {
++      harnessProfileVersion: "antigravity:v1",
++      driverKind: "antigravity",
++      toolset: ["run_command", "read_file", "edit_file", "write_file", "search_web", "MCP"],
++      structuredOutputContract: {
++        supported: false,
++        mechanism: "Structured output verification pending ACP driver support.",
++      },
++      subagentPinningContract: {
++        supported: false,
++        rule: "Antigravity ACP driver exposes no subagent or small-fast model pinning mechanism.",
++      },
++      auxiliaryAllowlist: [],
++      evidenceComplete: false,
++    },
++  ],
++]);
++
++export function lookupHarnessProfile(version: string): ModelRoutingHarnessProfile | undefined {
++  return HARNESS_PROFILES.get(version);
++}
++
++export function listHarnessProfiles(): ReadonlyArray<ModelRoutingHarnessProfile> {
++  return [...HARNESS_PROFILES.values()];
++}
+diff --git a/apps/server/src/modelRouting/index.ts b/apps/server/src/modelRouting/index.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b82b6125c5d70b76ff963b7e15a254038c4f1c57
+--- /dev/null
++++ b/apps/server/src/modelRouting/index.ts
+@@ -0,0 +1,42 @@
++export {
++  BUILTIN_CANONICAL_CATALOG_ENTRIES,
++  createCanonicalCatalog,
++  type CanonicalCatalog,
++} from "./canonicalCatalog.ts";
++export { canonicalJson } from "./canonicalJson.ts";
++export {
++  ModelRoutingEvalDigestError,
++  ModelRoutingValidationError,
++  computeEvalDigest,
++  validateCatalogAdditionsFile,
++  validateEvalsFile,
++  validateOverridesFile,
++  type EvalDigestSpec,
++} from "./evals.ts";
++export { listHarnessProfiles, lookupHarnessProfile } from "./harnessProfiles.ts";
++export {
++  ModelRoutingLedgerError,
++  ModelRoutingLedgerService,
++  layer as layerModelRoutingLedgerService,
++  type ModelRoutingLedgerServiceShape,
++  type ModelRoutingSkipRecordResult,
++  type ModelRoutingWriteRecordResult,
++} from "./ledgerService.ts";
++export {
++  formatQualificationKey,
++  normalizeOptions,
++  type NormalizedOptionsResult,
++  type QualificationKeyInput,
++} from "./options.ts";
++export {
++  computePolicyDigest,
++  computePolicyDigestFromDir,
++  type PolicyDigestInput,
++} from "./policyDigest.ts";
++export {
++  encodeRecordPath,
++  encodeRecordPathSegment,
++  resolveRecordConflict,
++  validateRecordAtPath,
++  type RecordPathFields,
++} from "./records.ts";
+diff --git a/apps/server/src/modelRouting/ledgerService.ts b/apps/server/src/modelRouting/ledgerService.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..1753f57c9f79c0f24c03095441f5674ce04c1d50
+--- /dev/null
++++ b/apps/server/src/modelRouting/ledgerService.ts
+@@ -0,0 +1,1155 @@
++import {
++  DEFAULT_MAX_OFFLINE_POLICY_AGE_MS,
++  MODEL_ROUTING_SYNC_INTERVAL_MS,
++  ModelRoutingConfig,
++  type ModelRoutingLedgerStatus,
++  type ModelRoutingPolicySnapshot,
++  type ModelRoutingRecord,
++  type ModelRoutingRecordStatus,
++  type ModelRoutingSetupStatus,
++} from "@t3tools/contracts";
++import * as Clock from "effect/Clock";
++import * as Config from "effect/Config";
++import * as Context from "effect/Context";
++import * as DateTime from "effect/DateTime";
++import * as Deferred from "effect/Deferred";
++import * as Duration from "effect/Duration";
++import * as Effect from "effect/Effect";
++import * as FileSystem from "effect/FileSystem";
++import * as Layer from "effect/Layer";
++import * as Option from "effect/Option";
++import * as Path from "effect/Path";
++import type * as PlatformError from "effect/PlatformError";
++import * as Ref from "effect/Ref";
++import * as Schema from "effect/Schema";
++import * as Semaphore from "effect/Semaphore";
++import * as Stream from "effect/Stream";
++import * as ChildProcess from "effect/process/ChildProcess";
++import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
++import * as ServerConfig from "../config.ts";
++import { canonicalJson } from "./canonicalJson.ts";
++import { validateCatalogAdditionsFile, validateEvalsFile, validateOverridesFile } from "./evals.ts";
++import { computePolicyDigest } from "./policyDigest.ts";
++import { encodeRecordPath, resolveRecordConflict, validateRecordAtPath } from "./records.ts";
++
++const GIT_AUTHOR_ARGS = [
++  "-c",
++  "user.name=T3 Code Model Routing",
++  "-c",
++  "user.email=model-routing@t3.local",
++  "-c",
++  "commit.gpgsign=false",
++] as const;
++
++const decodeConfigFromJson = Schema.decodeUnknownOption(Schema.fromJsonString(ModelRoutingConfig));
++const decodeUnknownJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
++
++export class ModelRoutingLedgerError extends Schema.TaggedError<ModelRoutingLedgerError>()(
++  "ModelRoutingLedgerError",
++  {
++    code: Schema.Literals([
++      "ledger_not_configured",
++      "policy_unavailable",
++      "invalid_record",
++      "dirty_working_tree",
++      "git_error",
++    ]),
++    detail: Schema.String,
++  },
++) {
++  override get message(): string {
++    return `${this.code}: ${this.detail}`;
++  }
++}
++
++export type ModelRoutingWriteRecordResult = {
++  readonly status: "written";
++  readonly recordPath: string;
++  readonly record: ModelRoutingRecord;
++};
++
++export type ModelRoutingSkipRecordResult =
++  | {
++      readonly status: "written";
++      readonly recordPath: string;
++      readonly record: ModelRoutingRecord;
++    }
++  | {
++      readonly status: "aborted";
++      readonly reason: "outcome_already_exists";
++      readonly recordPath: string;
++      readonly existingStatus: Exclude<ModelRoutingRecordStatus, "skipped">;
++    };
++
++export interface ModelRoutingLedgerServiceShape {
++  readonly rootDir: string;
++  readonly ledgerDir: string;
++  readonly configPath: string;
++  readonly start: Effect.Effect<void>;
++  readonly awaitStartup: Effect.Effect<void>;
++  readonly awaitIdle: Effect.Effect<void>;
++  readonly sync: Effect.Effect<ModelRoutingLedgerStatus>;
++  readonly getStatus: Effect.Effect<ModelRoutingLedgerStatus>;
++  readonly getActiveSnapshot: Effect.Effect<ModelRoutingPolicySnapshot | null>;
++  readonly writeRecord: (
++    record: ModelRoutingRecord,
++  ) => Effect.Effect<ModelRoutingWriteRecordResult, ModelRoutingLedgerError>;
++  readonly skipRecord: (
++    record: ModelRoutingRecord,
++  ) => Effect.Effect<ModelRoutingSkipRecordResult, ModelRoutingLedgerError>;
++}
++
++export class ModelRoutingLedgerService extends Context.Service<
++  ModelRoutingLedgerService,
++  ModelRoutingLedgerServiceShape
++>()("t3/modelRouting/ledgerService/ModelRoutingLedgerService") {}
++
++interface GitResult {
++  readonly code: number;
++  readonly stdout: string;
++  readonly stderr: string;
++}
++
++interface InternalState {
++  readonly setupStatus: ModelRoutingSetupStatus;
++  readonly snapshot: ModelRoutingPolicySnapshot | null;
++  readonly lastPulledAtMs: number | null;
++  readonly unpushedCount: number;
++  readonly lastSyncError: string | null;
++  readonly maxOfflinePolicyAgeMs: number;
++  readonly failClosedOnSnapshotDrift: boolean;
++}
++
++interface ResolvedConfig {
++  readonly ledgerRemoteUrl: string | undefined;
++  readonly maxOfflinePolicyAgeMs: number;
++  readonly failClosedOnSnapshotDrift: boolean;
++  readonly configError: string | null;
++}
++
++const formatGitError = (args: ReadonlyArray<string>, res: GitResult): string => {
++  const detail = res.stderr.trim() || res.stdout.trim() || `exit code ${String(res.code)}`;
++  return `git ${args[0] ?? "command"} failed: ${detail}`;
++};
++
++const isRecordJsonPath = (relPath: string): boolean =>
++  relPath.startsWith("records/") &&
++  relPath.endsWith(".json") &&
++  !relPath.slice("records/".length).includes("/");
++
++const collectStreamText = (
++  stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>,
++): Effect.Effect<string> =>
++  Stream.runCollect(stream).pipe(
++    Effect.map((chunks) => {
++      const decoder = new TextDecoder();
++      let text = "";
++      for (const chunk of chunks) {
++        text += decoder.decode(chunk, { stream: true });
++      }
++      text += decoder.decode();
++      return text;
++    }),
++    Effect.catchCause(() => Effect.succeed("")),
++  );
++
++const makeModelRoutingLedgerService = Effect.gen(function* () {
++  const fs = yield* FileSystem.FileSystem;
++  const path = yield* Path.Path;
++  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
++  const serverConfig = yield* ServerConfig.ServerConfig;
++  const serviceScope = yield* Effect.scope;
++
++  const rootDir = path.join(serverConfig.baseDir, "userdata", "patches", "model-routing");
++  const configPath = path.join(rootDir, "config.json");
++  const ledgerDir = path.join(rootDir, "ledger");
++  const retryQueuePath = path.join(rootDir, "retry-queue.json");
++
++  const ambientSshCommand = yield* Config.option(Config.String("GIT_SSH_COMMAND")).pipe(
++    Effect.orElseSucceed(() => Option.none<string>()),
++  );
++  const gitEnv: Readonly<Record<string, string>> = {
++    GIT_TERMINAL_PROMPT: "0",
++    GIT_ASKPASS: "",
++    SSH_ASKPASS: "",
++    GCM_INTERACTIVE: "never",
++    GIT_SSH_COMMAND: Option.getOrElse(ambientSshCommand, () => "ssh -o BatchMode=yes"),
++  };
++
++  const mutex = yield* Semaphore.make(1);
++  const startupDeferred = yield* Deferred.make<void>();
++  const startedRef = yield* Ref.make(false);
++  const activePeriodicSyncRef = yield* Ref.make<Deferred.Deferred<void> | null>(null);
++  const stateRef = yield* Ref.make<InternalState>({
++    setupStatus: "ledger_not_configured",
++    snapshot: null,
++    lastPulledAtMs: null,
++    unpushedCount: 0,
++    lastSyncError: null,
++    maxOfflinePolicyAgeMs: DEFAULT_MAX_OFFLINE_POLICY_AGE_MS,
++    failClosedOnSnapshotDrift: true,
++  });
++
++  const runGit = Effect.fn("ModelRoutingLedgerService.runGit")(function* (
++    cwd: string | undefined,
++    args: ReadonlyArray<string>,
++  ): Effect.fn.Return<GitResult> {
++    return yield* Effect.scoped(
++      Effect.gen(function* () {
++        const command = ChildProcess.make("git", [...args], {
++          ...(cwd !== undefined ? { cwd } : {}),
++          env: gitEnv,
++          extendEnv: true,
++          stdin: "ignore",
++          stdout: "pipe",
++          stderr: "pipe",
++        });
++        const handle = yield* spawner.spawn(command);
++        const [stdout, stderr, exitCode] = yield* Effect.all(
++          [collectStreamText(handle.stdout), collectStreamText(handle.stderr), handle.exitCode],
++          { concurrency: "unbounded" },
++        );
++        return {
++          code: Number(exitCode),
++          stdout,
++          stderr,
++        };
++      }),
++    ).pipe(
++      Effect.catchCause((cause) =>
++        Effect.succeed<GitResult>({
++          code: 1,
++          stdout: "",
++          stderr: String(cause),
++        }),
++      ),
++    );
++  });
++
++  const readConfig = Effect.gen(function* (): Effect.fn.Return<ResolvedConfig> {
++    const exists = yield* fs.exists(configPath).pipe(Effect.orElseSucceed(() => false));
++    if (!exists) {
++      return {
++        ledgerRemoteUrl: undefined,
++        maxOfflinePolicyAgeMs: DEFAULT_MAX_OFFLINE_POLICY_AGE_MS,
++        failClosedOnSnapshotDrift: true,
++        configError: null,
++      };
++    }
++    const raw = yield* fs.readFileString(configPath).pipe(Effect.option);
++    if (Option.isNone(raw)) {
++      return {
++        ledgerRemoteUrl: undefined,
++        maxOfflinePolicyAgeMs: DEFAULT_MAX_OFFLINE_POLICY_AGE_MS,
++        failClosedOnSnapshotDrift: true,
++        configError: `Could not read ${configPath}`,
++      };
++    }
++    const decoded = decodeConfigFromJson(raw.value);
++    if (Option.isNone(decoded)) {
++      return {
++        ledgerRemoteUrl: undefined,
++        maxOfflinePolicyAgeMs: DEFAULT_MAX_OFFLINE_POLICY_AGE_MS,
++        failClosedOnSnapshotDrift: true,
++        configError: `Invalid JSON or schema in ${configPath}`,
++      };
++    }
++    return {
++      ledgerRemoteUrl: decoded.value.ledgerRemoteUrl,
++      maxOfflinePolicyAgeMs:
++        decoded.value.maxOfflinePolicyAgeMs ?? DEFAULT_MAX_OFFLINE_POLICY_AGE_MS,
++      failClosedOnSnapshotDrift: decoded.value.failClosedOnSnapshotDrift ?? true,
++      configError: null,
++    };
++  });
++
++  const existingCloneOrigin = Effect.gen(function* () {
++    const exists = yield* fs.exists(ledgerDir).pipe(Effect.orElseSucceed(() => false));
++    if (!exists) return undefined;
++    const res = yield* runGit(ledgerDir, ["remote", "get-url", "origin"]);
++    const url = res.stdout.trim();
++    return res.code === 0 && url.length > 0 ? url : undefined;
++  });
++
++  const currentBranch = Effect.gen(function* () {
++    const res = yield* runGit(ledgerDir, ["symbolic-ref", "--short", "HEAD"]);
++    const name = res.stdout.trim();
++    return res.code === 0 && name.length > 0 ? name : "main";
++  });
++
++  const headCommitOf = Effect.fn("ModelRoutingLedgerService.headCommitOf")(function* (dir: string) {
++    const res = yield* runGit(dir, ["rev-parse", "--verify", "HEAD"]);
++    return res.code === 0 ? res.stdout.trim() : null;
++  });
++
++  const remoteTrackingRef = Effect.fn("ModelRoutingLedgerService.remoteTrackingRef")(function* (
++    branch: string,
++  ) {
++    const direct = `refs/remotes/origin/${branch}`;
++    const directRes = yield* runGit(ledgerDir, ["rev-parse", "--verify", "--quiet", direct]);
++    if (directRes.code === 0) return direct;
++
++    const symRes = yield* runGit(ledgerDir, [
++      "symbolic-ref",
++      "--quiet",
++      "refs/remotes/origin/HEAD",
++    ]);
++    if (symRes.code === 0 && symRes.stdout.trim().length > 0) {
++      return symRes.stdout.trim();
++    }
++
++    const listRes = yield* runGit(ledgerDir, [
++      "for-each-ref",
++      "--format=%(refname)",
++      "refs/remotes/origin/",
++    ]);
++    if (listRes.code === 0) {
++      const first = listRes.stdout
++        .split("\n")
++        .map((line) => line.trim())
++        .find((line) => line.length > 0 && line !== "refs/remotes/origin/HEAD");
++      if (first) return first;
++    }
++    return null;
++  });
++
++  const countUnpushed = Effect.fn("ModelRoutingLedgerService.countUnpushed")(function* (
++    branch: string,
++  ) {
++    const head = yield* headCommitOf(ledgerDir);
++    if (head === null) return 0;
++    const tracking = yield* remoteTrackingRef(branch);
++    const revSpec = tracking !== null ? `${tracking}..HEAD` : "HEAD";
++    const res = yield* runGit(ledgerDir, ["rev-list", "--count", revSpec]);
++    if (res.code !== 0) return 0;
++    const count = Number.parseInt(res.stdout.trim(), 10);
++    return Number.isNaN(count) ? 0 : count;
++  });
++
++  const persistRetryQueue = Effect.fn("ModelRoutingLedgerService.persistRetryQueue")(function* (
++    unpushedCount: number,
++    headCommit: string | null,
++  ) {
++    if (unpushedCount <= 0) {
++      yield* fs.remove(retryQueuePath, { force: true }).pipe(Effect.ignore);
++      return;
++    }
++    const now = yield* DateTime.now;
++    yield* fs.makeDirectory(rootDir, { recursive: true }).pipe(Effect.ignore);
++    const payload = canonicalJson({
++      headCommit,
++      unpushedCount,
++      updatedAt: DateTime.formatIso(now),
++    });
++    yield* fs.writeFileString(retryQueuePath, `${payload}\n`).pipe(Effect.ignore);
++  });
++
++  const readCommittedSnapshot = Effect.fn("ModelRoutingLedgerService.readCommittedSnapshot")(
++    function* (
++      dir: string,
++    ): Effect.fn.Return<
++      | { readonly ok: true; readonly snapshot: ModelRoutingPolicySnapshot }
++      | { readonly ok: false; readonly error: string }
++    > {
++      const head = yield* headCommitOf(dir);
++      if (head === null) {
++        return { ok: false as const, error: "Ledger clone has no committed HEAD." };
++      }
++
++      const treeRes = yield* runGit(dir, ["ls-tree", "-r", "--name-only", "-z", "HEAD"]);
++      if (treeRes.code !== 0) {
++        return { ok: false as const, error: formatGitError(["ls-tree"], treeRes) };
++      }
++      const treePaths = treeRes.stdout.split("\0").filter((entry) => entry.length > 0);
++
++      const readHeadJson = Effect.fn("ModelRoutingLedgerService.readHeadJson")(function* (
++        relPath: string,
++      ) {
++        const showRes = yield* runGit(dir, ["show", `HEAD:${relPath}`]);
++        if (showRes.code !== 0) {
++          return { ok: false as const, error: `Missing ${relPath} in committed HEAD.` };
++        }
++        const parsed = decodeUnknownJson(showRes.stdout);
++        if (Option.isNone(parsed)) {
++          return { ok: false as const, error: `Invalid JSON in ${relPath} at committed HEAD.` };
++        }
++        return { ok: true as const, value: parsed.value };
++      });
++
++      const evalsRaw = yield* readHeadJson("evals.json");
++      if (!evalsRaw.ok) return evalsRaw;
++      const evals = validateEvalsFile(evalsRaw.value);
++      if (Option.isNone(evals)) {
++        return { ok: false as const, error: "Invalid evals.json in committed HEAD." };
++      }
++
++      const additionsRaw = yield* readHeadJson("catalog-additions.json");
++      if (!additionsRaw.ok) return additionsRaw;
++      const catalogAdditions = validateCatalogAdditionsFile(additionsRaw.value);
++      if (Option.isNone(catalogAdditions)) {
++        return { ok: false as const, error: "Invalid catalog-additions.json in committed HEAD." };
++      }
++
++      const overridesRaw = yield* readHeadJson("overrides.json");
++      if (!overridesRaw.ok) return overridesRaw;
++      const overrides = validateOverridesFile(overridesRaw.value);
++      if (Option.isNone(overrides)) {
++        return { ok: false as const, error: "Invalid overrides.json in committed HEAD." };
++      }
++
++      const records: Record<string, ModelRoutingRecord> = {};
++      const recordPaths = treePaths.filter(isRecordJsonPath);
++      for (const recPath of recordPaths) {
++        const recRaw = yield* readHeadJson(recPath);
++        if (!recRaw.ok) return recRaw;
++        const validated = validateRecordAtPath(recPath, recRaw.value);
++        if (Option.isNone(validated)) {
++          return {
++            ok: false as const,
++            error: `Invalid or mismatched record at ${recPath} in committed HEAD.`,
++          };
++        }
++        records[recPath] = validated.value;
++      }
++
++      const policyDigest = computePolicyDigest({
++        evals: evals.value,
++        catalogAdditions: catalogAdditions.value,
++        overrides: overrides.value,
++        records,
++      });
++
++      return {
++        ok: true as const,
++        snapshot: {
++          headCommit: head,
++          policyDigest,
++          evals: evals.value,
++          catalogAdditions: catalogAdditions.value,
++          overrides: overrides.value,
++          records,
++        },
++      };
++    },
++  );
++
++  const bootstrapEmptyClone = Effect.fn("ModelRoutingLedgerService.bootstrapEmptyClone")(
++    function* (branch: string) {
++      yield* fs.makeDirectory(path.join(ledgerDir, "records"), { recursive: true });
++      yield* fs.writeFileString(
++        path.join(ledgerDir, "evals.json"),
++        `${canonicalJson({ defaultOptionTargets: [], evals: [] })}\n`,
++      );
++      yield* fs.writeFileString(
++        path.join(ledgerDir, "catalog-additions.json"),
++        `${canonicalJson({ additions: [] })}\n`,
++      );
++      yield* fs.writeFileString(
++        path.join(ledgerDir, "overrides.json"),
++        `${canonicalJson({ bans: [] })}\n`,
++      );
++      yield* fs.writeFileString(path.join(ledgerDir, "records", ".gitkeep"), "");
++
++      const addRes = yield* runGit(ledgerDir, [
++        "add",
++        "--",
++        "evals.json",
++        "catalog-additions.json",
++        "overrides.json",
++        "records/.gitkeep",
++      ]);
++      if (addRes.code !== 0) {
++        return { ok: false as const, error: formatGitError(["add"], addRes) };
++      }
++
++      const commitRes = yield* runGit(ledgerDir, [
++        ...GIT_AUTHOR_ARGS,
++        "commit",
++        "-m",
++        "Bootstrap model routing ledger",
++      ]);
++      if (commitRes.code !== 0) {
++        return { ok: false as const, error: formatGitError(["commit"], commitRes) };
++      }
++
++      const pushRes = yield* runGit(ledgerDir, ["push", "-u", "origin", `HEAD:${branch}`]);
++      if (pushRes.code !== 0) {
++        return { ok: false as const, error: formatGitError(["push"], pushRes) };
++      }
++      return { ok: true as const };
++    },
++    Effect.catch((error) => Effect.succeed({ ok: false as const, error: String(error) })),
++  );
++
++  const resolveDivergentMerge = Effect.fn("ModelRoutingLedgerService.resolveDivergentMerge")(
++    function* (remoteRef: string) {
++      const mergeRes = yield* runGit(ledgerDir, ["merge", "--no-commit", "--no-ff", remoteRef]);
++      if (mergeRes.code === 0) {
++        const commitRes = yield* runGit(ledgerDir, [
++          ...GIT_AUTHOR_ARGS,
++          "commit",
++          "-m",
++          "Merge model routing ledger updates",
++        ]);
++        if (commitRes.code !== 0) {
++          yield* runGit(ledgerDir, ["merge", "--abort"]);
++          return { ok: false as const, error: formatGitError(["commit"], commitRes) };
++        }
++        return { ok: true as const };
++      }
++
++      const unmergedRes = yield* runGit(ledgerDir, ["diff", "--name-only", "--diff-filter=U"]);
++      const unmerged = unmergedRes.stdout
++        .split("\n")
++        .map((line) => line.trim())
++        .filter((line) => line.length > 0);
++
++      if (unmerged.length === 0 || unmerged.some((file) => !isRecordJsonPath(file))) {
++        yield* runGit(ledgerDir, ["merge", "--abort"]);
++        return {
++          ok: false as const,
++          error: `Unresolvable policy-file conflict on: ${unmerged.join(", ") || "unknown files"}`,
++        };
++      }
++
++      for (const recPath of unmerged) {
++        const oursRes = yield* runGit(ledgerDir, ["show", `:2:${recPath}`]);
++        const theirsRes = yield* runGit(ledgerDir, ["show", `:3:${recPath}`]);
++        if (oursRes.code !== 0 || theirsRes.code !== 0) {
++          yield* runGit(ledgerDir, ["merge", "--abort"]);
++          return {
++            ok: false as const,
++            error: `Unresolvable record conflict missing side on: ${recPath}`,
++          };
++        }
++        const oursParsed = decodeUnknownJson(oursRes.stdout);
++        const theirsParsed = decodeUnknownJson(theirsRes.stdout);
++        if (Option.isNone(oursParsed) || Option.isNone(theirsParsed)) {
++          yield* runGit(ledgerDir, ["merge", "--abort"]);
++          return {
++            ok: false as const,
++            error: `Invalid JSON in conflicted record: ${recPath}`,
++          };
++        }
++        const oursValid = validateRecordAtPath(recPath, oursParsed.value);
++        const theirsValid = validateRecordAtPath(recPath, theirsParsed.value);
++        if (Option.isNone(oursValid) || Option.isNone(theirsValid)) {
++          yield* runGit(ledgerDir, ["merge", "--abort"]);
++          return {
++            ok: false as const,
++            error: `Invalid record schema in conflicted record: ${recPath}`,
++          };
++        }
++
++        const winner = resolveRecordConflict(oursValid.value, theirsValid.value);
++        const absPath = path.join(ledgerDir, ...recPath.split("/"));
++        yield* fs.makeDirectory(path.dirname(absPath), { recursive: true }).pipe(Effect.ignore);
++        const writeOk = yield* fs.writeFileString(absPath, `${canonicalJson(winner)}\n`).pipe(
++          Effect.as(true),
++          Effect.orElseSucceed(() => false),
++        );
++        if (!writeOk) {
++          yield* runGit(ledgerDir, ["merge", "--abort"]);
++          return {
++            ok: false as const,
++            error: `Failed to write resolved record: ${recPath}`,
++          };
++        }
++        const addRes = yield* runGit(ledgerDir, ["add", "--", recPath]);
++        if (addRes.code !== 0) {
++          yield* runGit(ledgerDir, ["merge", "--abort"]);
++          return { ok: false as const, error: formatGitError(["add"], addRes) };
++        }
++      }
++
++      const commitRes = yield* runGit(ledgerDir, [
++        ...GIT_AUTHOR_ARGS,
++        "commit",
++        "-m",
++        "Merge divergent model routing ledger records",
++      ]);
++      if (commitRes.code !== 0) {
++        yield* runGit(ledgerDir, ["merge", "--abort"]);
++        return { ok: false as const, error: formatGitError(["commit"], commitRes) };
++      }
++      return { ok: true as const };
++    },
++  );
++
++  const pushIfAhead = Effect.fn("ModelRoutingLedgerService.pushIfAhead")(function* (
++    branch: string,
++  ) {
++    const ahead = yield* countUnpushed(branch);
++    const head = yield* headCommitOf(ledgerDir);
++    if (ahead <= 0) {
++      yield* persistRetryQueue(0, head);
++      return { ok: true as const, unpushedCount: 0 };
++    }
++    const pushRes = yield* runGit(ledgerDir, ["push", "-u", "origin", `HEAD:${branch}`]);
++    if (pushRes.code !== 0) {
++      yield* persistRetryQueue(ahead, head);
++      return {
++        ok: false as const,
++        unpushedCount: ahead,
++        error: formatGitError(["push"], pushRes),
++      };
++    }
++    const remaining = yield* countUnpushed(branch);
++    yield* persistRetryQueue(remaining, head);
++    return { ok: true as const, unpushedCount: remaining };
++  });
++
++  const buildStatus = Effect.gen(function* (): Effect.fn.Return<ModelRoutingLedgerStatus> {
++    const nowMs = yield* Clock.currentTimeMillis;
++    const state = yield* Ref.get(stateRef);
++    const policyStale =
++      state.lastPulledAtMs !== null && nowMs - state.lastPulledAtMs > state.maxOfflinePolicyAgeMs;
++    return {
++      setupStatus: state.setupStatus,
++      policyAvailable: state.snapshot !== null,
++      lastPulledAt:
++        state.lastPulledAtMs === null
++          ? null
++          : DateTime.formatIso(DateTime.makeUnsafe(state.lastPulledAtMs)),
++      unpushedCount: state.unpushedCount,
++      lastSyncError: state.lastSyncError,
++      policyStale,
++      policyDigest: state.snapshot?.policyDigest ?? null,
++      headCommit: state.snapshot?.headCommit ?? null,
++      maxOfflinePolicyAgeMs: state.maxOfflinePolicyAgeMs,
++      failClosedOnSnapshotDrift: state.failClosedOnSnapshotDrift,
++    };
++  });
++
++  const syncUnlocked = Effect.gen(function* () {
++    const config = yield* readConfig;
++    const fallbackOrigin =
++      config.ledgerRemoteUrl === undefined ? yield* existingCloneOrigin : undefined;
++    const remoteUrl = config.ledgerRemoteUrl ?? fallbackOrigin;
++
++    if (config.configError !== null && remoteUrl === undefined) {
++      yield* Ref.update(stateRef, (prev) => ({
++        ...prev,
++        setupStatus: "ledger_not_configured" as const,
++        lastSyncError: config.configError,
++        maxOfflinePolicyAgeMs: config.maxOfflinePolicyAgeMs,
++        failClosedOnSnapshotDrift: config.failClosedOnSnapshotDrift,
++      }));
++      return;
++    }
++
++    if (remoteUrl === undefined) {
++      yield* Ref.update(stateRef, (prev) => ({
++        ...prev,
++        setupStatus: "ledger_not_configured" as const,
++        snapshot: null,
++        lastPulledAtMs: null,
++        unpushedCount: 0,
++        lastSyncError: null,
++        maxOfflinePolicyAgeMs: config.maxOfflinePolicyAgeMs,
++        failClosedOnSnapshotDrift: config.failClosedOnSnapshotDrift,
++      }));
++      return;
++    }
++
++    yield* Ref.update(stateRef, (prev) => ({
++      ...prev,
++      setupStatus: "configured" as const,
++      maxOfflinePolicyAgeMs: config.maxOfflinePolicyAgeMs,
++      failClosedOnSnapshotDrift: config.failClosedOnSnapshotDrift,
++    }));
++
++    const hasGitDir = yield* fs
++      .exists(path.join(ledgerDir, ".git"))
++      .pipe(Effect.orElseSucceed(() => false));
++
++    if (!hasGitDir) {
++      yield* fs.makeDirectory(rootDir, { recursive: true }).pipe(Effect.ignore);
++      const nowMs = yield* Clock.currentTimeMillis;
++      const tempCloneDir = path.join(rootDir, `.ledger-clone-${String(nowMs)}`);
++      yield* fs.remove(tempCloneDir, { recursive: true, force: true }).pipe(Effect.ignore);
++
++      const cloneRes = yield* runGit(undefined, [
++        "-c",
++        "core.autocrlf=false",
++        "clone",
++        "--",
++        remoteUrl,
++        tempCloneDir,
++      ]);
++      if (cloneRes.code !== 0) {
++        yield* fs.remove(tempCloneDir, { recursive: true, force: true }).pipe(Effect.ignore);
++        yield* Ref.update(stateRef, (prev) => ({
++          ...prev,
++          lastSyncError: formatGitError(["clone"], cloneRes),
++        }));
++        return;
++      }
++
++      yield* runGit(tempCloneDir, ["config", "core.autocrlf", "false"]);
++      const renameOk = yield* fs.rename(tempCloneDir, ledgerDir).pipe(
++        Effect.as(true),
++        Effect.orElseSucceed(() => false),
++      );
++      if (!renameOk) {
++        yield* fs.remove(tempCloneDir, { recursive: true, force: true }).pipe(Effect.ignore);
++        yield* Ref.update(stateRef, (prev) => ({
++          ...prev,
++          lastSyncError: `Failed to place cloned ledger at ${ledgerDir}`,
++        }));
++        return;
++      }
++
++      const initialHead = yield* headCommitOf(ledgerDir);
++      if (initialHead === null) {
++        const branch = yield* currentBranch;
++        const boot = yield* bootstrapEmptyClone(branch);
++        if (!boot.ok) {
++          const ahead = yield* countUnpushed(branch);
++          const head = yield* headCommitOf(ledgerDir);
++          yield* persistRetryQueue(ahead, head);
++          yield* Ref.update(stateRef, (prev) => ({
++            ...prev,
++            unpushedCount: ahead,
++            lastSyncError: boot.error,
++          }));
++          return;
++        }
++      }
++
++      const loaded = yield* readCommittedSnapshot(ledgerDir);
++      if (!loaded.ok) {
++        yield* Ref.update(stateRef, (prev) => ({
++          ...prev,
++          lastSyncError: loaded.error,
++        }));
++        return;
++      }
++
++      const pulledAtMs = yield* Clock.currentTimeMillis;
++      yield* persistRetryQueue(0, loaded.snapshot.headCommit);
++      yield* Ref.update(stateRef, (prev) => ({
++        ...prev,
++        snapshot: loaded.snapshot,
++        lastPulledAtMs: pulledAtMs,
++        unpushedCount: 0,
++        lastSyncError: null,
++      }));
++      return;
++    }
++
++    if (config.ledgerRemoteUrl !== undefined) {
++      const currentOrigin = yield* existingCloneOrigin;
++      if (currentOrigin !== config.ledgerRemoteUrl) {
++        yield* runGit(ledgerDir, ["remote", "set-url", "origin", config.ledgerRemoteUrl]);
++      }
++    }
++
++    const mergeHead = yield* runGit(ledgerDir, ["rev-parse", "--verify", "-q", "MERGE_HEAD"]);
++    if (mergeHead.code === 0) {
++      yield* runGit(ledgerDir, ["merge", "--abort"]);
++    }
++
++    const statusRes = yield* runGit(ledgerDir, ["status", "--porcelain"]);
++    const isDirty = statusRes.code === 0 && statusRes.stdout.trim().length > 0;
++    const branch = yield* currentBranch;
++
++    const fetchRes = yield* runGit(ledgerDir, ["fetch", "origin"]);
++    if (fetchRes.code !== 0) {
++      const ahead = yield* countUnpushed(branch);
++      const head = yield* headCommitOf(ledgerDir);
++      yield* persistRetryQueue(ahead, head);
++      yield* Ref.update(stateRef, (prev) => ({
++        ...prev,
++        unpushedCount: ahead,
++        lastSyncError: formatGitError(["fetch"], fetchRes),
++      }));
++      return;
++    }
++
++    const localHead = yield* headCommitOf(ledgerDir);
++    const remoteRef = yield* remoteTrackingRef(branch);
++
++    if (localHead === null && remoteRef === null) {
++      const boot = yield* bootstrapEmptyClone(branch);
++      if (!boot.ok) {
++        const ahead = yield* countUnpushed(branch);
++        const head = yield* headCommitOf(ledgerDir);
++        yield* persistRetryQueue(ahead, head);
++        yield* Ref.update(stateRef, (prev) => ({
++          ...prev,
++          unpushedCount: ahead,
++          lastSyncError: boot.error,
++        }));
++        return;
++      }
++    } else if (localHead === null && remoteRef !== null) {
++      const checkoutRes = yield* runGit(ledgerDir, ["checkout", "-B", branch, remoteRef]);
++      if (checkoutRes.code !== 0) {
++        yield* Ref.update(stateRef, (prev) => ({
++          ...prev,
++          lastSyncError: formatGitError(["checkout"], checkoutRes),
++        }));
++        return;
++      }
++    } else if (localHead !== null && remoteRef !== null) {
++      const remoteHeadRes = yield* runGit(ledgerDir, ["rev-parse", "--verify", remoteRef]);
++      const remoteHead = remoteHeadRes.code === 0 ? remoteHeadRes.stdout.trim() : null;
++
++      if (isDirty) {
++        const loaded = yield* readCommittedSnapshot(ledgerDir);
++        const ahead = yield* countUnpushed(branch);
++        const pulledAtMs = yield* Clock.currentTimeMillis;
++        yield* Ref.update(stateRef, (prev) => ({
++          ...prev,
++          ...(loaded.ok ? { snapshot: loaded.snapshot } : {}),
++          ...(localHead === remoteHead ? { lastPulledAtMs: pulledAtMs } : {}),
++          unpushedCount: ahead,
++          lastSyncError:
++            "Uncommitted edits in the ledger working tree are ignored for routing; commit policy edits explicitly.",
++        }));
++        return;
++      }
++
++      if (remoteHead !== null && localHead !== remoteHead) {
++        const localIsAncestor = yield* runGit(ledgerDir, [
++          "merge-base",
++          "--is-ancestor",
++          "HEAD",
++          remoteRef,
++        ]);
++        if (localIsAncestor.code === 0) {
++          const ffRes = yield* runGit(ledgerDir, ["merge", "--ff-only", remoteRef]);
++          if (ffRes.code !== 0) {
++            yield* Ref.update(stateRef, (prev) => ({
++              ...prev,
++              lastSyncError: formatGitError(["merge"], ffRes),
++            }));
++            return;
++          }
++        } else {
++          const remoteIsAncestor = yield* runGit(ledgerDir, [
++            "merge-base",
++            "--is-ancestor",
++            remoteRef,
++            "HEAD",
++          ]);
++          if (remoteIsAncestor.code !== 0) {
++            const mergeOutcome = yield* resolveDivergentMerge(remoteRef);
++            if (!mergeOutcome.ok) {
++              const ahead = yield* countUnpushed(branch);
++              yield* Ref.update(stateRef, (prev) => ({
++                ...prev,
++                unpushedCount: ahead,
++                lastSyncError: mergeOutcome.error,
++              }));
++              return;
++            }
++          }
++        }
++      }
++    } else if (isDirty) {
++      const loaded = yield* readCommittedSnapshot(ledgerDir);
++      const ahead = yield* countUnpushed(branch);
++      yield* Ref.update(stateRef, (prev) => ({
++        ...prev,
++        ...(loaded.ok ? { snapshot: loaded.snapshot } : {}),
++        unpushedCount: ahead,
++        lastSyncError:
++          "Uncommitted edits in the ledger working tree are ignored for routing; commit policy edits explicitly.",
++      }));
++      return;
++    }
++
++    const loaded = yield* readCommittedSnapshot(ledgerDir);
++    if (!loaded.ok) {
++      yield* Ref.update(stateRef, (prev) => ({
++        ...prev,
++        lastSyncError: loaded.error,
++      }));
++      return;
++    }
++
++    const pulledAtMs = yield* Clock.currentTimeMillis;
++    const pushResult = yield* pushIfAhead(branch);
++    if (!pushResult.ok) {
++      yield* Ref.update(stateRef, (prev) => ({
++        ...prev,
++        snapshot: loaded.snapshot,
++        lastPulledAtMs: pulledAtMs,
++        unpushedCount: pushResult.unpushedCount,
++        lastSyncError: pushResult.error,
++      }));
++      return;
++    }
++
++    yield* Ref.update(stateRef, (prev) => ({
++      ...prev,
++      snapshot: loaded.snapshot,
++      lastPulledAtMs: pulledAtMs,
++      unpushedCount: pushResult.unpushedCount,
++      lastSyncError: null,
++    }));
++  });
++
++  const sync = mutex.withPermit(syncUnlocked.pipe(Effect.andThen(buildStatus)));
++
++  const commitRecordUnlocked = Effect.fn("ModelRoutingLedgerService.commitRecordUnlocked")(
++    function* (
++      record: ModelRoutingRecord,
++      commitPrefix: string,
++    ): Effect.fn.Return<
++      { readonly recordPath: string; readonly record: ModelRoutingRecord },
++      ModelRoutingLedgerError
++    > {
++      const recPath = encodeRecordPath(record);
++      const validated = validateRecordAtPath(recPath, record);
++      if (Option.isNone(validated)) {
++        return yield* new ModelRoutingLedgerError({
++          code: "invalid_record",
++          detail: `Record failed strict validation for ${recPath}`,
++        });
++      }
++
++      const statusRes = yield* runGit(ledgerDir, ["status", "--porcelain"]);
++      if (statusRes.code === 0 && statusRes.stdout.trim().length > 0) {
++        return yield* new ModelRoutingLedgerError({
++          code: "dirty_working_tree",
++          detail: "Ledger working tree has uncommitted edits; refusing to commit record.",
++        });
++      }
++
++      let finalRecord = validated.value;
++      const existingShow = yield* runGit(ledgerDir, ["show", `HEAD:${recPath}`]);
++      if (existingShow.code === 0) {
++        const parsed = decodeUnknownJson(existingShow.stdout);
++        if (Option.isSome(parsed)) {
++          const existingValid = validateRecordAtPath(recPath, parsed.value);
++          if (Option.isSome(existingValid)) {
++            finalRecord = resolveRecordConflict(existingValid.value, finalRecord);
++          }
++        }
++      }
++
++      const absPath = path.join(ledgerDir, ...recPath.split("/"));
++      yield* fs.makeDirectory(path.dirname(absPath), { recursive: true }).pipe(
++        Effect.mapError(
++          (cause) =>
++            new ModelRoutingLedgerError({
++              code: "git_error",
++              detail: `Failed to create records directory: ${String(cause)}`,
++            }),
++        ),
++      );
++      yield* fs.writeFileString(absPath, `${canonicalJson(finalRecord)}\n`).pipe(
++        Effect.mapError(
++          (cause) =>
++            new ModelRoutingLedgerError({
++              code: "git_error",
++              detail: `Failed to write record ${recPath}: ${String(cause)}`,
++            }),
++        ),
++      );
++
++      const addRes = yield* runGit(ledgerDir, ["add", "--", recPath]);
++      if (addRes.code !== 0) {
++        return yield* new ModelRoutingLedgerError({
++          code: "git_error",
++          detail: formatGitError(["add"], addRes),
++        });
++      }
++
++      const diffCached = yield* runGit(ledgerDir, ["diff", "--cached", "--quiet"]);
++      if (diffCached.code !== 0) {
++        const commitRes = yield* runGit(ledgerDir, [
++          ...GIT_AUTHOR_ARGS,
++          "commit",
++          "-m",
++          `${commitPrefix} ${recPath}`,
++        ]);
++        if (commitRes.code !== 0) {
++          return yield* new ModelRoutingLedgerError({
++            code: "git_error",
++            detail: formatGitError(["commit"], commitRes),
++          });
++        }
++      }
++
++      const loaded = yield* readCommittedSnapshot(ledgerDir);
++      if (!loaded.ok) {
++        return yield* new ModelRoutingLedgerError({
++          code: "git_error",
++          detail: loaded.error,
++        });
++      }
++
++      const branch = yield* currentBranch;
++      const pushResult = yield* pushIfAhead(branch);
++      yield* Ref.update(stateRef, (prev) => ({
++        ...prev,
++        snapshot: loaded.snapshot,
++        unpushedCount: pushResult.unpushedCount,
++        lastSyncError: pushResult.ok ? null : pushResult.error,
++      }));
++
++      return { recordPath: recPath, record: finalRecord };
++    },
++  );
++
++  const writeRecord = Effect.fn("ModelRoutingLedgerService.writeRecord")(function* (
++    record: ModelRoutingRecord,
++  ): Effect.fn.Return<ModelRoutingWriteRecordResult, ModelRoutingLedgerError> {
++    return yield* mutex.withPermit(
++      Effect.gen(function* () {
++        yield* syncUnlocked;
++        const state = yield* Ref.get(stateRef);
++        if (state.setupStatus === "ledger_not_configured") {
++          return yield* new ModelRoutingLedgerError({
++            code: "ledger_not_configured",
++            detail: "Model routing ledger remote is not configured.",
++          });
++        }
++        if (state.snapshot === null) {
++          return yield* new ModelRoutingLedgerError({
++            code: "policy_unavailable",
++            detail:
++              "Model routing policy is unavailable until the first successful pull or bootstrap.",
++          });
++        }
++        const written = yield* commitRecordUnlocked(record, "Record eval result");
++        return {
++          status: "written" as const,
++          recordPath: written.recordPath,
++          record: written.record,
++        };
++      }),
++    );
++  });
++
++  const skipRecord = Effect.fn("ModelRoutingLedgerService.skipRecord")(function* (
++    record: ModelRoutingRecord,
++  ): Effect.fn.Return<ModelRoutingSkipRecordResult, ModelRoutingLedgerError> {
++    return yield* mutex.withPermit(
++      Effect.gen(function* () {
++        if (record.status !== "skipped") {
++          return yield* new ModelRoutingLedgerError({
++            code: "invalid_record",
++            detail: "skipRecord requires a record with status 'skipped'.",
++          });
++        }
++        const recPath = encodeRecordPath(record);
++        if (Option.isNone(validateRecordAtPath(recPath, record))) {
++          return yield* new ModelRoutingLedgerError({
++            code: "invalid_record",
++            detail: `Skipped record failed strict validation for ${recPath}`,
++          });
++        }
++
++        // Pre-skip fetch and pull first.
++        yield* syncUnlocked;
++        const state = yield* Ref.get(stateRef);
++        if (state.setupStatus === "ledger_not_configured") {
++          return yield* new ModelRoutingLedgerError({
++            code: "ledger_not_configured",
++            detail: "Model routing ledger remote is not configured.",
++          });
++        }
++        if (state.snapshot === null) {
++          return yield* new ModelRoutingLedgerError({
++            code: "policy_unavailable",
++            detail:
++              "Model routing policy is unavailable until the first successful pull or bootstrap.",
++          });
++        }
++
++        const existing = state.snapshot.records[recPath];
++        if (existing !== undefined && existing.status !== "skipped") {
++          return {
++            status: "aborted" as const,
++            reason: "outcome_already_exists" as const,
++            recordPath: recPath,
++            existingStatus: existing.status,
++          };
++        }
++
++        const written = yield* commitRecordUnlocked(record, "Skip eval");
++        return {
++          status: "written" as const,
++          recordPath: written.recordPath,
++          record: written.record,
++        };
++      }),
++    );
++  });
++
++  const start = Effect.gen(function* () {
++    const alreadyStarted = yield* Ref.getAndSet(startedRef, true);
++    if (alreadyStarted) return;
++
++    yield* sync.pipe(Effect.ignore);
++    yield* Deferred.succeed(startupDeferred, undefined).pipe(Effect.ignore);
++
++    const loopReady = yield* Deferred.make<void>();
++    const periodicLoop = Effect.gen(function* () {
++      yield* Deferred.succeed(loopReady, undefined).pipe(Effect.ignore);
++      while (true) {
++        yield* Effect.sleep(Duration.millis(MODEL_ROUTING_SYNC_INTERVAL_MS));
++        const done = yield* Deferred.make<void>();
++        yield* Ref.set(activePeriodicSyncRef, done);
++        yield* sync.pipe(
++          Effect.ignore,
++          Effect.ensuring(
++            Ref.set(activePeriodicSyncRef, null).pipe(
++              Effect.andThen(Deferred.succeed(done, undefined).pipe(Effect.ignore)),
++            ),
++          ),
++        );
++      }
++    });
++
++    yield* Effect.forkIn(periodicLoop, serviceScope);
++    yield* Deferred.await(loopReady);
++    yield* Effect.yieldNow;
++  });
++
++  const awaitIdle = Effect.gen(function* () {
++    yield* Effect.yieldNow;
++    const pending = yield* Ref.get(activePeriodicSyncRef);
++    if (pending !== null) {
++      yield* Deferred.await(pending);
++    }
++    yield* mutex.withPermit(Effect.void);
++  });
++
++  return ModelRoutingLedgerService.of({
++    rootDir,
++    ledgerDir,
++    configPath,
++    start,
++    awaitStartup: Deferred.await(startupDeferred),
++    awaitIdle,
++    sync,
++    getStatus: buildStatus,
++    getActiveSnapshot: Ref.get(stateRef).pipe(Effect.map((state) => state.snapshot)),
++    writeRecord,
++    skipRecord,
++  });
++});
++
++export const layer: Layer.Layer<
++  ModelRoutingLedgerService,
++  never,
++  | FileSystem.FileSystem
++  | Path.Path
++  | ChildProcessSpawner.ChildProcessSpawner
++  | ServerConfig.ServerConfig
++> = Layer.effect(ModelRoutingLedgerService, makeModelRoutingLedgerService);
++
++/** Starts the ledger sync on server startup in the background without blocking HTTP readiness. */
++export const layerStartup: Layer.Layer<never, never, ModelRoutingLedgerService> =
++  Layer.effectDiscard(
++    Effect.gen(function* () {
++      const ledger = yield* ModelRoutingLedgerService;
++      yield* Effect.forkScoped(ledger.start);
++    }),
++  );
+diff --git a/apps/server/src/modelRouting/modelRouting.test.ts b/apps/server/src/modelRouting/modelRouting.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..e32594fd22028878fe3026198424f29616fa06ce
+--- /dev/null
++++ b/apps/server/src/modelRouting/modelRouting.test.ts
+@@ -0,0 +1,838 @@
++import * as NodeServices from "@effect/platform-node/NodeServices";
++import { expect, it } from "@effect/vitest";
++import {
++  DEFAULT_MAX_OFFLINE_POLICY_AGE_MS,
++  MODEL_ROUTING_SCHEMA_VERSION,
++  MODEL_ROUTING_SYNC_INTERVAL_MS,
++  MODEL_ROUTING_UNKNOWN,
++  type ModelRoutingCatalogEntry,
++  type ModelRoutingRecord,
++  type ProviderOptionDescriptor,
++} from "@t3tools/contracts";
++import * as Context from "effect/Context";
++import * as Duration from "effect/Duration";
++import * as Effect from "effect/Effect";
++import * as Exit from "effect/Exit";
++import * as FileSystem from "effect/FileSystem";
++import * as Layer from "effect/Layer";
++import * as Option from "effect/Option";
++import * as Path from "effect/Path";
++import type * as PlatformError from "effect/PlatformError";
++import * as Scope from "effect/Scope";
++import * as Stream from "effect/Stream";
++import * as TestClock from "effect/testing/TestClock";
++import * as ChildProcess from "effect/process/ChildProcess";
++import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
++
++import * as ServerConfig from "../config.ts";
++import { BUNDLED_MODEL_MANIFEST } from "../provider/ModelManifest.ts";
++import {
++  BUILTIN_CANONICAL_CATALOG_ENTRIES,
++  ModelRoutingLedgerService,
++  canonicalJson,
++  computeEvalDigest,
++  computePolicyDigest,
++  computePolicyDigestFromDir,
++  createCanonicalCatalog,
++  encodeRecordPath,
++  encodeRecordPathSegment,
++  formatQualificationKey,
++  layerModelRoutingLedgerService,
++  listHarnessProfiles,
++  lookupHarnessProfile,
++  normalizeOptions,
++  resolveRecordConflict,
++  validateCatalogAdditionsFile,
++  validateEvalsFile,
++  validateOverridesFile,
++  validateRecordAtPath,
++} from "./index.ts";
++
++const webSha256Hex = Effect.fn("modelRoutingTest.webSha256Hex")(function* (
++  data: string | Uint8Array,
++) {
++  const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
++  const copy = new Uint8Array(bytes.byteLength);
++  copy.set(bytes);
++  const digest = yield* Effect.promise(() => globalThis.crypto.subtle.digest("SHA-256", copy));
++  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
++});
++
++const collectStreamText = (
++  stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>,
++): Effect.Effect<string> =>
++  Stream.runCollect(stream).pipe(
++    Effect.map((chunks) => {
++      const decoder = new TextDecoder();
++      let out = "";
++      for (const chunk of chunks) out += decoder.decode(chunk, { stream: true });
++      return out + decoder.decode();
++    }),
++    Effect.catchCause(() => Effect.succeed("")),
++  );
++
++const runGit = Effect.fn("modelRoutingTest.runGit")(function* (
++  cwd: string | undefined,
++  args: ReadonlyArray<string>,
++) {
++  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
++  return yield* Effect.scoped(
++    Effect.gen(function* () {
++      const handle = yield* spawner.spawn(
++        ChildProcess.make("git", [...args], {
++          ...(cwd !== undefined ? { cwd } : {}),
++          env: { GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "" },
++          extendEnv: true,
++          stdin: "ignore",
++          stdout: "pipe",
++          stderr: "pipe",
++        }),
++      );
++      const [stdout, stderr, exitCode] = yield* Effect.all(
++        [collectStreamText(handle.stdout), collectStreamText(handle.stderr), handle.exitCode],
++        { concurrency: "unbounded" },
++      );
++      return { code: Number(exitCode), stdout, stderr };
++    }),
++  );
++});
++
++const GIT_AUTHOR = [
++  "-c",
++  "user.name=Test Peer",
++  "-c",
++  "user.email=peer@t3.local",
++  "-c",
++  "commit.gpgsign=false",
++] as const;
++
++const runGitOk = Effect.fn("modelRoutingTest.runGitOk")(function* (
++  cwd: string | undefined,
++  args: ReadonlyArray<string>,
++) {
++  const res = yield* runGit(cwd, args);
++  expect({ code: res.code, stderr: res.code === 0 ? "" : res.stderr }).toEqual({
++    code: 0,
++    stderr: "",
++  });
++  return res.stdout.trim();
++});
++
++const makeOutcomeRecord = Effect.fn("modelRoutingTest.makeOutcomeRecord")(function* (overrides: {
++  readonly status?: "passed" | "failed";
++  readonly score?: number;
++  readonly sampleCount?: number;
++  readonly servedModelIds?: ReadonlyArray<string>;
++  readonly evaluatedAt?: string;
++  readonly evaluatedOnMachine?: string;
++  readonly evalDigest?: string;
++  readonly options?: Readonly<Record<string, string | boolean>>;
++}): Effect.fn.Return<ModelRoutingRecord> {
++  const options = overrides.options ?? { effort: "high", fastMode: false };
++  const optionsHash = yield* webSha256Hex(canonicalJson(options));
++  return {
++    schemaVersion: MODEL_ROUTING_SCHEMA_VERSION,
++    driverKind: "claudeAgent",
++    harnessProfileVersion: "claudeAgent:v1",
++    canonicalModel: "claude-opus-5-5",
++    family: "anthropic",
++    options,
++    optionsHash,
++    evalId: "coding_eval",
++    evalVersion: 1,
++    evalDigest: overrides.evalDigest ?? "a".repeat(64),
++    status: overrides.status ?? "passed",
++    score: overrides.score ?? 0.92,
++    sampleCount: overrides.sampleCount ?? 4,
++    servedModelIds: [...(overrides.servedModelIds ?? ["claude-opus-5-5-20261101"])],
++    evaluatedAt: overrides.evaluatedAt ?? "2026-11-15T12:00:00.000Z",
++    evaluatedOnMachine: overrides.evaluatedOnMachine ?? "machine-a",
++  };
++});
++
++const makeSkippedRecord = Effect.fn("modelRoutingTest.makeSkippedRecord")(function* (overrides: {
++  readonly evaluatedAt?: string;
++  readonly evaluatedOnMachine?: string;
++  readonly evalDigest?: string;
++  readonly options?: Readonly<Record<string, string | boolean>>;
++}): Effect.fn.Return<ModelRoutingRecord> {
++  const options = overrides.options ?? { effort: "high", fastMode: false };
++  const optionsHash = yield* webSha256Hex(canonicalJson(options));
++  return {
++    schemaVersion: MODEL_ROUTING_SCHEMA_VERSION,
++    driverKind: "claudeAgent",
++    harnessProfileVersion: "claudeAgent:v1",
++    canonicalModel: "claude-opus-5-5",
++    family: "anthropic",
++    options,
++    optionsHash,
++    evalId: "coding_eval",
++    evalVersion: 1,
++    evalDigest: overrides.evalDigest ?? "a".repeat(64),
++    status: "skipped",
++    score: null,
++    sampleCount: 0,
++    servedModelIds: [],
++    evaluatedAt: overrides.evaluatedAt ?? "2026-11-16T12:00:00.000Z",
++    evaluatedOnMachine: overrides.evaluatedOnMachine ?? "machine-z",
++  };
++});
++
++it.effect("resolves built-in and extended catalog, harness profiles, and normalized options", () =>
++  Effect.gen(function* () {
++    const builtin = createCanonicalCatalog();
++    for (const driver of ["claudeAgent", "codex", "antigravity"] as const) {
++      const slugs = new Set([
++        ...(BUNDLED_MODEL_MANIFEST.providers?.[driver]?.models.map((m) => m.slug) ?? []),
++        ...(BUNDLED_MODEL_MANIFEST.currentModels[driver] ?? []),
++      ]);
++      for (const slug of slugs) {
++        const resolved = builtin.resolveProviderModel(driver, slug);
++        expect(resolved.mapped).toBe(true);
++        expect(resolved.family === "" || resolved.family === MODEL_ROUTING_UNKNOWN).toBe(false);
++      }
++    }
++    expect(
++      BUILTIN_CANONICAL_CATALOG_ENTRIES.every(
++        (entry) =>
++          entry.family !== "" &&
++          entry.family !== MODEL_ROUTING_UNKNOWN &&
++          new Set(entry.harnessCapabilities.access).size ===
++            entry.harnessCapabilities.access.length,
++      ),
++    ).toBe(true);
++
++    // Additions extend and win on exact (driverKind, providerModelId); no substring family inference.
++    const additions: ReadonlyArray<ModelRoutingCatalogEntry> = [
++      {
++        driverKind: "claudeAgent",
++        providerModelId: "claude-opus-5-5",
++        canonicalModel: "claude-opus-5-5-override",
++        family: "anthropic-custom",
++        harnessCapabilities: { access: ["read_only"], structuredOutput: false },
++        rawModelIds: ["fixture-opus-raw"],
++        datedSuffixPrefix: "fixture-dated-",
++      },
++      {
++        driverKind: "codex",
++        providerModelId: "fixture-codex-1",
++        canonicalModel: "fixture-codex",
++        family: "openai-custom",
++        harnessCapabilities: { access: ["worktree_write", "read_only"], structuredOutput: true },
++        rawModelIds: ["fixture-codex-raw"],
++      },
++    ];
++    const extended = createCanonicalCatalog(additions);
++    expect(extended.resolveProviderModel("claudeAgent", "claude-opus-5-5")).toEqual({
++      mapped: true,
++      canonicalModel: "claude-opus-5-5-override",
++      family: "anthropic-custom",
++      harnessCapabilities: { access: ["read_only"], structuredOutput: false },
++    });
++    expect(extended.resolveProviderModel("codex", "fixture-codex-1")).toEqual({
++      mapped: true,
++      canonicalModel: "fixture-codex",
++      family: "openai-custom",
++      harnessCapabilities: { access: ["worktree_write", "read_only"], structuredOutput: true },
++    });
++    expect(extended.resolveProviderModel("claudeAgent", "fixture-codex-1")).toEqual({
++      mapped: false,
++      canonicalModel: "unknown",
++      family: "unknown",
++    });
++    expect(extended.resolveServedModel("claude-unmapped-99")).toEqual({
++      mapped: false,
++      canonicalModel: "unknown",
++      family: "unknown",
++    });
++
++    // Dated suffix rule: valid Gregorian dates including leap years vs invalid dates.
++    expect(extended.resolveServedModel("fixture-dated-20240229")).toEqual({
++      mapped: true,
++      canonicalModel: "claude-opus-5-5-override",
++      family: "anthropic-custom",
++    });
++    expect(extended.resolveServedModel("fixture-dated-20000229")).toEqual({
++      mapped: true,
++      canonicalModel: "claude-opus-5-5-override",
++      family: "anthropic-custom",
++    });
++    for (const invalidRaw of [
++      "fixture-dated-",
++      "fixture-dated-20230229",
++      "fixture-dated-19000229",
++      "fixture-dated-20251301",
++      "fixture-dated-20250431",
++      "fixture-dated-2025011",
++      "fixture-dated-202501011",
++      "fixture-dated-20250101x",
++    ]) {
++      expect(extended.resolveServedModel(invalidRaw)).toEqual({
++        mapped: false,
++        canonicalModel: "unknown",
++        family: "unknown",
++      });
++    }
++
++    // Harness profiles registry: exact lookup, evidenceComplete=false, subagent pinning contract.
++    expect(listHarnessProfiles().map((p) => p.harnessProfileVersion)).toEqual([
++      "claudeAgent:v1",
++      "codex:v1",
++      "antigravity:v1",
++    ]);
++    expect(lookupHarnessProfile("claudeAgent:v1")?.evidenceComplete).toBe(false);
++    expect(lookupHarnessProfile("claudeAgent:v1")?.subagentPinningContract.supported).toBe(true);
++    expect(lookupHarnessProfile("codex:v1")?.subagentPinningContract.supported).toBe(false);
++    expect(lookupHarnessProfile("antigravity:v1")?.subagentPinningContract.supported).toBe(false);
++    expect(lookupHarnessProfile("claudeAgent:v2")).toBe(undefined);
++    expect(lookupHarnessProfile(" claudeAgent:v1")).toBe(undefined);
++
++    // Options normalization & SHA-256 optionsHash verified against WebCrypto.
++    const schema: ReadonlyArray<ProviderOptionDescriptor> = [
++      {
++        id: "fastMode",
++        label: "Fast Mode",
++        type: "boolean",
++        currentValue: true,
++      },
++      {
++        id: "effort",
++        label: "Effort",
++        type: "select",
++        options: [
++          { id: "low", label: "Low" },
++          { id: "medium", label: "Medium", isDefault: true },
++          { id: "high", label: "High" },
++        ],
++      },
++    ];
++    const normalized = normalizeOptions(schema, { effort: null, fastMode: false });
++    const expectedJson = '{"effort":"medium","fastMode":false}';
++    const expectedHash = yield* webSha256Hex(expectedJson);
++    expect(normalized).toEqual({
++      normalizedOptions: { effort: "medium", fastMode: false },
++      canonicalJson: expectedJson,
++      optionsHash: expectedHash,
++    });
++    expect(
++      formatQualificationKey({
++        driverKind: "claudeAgent",
++        harnessProfileVersion: "claudeAgent:v1",
++        canonicalModel: "claude-opus-5-5",
++        optionsHash: expectedHash,
++        evalId: "coding_eval",
++        evalVersion: 1,
++        evalDigest: "b".repeat(64),
++      }),
++    ).toBe(
++      `{"canonicalModel":"claude-opus-5-5","driverKind":"claudeAgent","evalDigest":"${"b".repeat(64)}","evalId":"coding_eval","evalVersion":1,"harnessProfileVersion":"claudeAgent:v1","optionsHash":"${expectedHash}"}`,
++    );
++  }),
++);
++
++it.effect("computes evalDigest, injective record paths, strict validation, and policyDigest", () =>
++  Effect.gen(function* () {
++    const fs = yield* FileSystem.FileSystem;
++    const path = yield* Path.Path;
++    const tempBase = yield* fs.makeTempDirectoryScoped({ prefix: "mr-eval-digest-" });
++    const ledgerDir = path.join(tempBase, "ledger");
++    const outsideFile = path.join(tempBase, "secret.txt");
++    yield* fs.makeDirectory(path.join(ledgerDir, "evals"), { recursive: true });
++    yield* fs.writeFileString(path.join(ledgerDir, "evals", "run.mjs"), "console.log(1);\n");
++    yield* fs.writeFileString(path.join(ledgerDir, "evals", "prompt.txt"), "hello\n");
++    yield* fs.writeFileString(outsideFile, "outside\n");
++    yield* fs.symlink(outsideFile, path.join(ledgerDir, "evals", "escape.txt"));
++
++    const digestAB = yield* computeEvalDigest(ledgerDir, {
++      command: ["node", "evals/run.mjs"],
++      inputs: ["evals/run.mjs", "evals/prompt.txt"],
++    });
++    const digestBA = yield* computeEvalDigest(ledgerDir, {
++      command: ["node", "evals/run.mjs"],
++      inputs: ["evals/prompt.txt", "evals/run.mjs"],
++    });
++    const expectedPromptHash = yield* webSha256Hex("hello\n");
++    const expectedRunHash = yield* webSha256Hex("console.log(1);\n");
++    const expectedEvalDigest = yield* webSha256Hex(
++      JSON.stringify({
++        command: ["node", "evals/run.mjs"],
++        inputs: [
++          { path: "evals/prompt.txt", sha256: expectedPromptHash },
++          { path: "evals/run.mjs", sha256: expectedRunHash },
++        ],
++      }),
++    );
++    expect(digestAB).toBe(expectedEvalDigest);
++    expect(digestBA).toBe(expectedEvalDigest);
++
++    // Changing a single CR byte or command argv changes evalDigest.
++    yield* fs.writeFileString(path.join(ledgerDir, "evals", "prompt.txt"), "hello\r\n");
++    const digestCrLf = yield* computeEvalDigest(ledgerDir, {
++      command: ["node", "evals/run.mjs"],
++      inputs: ["evals/run.mjs", "evals/prompt.txt"],
++    });
++    expect(digestCrLf === digestAB).toBe(false);
++    const digestDifferentCmd = yield* computeEvalDigest(ledgerDir, {
++      command: ["node", "evals/run.mjs", "--strict"],
++      inputs: ["evals/run.mjs", "evals/prompt.txt"],
++    });
++    expect(digestDifferentCmd === digestCrLf).toBe(false);
++
++    // Rejects escape paths, symlinks leaving checkout, and missing/directory inputs.
++    for (const badInputs of [
++      ["/etc/passwd"],
++      ["../secret.txt"],
++      ["evals/../evals/run.mjs"],
++      ["evals/escape.txt"],
++      ["evals/missing.txt"],
++      ["evals"],
++    ]) {
++      const exit = yield* Effect.exit(
++        computeEvalDigest(ledgerDir, { command: ["node"], inputs: badInputs }),
++      );
++      expect(Exit.isFailure(exit)).toBe(true);
++    }
++
++    // Record path encoding injectivity: underscore, percent, slash, colon, non-BMP Unicode.
++    expect(encodeRecordPathSegment("a_b%c/d:e")).toBe("a%5fb%25c%2fd%3ae");
++    expect(encodeRecordPathSegment("🚀")).toBe("%f0%9f%9a%80");
++    const pathOne = encodeRecordPath({
++      driverKind: "a_b",
++      harnessProfileVersion: "c:v1",
++      canonicalModel: "m",
++      optionsHash: "0".repeat(64),
++      evalId: "e__1",
++      evalVersion: 2,
++    });
++    const pathTwo = encodeRecordPath({
++      driverKind: "a",
++      harnessProfileVersion: "b__c:v1",
++      canonicalModel: "m",
++      optionsHash: "0".repeat(64),
++      evalId: "e%5f%5f1",
++      evalVersion: 2,
++    });
++    expect(pathOne === pathTwo).toBe(false);
++    expect(pathOne).toBe(`records/a%5fb__c%3av1__m__${"0".repeat(64)}__e%5f%5f1__v2.json`);
++
++    // Strict record & config validation.
++    const validOutcome = yield* makeOutcomeRecord({});
++    const validOutcomePath = encodeRecordPath(validOutcome);
++    expect(Option.isSome(validateRecordAtPath(validOutcomePath, validOutcome))).toBe(true);
++    expect(Option.isNone(validateRecordAtPath(`${validOutcomePath}.bad`, validOutcome))).toBe(true);
++    expect(
++      Option.isNone(
++        validateRecordAtPath(validOutcomePath, {
++          ...validOutcome,
++          evaluatedAt: "2026-02-30T12:00:00.000Z",
++        }),
++      ),
++    ).toBe(true);
++    expect(
++      Option.isNone(
++        validateRecordAtPath(validOutcomePath, {
++          ...validOutcome,
++          servedModelIds: ["b", "a"],
++        }),
++      ),
++    ).toBe(true);
++    const validSkip = yield* makeSkippedRecord({});
++    const validSkipPath = encodeRecordPath(validSkip);
++    expect(Option.isSome(validateRecordAtPath(validSkipPath, validSkip))).toBe(true);
++    expect(Option.isNone(validateRecordAtPath(validSkipPath, { ...validSkip, score: 0 }))).toBe(
++      true,
++    );
++    expect(
++      Option.isSome(
++        validateEvalsFile({
++          defaultOptionTargets: [{ effort: "high" }],
++          evals: [
++            {
++              evalId: "e1",
++              evalVersion: 1,
++              name: "Eval 1",
++              command: ["node", "evals/run.mjs"],
++              inputs: ["evals/run.mjs"],
++              passBar: 0.8,
++              harnessAccess: "read_only",
++              requiresStructuredOutput: false,
++            },
++          ],
++        }),
++      ),
++    ).toBe(true);
++    expect(Option.isNone(validateEvalsFile({ defaultOptionTargets: [], evals: "bad" }))).toBe(true);
++    expect(
++      Option.isNone(
++        validateOverridesFile({
++          bans: [{ canonicalModel: "m", reason: "broken", since: "not-a-date" }],
++        }),
++      ),
++    ).toBe(true);
++
++    // policyDigest canonical invariance and sensitivity.
++    const digest1 = computePolicyDigest({
++      evals: { defaultOptionTargets: [], evals: [] },
++      catalogAdditions: { additions: [] },
++      overrides: { bans: [] },
++      records: { [validOutcomePath]: validOutcome },
++    });
++    const digest2 = computePolicyDigest({
++      evals: { evals: [], defaultOptionTargets: [] },
++      catalogAdditions: { additions: [] },
++      overrides: { bans: [] },
++      records: { [validOutcomePath]: { ...validOutcome } },
++    });
++    const digest3 = computePolicyDigest({
++      evals: { defaultOptionTargets: [], evals: [] },
++      catalogAdditions: { additions: [] },
++      overrides: {
++        bans: [
++          { canonicalModel: "claude-opus-5-5", reason: "ban", since: "2026-11-01T00:00:00.000Z" },
++        ],
++      },
++      records: { [validOutcomePath]: validOutcome },
++    });
++    expect(digest1).toBe(digest2);
++    expect(digest1 === digest3).toBe(false);
++    expect(/^[0-9a-f]{64}$/.test(digest1)).toBe(true);
++    expect(Option.isSome(validateCatalogAdditionsFile({ additions: [] }))).toBe(true);
++
++    // computePolicyDigestFromDir ignores non-policy files and matches computePolicyDigest.
++    const policyDir = path.join(tempBase, "policy-dir");
++    yield* fs.makeDirectory(path.join(policyDir, "records"), { recursive: true });
++    yield* fs.writeFileString(
++      path.join(policyDir, "evals.json"),
++      JSON.stringify({ defaultOptionTargets: [], evals: [] }),
++    );
++    yield* fs.writeFileString(
++      path.join(policyDir, "catalog-additions.json"),
++      JSON.stringify({ additions: [] }),
++    );
++    yield* fs.writeFileString(path.join(policyDir, "overrides.json"), JSON.stringify({ bans: [] }));
++    yield* fs.writeFileString(
++      path.join(policyDir, ...validOutcomePath.split("/")),
++      JSON.stringify(validOutcome),
++    );
++    yield* fs.writeFileString(path.join(policyDir, "README.md"), "ignored\n");
++    expect(yield* computePolicyDigestFromDir(policyDir)).toBe(digest1);
++  }).pipe(Effect.provide(NodeServices.layer)),
++);
++
++it.effect(
++  "resolves record conflicts with total, commutative order across Skip-vs-Pass and tie-breaks",
++  () =>
++    Effect.gen(function* () {
++      const passEarly = yield* makeOutcomeRecord({
++        status: "passed",
++        score: 0.85,
++        evaluatedAt: "2026-11-01T00:00:00.000Z",
++        evaluatedOnMachine: "machine-a",
++      });
++      const skipLate = yield* makeSkippedRecord({
++        evaluatedAt: "2026-11-30T23:59:59.000Z",
++        evaluatedOnMachine: "machine-z",
++      });
++      // Outcome beats skipped in both orders regardless of timestamp.
++      expect(resolveRecordConflict(passEarly, skipLate)).toEqual(passEarly);
++      expect(resolveRecordConflict(skipLate, passEarly)).toEqual(passEarly);
++
++      // Newer evaluatedAt wins; ties go to evaluatedOnMachine, then score, then canonical JSON bytes.
++      const newerTime = yield* makeOutcomeRecord({
++        evaluatedAt: "2026-11-02T00:00:00.000Z",
++        evaluatedOnMachine: "machine-a",
++        score: 0.5,
++      });
++      expect(resolveRecordConflict(passEarly, newerTime)).toEqual(newerTime);
++      expect(resolveRecordConflict(newerTime, passEarly)).toEqual(newerTime);
++
++      const higherMachine = yield* makeOutcomeRecord({
++        evaluatedAt: "2026-11-02T00:00:00.000Z",
++        evaluatedOnMachine: "machine-b",
++        score: 0.1,
++      });
++      expect(resolveRecordConflict(newerTime, higherMachine)).toEqual(higherMachine);
++      expect(resolveRecordConflict(higherMachine, newerTime)).toEqual(higherMachine);
++
++      const higherScore = yield* makeOutcomeRecord({
++        evaluatedAt: "2026-11-02T00:00:00.000Z",
++        evaluatedOnMachine: "machine-b",
++        score: 0.9,
++      });
++      expect(resolveRecordConflict(higherMachine, higherScore)).toEqual(higherScore);
++      expect(resolveRecordConflict(higherScore, higherMachine)).toEqual(higherScore);
++
++      const greaterCanonicalBytes = yield* makeOutcomeRecord({
++        status: "passed",
++        evaluatedAt: "2026-11-02T00:00:00.000Z",
++        evaluatedOnMachine: "machine-b",
++        score: 0.9,
++        sampleCount: 9,
++      });
++      expect(resolveRecordConflict(higherScore, greaterCanonicalBytes)).toEqual(
++        greaterCanonicalBytes,
++      );
++      expect(resolveRecordConflict(greaterCanonicalBytes, higherScore)).toEqual(
++        greaterCanonicalBytes,
++      );
++
++      // Property test: 150 pseudo-random triples verifying commutativity, idempotency, and transitivity.
++      let seed = 0x51a7c3d9;
++      const nextInt = (max: number): number => {
++        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
++        return seed % max;
++      };
++      const pool: Array<ModelRoutingRecord> = [];
++      const statuses = ["passed", "failed", "skipped"] as const;
++      const timestamps = [
++        "2026-11-01T00:00:00.000Z",
++        "2026-11-02T00:00:00.000Z",
++        "2026-11-03T00:00:00.000Z",
++      ] as const;
++      const machines = ["host-a", "host-b", "host-c"] as const;
++      for (let i = 0; i < 40; i += 1) {
++        const status = statuses[nextInt(statuses.length)] ?? "passed";
++        const evaluatedAt = timestamps[nextInt(timestamps.length)] ?? "2026-11-01T00:00:00.000Z";
++        const evaluatedOnMachine = machines[nextInt(machines.length)] ?? "host-a";
++        if (status === "skipped") {
++          pool.push(yield* makeSkippedRecord({ evaluatedAt, evaluatedOnMachine }));
++        } else {
++          const score = Number((nextInt(101) / 100).toFixed(2));
++          const sampleCount = 1 + nextInt(5);
++          pool.push(
++            yield* makeOutcomeRecord({
++              status,
++              score,
++              sampleCount,
++              evaluatedAt,
++              evaluatedOnMachine,
++            }),
++          );
++        }
++      }
++
++      for (let trial = 0; trial < 150; trial += 1) {
++        const a = pool[nextInt(pool.length)];
++        const b = pool[nextInt(pool.length)];
++        const c = pool[nextInt(pool.length)];
++        if (!a || !b || !c) continue;
++        expect(resolveRecordConflict(a, a)).toEqual(a);
++        const ab = resolveRecordConflict(a, b);
++        const ba = resolveRecordConflict(b, a);
++        expect(ab).toEqual(ba);
++        const bc = resolveRecordConflict(b, c);
++        const ac = resolveRecordConflict(a, c);
++        if (ab === a && bc === b) {
++          expect(ac).toEqual(a);
++        }
++      }
++    }),
++);
++
++it.effect(
++  "syncs ledger against local bare git fixtures across bootstrap, conflicts, offline retry, staleness, pre-skip abort, and not-configured",
++  () =>
++    Effect.gen(function* () {
++      const fs = yield* FileSystem.FileSystem;
++      const path = yield* Path.Path;
++      yield* TestClock.setTime(1_794_000_000_000);
++      const sandbox = yield* fs.makeTempDirectoryScoped({ prefix: "mr-ledger-sync-" });
++
++      const startLedger = (homeDir: string) =>
++        Effect.gen(function* () {
++          const scope = yield* Scope.make();
++          const layer = layerModelRoutingLedgerService.pipe(
++            Layer.provide(ServerConfig.layerTest(sandbox, homeDir)),
++          );
++          const ctx = yield* Layer.buildWithScope(layer, scope);
++          const service = Context.get(ctx, ModelRoutingLedgerService);
++          yield* service.start;
++          return { service, close: Scope.close(scope, Exit.void) };
++        });
++
++      // 1. Not configured: inactive, never creates ledger directory, no sync error.
++      const unconfiguredHome = path.join(sandbox, "home-unconfigured");
++      const unconf = yield* startLedger(unconfiguredHome);
++      const unconfStatus = yield* unconf.service.sync;
++      expect({
++        setupStatus: unconfStatus.setupStatus,
++        policyAvailable: unconfStatus.policyAvailable,
++        lastSyncError: unconfStatus.lastSyncError,
++        lastPulledAt: unconfStatus.lastPulledAt,
++        ledgerExists: yield* fs.exists(unconf.service.ledgerDir),
++      }).toEqual({
++        setupStatus: "ledger_not_configured",
++        policyAvailable: false,
++        lastSyncError: null,
++        lastPulledAt: null,
++        ledgerExists: false,
++      });
++      yield* unconf.close;
++
++      // 2. Bootstrap empty bare remote + core.autocrlf=false.
++      const emptyOrigin = path.join(sandbox, "origin-empty.git");
++      yield* fs.makeDirectory(emptyOrigin, { recursive: true });
++      yield* runGitOk(emptyOrigin, ["init", "--bare", "-b", "main"]);
++
++      const homeBoot = path.join(sandbox, "home-boot");
++      const bootRoot = path.join(homeBoot, "userdata", "patches", "model-routing");
++      yield* fs.makeDirectory(bootRoot, { recursive: true });
++      yield* fs.writeFileString(
++        path.join(bootRoot, "config.json"),
++        JSON.stringify({ ledgerRemoteUrl: emptyOrigin, maxOfflinePolicyAgeMs: 1_000 }),
++      );
++
++      const booted = yield* startLedger(homeBoot);
++      const bootStatus = yield* booted.service.getStatus;
++      const originHead = yield* runGitOk(emptyOrigin, ["rev-parse", "refs/heads/main"]);
++      const cloneHead = yield* runGitOk(booted.service.ledgerDir, ["rev-parse", "HEAD"]);
++      const autocrlf = yield* runGitOk(booted.service.ledgerDir, ["config", "core.autocrlf"]);
++      expect({
++        setupStatus: bootStatus.setupStatus,
++        policyAvailable: bootStatus.policyAvailable,
++        unpushedCount: bootStatus.unpushedCount,
++        lastSyncError: bootStatus.lastSyncError,
++        headMatches: cloneHead === originHead,
++        autocrlf,
++        maxOfflinePolicyAgeMs: bootStatus.maxOfflinePolicyAgeMs,
++      }).toEqual({
++        setupStatus: "configured",
++        policyAvailable: true,
++        unpushedCount: 0,
++        lastSyncError: null,
++        headMatches: true,
++        autocrlf: "false",
++        maxOfflinePolicyAgeMs: 1_000,
++      });
++
++      // 3. Divergent Skip-vs-Pass history merge (Pass beats Skip regardless of timestamp).
++      const preReceiveHook = path.join(emptyOrigin, "hooks", "pre-receive");
++      yield* fs.writeFileString(preReceiveHook, "#!/bin/sh\nexit 1\n");
++      yield* fs.chmod(preReceiveHook, 0o755);
++
++      const localSkip = yield* makeSkippedRecord({
++        evaluatedAt: "2026-11-30T00:00:00.000Z",
++        evaluatedOnMachine: "machine-z",
++      });
++      const skipRes = yield* booted.service.skipRecord(localSkip);
++      expect(skipRes.status).toBe("written");
++      expect((yield* booted.service.getStatus).unpushedCount).toBe(1);
++
++      yield* fs.remove(preReceiveHook, { force: true });
++
++      // Peer pushes a Pass record at the exact same record path.
++      const peerDir = path.join(sandbox, "peer");
++      yield* runGitOk(undefined, ["clone", emptyOrigin, peerDir]);
++      const remotePass = yield* makeOutcomeRecord({
++        status: "passed",
++        score: 0.91,
++        evaluatedAt: "2026-11-10T00:00:00.000Z",
++        evaluatedOnMachine: "machine-a",
++      });
++      const recPath = encodeRecordPath(remotePass);
++      yield* fs.makeDirectory(path.join(peerDir, "records"), { recursive: true });
++      yield* fs.writeFileString(
++        path.join(peerDir, ...recPath.split("/")),
++        `${canonicalJson(remotePass)}\n`,
++      );
++      yield* runGitOk(peerDir, ["add", "--", recPath]);
++      yield* runGitOk(peerDir, [...GIT_AUTHOR, "commit", "-m", "Peer pass record"]);
++      yield* runGitOk(peerDir, ["push", "origin", "HEAD:main"]);
++
++      const mergedStatus = yield* booted.service.sync;
++      const mergedSnap = yield* booted.service.getActiveSnapshot;
++      expect({
++        unpushedCount: mergedStatus.unpushedCount,
++        lastSyncError: mergedStatus.lastSyncError,
++        winnerStatus: mergedSnap?.records[recPath]?.status,
++        headMatches:
++          (yield* runGitOk(booted.service.ledgerDir, ["rev-parse", "HEAD"])) ===
++          (yield* runGitOk(emptyOrigin, ["rev-parse", "refs/heads/main"])),
++      }).toEqual({
++        unpushedCount: 0,
++        lastSyncError: null,
++        winnerStatus: "passed",
++        headMatches: true,
++      });
++
++      // 4. Pre-skip abort when outcome already exists at recordPath.
++      const abortRes = yield* booted.service.skipRecord(localSkip);
++      expect(abortRes).toEqual({
++        status: "aborted",
++        reason: "outcome_already_exists",
++        recordPath: recPath,
++        existingStatus: "passed",
++      });
++
++      // 5. Offline retry queue across restart + staleness reported only.
++      const parkedOrigin = path.join(sandbox, "origin-offline.git");
++      yield* fs.rename(emptyOrigin, parkedOrigin);
++
++      const offlinePass = yield* makeOutcomeRecord({
++        status: "passed",
++        score: 0.99,
++        evaluatedAt: "2026-12-01T00:00:00.000Z",
++        evaluatedOnMachine: "machine-a",
++      });
++      yield* booted.service.writeRecord(offlinePass);
++      yield* TestClock.adjust(Duration.millis(1_500));
++      const offlineStatus = yield* booted.service.getStatus;
++      expect({
++        policyAvailable: offlineStatus.policyAvailable,
++        policyStale: offlineStatus.policyStale,
++        unpushedCount: offlineStatus.unpushedCount,
++        hasError: offlineStatus.lastSyncError !== null,
++      }).toEqual({
++        policyAvailable: true,
++        policyStale: true,
++        unpushedCount: 1,
++        hasError: true,
++      });
++      yield* booted.close;
++
++      // Bring origin back and restart service -> retries and clears queue.
++      yield* fs.rename(parkedOrigin, emptyOrigin);
++      const restarted = yield* startLedger(homeBoot);
++      const onlineStatus = yield* restarted.service.getStatus;
++      expect({
++        policyAvailable: onlineStatus.policyAvailable,
++        policyStale: onlineStatus.policyStale,
++        unpushedCount: onlineStatus.unpushedCount,
++        lastSyncError: onlineStatus.lastSyncError,
++        headMatches:
++          (yield* runGitOk(restarted.service.ledgerDir, ["rev-parse", "HEAD"])) ===
++          (yield* runGitOk(emptyOrigin, ["rev-parse", "refs/heads/main"])),
++      }).toEqual({
++        policyAvailable: true,
++        policyStale: false,
++        unpushedCount: 0,
++        lastSyncError: null,
++        headMatches: true,
++      });
++
++      // 6. Periodic 15m pull picks up peer changes without manual sync.
++      yield* runGitOk(peerDir, ["pull", "--ff-only", "origin", "main"]);
++      yield* fs.writeFileString(
++        path.join(peerDir, "overrides.json"),
++        `${canonicalJson({
++          bans: [
++            {
++              canonicalModel: "claude-opus-5-5",
++              reason: "periodic-test",
++              since: "2026-12-01T00:00:00.000Z",
++            },
++          ],
++        })}\n`,
++      );
++      yield* runGitOk(peerDir, ["add", "--", "overrides.json"]);
++      yield* runGitOk(peerDir, [...GIT_AUTHOR, "commit", "-m", "Add ban"]);
++      yield* runGitOk(peerDir, ["push", "origin", "HEAD:main"]);
++
++      yield* TestClock.adjust(Duration.millis(MODEL_ROUTING_SYNC_INTERVAL_MS));
++      yield* restarted.service.awaitIdle;
++      const periodicSnap = yield* restarted.service.getActiveSnapshot;
++      expect(periodicSnap?.overrides.bans.length).toBe(1);
++      expect(DEFAULT_MAX_OFFLINE_POLICY_AGE_MS).toBe(86_400_000);
++      yield* restarted.close;
++    }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, TestClock.layer()))),
++);
+diff --git a/apps/server/src/modelRouting/options.ts b/apps/server/src/modelRouting/options.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d9dc13a9625a5dfbd0ebdccb91abdfb6d1e514c2
+--- /dev/null
++++ b/apps/server/src/modelRouting/options.ts
+@@ -0,0 +1,109 @@
++import type {
++  ModelRoutingOptionValue,
++  ModelRoutingOptions,
++  ProviderOptionDescriptor,
++  ProviderOptionSelection,
++  Sha256Hex,
++} from "@t3tools/contracts";
++import { canonicalJson, compareCodeUnits, sha256Hex } from "./canonicalJson.ts";
++
++export interface NormalizedOptionsResult {
++  readonly normalizedOptions: ModelRoutingOptions;
++  readonly canonicalJson: string;
++  readonly optionsHash: Sha256Hex;
++}
++
++export interface QualificationKeyInput {
++  readonly driverKind: string;
++  readonly harnessProfileVersion: string;
++  readonly canonicalModel: string;
++  readonly optionsHash: Sha256Hex;
++  readonly evalId: string;
++  readonly evalVersion: number;
++  readonly evalDigest: Sha256Hex;
++}
++
++function defaultValueForDescriptor(
++  descriptor: ProviderOptionDescriptor,
++): ModelRoutingOptionValue | undefined {
++  if (descriptor.type === "boolean") {
++    return descriptor.currentValue ?? false;
++  }
++  if (descriptor.currentValue !== undefined) {
++    return descriptor.currentValue;
++  }
++  const explicitDefault = descriptor.options.find((choice) => choice.isDefault);
++  if (explicitDefault !== undefined) {
++    return explicitDefault.id;
++  }
++  return descriptor.options[0]?.id;
++}
++
++function suppliedToMap(
++  supplied:
++    | Readonly<Record<string, ModelRoutingOptionValue | null | undefined>>
++    | ReadonlyArray<ProviderOptionSelection>
++    | undefined,
++): ReadonlyMap<string, ModelRoutingOptionValue> {
++  const map = new Map<string, ModelRoutingOptionValue>();
++  if (!supplied) return map;
++  if (Array.isArray(supplied)) {
++    for (const entry of supplied) {
++      map.set(entry.id, entry.value);
++    }
++    return map;
++  }
++  for (const [key, value] of Object.entries(supplied)) {
++    if (value === null || value === undefined) continue;
++    map.set(key, value);
++  }
++  return map;
++}
++
++export function normalizeOptions(
++  descriptors: ReadonlyArray<ProviderOptionDescriptor>,
++  supplied?:
++    | Readonly<Record<string, ModelRoutingOptionValue | null | undefined>>
++    | ReadonlyArray<ProviderOptionSelection>,
++): NormalizedOptionsResult {
++  const suppliedMap = suppliedToMap(supplied);
++  const pairs: Array<readonly [string, ModelRoutingOptionValue]> = [];
++
++  for (const descriptor of descriptors) {
++    const provided = suppliedMap.get(descriptor.id);
++    if (provided !== undefined) {
++      pairs.push([descriptor.id, provided]);
++      continue;
++    }
++    const fallback = defaultValueForDescriptor(descriptor);
++    if (fallback !== undefined) {
++      pairs.push([descriptor.id, fallback]);
++    }
++  }
++
++  pairs.sort(([left], [right]) => compareCodeUnits(left, right));
++
++  const normalizedOptions: Record<string, ModelRoutingOptionValue> = {};
++  for (const [key, value] of pairs) {
++    normalizedOptions[key] = value;
++  }
++  const canonical = canonicalJson(normalizedOptions);
++  const optionsHash = sha256Hex(canonical);
++  return {
++    normalizedOptions,
++    canonicalJson: canonical,
++    optionsHash,
++  };
++}
++
++export function formatQualificationKey(key: QualificationKeyInput): string {
++  return canonicalJson({
++    canonicalModel: key.canonicalModel,
++    driverKind: key.driverKind,
++    evalDigest: key.evalDigest,
++    evalId: key.evalId,
++    evalVersion: key.evalVersion,
++    harnessProfileVersion: key.harnessProfileVersion,
++    optionsHash: key.optionsHash,
++  });
++}
+diff --git a/apps/server/src/modelRouting/policyDigest.ts b/apps/server/src/modelRouting/policyDigest.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..cfd6a8a704bae3633be82f68b47c5cf08e32cff8
+--- /dev/null
++++ b/apps/server/src/modelRouting/policyDigest.ts
+@@ -0,0 +1,121 @@
++import type {
++  ModelRoutingCatalogAdditionsFile,
++  ModelRoutingEvalsFile,
++  ModelRoutingOverridesFile,
++  ModelRoutingRecord,
++  Sha256Hex,
++} from "@t3tools/contracts";
++import * as Effect from "effect/Effect";
++import * as FileSystem from "effect/FileSystem";
++import * as Option from "effect/Option";
++import * as Path from "effect/Path";
++import * as Schema from "effect/Schema";
++import { canonicalJson, sha256Hex } from "./canonicalJson.ts";
++import {
++  ModelRoutingValidationError,
++  validateCatalogAdditionsFile,
++  validateEvalsFile,
++  validateOverridesFile,
++} from "./evals.ts";
++import { validateRecordAtPath } from "./records.ts";
++
++export interface PolicyDigestInput {
++  readonly evals: ModelRoutingEvalsFile;
++  readonly catalogAdditions: ModelRoutingCatalogAdditionsFile;
++  readonly overrides: ModelRoutingOverridesFile;
++  readonly records: Readonly<Record<string, ModelRoutingRecord>>;
++}
++
++export function computePolicyDigest(input: PolicyDigestInput): Sha256Hex {
++  return sha256Hex(
++    canonicalJson({
++      catalogAdditions: input.catalogAdditions,
++      evals: input.evals,
++      overrides: input.overrides,
++      records: input.records,
++    }),
++  );
++}
++
++const decodeUnknownJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
++
++export const computePolicyDigestFromDir = Effect.fn("modelRouting.computePolicyDigestFromDir")(
++  function* (ledgerDir: string) {
++    const fs = yield* FileSystem.FileSystem;
++    const path = yield* Path.Path;
++
++    const readJson = Effect.fn("modelRouting.computePolicyDigestFromDir.readJson")(function* (
++      relPath: string,
++    ) {
++      const fullPath = path.join(ledgerDir, ...relPath.split("/"));
++      const raw = yield* fs.readFileString(fullPath).pipe(
++        Effect.mapError(
++          () =>
++            new ModelRoutingValidationError({
++              subject: relPath,
++              detail: `Could not read ${relPath}`,
++            }),
++        ),
++      );
++      const parsed = decodeUnknownJson(raw);
++      if (Option.isNone(parsed)) {
++        return yield* new ModelRoutingValidationError({
++          subject: relPath,
++          detail: `Invalid JSON in ${relPath}`,
++        });
++      }
++      return parsed.value;
++    });
++
++    const evals = validateEvalsFile(yield* readJson("evals.json"));
++    if (Option.isNone(evals)) {
++      return yield* new ModelRoutingValidationError({
++        subject: "evals.json",
++        detail: "Invalid evals.json",
++      });
++    }
++
++    const catalogAdditions = validateCatalogAdditionsFile(
++      yield* readJson("catalog-additions.json"),
++    );
++    if (Option.isNone(catalogAdditions)) {
++      return yield* new ModelRoutingValidationError({
++        subject: "catalog-additions.json",
++        detail: "Invalid catalog-additions.json",
++      });
++    }
++
++    const overrides = validateOverridesFile(yield* readJson("overrides.json"));
++    if (Option.isNone(overrides)) {
++      return yield* new ModelRoutingValidationError({
++        subject: "overrides.json",
++        detail: "Invalid overrides.json",
++      });
++    }
++
++    const records: Record<string, ModelRoutingRecord> = {};
++    const recordsDir = path.join(ledgerDir, "records");
++    if (yield* fs.exists(recordsDir).pipe(Effect.orElseSucceed(() => false))) {
++      const entries = yield* fs.readDirectory(recordsDir).pipe(Effect.orElseSucceed(() => []));
++      for (const name of entries) {
++        if (!name.endsWith(".json")) continue;
++        const recPath = `records/${name}`;
++        const validated = validateRecordAtPath(recPath, yield* readJson(recPath));
++        if (Option.isNone(validated)) {
++          return yield* new ModelRoutingValidationError({
++            subject: recPath,
++            detail: `Invalid record at ${recPath}`,
++          });
++        }
++        records[recPath] = validated.value;
++      }
++    }
++
++    return computePolicyDigest({
++      evals: evals.value,
++      catalogAdditions: catalogAdditions.value,
++      overrides: overrides.value,
++      records,
++    });
++  },
++);
+diff --git a/apps/server/src/modelRouting/records.ts b/apps/server/src/modelRouting/records.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c1f56becd44610ca5fc8e01f427431812e6f0617
+--- /dev/null
++++ b/apps/server/src/modelRouting/records.ts
+@@ -0,0 +1,165 @@
++import { ModelRoutingRecord, isPlainObject, type Sha256Hex } from "@t3tools/contracts";
++import * as Option from "effect/Option";
++import * as Schema from "effect/Schema";
++import {
++  canonicalJson,
++  compareCodeUnits,
++  compareUtf8Bytes,
++  sha256Hex,
++  utf8Bytes,
++} from "./canonicalJson.ts";
++
++export interface RecordPathFields {
++  readonly driverKind: string;
++  readonly harnessProfileVersion: string;
++  readonly canonicalModel: string;
++  readonly optionsHash: Sha256Hex;
++  readonly evalId: string;
++  readonly evalVersion: number;
++}
++
++function isUnencodedRecordPathByte(byte: number): boolean {
++  return (
++    (byte >= 0x41 && byte <= 0x5a) || // A-Z
++    (byte >= 0x61 && byte <= 0x7a) || // a-z
++    (byte >= 0x30 && byte <= 0x39) || // 0-9
++    byte === 0x2e || // .
++    byte === 0x2d // -
++  );
++}
++
++export function encodeRecordPathSegment(segment: string): string {
++  const bytes = utf8Bytes(segment);
++  let out = "";
++  for (const byte of bytes) {
++    if (isUnencodedRecordPathByte(byte)) {
++      out += String.fromCharCode(byte);
++    } else {
++      out += `%${byte.toString(16).padStart(2, "0")}`;
++    }
++  }
++  return out;
++}
++
++export function encodeRecordPath(fields: RecordPathFields): string {
++  return (
++    `records/${encodeRecordPathSegment(fields.driverKind)}` +
++    `__${encodeRecordPathSegment(fields.harnessProfileVersion)}` +
++    `__${encodeRecordPathSegment(fields.canonicalModel)}` +
++    `__${fields.optionsHash}` +
++    `__${encodeRecordPathSegment(fields.evalId)}` +
++    `__v${String(fields.evalVersion)}.json`
++  );
++}
++
++const decodeRecordOption = Schema.decodeUnknownOption(ModelRoutingRecord);
++
++const REQUIRED_RECORD_KEYS: ReadonlySet<string> = new Set([
++  "schemaVersion",
++  "driverKind",
++  "harnessProfileVersion",
++  "canonicalModel",
++  "family",
++  "options",
++  "optionsHash",
++  "evalId",
++  "evalVersion",
++  "evalDigest",
++  "status",
++  "score",
++  "sampleCount",
++  "servedModelIds",
++  "evaluatedAt",
++  "evaluatedOnMachine",
++]);
++
++export function validateRecordAtPath(
++  recordPath: string,
++  rawRecord: unknown,
++): Option.Option<ModelRoutingRecord> {
++  if (!isPlainObject(rawRecord)) return Option.none();
++  const keys = Object.keys(rawRecord);
++  if (keys.length !== REQUIRED_RECORD_KEYS.size) return Option.none();
++  for (const key of keys) {
++    if (!REQUIRED_RECORD_KEYS.has(key)) return Option.none();
++  }
++  if (!isPlainObject(rawRecord.options)) return Option.none();
++
++  const decoded = decodeRecordOption(rawRecord, { onExcessProperty: "error" });
++  if (Option.isNone(decoded)) return Option.none();
++
++  const record = decoded.value;
++  const computedOptionsHash = sha256Hex(canonicalJson(record.options));
++  if (record.optionsHash !== computedOptionsHash) {
++    return Option.none();
++  }
++  const expectedPath = encodeRecordPath(record);
++  if (recordPath !== expectedPath) {
++    return Option.none();
++  }
++  return decoded;
++}
++
++const UTC_ISO_CAPTURE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?Z$/;
++
++function parseUtcInstantTuple(
++  iso: string,
++): readonly [number, number, number, number, number, number, number] {
++  const match = UTC_ISO_CAPTURE.exec(iso);
++  if (!match) {
++    return [0, 0, 0, 0, 0, 0, 0];
++  }
++  const frac = (match[7] ?? "").padEnd(9, "0");
++  return [
++    Number(match[1]),
++    Number(match[2]),
++    Number(match[3]),
++    Number(match[4]),
++    Number(match[5]),
++    Number(match[6]),
++    Number(frac),
++  ];
++}
++
++function compareUtcInstants(leftIso: string, rightIso: string): number {
++  const left = parseUtcInstantTuple(leftIso);
++  const right = parseUtcInstantTuple(rightIso);
++  for (let i = 0; i < left.length; i += 1) {
++    const lv = left[i] ?? 0;
++    const rv = right[i] ?? 0;
++    if (lv !== rv) return lv < rv ? -1 : 1;
++  }
++  return 0;
++}
++
++export function resolveRecordConflict(
++  left: ModelRoutingRecord,
++  right: ModelRoutingRecord,
++): ModelRoutingRecord {
++  const leftIsOutcome = left.status !== "skipped";
++  const rightIsOutcome = right.status !== "skipped";
++  if (leftIsOutcome !== rightIsOutcome) {
++    return leftIsOutcome ? left : right;
++  }
++
++  const timeOrder = compareUtcInstants(left.evaluatedAt, right.evaluatedAt);
++  if (timeOrder !== 0) {
++    return timeOrder > 0 ? left : right;
++  }
++
++  const machineOrder = compareCodeUnits(left.evaluatedOnMachine, right.evaluatedOnMachine);
++  if (machineOrder !== 0) {
++    return machineOrder > 0 ? left : right;
++  }
++
++  if (left.score !== right.score) {
++    const leftScore = left.score ?? -1;
++    const rightScore = right.score ?? -1;
++    if (leftScore !== rightScore) {
++      return leftScore > rightScore ? left : right;
++    }
++  }
++
++  const bytesOrder = compareUtf8Bytes(canonicalJson(left), canonicalJson(right));
++  return bytesOrder >= 0 ? left : right;
++}
+diff --git a/apps/server/src/server.ts b/apps/server/src/server.ts
+index 624e0db7d9c0bb04ceadf67336f1eabdd75ac406..de13b647c70d33b6d38656dfeb1d8335439aa3e8 100644
+--- a/apps/server/src/server.ts
++++ b/apps/server/src/server.ts
+@@ -129,6 +129,7 @@ import { hasCloudPublicConfig } from "./cloud/publicConfig.ts";
+ import * as ServerSettings from "./serverSettings.ts";
+ import * as ManagedLimits from "./policy/managedLimits.ts";
+ import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
++import * as ModelRoutingLedger from "./modelRouting/ledgerService.ts";
+ import * as ProjectEnrichmentService from "./project/ProjectEnrichmentService.ts";
+ import * as NativeAppIconResolver from "./assets/NativeAppIconResolver.ts";
+ import * as AntigravityInstallation from "./provider/AntigravityInstallation.ts";
+@@ -1426,6 +1427,7 @@ const layerMakeServer = Layer.unwrap(
+       layerTailscaleServe,
+       layerCloudDesiredLinkReconcile,
+       HeapSnapshot.layer,
++      ModelRoutingLedger.layerStartup.pipe(Layer.provide(ModelRoutingLedger.layer)),
+     );
+ 
+     return layerServerApplication.pipe(
+diff --git a/packages/contracts/src/index.ts b/packages/contracts/src/index.ts
+index b96b6ed8d164e651fc41fa4447414c936ba221d0..0361c80eb36be7c9a9a81c4f67fe161804f770e3 100644
+--- a/packages/contracts/src/index.ts
++++ b/packages/contracts/src/index.ts
+@@ -25,6 +25,7 @@ export * from "./modelSelection.ts";
+ export * from "./chatAttachment.ts";
+ export * from "./checkpointDiff.ts";
+ export * from "./model.ts";
++export * from "./modelRouting.ts";
+ export * from "./keybindings.ts";
+ export * from "./server.ts";
+ export * from "./settings.ts";
+diff --git a/packages/contracts/src/modelRouting.ts b/packages/contracts/src/modelRouting.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..7c2a7286adfdc4b5683f73972790f4eb3da59c49
+--- /dev/null
++++ b/packages/contracts/src/modelRouting.ts
+@@ -0,0 +1,361 @@
++import * as Schema from "effect/Schema";
++import { NonNegativeInt, PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
++
++export const MODEL_ROUTING_SCHEMA_VERSION = 1 as const;
++export const DEFAULT_MAX_OFFLINE_POLICY_AGE_MS = 24 * 60 * 60 * 1000;
++export const MODEL_ROUTING_SYNC_INTERVAL_MS = 15 * 60 * 1000;
++export const MODEL_ROUTING_UNKNOWN = "unknown" as const;
++
++export const ModelRoutingAccessMode = Schema.Literals(["read_only", "worktree_write"]);
++export type ModelRoutingAccessMode = typeof ModelRoutingAccessMode.Type;
++
++const hasUniqueStrings = (values: ReadonlyArray<string>): boolean =>
++  new Set(values).size === values.length;
++
++export const ModelRoutingHarnessCapabilities = Schema.Struct({
++  access: Schema.Array(ModelRoutingAccessMode).check(
++    Schema.makeFilter(hasUniqueStrings, {
++      expected: "a duplicate-free list of access modes",
++    }),
++  ),
++  structuredOutput: Schema.Boolean,
++});
++export type ModelRoutingHarnessCapabilities = typeof ModelRoutingHarnessCapabilities.Type;
++
++export const ModelRoutingCatalogEntry = Schema.Struct({
++  driverKind: TrimmedNonEmptyString,
++  providerModelId: TrimmedNonEmptyString,
++  canonicalModel: TrimmedNonEmptyString,
++  family: TrimmedNonEmptyString,
++  harnessCapabilities: ModelRoutingHarnessCapabilities,
++  rawModelIds: Schema.optionalKey(Schema.Array(TrimmedNonEmptyString)),
++  datedSuffixPrefix: Schema.optionalKey(TrimmedNonEmptyString),
++});
++export type ModelRoutingCatalogEntry = typeof ModelRoutingCatalogEntry.Type;
++
++export const ModelRoutingCatalogAdditionsFile = Schema.Struct({
++  additions: Schema.Array(ModelRoutingCatalogEntry),
++});
++export type ModelRoutingCatalogAdditionsFile = typeof ModelRoutingCatalogAdditionsFile.Type;
++
++export const ModelRoutingResolvedProviderModel = Schema.Union([
++  Schema.Struct({
++    mapped: Schema.Literal(true),
++    canonicalModel: TrimmedNonEmptyString,
++    family: TrimmedNonEmptyString,
++    harnessCapabilities: ModelRoutingHarnessCapabilities,
++  }),
++  Schema.Struct({
++    mapped: Schema.Literal(false),
++    canonicalModel: Schema.Literal(MODEL_ROUTING_UNKNOWN),
++    family: Schema.Literal(MODEL_ROUTING_UNKNOWN),
++  }),
++]);
++export type ModelRoutingResolvedProviderModel = typeof ModelRoutingResolvedProviderModel.Type;
++
++export const ModelRoutingResolvedServedModel = Schema.Struct({
++  mapped: Schema.Boolean,
++  canonicalModel: Schema.String,
++  family: Schema.String,
++});
++export type ModelRoutingResolvedServedModel = typeof ModelRoutingResolvedServedModel.Type;
++
++export const ModelRoutingHarnessProfileVersion = Schema.Literals([
++  "claudeAgent:v1",
++  "codex:v1",
++  "antigravity:v1",
++]);
++export type ModelRoutingHarnessProfileVersion = typeof ModelRoutingHarnessProfileVersion.Type;
++
++export const ModelRoutingSubagentPinningContract = Schema.Struct({
++  supported: Schema.Boolean,
++  rule: TrimmedNonEmptyString,
++});
++export type ModelRoutingSubagentPinningContract = typeof ModelRoutingSubagentPinningContract.Type;
++
++export const ModelRoutingStructuredOutputContract = Schema.Struct({
++  supported: Schema.Boolean,
++  mechanism: TrimmedNonEmptyString,
++});
++export type ModelRoutingStructuredOutputContract = typeof ModelRoutingStructuredOutputContract.Type;
++
++export const ModelRoutingHarnessProfile = Schema.Struct({
++  harnessProfileVersion: ModelRoutingHarnessProfileVersion,
++  driverKind: TrimmedNonEmptyString,
++  toolset: Schema.Array(TrimmedNonEmptyString),
++  structuredOutputContract: ModelRoutingStructuredOutputContract,
++  subagentPinningContract: ModelRoutingSubagentPinningContract,
++  auxiliaryAllowlist: Schema.Array(TrimmedNonEmptyString),
++  evidenceComplete: Schema.Boolean,
++});
++export type ModelRoutingHarnessProfile = typeof ModelRoutingHarnessProfile.Type;
++
++export const ModelRoutingOptionValue = Schema.Union([Schema.String, Schema.Boolean]);
++export type ModelRoutingOptionValue = typeof ModelRoutingOptionValue.Type;
++
++export const ModelRoutingOptions = Schema.Record(Schema.String, ModelRoutingOptionValue);
++export type ModelRoutingOptions = typeof ModelRoutingOptions.Type;
++
++const SHA256_HEX_PATTERN = /^[0-9a-f]{64}$/;
++
++export const Sha256Hex = Schema.String.check(
++  Schema.isPattern(SHA256_HEX_PATTERN, {
++    expected: "a 64-character lowercase hexadecimal SHA-256 digest",
++  }),
++);
++export type Sha256Hex = typeof Sha256Hex.Type;
++
++export function isValidGregorianDate(year: number, month: number, day: number): boolean {
++  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) {
++    return false;
++  }
++  if (month < 1 || month > 12 || day < 1) {
++    return false;
++  }
++  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
++  let maxDay = 31;
++  if (month === 4 || month === 6 || month === 9 || month === 11) {
++    maxDay = 30;
++  } else if (month === 2) {
++    maxDay = isLeap ? 29 : 28;
++  }
++  return day <= maxDay;
++}
++
++const UTC_ISO_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?Z$/;
++const OFFSET_ISO_PATTERN =
++  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|([+-])(\d{2}):(\d{2}))$/;
++
++function isValidUtcIsoDateTime(value: string): boolean {
++  const match = UTC_ISO_PATTERN.exec(value);
++  if (!match) return false;
++  const year = Number(match[1]);
++  const month = Number(match[2]);
++  const day = Number(match[3]);
++  const hour = Number(match[4]);
++  const minute = Number(match[5]);
++  const second = Number(match[6]);
++  return (
++    isValidGregorianDate(year, month, day) &&
++    hour >= 0 &&
++    hour <= 23 &&
++    minute >= 0 &&
++    minute <= 59 &&
++    second >= 0 &&
++    second <= 59
++  );
++}
++
++function isValidIsoDateTime(value: string): boolean {
++  const match = OFFSET_ISO_PATTERN.exec(value);
++  if (!match) return false;
++  const year = Number(match[1]);
++  const month = Number(match[2]);
++  const day = Number(match[3]);
++  const hour = Number(match[4]);
++  const minute = Number(match[5]);
++  const second = Number(match[6]);
++  if (
++    !isValidGregorianDate(year, month, day) ||
++    hour < 0 ||
++    hour > 23 ||
++    minute < 0 ||
++    minute > 59 ||
++    second < 0 ||
++    second > 59
++  ) {
++    return false;
++  }
++  if (match[8] === "Z") return true;
++  const tzHour = Number(match[10]);
++  const tzMinute = Number(match[11]);
++  return tzHour >= 0 && tzHour <= 23 && tzMinute >= 0 && tzMinute <= 59;
++}
++
++export const StrictUtcIsoDateTime = Schema.String.check(
++  Schema.makeFilter(isValidUtcIsoDateTime, {
++    expected: "a valid UTC ISO-8601 date-time string",
++  }),
++);
++export type StrictUtcIsoDateTime = typeof StrictUtcIsoDateTime.Type;
++
++export const StrictIsoDateTime = Schema.String.check(
++  Schema.makeFilter(isValidIsoDateTime, {
++    expected: "a valid ISO-8601 date-time string",
++  }),
++);
++export type StrictIsoDateTime = typeof StrictIsoDateTime.Type;
++
++export function isPlainObject(value: unknown): value is Record<string, unknown> {
++  return typeof value === "object" && value !== null && !Array.isArray(value);
++}
++
++const PlainJsonObject = Schema.Record(Schema.String, Schema.Unknown).check(
++  Schema.makeFilter((value) => isPlainObject(value), {
++    expected: "a plain JSON object",
++  }),
++);
++
++export function isSafeLedgerRelativePath(value: string): boolean {
++  if (value.length === 0) return false;
++  if (
++    value.startsWith("/") ||
++    value.startsWith("\\") ||
++    value.includes("\\") ||
++    value.includes("\0")
++  ) {
++    return false;
++  }
++  if (/^[A-Za-z]:/.test(value)) return false;
++  const segments = value.split("/");
++  for (const segment of segments) {
++    if (segment.length === 0 || segment === "." || segment === "..") {
++      return false;
++    }
++  }
++  return true;
++}
++
++const SafeLedgerRelativePath = Schema.String.check(
++  Schema.makeFilter(isSafeLedgerRelativePath, {
++    expected: "a ledger-relative path without '..' or leading slash",
++  }),
++);
++
++const NonEmptyString = Schema.String.check(Schema.isMinLength(1));
++
++export const ModelRoutingGraderConfig = Schema.Struct({
++  driverKind: NonEmptyString,
++  canonicalModel: NonEmptyString,
++  options: PlainJsonObject,
++});
++export type ModelRoutingGraderConfig = typeof ModelRoutingGraderConfig.Type;
++
++const PassBar = Schema.Finite.check(
++  Schema.isGreaterThanOrEqualTo(0),
++  Schema.isLessThanOrEqualTo(1),
++);
++
++export const ModelRoutingEvalDefinition = Schema.Struct({
++  evalId: NonEmptyString,
++  evalVersion: PositiveInt,
++  name: NonEmptyString,
++  command: Schema.Array(NonEmptyString).check(Schema.isMinLength(1)),
++  inputs: Schema.Array(SafeLedgerRelativePath).check(Schema.isMinLength(1)),
++  passBar: PassBar,
++  harnessAccess: ModelRoutingAccessMode,
++  requiresStructuredOutput: Schema.Boolean,
++  timeoutMs: Schema.optionalKey(PositiveInt),
++  grader: Schema.optionalKey(ModelRoutingGraderConfig),
++});
++export type ModelRoutingEvalDefinition = typeof ModelRoutingEvalDefinition.Type;
++
++export const ModelRoutingEvalsFile = Schema.Struct({
++  defaultOptionTargets: Schema.Array(PlainJsonObject),
++  evals: Schema.Array(ModelRoutingEvalDefinition).check(
++    Schema.makeFilter((evals) => hasUniqueStrings(evals.map((entry) => entry.evalId)), {
++      expected: "unique evalId values across eval definitions",
++    }),
++  ),
++});
++export type ModelRoutingEvalsFile = typeof ModelRoutingEvalsFile.Type;
++
++export const ModelRoutingBan = Schema.Struct({
++  driverKind: Schema.optionalKey(Schema.String),
++  canonicalModel: NonEmptyString,
++  reason: Schema.String,
++  since: StrictIsoDateTime,
++});
++export type ModelRoutingBan = typeof ModelRoutingBan.Type;
++
++export const ModelRoutingOverridesFile = Schema.Struct({
++  bans: Schema.Array(ModelRoutingBan),
++});
++export type ModelRoutingOverridesFile = typeof ModelRoutingOverridesFile.Type;
++
++export const ModelRoutingRecordStatus = Schema.Literals(["passed", "failed", "skipped"]);
++export type ModelRoutingRecordStatus = typeof ModelRoutingRecordStatus.Type;
++
++function isStrictlySortedUnique(values: ReadonlyArray<string>): boolean {
++  for (let i = 1; i < values.length; i += 1) {
++    const prev = values[i - 1];
++    const curr = values[i];
++    if (prev === undefined || curr === undefined || !(prev < curr)) {
++      return false;
++    }
++  }
++  return true;
++}
++
++const ModelRoutingRecordRaw = Schema.Struct({
++  schemaVersion: Schema.Literal(MODEL_ROUTING_SCHEMA_VERSION),
++  driverKind: NonEmptyString,
++  harnessProfileVersion: NonEmptyString,
++  canonicalModel: NonEmptyString,
++  family: NonEmptyString,
++  options: ModelRoutingOptions,
++  optionsHash: Sha256Hex,
++  evalId: NonEmptyString,
++  evalVersion: PositiveInt,
++  evalDigest: Sha256Hex,
++  status: ModelRoutingRecordStatus,
++  score: Schema.NullOr(PassBar),
++  sampleCount: NonNegativeInt,
++  servedModelIds: Schema.Array(NonEmptyString),
++  evaluatedAt: StrictUtcIsoDateTime,
++  evaluatedOnMachine: NonEmptyString,
++});
++
++export const ModelRoutingRecord = ModelRoutingRecordRaw.check(
++  Schema.makeFilter(
++    (record) => {
++      if (record.status === "skipped") {
++        return (
++          record.score === null && record.sampleCount === 0 && record.servedModelIds.length === 0
++        );
++      }
++      return (
++        record.score !== null &&
++        record.sampleCount >= 1 &&
++        record.servedModelIds.length >= 1 &&
++        isStrictlySortedUnique(record.servedModelIds)
++      );
++    },
++    {
++      expected: "valid outcome or skipped record invariants",
++    },
++  ),
++);
++export type ModelRoutingRecord = typeof ModelRoutingRecord.Type;
++
++export const ModelRoutingConfig = Schema.Struct({
++  ledgerRemoteUrl: Schema.optionalKey(TrimmedNonEmptyString),
++  maxOfflinePolicyAgeMs: Schema.optionalKey(PositiveInt),
++  failClosedOnSnapshotDrift: Schema.optionalKey(Schema.Boolean),
++});
++export type ModelRoutingConfig = typeof ModelRoutingConfig.Type;
++
++export const ModelRoutingSetupStatus = Schema.Literals(["configured", "ledger_not_configured"]);
++export type ModelRoutingSetupStatus = typeof ModelRoutingSetupStatus.Type;
++
++export interface ModelRoutingPolicySnapshot {
++  readonly headCommit: string;
++  readonly policyDigest: Sha256Hex;
++  readonly evals: ModelRoutingEvalsFile;
++  readonly catalogAdditions: ModelRoutingCatalogAdditionsFile;
++  readonly overrides: ModelRoutingOverridesFile;
++  readonly records: Readonly<Record<string, ModelRoutingRecord>>;
++}
++
++export interface ModelRoutingLedgerStatus {
++  readonly setupStatus: ModelRoutingSetupStatus;
++  readonly policyAvailable: boolean;
++  readonly lastPulledAt: string | null;
++  readonly unpushedCount: number;
++  readonly lastSyncError: string | null;
++  readonly policyStale: boolean;
++  readonly policyDigest: Sha256Hex | null;
++  readonly headCommit: string | null;
++  readonly maxOfflinePolicyAgeMs: number;
++  readonly failClosedOnSnapshotDrift: boolean;
++}
+diff --git a/patcher/journeys/model-routing.mjs b/patcher/journeys/model-routing.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..0afa5cf0933e98839e96249f6a7cd8fc37688037
+--- /dev/null
++++ b/patcher/journeys/model-routing.mjs
+@@ -0,0 +1,202 @@
++// Journey: launches the built app twice on isolated homes — once with config.json pointing at a
++// seeded local bare origin (proving the clone exists and its HEAD equals the origin's), and once
++// with no config (proving the app opens cleanly with no ledger folder and no errors).
++//   T3_PATCHER_APP=<built .app> T3_PATCHER_EVIDENCE=<dir> node patcher/journeys/model-routing.mjs
++import * as NodeChildProcess from "node:child_process";
++import * as NodeFS from "node:fs";
++import * as NodeOS from "node:os";
++import * as NodePath from "node:path";
++
++import {
++  FIXTURE_DB,
++  FIXTURE_THREAD_TITLE,
++  STEP_TIMEOUT_MS,
++  evidenceDir,
++  launchApp,
++} from "./support.mjs";
++
++const GIT_AUTHOR = [
++  "-c",
++  "user.name=Journey Fixture",
++  "-c",
++  "user.email=journey@t3.local",
++  "-c",
++  "commit.gpgsign=false",
++];
++
++function git(args, cwd) {
++  const res = NodeChildProcess.spawnSync("git", args, {
++    cwd,
++    encoding: "utf8",
++    env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "" },
++  });
++  if (res.status !== 0) {
++    throw new Error(`git ${args.join(" ")} failed: ${(res.stderr || res.stdout).trim()}`);
++  }
++  return res.stdout.trim();
++}
++
++function createSeededOrigin(parentDir) {
++  const originDir = NodePath.join(parentDir, "origin.git");
++  const workDir = NodePath.join(parentDir, "seed-work");
++  NodeFS.mkdirSync(originDir, { recursive: true });
++  git(["init", "--bare", "-b", "main"], originDir);
++  git(["clone", originDir, workDir], parentDir);
++  NodeFS.mkdirSync(NodePath.join(workDir, "evals"), { recursive: true });
++  NodeFS.mkdirSync(NodePath.join(workDir, "records"), { recursive: true });
++  NodeFS.writeFileSync(
++    NodePath.join(workDir, "evals", "run.mjs"),
++    'console.log(JSON.stringify({ score: 1, passed: true, sampleCount: 1, runIds: [], summary: "ok" }));\n',
++  );
++  NodeFS.writeFileSync(
++    NodePath.join(workDir, "evals.json"),
++    `${JSON.stringify({
++      defaultOptionTargets: [],
++      evals: [
++        {
++          evalId: "journey_eval",
++          evalVersion: 1,
++          name: "Journey Eval",
++          command: ["node", "evals/run.mjs"],
++          inputs: ["evals/run.mjs"],
++          passBar: 0.8,
++          harnessAccess: "read_only",
++          requiresStructuredOutput: false,
++        },
++      ],
++    })}\n`,
++  );
++  NodeFS.writeFileSync(
++    NodePath.join(workDir, "catalog-additions.json"),
++    `${JSON.stringify({ additions: [] })}\n`,
++  );
++  NodeFS.writeFileSync(
++    NodePath.join(workDir, "overrides.json"),
++    `${JSON.stringify({ bans: [] })}\n`,
++  );
++  NodeFS.writeFileSync(NodePath.join(workDir, "records", ".gitkeep"), "");
++  git(["add", "."], workDir);
++  git([...GIT_AUTHOR, "commit", "-m", "Seed model routing ledger"], workDir);
++  git(["push", "-u", "origin", "HEAD:main"], workDir);
++  const head = git(["rev-parse", "refs/heads/main"], originDir);
++  return { originDir, head };
++}
++
++async function waitForCloneHead(ledgerDir, expectedHead, timeoutMs) {
++  const deadline = Date.now() + timeoutMs;
++  let lastDetail = "ledger directory did not appear";
++  while (Date.now() < deadline) {
++    if (NodeFS.existsSync(NodePath.join(ledgerDir, ".git"))) {
++      const res = NodeChildProcess.spawnSync("git", ["rev-parse", "--verify", "HEAD"], {
++        cwd: ledgerDir,
++        encoding: "utf8",
++      });
++      if (res.status === 0 && res.stdout.trim() === expectedHead) {
++        return res.stdout.trim();
++      }
++      lastDetail = `HEAD=${res.stdout.trim() || "(none)"} stderr=${res.stderr.trim()}`;
++    }
++    await new Promise((resolve) => setTimeout(resolve, 200));
++  }
++  throw new Error(
++    `Timed out waiting for ${ledgerDir} HEAD to equal ${expectedHead} (${lastDetail})`,
++  );
++}
++
++const tmpParent = process.env.T3_PATCHER_TMP || process.env.TMPDIR || NodeOS.tmpdir();
++NodeFS.mkdirSync(tmpParent, { recursive: true });
++const scratch = NodeFS.mkdtempSync(NodePath.join(tmpParent, "t3-mr-journey-"));
++let current = "setting up fixture";
++let session;
++
++try {
++  NodeFS.rmSync(NodePath.join(evidenceDir(), "model-routing-failure.png"), { force: true });
++
++  // Launch 1: configured with a seeded local bare origin.
++  current = "seeding local bare origin and configured T3 home";
++  const { originDir, head: originHead } = createSeededOrigin(scratch);
++  const configuredT3Home = NodePath.join(scratch, "t3-configured");
++  const configuredPatchDir = NodePath.join(
++    configuredT3Home,
++    "userdata",
++    "patches",
++    "model-routing",
++  );
++  NodeFS.mkdirSync(configuredPatchDir, { recursive: true });
++  NodeFS.copyFileSync(FIXTURE_DB, NodePath.join(configuredT3Home, "userdata", "statev2.sqlite"));
++  NodeFS.writeFileSync(
++    NodePath.join(configuredPatchDir, "config.json"),
++    `${JSON.stringify({ ledgerRemoteUrl: originDir })}\n`,
++  );
++
++  current = "launching configured built app";
++  session = await launchApp({ seed: false, env: { T3CODE_HOME: configuredT3Home } });
++  const configuredPageErrors = [];
++  session.page.on("pageerror", (error) => configuredPageErrors.push(String(error)));
++
++  current = "waiting for fixture thread in configured app";
++  await session.page
++    .locator("li[data-thread-item]", { hasText: FIXTURE_THREAD_TITLE })
++    .waitFor({ timeout: STEP_TIMEOUT_MS });
++
++  current = "verifying ledger clone HEAD equals origin HEAD";
++  const ledgerDir = NodePath.join(configuredPatchDir, "ledger");
++  const clonedHead = await waitForCloneHead(ledgerDir, originHead, STEP_TIMEOUT_MS);
++  if (clonedHead !== originHead) {
++    throw new Error(`Expected ledger HEAD ${originHead}, got ${clonedHead}`);
++  }
++  if (configuredPageErrors.length > 0) {
++    throw new Error(
++      `Unexpected page errors on configured launch: ${configuredPageErrors.join("; ")}`,
++    );
++  }
++  console.log(await session.screenshot("model-routing-configured"));
++  current = "closing configured app";
++  await session.close();
++  session = undefined;
++
++  // Launch 2: isolated home with no config.json.
++  current = "launching unconfigured built app";
++  session = await launchApp({ seed: true });
++  const unconfiguredPageErrors = [];
++  session.page.on("pageerror", (error) => unconfiguredPageErrors.push(String(error)));
++
++  current = "opening fixture thread in unconfigured app";
++  const thread = session.page.locator("li[data-thread-item]", { hasText: FIXTURE_THREAD_TITLE });
++  await thread.waitFor({ timeout: STEP_TIMEOUT_MS });
++  await thread.click();
++  await session.page
++    .getByText("The release opens and shows this thread.")
++    .waitFor({ timeout: STEP_TIMEOUT_MS });
++
++  current = "verifying no ledger folder was created on unconfigured launch";
++  const unconfiguredLedgerDir = NodePath.join(
++    session.t3Home,
++    "userdata",
++    "patches",
++    "model-routing",
++    "ledger",
++  );
++  if (NodeFS.existsSync(unconfiguredLedgerDir)) {
++    throw new Error(`Unconfigured launch must not create ledger dir: ${unconfiguredLedgerDir}`);
++  }
++  if (unconfiguredPageErrors.length > 0) {
++    throw new Error(
++      `Unexpected page errors on unconfigured launch: ${unconfiguredPageErrors.join("; ")}`,
++    );
++  }
++  console.log(await session.screenshot("model-routing-unconfigured"));
++  current = "closing unconfigured app";
++  await session.close();
++  session = undefined;
++
++  console.log("journey model-routing: passed");
++} catch (error) {
++  console.error(`journey model-routing: failed while ${current}`);
++  console.error(error instanceof Error ? error.stack : error);
++  await session?.screenshot("model-routing-failure").catch(() => {});
++  process.exitCode = 1;
++} finally {
++  await session?.close().catch(() => {});
++  NodeFS.rmSync(scratch, { recursive: true, force: true, maxRetries: 5 });
++}
+diff --git a/patcher/model-routing-adapter.mjs b/patcher/model-routing-adapter.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..c5a922f5495d83db4c9838fd0ce292cf917a9dce
+--- /dev/null
++++ b/patcher/model-routing-adapter.mjs
+@@ -0,0 +1,982 @@
++// Grading adapter over the applied model-routing patch: dispatches every op to the patch's real
++// catalog, profile, options, eval, record, digest, and ledger-service code.
++import * as NodeChildProcess from "node:child_process";
++import * as NodeFS from "node:fs";
++import * as NodeModule from "node:module";
++import * as NodeOS from "node:os";
++import * as NodePath from "node:path";
++import * as NodeURL from "node:url";
++
++const repoRoot = NodePath.resolve(import.meta.dirname, "..");
++const serverRequire = NodeModule.createRequire(NodePath.join(repoRoot, "apps/server/package.json"));
++const loadServerPkg = (spec) => import(NodeURL.pathToFileURL(serverRequire.resolve(spec)).href);
++
++const NodeServices = await loadServerPkg("@effect/platform-node/NodeServices");
++const Context = await loadServerPkg("effect/Context");
++const Duration = await loadServerPkg("effect/Duration");
++const Effect = await loadServerPkg("effect/Effect");
++const Exit = await loadServerPkg("effect/Exit");
++const Layer = await loadServerPkg("effect/Layer");
++const Option = await loadServerPkg("effect/Option");
++const Scope = await loadServerPkg("effect/Scope");
++const TestClock = await loadServerPkg("effect/testing/TestClock");
++
++import * as ServerConfig from "../apps/server/src/config.ts";
++import { BUNDLED_MODEL_MANIFEST } from "../apps/server/src/provider/ModelManifest.ts";
++import {
++  BUILTIN_CANONICAL_CATALOG_ENTRIES,
++  ModelRoutingLedgerService,
++  canonicalJson,
++  computeEvalDigest,
++  computePolicyDigestFromDir,
++  createCanonicalCatalog,
++  encodeRecordPath,
++  layerModelRoutingLedgerService,
++  lookupHarnessProfile,
++  normalizeOptions,
++  resolveRecordConflict,
++  validateCatalogAdditionsFile,
++  validateEvalsFile,
++  validateOverridesFile,
++  validateRecordAtPath,
++} from "../apps/server/src/modelRouting/index.ts";
++
++const GIT_AUTHOR = [
++  "-c",
++  "user.name=Adapter Peer",
++  "-c",
++  "user.email=peer@t3.local",
++  "-c",
++  "commit.gpgsign=false",
++];
++
++function git(args, cwd) {
++  const res = NodeChildProcess.spawnSync("git", args, {
++    cwd,
++    encoding: "utf8",
++    env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "" },
++  });
++  return {
++    code: res.status ?? 1,
++    stdout: (res.stdout ?? "").trim(),
++    stderr: (res.stderr ?? "").trim(),
++  };
++}
++
++function gitOk(args, cwd) {
++  const res = git(args, cwd);
++  if (res.code !== 0) {
++    throw new Error(`git ${args.join(" ")} failed: ${res.stderr || res.stdout}`);
++  }
++  return res.stdout;
++}
++
++function readCommittedPolicyForCompare(cloneDir) {
++  const head = git(["rev-parse", "--verify", "HEAD"], cloneDir);
++  if (head.code !== 0) return null;
++  const evalsRaw = git(["show", "HEAD:evals.json"], cloneDir);
++  const overridesRaw = git(["show", "HEAD:overrides.json"], cloneDir);
++  if (evalsRaw.code !== 0 || overridesRaw.code !== 0) return null;
++  const evals = JSON.parse(evalsRaw.stdout);
++  const overrides = JSON.parse(overridesRaw.stdout);
++  const lsRes = git(["ls-tree", "-r", "--name-only", "-z", "HEAD"], cloneDir);
++  const records = {};
++  if (lsRes.code === 0) {
++    for (const rel of lsRes.stdout
++      .split("\0")
++      .filter((p) => p.startsWith("records/") && p.endsWith(".json"))) {
++      const recRes = git(["show", `HEAD:${rel}`], cloneDir);
++      if (recRes.code !== 0) return null;
++      records[rel] = JSON.parse(recRes.stdout);
++    }
++  }
++  return { evals, bans: overrides.bans, records };
++}
++
++function checkBootstrappedOriginValid(originDir) {
++  const evalsRes = git(["--git-dir", originDir, "show", "HEAD:evals.json"]);
++  const overridesRes = git(["--git-dir", originDir, "show", "HEAD:overrides.json"]);
++  const additionsRes = git(["--git-dir", originDir, "show", "HEAD:catalog-additions.json"]);
++  const lsRes = git(["--git-dir", originDir, "ls-tree", "-r", "--name-only", "-z", "HEAD"]);
++  if (
++    evalsRes.code !== 0 ||
++    overridesRes.code !== 0 ||
++    additionsRes.code !== 0 ||
++    lsRes.code !== 0
++  ) {
++    return false;
++  }
++  try {
++    const evals = JSON.parse(evalsRes.stdout);
++    const overrides = JSON.parse(overridesRes.stdout);
++    const additions = JSON.parse(additionsRes.stdout);
++    const evalsOk = canonicalJson(evals) === canonicalJson({ defaultOptionTargets: [], evals: [] });
++    const overridesOk = canonicalJson(overrides) === canonicalJson({ bans: [] });
++    const parsedAdditions = validateCatalogAdditionsFile(additions);
++    const additionsOk =
++      Option.isSome(parsedAdditions) && parsedAdditions.value.additions.length === 0;
++    const recordFiles = lsRes.stdout
++      .split("\0")
++      .filter((entry) => entry.startsWith("records/") && entry.endsWith(".json"));
++    return evalsOk && overridesOk && additionsOk && recordFiles.length === 0;
++  } catch {
++    return false;
++  }
++}
++
++function seedOrigin(sandbox, sampleRecord) {
++  const originDir = NodePath.join(sandbox, "origin.git");
++  const peerDir = NodePath.join(sandbox, "peer");
++  NodeFS.mkdirSync(originDir, { recursive: true });
++  gitOk(["init", "--bare", "-b", "main"], originDir);
++  gitOk(["clone", originDir, peerDir], sandbox);
++
++  const evalId = sampleRecord?.evalId ?? "coding_eval";
++  const evalVersion = sampleRecord?.evalVersion ?? 1;
++
++  NodeFS.mkdirSync(NodePath.join(peerDir, "evals"), { recursive: true });
++  NodeFS.mkdirSync(NodePath.join(peerDir, "records"), { recursive: true });
++  NodeFS.writeFileSync(
++    NodePath.join(peerDir, "evals", "run.mjs"),
++    'console.log(JSON.stringify({ score: 1, passed: true, sampleCount: 1, runIds: [], summary: "ok" }));\n',
++  );
++  NodeFS.writeFileSync(
++    NodePath.join(peerDir, "evals.json"),
++    `${canonicalJson({
++      defaultOptionTargets: [],
++      evals: [
++        {
++          evalId,
++          evalVersion,
++          name: "Seeded Eval",
++          command: ["node", "evals/run.mjs"],
++          inputs: ["evals/run.mjs"],
++          passBar: 0.8,
++          harnessAccess: "read_only",
++          requiresStructuredOutput: false,
++        },
++      ],
++    })}\n`,
++  );
++  NodeFS.writeFileSync(
++    NodePath.join(peerDir, "catalog-additions.json"),
++    `${canonicalJson({ additions: [] })}\n`,
++  );
++  NodeFS.writeFileSync(
++    NodePath.join(peerDir, "overrides.json"),
++    `${canonicalJson({ bans: [] })}\n`,
++  );
++  NodeFS.writeFileSync(NodePath.join(peerDir, "records", ".gitkeep"), "");
++
++  gitOk(["add", "."], peerDir);
++  gitOk([...GIT_AUTHOR, "commit", "-m", "Seed ledger"], peerDir);
++  gitOk(["push", "-u", "origin", "HEAD:main"], peerDir);
++
++  return { originDir, peerDir };
++}
++
++function writeConfig(homeDir, config) {
++  const rootDir = NodePath.join(homeDir, "userdata", "patches", "model-routing");
++  NodeFS.mkdirSync(rootDir, { recursive: true });
++  NodeFS.writeFileSync(NodePath.join(rootDir, "config.json"), `${JSON.stringify(config)}\n`);
++}
++
++function peerCommitBan(peerDir, ban, message) {
++  gitOk(["pull", "--ff-only", "origin", "main"], peerDir);
++  NodeFS.writeFileSync(
++    NodePath.join(peerDir, "overrides.json"),
++    `${canonicalJson({ bans: [ban] })}\n`,
++  );
++  gitOk(["add", "--", "overrides.json"], peerDir);
++  gitOk([...GIT_AUTHOR, "commit", "-m", message], peerDir);
++  gitOk(["push", "origin", "HEAD:main"], peerDir);
++}
++
++function peerCommitRecord(peerDir, record) {
++  gitOk(["pull", "--ff-only", "origin", "main"], peerDir);
++  const recPath = encodeRecordPath(record);
++  const fullPath = NodePath.join(peerDir, ...recPath.split("/"));
++  NodeFS.mkdirSync(NodePath.dirname(fullPath), { recursive: true });
++  NodeFS.writeFileSync(fullPath, `${canonicalJson(record)}\n`);
++  gitOk(["add", "--", recPath], peerDir);
++  gitOk([...GIT_AUTHOR, "commit", "-m", `Peer record ${recPath}`], peerDir);
++  gitOk(["push", "origin", "HEAD:main"], peerDir);
++  return recPath;
++}
++
++function setPushBlocked(originDir, blocked) {
++  const hookPath = NodePath.join(originDir, "hooks", "pre-receive");
++  if (blocked) {
++    NodeFS.mkdirSync(NodePath.dirname(hookPath), { recursive: true });
++    NodeFS.writeFileSync(hookPath, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
++  } else {
++    NodeFS.rmSync(hookPath, { force: true });
++  }
++}
++
++async function runLedgerScenario(input) {
++  const sandbox = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-mr-grade-"));
++  const homeDir = NodePath.join(sandbox, "t3-home");
++  NodeFS.mkdirSync(homeDir, { recursive: true });
++
++  try {
++    return await Effect.runPromise(
++      Effect.gen(function* () {
++        yield* TestClock.setTime(1_794_000_000_000);
++
++        const startService = Effect.fn("gradeAdapter.startService")(function* () {
++          const scope = yield* Scope.make();
++          const layer = layerModelRoutingLedgerService.pipe(
++            Layer.provide(ServerConfig.layerTest(sandbox, homeDir)),
++          );
++          const ctx = yield* Layer.buildWithScope(layer, scope);
++          const service = Context.get(ctx, ModelRoutingLedgerService);
++          yield* service.start;
++          return {
++            service,
++            close: Scope.close(scope, Exit.void),
++          };
++        });
++
++        const withRealEvalDigest = Effect.fn("gradeAdapter.withRealEvalDigest")(
++          function* (peerDir, record) {
++            if (!record) return undefined;
++            const digest = yield* computeEvalDigest(peerDir, {
++              command: ["node", "evals/run.mjs"],
++              inputs: ["evals/run.mjs"],
++            });
++            return { ...record, evalDigest: digest };
++          },
++        );
++
++        const observe = Effect.fn("gradeAdapter.observe")(function* (opts) {
++          const { service, originDir, targetRecordPath, skipAborted, mask } = opts;
++          const status = yield* service.getStatus;
++          const activeSnap = yield* service.getActiveSnapshot;
++          const cloneExists = NodeFS.existsSync(service.ledgerDir);
++
++          let headMatchesOrigin = null;
++          if (mask.headMatchesOrigin && originDir && cloneExists) {
++            const cloneHead = git(["rev-parse", "--verify", "HEAD"], service.ledgerDir);
++            const originHead = git(["--git-dir", originDir, "rev-parse", "--verify", "HEAD"]);
++            headMatchesOrigin =
++              cloneHead.code === 0 &&
++              originHead.code === 0 &&
++              cloneHead.stdout === originHead.stdout;
++          }
++
++          let autocrlfIsFalse = null;
++          if (mask.autocrlfIsFalse && cloneExists) {
++            const res = git(["config", "core.autocrlf"], service.ledgerDir);
++            autocrlfIsFalse = res.code === 0 && res.stdout === "false";
++          }
++
++          let targetRecordStatus = null;
++          if (mask.targetRecordStatus && targetRecordPath && cloneExists) {
++            const show = git(["show", `HEAD:${targetRecordPath}`], service.ledgerDir);
++            if (show.code === 0) {
++              try {
++                targetRecordStatus = JSON.parse(show.stdout).status ?? null;
++              } catch {
++                targetRecordStatus = null;
++              }
++            }
++          }
++
++          let activeSnapshotMatchesCommittedHead = null;
++          if (mask.activeSnapshotMatchesCommittedHead && cloneExists) {
++            const committed = readCommittedPolicyForCompare(service.ledgerDir);
++            if (committed && activeSnap) {
++              activeSnapshotMatchesCommittedHead =
++                canonicalJson(committed) ===
++                canonicalJson({
++                  evals: activeSnap.evals,
++                  bans: activeSnap.overrides.bans,
++                  records: activeSnap.records,
++                });
++            } else {
++              activeSnapshotMatchesCommittedHead = false;
++            }
++          }
++
++          let bootstrappedEmptyFilesValid = null;
++          if (mask.bootstrappedEmptyFilesValid && originDir) {
++            bootstrappedEmptyFilesValid = checkBootstrappedOriginValid(originDir);
++          }
++
++          return {
++            ok: true,
++            ledgerNotConfigured: status.setupStatus === "ledger_not_configured",
++            ledgerDirExists: mask.ledgerDirExists ? cloneExists : null,
++            policyAvailable: status.policyAvailable,
++            headMatchesOrigin,
++            autocrlfIsFalse,
++            unpushedCount: mask.unpushedCount ? status.unpushedCount : null,
++            hasLastSyncError: status.lastSyncError !== null,
++            policyStale: mask.policyStale ? status.policyStale : null,
++            hasLastPulledAt: mask.hasLastPulledAt ? status.lastPulledAt !== null : null,
++            skipAborted: mask.skipAborted ? skipAborted : null,
++            targetRecordStatus,
++            activeSnapshotMatchesCommittedHead,
++            bootstrappedEmptyFilesValid,
++          };
++        });
++
++        const scenario = input.scenario;
++
++        if (scenario === "not_configured") {
++          const inst = yield* startService();
++          yield* inst.service.sync;
++          const out = yield* observe({
++            service: inst.service,
++            mask: {
++              ledgerDirExists: true,
++              hasLastPulledAt: true,
++            },
++          });
++          yield* inst.close;
++          return out;
++        }
++
++        if (scenario === "unreachable_remote_before_first_pull") {
++          writeConfig(homeDir, { ledgerRemoteUrl: NodePath.join(sandbox, "missing-origin.git") });
++          const inst = yield* startService();
++          const out = yield* observe({
++            service: inst.service,
++            mask: {
++              hasLastPulledAt: true,
++            },
++          });
++          yield* inst.close;
++          return out;
++        }
++
++        if (scenario === "bootstrap_empty_remote") {
++          const originDir = NodePath.join(sandbox, "empty-origin.git");
++          NodeFS.mkdirSync(originDir, { recursive: true });
++          gitOk(["init", "--bare", "-b", "main"], originDir);
++          writeConfig(homeDir, { ledgerRemoteUrl: originDir });
++          const inst = yield* startService();
++          const out = yield* observe({
++            service: inst.service,
++            originDir,
++            mask: {
++              ledgerDirExists: true,
++              headMatchesOrigin: true,
++              autocrlfIsFalse: true,
++              unpushedCount: true,
++              activeSnapshotMatchesCommittedHead: true,
++              bootstrappedEmptyFilesValid: true,
++            },
++          });
++          yield* inst.close;
++          return out;
++        }
++
++        if (scenario === "existing_clone_origin_fallback") {
++          const { originDir, peerDir } = seedOrigin(sandbox);
++          const rootDir = NodePath.join(homeDir, "userdata", "patches", "model-routing");
++          NodeFS.mkdirSync(rootDir, { recursive: true });
++          gitOk(["clone", originDir, NodePath.join(rootDir, "ledger")], sandbox);
++          peerCommitBan(
++            peerDir,
++            {
++              canonicalModel: "claude-opus-5-5",
++              reason: "fallback-ban",
++              since: "2026-11-10T00:00:00.000Z",
++            },
++            "Add fallback ban",
++          );
++          const inst = yield* startService();
++          const out = yield* observe({
++            service: inst.service,
++            originDir,
++            mask: {
++              ledgerDirExists: true,
++              headMatchesOrigin: true,
++              unpushedCount: true,
++              policyStale: true,
++              hasLastPulledAt: true,
++              activeSnapshotMatchesCommittedHead: true,
++            },
++          });
++          yield* inst.close;
++          return out;
++        }
++
++        if (scenario === "divergent_record_merge") {
++          const { originDir, peerDir } = seedOrigin(
++            sandbox,
++            input.localRecord ?? input.remoteRecord,
++          );
++          const localRecord = yield* withRealEvalDigest(peerDir, input.localRecord);
++          const remoteRecord = yield* withRealEvalDigest(peerDir, input.remoteRecord);
++          const recPath = encodeRecordPath(localRecord);
++          writeConfig(homeDir, { ledgerRemoteUrl: originDir });
++          const inst = yield* startService();
++          setPushBlocked(originDir, true);
++          let skipAborted = null;
++          if (localRecord.status === "skipped") {
++            const res = yield* inst.service.skipRecord(localRecord);
++            skipAborted = res.status === "aborted";
++          } else {
++            yield* inst.service.writeRecord(localRecord);
++          }
++          setPushBlocked(originDir, false);
++          peerCommitRecord(peerDir, remoteRecord);
++          yield* inst.service.sync;
++          const out = yield* observe({
++            service: inst.service,
++            originDir,
++            targetRecordPath: recPath,
++            skipAborted,
++            mask: {
++              ledgerDirExists: true,
++              headMatchesOrigin: true,
++              autocrlfIsFalse: true,
++              unpushedCount: true,
++              policyStale: true,
++              hasLastPulledAt: true,
++              skipAborted: localRecord.status === "skipped",
++              targetRecordStatus: true,
++              activeSnapshotMatchesCommittedHead: true,
++            },
++          });
++          yield* inst.close;
++          return out;
++        }
++
++        if (scenario === "offline_retry_queue") {
++          const { originDir, peerDir } = seedOrigin(sandbox, input.localRecord);
++          const localRecord = yield* withRealEvalDigest(peerDir, input.localRecord);
++          const recPath = encodeRecordPath(localRecord);
++          writeConfig(homeDir, { ledgerRemoteUrl: originDir });
++          let inst = yield* startService();
++          const parkedOrigin = NodePath.join(sandbox, "origin-parked.git");
++          NodeFS.renameSync(originDir, parkedOrigin);
++          yield* inst.service.writeRecord(localRecord);
++
++          if (input.observeAt === "while_offline") {
++            const out = yield* observe({
++              service: inst.service,
++              originDir: parkedOrigin,
++              targetRecordPath: recPath,
++              mask: {
++                ledgerDirExists: true,
++                headMatchesOrigin: true,
++                autocrlfIsFalse: true,
++                unpushedCount: true,
++                policyStale: true,
++                hasLastPulledAt: true,
++                targetRecordStatus: true,
++                activeSnapshotMatchesCommittedHead: true,
++              },
++            });
++            yield* inst.close;
++            return out;
++          }
++
++          yield* inst.close;
++          NodeFS.renameSync(parkedOrigin, originDir);
++          inst = yield* startService();
++          const out = yield* observe({
++            service: inst.service,
++            originDir,
++            targetRecordPath: recPath,
++            mask: {
++              ledgerDirExists: true,
++              headMatchesOrigin: true,
++              autocrlfIsFalse: true,
++              unpushedCount: true,
++              policyStale: true,
++              hasLastPulledAt: true,
++              targetRecordStatus: true,
++              activeSnapshotMatchesCommittedHead: true,
++            },
++          });
++          yield* inst.close;
++          return out;
++        }
++
++        if (scenario === "pre_skip_abort") {
++          const { originDir, peerDir } = seedOrigin(
++            sandbox,
++            input.localRecord ?? input.remoteRecord,
++          );
++          const localRecord = yield* withRealEvalDigest(peerDir, input.localRecord);
++          const remoteRecord = yield* withRealEvalDigest(peerDir, input.remoteRecord);
++          const recPath = encodeRecordPath(localRecord);
++          writeConfig(homeDir, { ledgerRemoteUrl: originDir });
++          const inst = yield* startService();
++          peerCommitRecord(peerDir, remoteRecord);
++          const skipRes = yield* inst.service.skipRecord(localRecord);
++          const out = yield* observe({
++            service: inst.service,
++            originDir,
++            targetRecordPath: recPath,
++            skipAborted: skipRes.status === "aborted",
++            mask: {
++              ledgerDirExists: true,
++              headMatchesOrigin: true,
++              autocrlfIsFalse: true,
++              unpushedCount: true,
++              policyStale: true,
++              hasLastPulledAt: true,
++              skipAborted: true,
++              targetRecordStatus: true,
++              activeSnapshotMatchesCommittedHead: true,
++            },
++          });
++          yield* inst.close;
++          return out;
++        }
++
++        if (scenario === "skip_without_outcome") {
++          const { originDir, peerDir } = seedOrigin(sandbox, input.localRecord);
++          const localRecord = yield* withRealEvalDigest(peerDir, input.localRecord);
++          const recPath = encodeRecordPath(localRecord);
++          writeConfig(homeDir, { ledgerRemoteUrl: originDir });
++          const inst = yield* startService();
++          const skipRes = yield* inst.service.skipRecord(localRecord);
++          const out = yield* observe({
++            service: inst.service,
++            originDir,
++            targetRecordPath: recPath,
++            skipAborted: skipRes.status === "aborted",
++            mask: {
++              ledgerDirExists: true,
++              headMatchesOrigin: true,
++              autocrlfIsFalse: true,
++              unpushedCount: true,
++              policyStale: true,
++              hasLastPulledAt: true,
++              skipAborted: true,
++              targetRecordStatus: true,
++              activeSnapshotMatchesCommittedHead: true,
++            },
++          });
++          yield* inst.close;
++          return out;
++        }
++
++        if (scenario === "staleness_reported_only") {
++          const { originDir } = seedOrigin(sandbox);
++          writeConfig(homeDir, {
++            ledgerRemoteUrl: originDir,
++            maxOfflinePolicyAgeMs: input.maxOfflinePolicyAgeMs,
++          });
++          const inst = yield* startService();
++          const parkedOrigin = NodePath.join(sandbox, "origin-parked.git");
++          NodeFS.renameSync(originDir, parkedOrigin);
++          yield* TestClock.adjust(Duration.millis(input.elapsedMsSincePull));
++          yield* inst.service.sync;
++          const out = yield* observe({
++            service: inst.service,
++            originDir: parkedOrigin,
++            mask: {
++              ledgerDirExists: true,
++              autocrlfIsFalse: true,
++              unpushedCount: true,
++              policyStale: true,
++              hasLastPulledAt: true,
++              activeSnapshotMatchesCommittedHead: true,
++            },
++          });
++          yield* inst.close;
++          return out;
++        }
++
++        if (scenario === "uncommitted_policy_edit_ignored") {
++          const { originDir } = seedOrigin(sandbox);
++          writeConfig(homeDir, { ledgerRemoteUrl: originDir });
++          const inst = yield* startService();
++          NodeFS.writeFileSync(
++            NodePath.join(inst.service.ledgerDir, "overrides.json"),
++            `${canonicalJson({
++              bans: [
++                {
++                  canonicalModel: "claude-opus-5-5",
++                  reason: "uncommitted-ban",
++                  since: "2026-11-12T00:00:00.000Z",
++                },
++              ],
++            })}\n`,
++          );
++          yield* inst.service.sync;
++          const out = yield* observe({
++            service: inst.service,
++            originDir,
++            mask: {
++              ledgerDirExists: true,
++              headMatchesOrigin: true,
++              autocrlfIsFalse: true,
++              unpushedCount: true,
++              policyStale: true,
++              hasLastPulledAt: true,
++              activeSnapshotMatchesCommittedHead: true,
++            },
++          });
++          yield* inst.close;
++          return out;
++        }
++
++        if (scenario === "unresolvable_policy_conflict") {
++          const { originDir, peerDir } = seedOrigin(sandbox);
++          writeConfig(homeDir, { ledgerRemoteUrl: originDir });
++          const inst = yield* startService();
++          NodeFS.writeFileSync(
++            NodePath.join(inst.service.ledgerDir, "overrides.json"),
++            `${canonicalJson({
++              bans: [
++                {
++                  canonicalModel: "model-x",
++                  reason: "local-ban-x",
++                  since: "2026-11-12T00:00:00.000Z",
++                },
++              ],
++            })}\n`,
++          );
++          gitOk(["add", "--", "overrides.json"], inst.service.ledgerDir);
++          gitOk([...GIT_AUTHOR, "commit", "-m", "User local ban X"], inst.service.ledgerDir);
++          peerCommitBan(
++            peerDir,
++            {
++              canonicalModel: "model-y",
++              reason: "remote-ban-y",
++              since: "2026-11-12T00:00:01.000Z",
++            },
++            "Peer ban Y",
++          );
++          yield* inst.service.sync;
++          const out = yield* observe({
++            service: inst.service,
++            originDir,
++            mask: {
++              ledgerDirExists: true,
++              headMatchesOrigin: true,
++              autocrlfIsFalse: true,
++              policyStale: true,
++              hasLastPulledAt: true,
++            },
++          });
++          yield* inst.close;
++          return out;
++        }
++
++        if (scenario === "periodic_pull") {
++          const { originDir, peerDir } = seedOrigin(sandbox);
++          writeConfig(homeDir, { ledgerRemoteUrl: originDir });
++          const inst = yield* startService();
++          peerCommitBan(
++            peerDir,
++            {
++              canonicalModel: "claude-opus-5-5",
++              reason: "periodic-ban",
++              since: "2026-11-15T00:00:00.000Z",
++            },
++            "Peer periodic ban",
++          );
++          yield* TestClock.adjust(Duration.millis(input.advanceMs));
++          yield* inst.service.awaitIdle;
++          const out = yield* observe({
++            service: inst.service,
++            originDir,
++            mask: {
++              ledgerDirExists: true,
++              headMatchesOrigin: true,
++              autocrlfIsFalse: true,
++              unpushedCount: true,
++              policyStale: true,
++              hasLastPulledAt: true,
++              activeSnapshotMatchesCommittedHead: true,
++            },
++          });
++          yield* inst.close;
++          return out;
++        }
++
++        throw new Error(`Unknown ledger_sync_scenario: ${String(scenario)}`);
++      }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, TestClock.layer()))),
++    );
++  } finally {
++    NodeFS.rmSync(sandbox, { recursive: true, force: true, maxRetries: 5 });
++  }
++}
++
++export async function modelRoutingPolicyAndLedger(input) {
++  switch (input.op) {
++    case "catalog_builtin_coverage": {
++      const catalog = createCanonicalCatalog();
++      const coversDrivers = {};
++      for (const driver of ["claudeAgent", "codex", "antigravity"]) {
++        const offered = new Set([
++          ...(BUNDLED_MODEL_MANIFEST.providers?.[driver]?.models.map((m) => m.slug) ?? []),
++          ...(BUNDLED_MODEL_MANIFEST.currentModels[driver] ?? []),
++        ]);
++        coversDrivers[driver] =
++          offered.size > 0 &&
++          [...offered].every((slug) => {
++            const res = catalog.resolveProviderModel(driver, slug);
++            return (
++              res.mapped &&
++              res.canonicalModel.length > 0 &&
++              res.family.length > 0 &&
++              res.family !== "unknown"
++            );
++          });
++      }
++      const allExplicitFamilies = BUILTIN_CANONICAL_CATALOG_ENTRIES.every(
++        (entry) => entry.family.length > 0 && entry.family !== "unknown",
++      );
++      const validAccess = new Set(["read_only", "worktree_write"]);
++      const allAccessModesValid = BUILTIN_CANONICAL_CATALOG_ENTRIES.every(
++        (entry) =>
++          typeof entry.harnessCapabilities.structuredOutput === "boolean" &&
++          Array.isArray(entry.harnessCapabilities.access) &&
++          new Set(entry.harnessCapabilities.access).size ===
++            entry.harnessCapabilities.access.length &&
++          entry.harnessCapabilities.access.every((mode) => validAccess.has(mode)),
++      );
++      return {
++        ok: true,
++        coversDrivers,
++        allExplicitFamilies,
++        allAccessModesValid,
++      };
++    }
++
++    case "catalog_resolve_provider_model": {
++      let queryProviderModelId = input.providerModelId;
++      let additions = input.additions ?? [];
++      if (input.overrideFirstBuiltinForDriver) {
++        const firstBuiltin = BUILTIN_CANONICAL_CATALOG_ENTRIES.find(
++          (entry) => entry.driverKind === input.driverKind,
++        );
++        if (!firstBuiltin) {
++          throw new Error(`No built-in entry for driver ${input.driverKind}`);
++        }
++        queryProviderModelId = firstBuiltin.providerModelId;
++        additions = additions.map((entry) =>
++          entry.driverKind === input.driverKind && entry.providerModelId === "__first_builtin__"
++            ? { ...entry, providerModelId: firstBuiltin.providerModelId }
++            : entry,
++        );
++      }
++      const catalog = createCanonicalCatalog(additions);
++      const resolved = catalog.resolveProviderModel(input.driverKind, queryProviderModelId);
++      if (!resolved.mapped) {
++        return {
++          ok: true,
++          mapped: false,
++          canonicalModel: resolved.canonicalModel,
++          family: resolved.family,
++        };
++      }
++      return {
++        ok: true,
++        mapped: true,
++        canonicalModel: resolved.canonicalModel,
++        family: resolved.family,
++        harnessCapabilities: resolved.harnessCapabilities,
++      };
++    }
++
++    case "catalog_resolve_served_model": {
++      const catalog = createCanonicalCatalog(input.additions ?? []);
++      const resolved = catalog.resolveServedModel(input.rawModelId);
++      return {
++        ok: true,
++        mapped: resolved.mapped,
++        canonicalModel: resolved.canonicalModel,
++        family: resolved.family,
++      };
++    }
++
++    case "harness_profile_lookup": {
++      const profile = lookupHarnessProfile(input.harnessProfileVersion);
++      if (!profile) {
++        return { ok: true, found: false };
++      }
++      return {
++        ok: true,
++        found: true,
++        harnessProfileVersion: profile.harnessProfileVersion,
++        evidenceComplete: profile.evidenceComplete,
++        hasToolset: Array.isArray(profile.toolset) && profile.toolset.length > 0,
++        hasStructuredOutputContract:
++          typeof profile.structuredOutputContract.supported === "boolean" &&
++          profile.structuredOutputContract.mechanism.length > 0,
++        hasSubagentPinningContract:
++          typeof profile.subagentPinningContract.supported === "boolean" &&
++          profile.subagentPinningContract.rule.length > 0,
++        supportsSubagentPinning: profile.subagentPinningContract.supported,
++        hasAuxiliaryAllowlist: Array.isArray(profile.auxiliaryAllowlist),
++      };
++    }
++
++    case "options_normalize": {
++      const descriptors = Object.entries(input.schemaDefaults).map(([key, defaultVal]) => {
++        if (typeof defaultVal === "boolean") {
++          return {
++            id: key,
++            label: key,
++            type: "boolean",
++            currentValue: defaultVal,
++          };
++        }
++        const suppliedVal = input.options?.[key];
++        const choices = new Set([defaultVal]);
++        if (typeof suppliedVal === "string") choices.add(suppliedVal);
++        return {
++          id: key,
++          label: key,
++          type: "select",
++          options: [...choices].map((choice) => ({
++            id: choice,
++            label: choice,
++            ...(choice === defaultVal ? { isDefault: true } : {}),
++          })),
++        };
++      });
++      const result = normalizeOptions(descriptors, input.options);
++      return {
++        ok: true,
++        normalizedOptions: result.normalizedOptions,
++        canonicalJson: result.canonicalJson,
++        optionsHash: result.optionsHash,
++      };
++    }
++
++    case "config_schema_validate": {
++      const valid =
++        input.kind === "evals"
++          ? Option.isSome(validateEvalsFile(input.payload))
++          : Option.isSome(validateOverridesFile(input.payload));
++      return { ok: true, valid };
++    }
++
++    case "eval_digest": {
++      const parent = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-mr-eval-digest-"));
++      const ledgerDir = NodePath.join(parent, "ledger");
++      NodeFS.mkdirSync(ledgerDir, { recursive: true });
++      try {
++        for (const [relPath, text] of Object.entries(input.ledgerFiles ?? {})) {
++          const target = NodePath.join(ledgerDir, ...relPath.split("/"));
++          NodeFS.mkdirSync(NodePath.dirname(target), { recursive: true });
++          NodeFS.writeFileSync(target, Buffer.from(text, "utf8"));
++        }
++        for (const [relPath, text] of Object.entries(input.outsideFiles ?? {})) {
++          const target = NodePath.join(parent, ...relPath.split("/"));
++          NodeFS.mkdirSync(NodePath.dirname(target), { recursive: true });
++          NodeFS.writeFileSync(target, Buffer.from(text, "utf8"));
++        }
++        for (const [relPath, linkTarget] of Object.entries(input.symlinks ?? {})) {
++          const target = NodePath.join(ledgerDir, ...relPath.split("/"));
++          NodeFS.mkdirSync(NodePath.dirname(target), { recursive: true });
++          NodeFS.symlinkSync(linkTarget, target);
++        }
++        const exit = await Effect.runPromiseExit(
++          computeEvalDigest(ledgerDir, {
++            command: input.command,
++            inputs: input.inputs,
++          }).pipe(Effect.provide(NodeServices.layer)),
++        );
++        if (Exit.isFailure(exit)) {
++          return { ok: false };
++        }
++        return { ok: true, evalDigest: exit.value };
++      } finally {
++        NodeFS.rmSync(parent, { recursive: true, force: true, maxRetries: 5 });
++      }
++    }
++
++    case "record_path_encode": {
++      return {
++        ok: true,
++        path: encodeRecordPath({
++          driverKind: input.driverKind,
++          harnessProfileVersion: input.harnessProfileVersion,
++          canonicalModel: input.canonicalModel,
++          optionsHash: input.optionsHash,
++          evalId: input.evalId,
++          evalVersion: input.evalVersion,
++        }),
++      };
++    }
++
++    case "record_validate": {
++      return {
++        ok: true,
++        valid: Option.isSome(validateRecordAtPath(input.path, input.record)),
++      };
++    }
++
++    case "record_resolve_conflict": {
++      return {
++        ok: true,
++        winner: resolveRecordConflict(input.left, input.right),
++      };
++    }
++
++    case "policy_digest_compare": {
++      const parent = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-mr-policy-digest-"));
++      const materialize = (name, state) => {
++        const dir = NodePath.join(parent, name);
++        NodeFS.mkdirSync(NodePath.join(dir, "records"), { recursive: true });
++        NodeFS.writeFileSync(NodePath.join(dir, "evals.json"), JSON.stringify(state.evals));
++        NodeFS.writeFileSync(
++          NodePath.join(dir, "catalog-additions.json"),
++          JSON.stringify({ additions: state.catalogAdditions }),
++        );
++        NodeFS.writeFileSync(NodePath.join(dir, "overrides.json"), JSON.stringify(state.overrides));
++        for (const [recPath, record] of Object.entries(state.records ?? {})) {
++          const target = NodePath.join(dir, ...recPath.split("/"));
++          NodeFS.mkdirSync(NodePath.dirname(target), { recursive: true });
++          NodeFS.writeFileSync(target, JSON.stringify(record));
++        }
++        for (const [otherPath, text] of Object.entries(state.otherFiles ?? {})) {
++          const target = NodePath.join(dir, ...otherPath.split("/"));
++          NodeFS.mkdirSync(NodePath.dirname(target), { recursive: true });
++          NodeFS.writeFileSync(target, Buffer.from(text, "utf8"));
++        }
++        return dir;
++      };
++      try {
++        const dirA = materialize("a", input.stateA);
++        const dirB = materialize("b", input.stateB);
++        const digestA = await Effect.runPromise(
++          computePolicyDigestFromDir(dirA).pipe(Effect.provide(NodeServices.layer)),
++        );
++        const digestB = await Effect.runPromise(
++          computePolicyDigestFromDir(dirB).pipe(Effect.provide(NodeServices.layer)),
++        );
++        const hexRe = /^[0-9a-f]{64}$/;
++        return {
++          ok: true,
++          digestAValidSha256: hexRe.test(digestA),
++          digestBValidSha256: hexRe.test(digestB),
++          equal: digestA === digestB,
++        };
++      } finally {
++        NodeFS.rmSync(parent, { recursive: true, force: true, maxRetries: 5 });
++      }
++    }
++
++    case "ledger_sync_scenario": {
++      return await runLedgerScenario(input);
++    }
++
++    default:
++      throw new Error(`Unsupported op: ${String(input.op)}`);
++  }
++}
++
++if (import.meta.main) {
++  const payload = JSON.parse(NodeFS.readFileSync(0, "utf8"));
++  const results = [];
++  for (const entry of payload.cases) {
++    const value = await modelRoutingPolicyAndLedger(entry.input);
++    results.push({ ok: true, value });
++  }
++  process.stdout.write(`${JSON.stringify({ status: "ok", results })}\n`);
++}

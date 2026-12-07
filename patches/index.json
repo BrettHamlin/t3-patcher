@@ -13,6 +13,12 @@
       "version": 5
     },
     {
+      "id": "model-routing",
+      "title": "Model routing",
+      "summary": "Adds the server-side model routing policy core and git-backed shared eval ledger under <T3 home>/userdata/patches/model-routing/. Ships shared contracts, the built-in canonical model catalog for claudeAgent, codex, and antigravity extended by catalog-additions.json (exact and valid YYYYMMDD dated-suffix lookup, no substring inference), v1 harness profile registry, deterministic option normalization and SHA-256 optionsHash, ledger-confined evalDigest and policyDigest computation, injective record path encoding, strict record validation, total-order commutative record conflict merging, and the background ledger sync service wired into server startup (non-interactive git clone/pull/push, empty-remote bootstrap, offline retry queue, periodic 15-minute pull, staleness reporting, and inactive ledger_not_configured mode when no remote is configured).",
+      "version": 1
+    },
+    {
       "id": "notification-center",
       "title": "Notification center",
       "summary": "Adds a persistent notification bell on desktop (top-right of the sidebar titlebar, moving beside the sidebar toggle when collapsed) and on mobile (Material Design 3 badged bell in the compact TopAppBar opening a Modal Bottom Sheet, and in the unfolded/tablet Navigation Rail footer opening a docked trailing M3 Side Sheet) with a live unread count badge, M3 filter chips (All, Unread, Needs action), Today/Earlier grouping, dismiss with Undo snackbar, and alerts for background thread completions, failures, input or approval requests, subagent/side-chat prompts, PR review guides, and Picks batches. Tapping any notification marks it read and deep-links to the exact target.",
