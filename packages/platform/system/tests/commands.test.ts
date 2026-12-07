@@ -699,9 +699,9 @@ describe("commandResolver", () => {
         "- a.txt",
         "- src/b.ts",
         "- Resolve each file so that upstream's changes are kept AND the patch's intent is preserved.",
+        "- If a conflicted file was deleted or moved upstream, check git history to see where its logic moved and apply the patch's intent there (or drop the change if the code it touched was removed).",
         "- Remove every conflict marker, and delete the `.rej` files once their changes are in.",
-        "- Change nothing else.",
-        "- Don't commit.",
+        "- Don't change unrelated files, and don't commit.",
       ]);
       expect(lines.filter((line) => line === "Adds a dark theme to the settings.")).toEqual(["Adds a dark theme to the settings."]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));

@@ -143,9 +143,9 @@ describe("gitSource", () => {
       expect({ before, marked, moved, reopened }).toEqual({ before: notReady, marked: "1.0.0", moved: notReady, reopened: notReady });
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
-  it.live("fails, naming the files, when the .rej fallback skips a file the diff changes", () =>
+  it.live("writes a .rej for a file deleted upstream, even when base blobs are missing", () =>
     Effect.gen(function* () {
-      const { repo, source } = yield* setup;
+      const { repo, source, join } = yield* setup;
       yield* git(repo.folder, "rm", "--quiet", "other.txt");
       yield* git(repo.folder, "commit", "--quiet", "-m", "v1.2.0");
       yield* git(repo.folder, "tag", "v1.2.0");
@@ -154,10 +154,93 @@ describe("gitSource", () => {
         `index ${"1".repeat(40)}..${"2".repeat(40)}`,
       );
       const workspace = yield* source.open("v1.2.0", "main");
-      expect(yield* Effect.flip(workspace.apply(unknown))).toEqual(
-        new StepFailed({
-          reason: "the diff doesn't apply: error: other.txt: No such file or directory",
-        }),
+      expect(yield* workspace.apply(unknown)).toEqual(["a.txt", "other.txt"]);
+      expect(yield* workspace.conflicts).toEqual(["a.txt", "other.txt"]);
+      expect(yield* exists(join(workspace.path, "other.txt"))).toBe(false);
+      expect(yield* read(join(workspace.path, "other.txt.rej"))).toBe(
+        repo.clean.replace(/^index [0-9a-f]+\.\.[0-9a-f]+/gm, `index ${"1".repeat(40)}..${"2".repeat(40)}`),
+      );
+      expect(yield* read(join(workspace.path, "new.txt"))).toBe("new\n");
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+
+  it.live("still three-way merges other files when upstream deleted a patched file in a removed subdirectory", () =>
+    Effect.gen(function* () {
+      const { repo, source, join } = yield* setup;
+      yield* write(join(repo.folder, "sub", "gone.txt"), "alpha\nbeta\n");
+      yield* git(repo.folder, "add", "sub/gone.txt");
+      yield* git(repo.folder, "commit", "--quiet", "-m", "v1.1.1");
+      yield* git(repo.folder, "tag", "v1.1.1");
+      yield* write(join(repo.folder, "sub", "gone.txt"), "alpha\nbeta patched\n");
+      yield* git(repo.folder, "add", "sub/gone.txt");
+      const goneDiff = yield* git(repo.folder, "diff", "--cached", "--binary", "--full-index", "HEAD");
+      yield* write(join(repo.folder, "a.txt"), PATCHED);
+      yield* write(join(repo.folder, "new.txt"), "new\n");
+      yield* git(repo.folder, "add", "-A");
+      const multi = yield* git(repo.folder, "diff", "--cached", "--binary", "--full-index", "HEAD");
+      yield* git(repo.folder, "reset", "--quiet", "--hard");
+      yield* git(repo.folder, "clean", "-fdq");
+
+      yield* write(join(repo.folder, "a.txt"), "one\ntwo newer upstream\nthree\n");
+      yield* git(repo.folder, "add", "a.txt");
+      yield* git(repo.folder, "rm", "--quiet", "sub/gone.txt");
+      yield* git(repo.folder, "commit", "--quiet", "-m", "v1.2.0");
+      yield* git(repo.folder, "tag", "v1.2.0");
+
+      const workspace = yield* source.open("v1.2.0", "main");
+      expect(yield* workspace.apply(multi)).toEqual(["a.txt", "sub/gone.txt"]);
+      expect(yield* workspace.conflicts).toEqual(["a.txt", "sub/gone.txt"]);
+      expect(yield* sh(workspace.path, "git", ["ls-files", "--unmerged"])).toBe("");
+      // a.txt got a real three-way merge with conflict markers, not a .rej fallback.
+      expect(yield* read(join(workspace.path, "a.txt"))).toBe(
+        "one\n<<<<<<< ours\ntwo newer upstream\n=======\ntwo patched\n>>>>>>> theirs\nthree\n",
+      );
+      expect(yield* exists(join(workspace.path, "a.txt.rej"))).toBe(false);
+      expect(yield* read(join(workspace.path, "new.txt"))).toBe("new\n");
+      expect(yield* exists(join(workspace.path, "sub", "gone.txt"))).toBe(false);
+      expect(yield* read(join(workspace.path, "sub", "gone.txt.rej"))).toBe(goneDiff);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+
+  it.live("three-way merges when upstream already added a file the patch also adds", () =>
+    Effect.gen(function* () {
+      const { repo, source, join } = yield* setup;
+      yield* write(join(repo.folder, "new.txt"), "from upstream\n");
+      yield* git(repo.folder, "add", "new.txt");
+      yield* git(repo.folder, "commit", "--quiet", "-m", "v1.2.0");
+      yield* git(repo.folder, "tag", "v1.2.0");
+
+      const workspace = yield* source.open("v1.2.0", "main");
+      expect(yield* workspace.apply(repo.conflicting)).toEqual(["a.txt", "new.txt"]);
+      expect(yield* workspace.conflicts).toEqual(["a.txt", "new.txt"]);
+      expect(yield* read(join(workspace.path, "a.txt"))).toBe(
+        "one\n<<<<<<< ours\ntwo upstream\n=======\ntwo patched\n>>>>>>> theirs\nthree\n",
+      );
+      expect(yield* read(join(workspace.path, "new.txt"))).toBe(
+        "<<<<<<< ours\nfrom upstream\n=======\nnew\n>>>>>>> theirs\n",
+      );
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+
+  it.live("writes a .rej when the patch deletes a file that upstream modified", () =>
+    Effect.gen(function* () {
+      const { repo, source, join } = yield* setup;
+      yield* git(repo.folder, "checkout", "--quiet", "v1.0.0");
+      yield* git(repo.folder, "rm", "--quiet", "a.txt");
+      const removeA = yield* git(repo.folder, "diff", "--cached", "--binary", "--full-index", "HEAD");
+      yield* git(repo.folder, "reset", "--quiet", "--hard");
+      yield* git(repo.folder, "checkout", "--quiet", "main");
+
+      const workspace = yield* source.open("v1.1.0", "main");
+      expect(yield* workspace.apply(removeA)).toEqual(["a.txt"]);
+      expect(yield* workspace.conflicts).toEqual(["a.txt"]);
+      expect(yield* sh(workspace.path, "git", ["ls-files", "--unmerged"])).toBe("");
+      expect(yield* read(join(workspace.path, "a.txt.rej"))).toBe(removeA);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+
+  it.live("fails when the diff itself is malformed", () =>
+    Effect.gen(function* () {
+      const { source } = yield* setup;
+      const workspace = yield* source.open("v1.1.0", "main");
+      expect(yield* Effect.flip(workspace.apply("not a valid diff at all\n"))).toEqual(
+        new StepFailed({ reason: 'the diff doesn\'t apply: error: No valid patches in input (allow with "--allow-empty")' }),
       );
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 

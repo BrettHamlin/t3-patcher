@@ -34,6 +34,176 @@ const unaccounted = (stderr: string, rejects: ReadonlyArray<string>): ReadonlyAr
         !rejects.some((name) => line.includes(name)),
     );
 
+const isFileLevelConflict = (stderr: string): boolean =>
+  stderr.split("\n").some(
+    (line) =>
+      line.startsWith("error: ") &&
+      (line.includes(": No such file or directory") ||
+        line.includes(": already exists in working directory") ||
+        line.includes(": already exists in index") ||
+        line.includes(": does not exist in index") ||
+        line.includes(": is a directory") ||
+        line.includes(": wrong type") ||
+        line.includes("removal patch leaves file contents") ||
+        line.startsWith("error: cannot read the current contents of ")),
+  );
+
+const cEscapeByte = (ch: string): number | undefined => {
+  switch (ch) {
+    case "a":
+      return 0x07;
+    case "b":
+      return 0x08;
+    case "f":
+      return 0x0c;
+    case "n":
+      return 0x0a;
+    case "r":
+      return 0x0d;
+    case "t":
+      return 0x09;
+    case "v":
+      return 0x0b;
+    case "\\":
+      return 0x5c;
+    case '"':
+      return 0x22;
+    default:
+      return undefined;
+  }
+};
+
+/** Decodes a git C-quoted path (when wrapped in double quotes), or returns it as-is. */
+const unquoteGitPath = (raw: string): string => {
+  if (raw.length < 2 || !raw.startsWith('"') || !raw.endsWith('"')) return raw;
+  const inner = raw.slice(1, -1);
+  const bytes: Array<number> = [];
+  const encoder = new TextEncoder();
+  for (let i = 0; i < inner.length; i += 1) {
+    const ch = inner[i] ?? "";
+    if (ch !== "\\" || i + 1 >= inner.length) {
+      bytes.push(...encoder.encode(ch));
+      continue;
+    }
+    const next = inner[i + 1] ?? "";
+    const octal = inner.slice(i + 1, i + 4);
+    if (/^[0-7]{3}$/.test(octal)) {
+      bytes.push(Number.parseInt(octal, 8));
+      i += 3;
+      continue;
+    }
+    const mapped = cEscapeByte(next);
+    if (mapped !== undefined) {
+      bytes.push(mapped);
+      i += 1;
+      continue;
+    }
+    bytes.push(...encoder.encode(next));
+    i += 1;
+  }
+  return new TextDecoder().decode(new Uint8Array(bytes));
+};
+
+const stripDiffPrefix = (value: string, prefix: "a/" | "b/"): string =>
+  value.startsWith(prefix) ? value.slice(prefix.length) : value;
+
+const parseDiffHeaderPath = (rest: string): string | undefined => {
+  if (rest.startsWith('"')) {
+    let i = 1;
+    while (i < rest.length) {
+      if (rest[i] === "\\") {
+        i += 2;
+        continue;
+      }
+      if (rest[i] === '"') {
+        i += 1;
+        break;
+      }
+      i += 1;
+    }
+    const second = rest.slice(i).trimStart();
+    if (second.startsWith('"')) return stripDiffPrefix(unquoteGitPath(second), "b/");
+    if (second.startsWith("b/")) return second.slice(2);
+    return undefined;
+  }
+  const mid = (rest.length - 1) / 2;
+  if (Number.isInteger(mid) && rest.startsWith("a/") && rest.slice(mid, mid + 3) === " b/") {
+    const left = rest.slice(2, mid);
+    const right = rest.slice(mid + 3);
+    if (left === right) return right;
+  }
+  const split = rest.lastIndexOf(" b/");
+  return split === -1 ? undefined : rest.slice(split + 3);
+};
+
+interface DiffSection {
+  readonly path: string;
+  readonly text: string;
+  readonly isBinary: boolean;
+}
+
+const isSafeRelativePath = (name: string): boolean =>
+  name !== "" && !name.startsWith("/") && !name.split("/").includes("..");
+
+const parseDiffSection = (text: string): DiffSection | undefined => {
+  const lines = text.split("\n");
+  const header = lines[0] ?? "";
+  if (!header.startsWith("diff --git ")) return undefined;
+  let plusPath: string | undefined;
+  let minusPath: string | undefined;
+  let renameTo: string | undefined;
+  let renameFrom: string | undefined;
+  let isBinary = false;
+  for (let i = 1; i < lines.length; i += 1) {
+    const line = lines[i] ?? "";
+    if (line.startsWith("@@ ")) break;
+    if (line === "GIT binary patch" || line.startsWith("Binary files ")) {
+      isBinary = true;
+      break;
+    }
+    if (line.startsWith("+++ ")) {
+      const value = unquoteGitPath(line.slice(4));
+      if (value !== "/dev/null") plusPath = stripDiffPrefix(value, "b/");
+    } else if (line.startsWith("--- ")) {
+      const value = unquoteGitPath(line.slice(4));
+      if (value !== "/dev/null") minusPath = stripDiffPrefix(value, "a/");
+    } else if (line.startsWith("rename to ")) {
+      renameTo = unquoteGitPath(line.slice("rename to ".length));
+    } else if (line.startsWith("copy to ")) {
+      renameTo = unquoteGitPath(line.slice("copy to ".length));
+    } else if (line.startsWith("rename from ")) {
+      renameFrom = unquoteGitPath(line.slice("rename from ".length));
+    } else if (line.startsWith("copy from ")) {
+      renameFrom = unquoteGitPath(line.slice("copy from ".length));
+    }
+  }
+  const filePath = plusPath ?? renameTo ?? minusPath ?? renameFrom ?? parseDiffHeaderPath(header.slice("diff --git ".length));
+  if (filePath === undefined || !isSafeRelativePath(filePath)) return undefined;
+  return { path: filePath, text, isBinary };
+};
+
+/** Splits a `git diff` into per-file sections; returns empty if it isn't a valid git diff. */
+const splitDiff = (diff: string): ReadonlyArray<DiffSection> => {
+  const starts: Array<number> = [];
+  let offset = 0;
+  while (offset < diff.length) {
+    if (diff.startsWith("diff --git ", offset)) starts.push(offset);
+    const next = diff.indexOf("\n", offset);
+    if (next === -1) break;
+    offset = next + 1;
+  }
+  if (starts.length === 0) return [];
+  const sections: Array<DiffSection> = [];
+  for (let i = 0; i < starts.length; i += 1) {
+    const start = starts[i] ?? 0;
+    const end = starts[i + 1] ?? diff.length;
+    const parsed = parseDiffSection(diff.slice(start, end));
+    if (parsed === undefined) return [];
+    sections.push(parsed);
+  }
+  return sections;
+};
+
 /**
  * The app's source from git: a bare mirror of `repository` at `<work>/upstream.git`, and each slot a worktree of it
  * at `<work>/slots/<slot>`.
@@ -93,6 +263,13 @@ export const gitSource = (input: {
           return yield* withMarkers(sortedUnique([...changed, ...(yield* untracked)]));
         });
         const addAll = git(folder, ["add", "-A"]);
+        const writeReject = Effect.fn("Workspace.writeReject")(function* (name: string, content: string) {
+          const reject = path.join(folder, `${name}.rej`);
+          yield* fs
+            .makeDirectory(path.dirname(reject), { recursive: true })
+            .pipe(Effect.mapError(couldnt(`make ${path.dirname(reject)}`)));
+          yield* fs.writeFileString(reject, content).pipe(Effect.mapError(couldnt(`write ${reject}`)));
+        });
         return {
           path: folder,
           base,
@@ -107,26 +284,97 @@ export const gitSource = (input: {
                 yield* fs.writeFileString(patch, diff).pipe(Effect.mapError(couldnt(`write ${patch}`)));
                 const merged = yield* attempt(folder, ["apply", "--3way", "--whitespace=nowarn", patch]);
                 if (merged.code === 0) return [];
+                const sections = splitDiff(diff);
                 const conflicted = yield* unmerged;
                 if (conflicted.length > 0) {
                   const textual = yield* withMarkers(conflicted);
                   const unmarked = sortedUnique(conflicted.filter((name) => !textual.includes(name)));
                   if (unmarked.length > 0) {
-                    return yield* stepFailed(
-                      `can't merge ${unmarked.join(", ")} (binary or no text conflict); change the patch by hand`,
-                    );
+                    const byPath = new Map(sections.map((section) => [section.path, section]));
+                    const unresolvable = unmarked.filter((name) => {
+                      const section = byPath.get(name);
+                      return section === undefined || section.isBinary;
+                    });
+                    if (unresolvable.length > 0) {
+                      return yield* stepFailed(
+                        `can't merge ${unresolvable.join(", ")} (binary or no text conflict); change the patch by hand`,
+                      );
+                    }
+                    // Unmarked text conflicts (e.g. patch deletes a file upstream modified): leave a .rej for the resolver.
+                    yield* git(folder, ["reset", "-q"]);
+                    for (const name of unmarked) {
+                      const section = byPath.get(name);
+                      if (section !== undefined) yield* writeReject(name, section.text);
+                    }
+                    return sortedUnique(conflicted);
                   }
                   // Keep the conflict markers in the files, but leave the index as at HEAD, with nothing unmerged.
                   yield* git(folder, ["reset", "-q"]);
                   return sortedUnique(conflicted);
                 }
-                // No three-way merge (e.g. the repository lacks the diff's base blobs): apply what fits, rest to .rej.
+                // Whole-patch --3way failed with nothing unmerged (e.g. a file was deleted/moved/added upstream, or
+                // base blobs are absent). Apply file-by-file so every other file still gets 3-way merged, and turn
+                // text file-level conflicts into .rej files so the resolver can adapt them instead of aborting.
+                if (sections.length > 0) {
+                  const sectionPatch = path.join(temporary, "section.patch");
+                  const conflicts: Array<string> = [];
+                  for (const section of sections) {
+                    yield* fs
+                      .writeFileString(sectionPatch, section.text)
+                      .pipe(Effect.mapError(couldnt(`write ${sectionPatch}`)));
+                    if (sections.length > 1) {
+                      const oneMerged = yield* attempt(folder, ["apply", "--3way", "--whitespace=nowarn", sectionPatch]);
+                      if (oneMerged.code === 0) continue;
+                      const oneUnmerged = yield* unmerged;
+                      if (oneUnmerged.length > 0) {
+                        const textual = yield* withMarkers(oneUnmerged);
+                        const unmarked = sortedUnique(oneUnmerged.filter((name) => !textual.includes(name)));
+                        if (unmarked.length > 0) {
+                          if (section.isBinary) {
+                            return yield* stepFailed(
+                              `can't merge ${unmarked.join(", ")} (binary or no text conflict); change the patch by hand`,
+                            );
+                          }
+                          yield* git(folder, ["reset", "-q"]);
+                          for (const name of unmarked) {
+                            yield* writeReject(name, section.text);
+                          }
+                          conflicts.push(...oneUnmerged);
+                          continue;
+                        }
+                        yield* git(folder, ["reset", "-q"]);
+                        conflicts.push(...oneUnmerged);
+                        continue;
+                      }
+                    }
+                    const partial = yield* attempt(folder, ["apply", "--reject", "--whitespace=nowarn", sectionPatch]);
+                    if (partial.code === 0) continue;
+                    const rejectFile = path.join(folder, `${section.path}.rej`);
+                    const hasReject = yield* fs.exists(rejectFile).pipe(Effect.mapError(couldnt(`read ${rejectFile}`)));
+                    const skipped = unaccounted(partial.stderr, hasReject ? [section.path] : []);
+                    if (hasReject && skipped.length === 0) {
+                      conflicts.push(section.path);
+                      continue;
+                    }
+                    if (!section.isBinary && isFileLevelConflict(partial.stderr)) {
+                      yield* writeReject(section.path, section.text);
+                      conflicts.push(section.path);
+                      continue;
+                    }
+                    return yield* stepFailed(
+                      `the diff doesn't apply: ${skipped.length > 0 ? skipped.join("; ") : lastLines(partial.stderr)}`,
+                    );
+                  }
+                  // Leave the index as at HEAD so all applied changes, conflict markers and .rej files live in the working tree.
+                  yield* git(folder, ["reset", "-q"]);
+                  return sortedUnique(conflicts);
+                }
+                // Fallback for non-git diffs that don't split into `diff --git` sections.
                 const partial = yield* attempt(folder, ["apply", "--reject", "--whitespace=nowarn", patch]);
                 const rejects = yield* rejected;
                 if (partial.code !== 0 && rejects.length === 0) {
                   return yield* stepFailed(`the diff doesn't apply: ${lastLines(partial.stderr)}`);
                 }
-                // A file-level error (e.g. the file is gone) skips that file without a .rej: the change would be lost.
                 const skipped = unaccounted(partial.stderr, rejects);
                 if (skipped.length > 0) {
                   return yield* stepFailed(`the diff doesn't apply: ${skipped.join("; ")}`);
