@@ -14,11 +14,11 @@
     },
     {
       "name": "desktop sidebar and notification coordinator visibility tests",
-      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest apps/web/src/components/Sidebar.logic.test.ts apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts"
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest apps/web/src/components/Sidebar.logic.test.ts apps/web/src/components/ThreadNotificationCoordinator.visibility.browser.test.ts"
     },
     {
-      "name": "mobile thread list and notification center visibility tests",
-      "run": ". \"$T3_PATCHER_ENV\" && pnpm --dir apps/mobile exec vp test run src/features/notifications/notificationCenter.test.ts"
+      "name": "mobile thread list and notification visibility tests",
+      "run": ". \"$T3_PATCHER_ENV\" && pnpm --dir apps/mobile exec vp test run src/features/threads/threadListV2.test.ts"
     }
   ],
   "journeys": [

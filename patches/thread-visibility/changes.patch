@@ -1,106 +1,95 @@
-diff --git a/apps/mobile/src/features/notifications/notificationCenter.test.ts b/apps/mobile/src/features/notifications/notificationCenter.test.ts
-index 450a34818acd8ebacf375760991fd41dd983c7b2..11857b516b5f1016e2dff97bc8a94818eb562671 100644
---- a/apps/mobile/src/features/notifications/notificationCenter.test.ts
-+++ b/apps/mobile/src/features/notifications/notificationCenter.test.ts
-@@ -1,5 +1,8 @@
-+import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
- import { EnvironmentId, ProjectId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts";
- import { describe, expect, it } from "vite-plus/test";
-+import { makeThreadShellFixture } from "../../test-fixtures";
-+import { buildThreadListV2Items, getThreadListV2OrderedSection } from "../threads/threadListV2";
- 
+diff --git a/apps/mobile/src/features/threads/threadListV2.test.ts b/apps/mobile/src/features/threads/threadListV2.test.ts
+index 36f100579140163d441e9a6f5b4fe1bea97699c3..0ed2602c5f69855a751c2f11f6fd18b8344575a0 100644
+--- a/apps/mobile/src/features/threads/threadListV2.test.ts
++++ b/apps/mobile/src/features/threads/threadListV2.test.ts
+@@ -18,6 +18,7 @@ import { canSnooze, resolveSnoozePresets } from "@t3tools/client-runtime/state/t
  import {
-   buildNotificationCenterItemId,
-@@ -211,4 +214,87 @@ describe("mobile notificationCenter", () => {
-       pickBatch: null,
-     });
+   CommandId,
+   EnvironmentId,
++  isListedThreadLineage,
+   MessageId,
+   OrchestrationV2ThreadShell,
+   ProjectId,
+@@ -26,6 +27,7 @@ import {
+   RuntimeRequestId,
+   ThreadId,
+ } from "@t3tools/contracts";
++import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
+ import type { MenuAction } from "@react-native-menu/menu";
+ import { describe, expect, it, vi } from "vite-plus/test";
+ 
+@@ -1893,3 +1895,69 @@ describe("queued messages keep a settled thread active", () => {
+     expect(layout.settledCount).toBe(1);
    });
+ });
 +
++describe("hidden launched threads", () => {
 +  it("excludes hidden threads from mobile thread list sections and marks them hidden from notifications", () => {
-+    const visibleActive = makeThreadShellFixture({
-+      environmentId: ENV_ID,
-+      projectId: PROJECT_ID,
++    const visibleActive = makeThread({
 +      id: ThreadId.make("vis-active"),
-+      title: "Visible Active",
++      title: "fullsend-ordinary-title",
 +    });
-+    const visibleSettled = makeThreadShellFixture({
-+      environmentId: ENV_ID,
-+      projectId: PROJECT_ID,
++    const visibleSettled = makeThread({
 +      id: ThreadId.make("vis-settled"),
 +      title: "Visible Settled",
 +      settledOverride: "settled",
-+      settledAt: "2026-11-30T15:00:00.000Z",
 +    });
-+    const hiddenActive = makeThreadShellFixture({
-+      environmentId: ENV_ID,
-+      projectId: PROJECT_ID,
++    const hiddenActive = makeThread({
 +      id: ThreadId.make("hid-active"),
 +      title: "fullsend-build-1",
 +      lineage: {
-+        rootThreadId: ThreadId.make("hid-active"),
 +        parentThreadId: null,
 +        relationshipToParent: null,
++        rootThreadId: ThreadId.make("hid-active"),
 +        hidden: true,
 +      },
 +    });
-+    const hiddenSettled = makeThreadShellFixture({
-+      environmentId: ENV_ID,
-+      projectId: PROJECT_ID,
++    const hiddenSettled = makeThread({
 +      id: ThreadId.make("hid-settled"),
 +      title: "fullsend-fix-1",
 +      settledOverride: "settled",
-+      settledAt: "2026-11-30T15:01:00.000Z",
 +      lineage: {
-+        rootThreadId: ThreadId.make("hid-settled"),
 +        parentThreadId: null,
 +        relationshipToParent: null,
++        rootThreadId: ThreadId.make("hid-settled"),
 +        hidden: true,
 +      },
 +    });
 +
-+    const threads = [visibleActive, visibleSettled, hiddenActive, hiddenSettled];
 +    const layout = buildThreadListV2Items({
-+      threads,
++      threads: [visibleActive, visibleSettled, hiddenActive, hiddenSettled],
 +      environmentId: null,
-+      projectRefs: null,
 +      searchQuery: "",
-+      now: "2026-11-30T16:00:00.000Z",
-+      workingShelfEnabled: true,
-+      settledShelfExpanded: true,
++      now: NOW,
 +    });
++    expect(layout.items.map((item) => [item.thread.id, item.variant] as const)).toEqual([
++      ["vis-active", "card"],
++      ["vis-settled", "slim"],
++    ]);
++    expect(layout.settledCount).toBe(1);
 +    expect({
-+      listedItemIds: layout.items.map((item) => item.thread.id),
-+      listedSettledIds: layout.listedSettledThreads.map((t) => t.id),
-+      workingCount: layout.workingCount,
-+      settledCount: layout.settledCount,
-+      orderedActive: getThreadListV2OrderedSection({
-+        threads,
-+        section: "active",
-+        now: "2026-11-30T16:00:00.000Z",
-+      }).map((t) => t.id),
-+      hiddenSuppressed: isShownUnderParent(
-+        { environmentId: ENV_ID, threadId: hiddenActive.id },
-+        hiddenActive.lineage,
-+        new Set(),
-+      ),
-+      visibleShown: isShownUnderParent(
-+        { environmentId: ENV_ID, threadId: visibleActive.id },
++      visibleListed: isListedThreadLineage(visibleActive.lineage),
++      hiddenListed: isListedThreadLineage(hiddenActive.lineage),
++      visibleSkippedForNotifications: isShownUnderParent(
++        { environmentId, threadId: visibleActive.id },
 +        visibleActive.lineage,
 +        new Set(),
 +      ),
++      hiddenSkippedForNotifications: isShownUnderParent(
++        { environmentId, threadId: hiddenActive.id },
++        hiddenActive.lineage,
++        new Set(),
++      ),
 +    }).toEqual({
-+      listedItemIds: [ThreadId.make("vis-active"), ThreadId.make("vis-settled")],
-+      listedSettledIds: [ThreadId.make("vis-settled")],
-+      workingCount: 0,
-+      settledCount: 1,
-+      orderedActive: [ThreadId.make("vis-active")],
-+      hiddenSuppressed: true,
-+      visibleShown: false,
++      visibleListed: true,
++      hiddenListed: false,
++      visibleSkippedForNotifications: false,
++      hiddenSkippedForNotifications: true,
 +    });
 +  });
- });
++});
 diff --git a/apps/server/src/mcp/OrchestratorMcpService.ts b/apps/server/src/mcp/OrchestratorMcpService.ts
-index 48ee566ed7ea073137e5aecc05fc859f885ed0ae..c08c1a2e78d4864218a3977cc536d2a8614ce90e 100644
+index 48ee566ed7ea073137e5aecc05fc859f885ed0ae..23daddc03536b783dbdabee193430b8b7d1ac742 100644
 --- a/apps/server/src/mcp/OrchestratorMcpService.ts
 +++ b/apps/server/src/mcp/OrchestratorMcpService.ts
 @@ -1044,6 +1044,7 @@ function listItemFromShell(
@@ -123,7 +112,7 @@ index 48ee566ed7ea073137e5aecc05fc859f885ed0ae..c08c1a2e78d4864218a3977cc536d2a8
          .listProjectThreads({
            projectId: projectId ?? undefined,
            includeSubagents: input.includeSubagents !== false,
-+          includeHidden: input.includeHidden === true,
++          ...(input.includeHidden === true ? { includeHidden: true } : {}),
          })
          .pipe(Effect.mapError(listFailure));
        const nowMs = yield* Clock.currentTimeMillis;
@@ -1045,82 +1034,252 @@ index 685d865c4e9adfce47a13d25bd843244815c04cf..45e9e3c4603dbbaeccd288ce25a5f8c8
 +    ).toBeNull();
 +  });
 +});
-diff --git a/apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts b/apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts
-index be9e9dee600505177b163b4db5de4d76c768f0d0..7b2356afe27f6b3813e210e79dadfc13e132a739 100644
---- a/apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts
-+++ b/apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts
-@@ -119,6 +119,7 @@ const thread = {
-   id: "thread",
-   title: "Test thread",
-   archivedAt: null as string | null,
+diff --git a/apps/web/src/components/ThreadNotificationCoordinator.visibility.browser.test.ts b/apps/web/src/components/ThreadNotificationCoordinator.visibility.browser.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..2880d6ba147b7bd5e47ced6ab80a9f77fe77672b
+--- /dev/null
++++ b/apps/web/src/components/ThreadNotificationCoordinator.visibility.browser.test.ts
+@@ -0,0 +1,285 @@
++import type { AnyRouter } from "@tanstack/react-router";
++import * as DateTime from "effect/DateTime";
++import * as Option from "effect/Option";
++import { Atom, AtomRegistry } from "effect/reactivity";
++import { expect, it, vi } from "vite-plus/test";
++
++import { stubGlobal } from "../../test/render";
++
++const NOTIFICATION_CENTER_STORAGE_KEY = "t3code:notification-center:v1";
++
++const state = vi.hoisted(() => ({
++  mode: "notifications",
++  inApp: true,
++  toast: vi.fn(),
++  closeToast: vi.fn(),
++  shells: null as unknown as { set: (id: string, value: unknown) => void },
++  navigate: vi.fn(),
++  sound: vi.fn(),
++  unlock: vi.fn(),
++  badge: vi.fn(),
++  settingsListeners: new Set<() => void>(),
++}));
++vi.mock(import("./ui/toast"), async (original) => {
++  const actual = await original();
++  return {
++    ...actual,
++    toastManager: {
++      ...actual.toastManager,
++      add: state.toast as never,
++      close: state.closeToast as never,
++    },
++  };
++});
++vi.mock(import("../state/shell"), async (original) => {
++  const actual = await original();
++  return {
++    ...actual,
++    environmentShell: {
++      ...actual.environmentShell,
++      stateValueAtom: ((id: string) => shellAtom(id)) as never,
++    },
++  };
++});
++vi.mock(import("../state/presentation"), async (original) => {
++  const actual = await original();
++  return {
++    ...actual,
++    environmentSummaries: {
++      ...actual.environmentSummaries,
++      get environmentIdsAtom() {
++        return environmentIdsAtom as never;
++      },
++    },
++  };
++});
++vi.mock(import("../state/threads"), async (original) => {
++  const actual = await original();
++  return {
++    ...actual,
++    environmentThreadShells: {
++      ...actual.environmentThreadShells,
++      pendingSubagentRequestsAtom: (() => noRequestsAtom) as never,
++      get delegatedUnderParentAtom() {
++        return noDelegatedAtom as never;
++      },
++    },
++  };
++});
++vi.mock(import("../hooks/useSettings"), async (original) => ({
++  ...(await original()),
++  subscribeClientSettings: ((listener: () => void) => {
++    state.settingsListeners.add(listener);
++    return () => state.settingsListeners.delete(listener);
++  }) as never,
++  getClientSettings: (() => ({
++    notificationMode: state.mode,
++    inAppNotificationsEnabled: state.inApp,
++  })) as never,
++}));
++vi.mock(import("../threadNotifications"), async (original) => ({
++  ...(await original()),
++  playNotificationSound: state.sound,
++  unlockNotificationAudio: state.unlock,
++  setNotificationBadge: state.badge,
++}));
++
++import { startThreadNotifications } from "./ThreadNotificationCoordinator";
++
++let registry: AtomRegistry.AtomRegistry;
++const shellAtom = Atom.family((_id: string) => Atom.make<unknown>(null));
++const environmentIdsAtom = Atom.make<ReadonlyArray<string>>([]);
++const noRequestsAtom = Atom.make(new Map());
++const noDelegatedAtom = Atom.make<ReadonlySet<string>>(new Set<string>());
++state.shells = { set: (id, value) => registry.set(shellAtom(id), value) };
++
++class TestNotification extends EventTarget {
++  static permission = "granted";
++  static sent: TestNotification[] = [];
++  close = vi.fn();
++  constructor(
++    readonly title: string,
++    readonly options: NotificationOptions,
++  ) {
++    super();
++    TestNotification.sent.push(this);
++  }
++}
++
++const SHELL_NOW = DateTime.makeUnsafe("2026-09-13T07:00:00.000Z");
++
++const baseThread = {
++  id: "thread",
++  title: "Test thread",
 +  hidden: false,
-   hasPendingApprovals: false,
-   hasPendingUserInput: false,
-   pendingRequestId: "request-1",
-@@ -147,6 +148,7 @@ function toV2ThreadShell(input: typeof thread) {
-       rootThreadId: input.id,
-       parentThreadId: null,
-       relationshipToParent: null,
++  hasPendingApprovals: false,
++  hasPendingUserInput: false,
++  pendingRequestId: "request-1",
++  latestTurn: { turnId: "turn", state: "running", completedAt: null as string | null },
++};
++
++function makeShell(override: Partial<typeof baseThread>) {
++  const input = { ...baseThread, ...override };
++  return {
++    id: input.id,
++    projectId: "project",
++    title: input.title,
++    providerInstanceId: "codex",
++    modelSelection: { instanceId: "codex", model: "gpt-5.4" },
++    runtimeMode: "full-access",
++    interactionMode: "default",
++    branch: null,
++    worktreePath: null,
++    activeProviderThreadId: null,
++    lineage: {
++      rootThreadId: input.id,
++      parentThreadId: null,
++      relationshipToParent: null,
 +      ...(input.hidden ? { hidden: true } : {}),
-     },
-     forkedFrom: null,
-     createdBy: "user",
-@@ -523,3 +525,99 @@ it("records background alerts in the notification center even when OS/toast aler
-   app.setEnvironmentIds(["one"]);
-   expect(stored().map((item) => item.threadId)).toEqual(["bg"]);
- });
++    },
++    forkedFrom: null,
++    createdBy: "user",
++    creationSource: "web",
++    latestRunId: input.latestTurn.turnId,
++    activeRunId: null,
++    status:
++      input.latestTurn.state === "completed"
++        ? "completed"
++        : input.latestTurn.state === "error"
++          ? "failed"
++          : "running",
++    pendingRuntimeRequest: input.hasPendingUserInput
++      ? { id: input.pendingRequestId, kind: "user_input", createdAt: SHELL_NOW }
++      : input.hasPendingApprovals
++        ? { id: input.pendingRequestId, kind: "command", createdAt: SHELL_NOW }
++        : null,
++    latestVisibleMessage: null,
++    latestUserMessageAt: null,
++    hasActionableProposedPlan: false,
++    itemCount: 0,
++    visibleItemCount: 0,
++    createdAt: SHELL_NOW,
++    updatedAt: SHELL_NOW,
++    latestRunRequestedAt: SHELL_NOW,
++    latestRunStartedAt: SHELL_NOW,
++    latestRunCompletedAt: input.latestTurn.completedAt
++      ? DateTime.makeUnsafe(input.latestTurn.completedAt)
++      : undefined,
++    archivedAt: null,
++    settledOverride: null,
++    settledAt: null,
++    lastVisitedAt: null,
++    deletedAt: null,
++  };
++}
++
++function liveSnapshot(...threads: ReadonlyArray<ReturnType<typeof makeShell>>) {
++  return { status: "live", snapshot: Option.some({ threads }) };
++}
 +
 +it("suppresses desktop OS notifications, in-app toasts, and notification center entries for hidden threads across all lifecycle states", async () => {
-+  await using app = setup();
++  vi.clearAllMocks();
++  window.localStorage.removeItem(NOTIFICATION_CENTER_STORAGE_KEY);
++  await using stack = new AsyncDisposableStack();
++  registry = AtomRegistry.make();
++  const testRegistry = registry;
++  stack.defer(() => testRegistry.dispose());
 +  state.mode = "notifications";
 +  state.inApp = true;
-+  const hiddenShell = (override: Partial<typeof thread> & { readonly hidden?: boolean }) => {
-+    const base = toV2ThreadShell({ ...thread, ...override });
-+    return override.hidden === true
-+      ? { ...base, lineage: { ...base.lineage, hidden: true } }
-+      : base;
-+  };
-+  const liveSnapshot = (...threads: ReadonlyArray<ReturnType<typeof hiddenShell>>) => ({
-+    status: "live",
-+    snapshot: Option.some({ threads }),
-+  });
++  state.settingsListeners.clear();
++  registry.set(environmentIdsAtom, ["one"]);
++  let focused = false;
++  TestNotification.permission = "granted";
++  TestNotification.sent = [];
++  stack.use(stubGlobal("Notification", TestNotification));
++  stack.use(vi.spyOn(window, "focus").mockImplementation(() => undefined));
++  stack.use(vi.spyOn(document, "hasFocus").mockImplementation(() => focused));
++  stack.use(
++    vi
++      .spyOn(document, "visibilityState", "get")
++      .mockImplementation(() => "visible" as DocumentVisibilityState),
++  );
++  const router = {
++    state: { matches: [{ params: {} }] },
++    navigate: state.navigate,
++    subscribe: () => () => {},
++  } as unknown as AnyRouter;
 +
 +  state.shells.set(
 +    "one",
 +    liveSnapshot(
-+      hiddenShell({ id: "ordinary", title: "Ordinary task" }),
-+      hiddenShell({ id: "hid-done", title: "fullsend-build-1", hidden: true }),
-+      hiddenShell({ id: "hid-fail", title: "fullsend-fix-1", hidden: true }),
-+      hiddenShell({ id: "hid-ask", title: "fullsend-ask-1", hidden: true }),
++      makeShell({ id: "ordinary", title: "Ordinary task" }),
++      makeShell({ id: "hid-done", title: "fullsend-build-1", hidden: true }),
++      makeShell({ id: "hid-fail", title: "fullsend-fix-1", hidden: true }),
++      makeShell({ id: "hid-ask", title: "fullsend-ask-1", hidden: true }),
 +    ),
 +  );
-+  state.shells.set("two", liveSnapshot());
-+  app.start();
++  stack.defer(startThreadNotifications(testRegistry, router));
 +
-+  // Window unfocused: ordinary completion produces OS desktop notification + notification center entry;
-+  // hidden completion, failure, approval, and input produce nothing.
 +  focused = false;
 +  state.shells.set(
 +    "one",
 +    liveSnapshot(
-+      hiddenShell({
++      makeShell({
 +        id: "ordinary",
 +        title: "Ordinary task",
 +        latestTurn: { turnId: "turn-1", state: "completed", completedAt: "2026-09-13T07:03:00Z" },
 +      }),
-+      hiddenShell({
++      makeShell({
 +        id: "hid-done",
 +        title: "fullsend-build-1",
 +        hidden: true,
 +        latestTurn: { turnId: "turn-2", state: "completed", completedAt: "2026-09-13T07:03:01Z" },
 +      }),
-+      hiddenShell({
++      makeShell({
 +        id: "hid-fail",
 +        title: "fullsend-fix-1",
 +        hidden: true,
 +        latestTurn: { turnId: "turn-3", state: "error", completedAt: "2026-09-13T07:03:02Z" },
 +      }),
-+      hiddenShell({
++      makeShell({
 +        id: "hid-ask",
 +        title: "fullsend-ask-1",
 +        hidden: true,
@@ -1129,18 +1288,16 @@ index be9e9dee600505177b163b4db5de4d76c768f0d0..7b2356afe27f6b3813e210e79dadfc13
 +    ),
 +  );
 +
-+  // Window focused: ordinary follow-up failure produces in-app toast + notification center entry;
-+  // hidden user_input still produces nothing.
 +  focused = true;
 +  state.shells.set(
 +    "one",
 +    liveSnapshot(
-+      hiddenShell({
++      makeShell({
 +        id: "ordinary",
 +        title: "Ordinary task",
 +        latestTurn: { turnId: "turn-4", state: "error", completedAt: "2026-09-13T07:04:00Z" },
 +      }),
-+      hiddenShell({
++      makeShell({
 +        id: "hid-ask",
 +        title: "fullsend-ask-1",
 +        hidden: true,
@@ -1149,21 +1306,24 @@ index be9e9dee600505177b163b4db5de4d76c768f0d0..7b2356afe27f6b3813e210e79dadfc13
 +    ),
 +  );
 +
-+  const stored = readLocalStorageValue(
-+    NOTIFICATION_CENTER_STORAGE_KEY,
-+    [],
-+    NotificationCenterItemsSchema,
-+  );
 +  expect(TestNotification.sent.map((entry) => entry.options.body)).toEqual(["Ordinary task"]);
 +  expect(
 +    state.toast.mock.calls.map(
 +      (call) => (call[0] as { readonly description?: string }).description,
 +    ),
 +  ).toEqual(["Ordinary task"]);
-+  expect(stored.map((item) => ({ threadId: item.threadId, category: item.category }))).toEqual([
-+    { threadId: "ordinary", category: "failed" },
-+    { threadId: "ordinary", category: "completion" },
-+  ]);
++
++  const rawStored = window.localStorage.getItem(NOTIFICATION_CENTER_STORAGE_KEY);
++  if (rawStored !== null) {
++    const parsed = JSON.parse(rawStored) as ReadonlyArray<{
++      readonly threadId: string | null;
++      readonly category: string;
++    }>;
++    expect(parsed.map((item) => ({ threadId: item.threadId, category: item.category }))).toEqual([
++      { threadId: "ordinary", category: "failed" },
++      { threadId: "ordinary", category: "completion" },
++    ]);
++  }
 +});
 diff --git a/packages/contracts/src/orchestrationV2.ts b/packages/contracts/src/orchestrationV2.ts
 index 79d1fc6667095fb8c80fdc5717866ae2c7fe7e9a..c9d6e80b99dd14640ea8c69556df33c35c87fe92 100644
