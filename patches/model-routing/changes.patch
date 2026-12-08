@@ -1,38 +1,37 @@
 diff --git a/apps/server/src/mcp/McpHttpServer.ts b/apps/server/src/mcp/McpHttpServer.ts
-index ddaf0dc3fb1..cc27a6848c0 100644
+index 92b8468b14e..777fc3d9f29 100644
 --- a/apps/server/src/mcp/McpHttpServer.ts
 +++ b/apps/server/src/mcp/McpHttpServer.ts
-@@ -110,6 +110,8 @@ import * as HtmlHandlers from "./toolkits/html/handlers.ts";
- import { MessageToolkit } from "./toolkits/message/tools.ts";
- import * as MessageHandlers from "./toolkits/message/handlers.ts";
- import { PicksToolkit } from "./toolkits/picks/tools.ts";
+@@ -107,6 +107,8 @@ import {
+   DeviceStandardToolkit,
+ } from "./toolkits/device/tools.ts";
+ import * as HtmlHandlers from "./toolkits/html/handlers.ts";
 +import { ModelRoutingToolkit } from "./toolkits/modelRouting/tools.ts";
 +import * as ModelRoutingHandlers from "./toolkits/modelRouting/handlers.ts";
- import * as PicksHandlers from "./toolkits/picks/handlers.ts";
+ import { MessageToolkit } from "./toolkits/message/tools.ts";
+ import * as MessageHandlers from "./toolkits/message/handlers.ts";
  import { HtmlPreviewTool, HtmlPreviewToolkit, HtmlRenderToolkit } from "./toolkits/html/tools.ts";
- import { MCP_HTTP_PATH } from "../httpCors.ts";
-@@ -1459,6 +1461,11 @@ export const layerMessageToolkit = toolkitRegistration(MessageToolkit, MessageHa
+@@ -1451,6 +1453,10 @@ export const layerOrchestratorToolkit = toolkitRegistration(
+ ).pipe(Layer.provide(OrchestratorMcpService.layer), Layer.provide(ThreadMetadataMcpService.layer));
  
- export const layerPicksToolkit = toolkitRegistration(PicksToolkit, PicksHandlers.layer);
- 
+ export const layerThreadToolkit = toolkitRegistration(ThreadToolkit, ThreadHandlers.layer);
 +const layerModelRoutingToolkit = toolkitRegistration(
 +  ModelRoutingToolkit,
 +  ModelRoutingHandlers.layer,
 +);
-+
- const layerWorktreeToolkitRegistration = toolkitRegistration(
-   WorktreeToolkit,
-   WorktreeHandlers.layer,
-@@ -1566,6 +1573,7 @@ export const layerTools = Layer.mergeAll(
+ const layerWorkflowToolkit = toolkitRegistration(WorkflowToolkit, WorkflowHandlers.layer);
+ 
+ export const layerMessageToolkit = toolkitRegistration(MessageToolkit, MessageHandlers.layer);
+@@ -1559,6 +1565,7 @@ export const layerTools = Layer.mergeAll(
+   layerPullRequestsToolkit,
+   layerIssuesToolkit,
+   layerDeviceToolkit,
++  layerModelRoutingToolkit,
    layerHtmlToolkit,
    layerMessageToolkit,
-   layerPicksToolkit,
-+  layerModelRoutingToolkit,
  );
- 
- const layerToolExposure = Layer.effect(
 diff --git a/apps/server/src/mcp/OrchestratorMcpService.ts b/apps/server/src/mcp/OrchestratorMcpService.ts
-index d2ea838c424..48ee566ed7e 100644
+index 5c80c95805d..b628cf7cf8e 100644
 --- a/apps/server/src/mcp/OrchestratorMcpService.ts
 +++ b/apps/server/src/mcp/OrchestratorMcpService.ts
 @@ -4,7 +4,7 @@ import {
@@ -53,7 +52,7 @@ index d2ea838c424..48ee566ed7e 100644
  import * as Stream from "effect/Stream";
  
  import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
-@@ -3769,6 +3771,26 @@ const make = Effect.gen(function* () {
+@@ -3767,6 +3769,26 @@ const make = Effect.gen(function* () {
        yield* assertTargetWithinLimits(limits, target.thread);
  
        const mode = input.mode ?? "auto";
@@ -80,7 +79,7 @@ index d2ea838c424..48ee566ed7e 100644
        const key = yield* requestKey(input.clientRequestId);
        const messageId = stableOperationMessageId({
          scope,
-@@ -3792,6 +3814,9 @@ const make = Effect.gen(function* () {
+@@ -3790,6 +3812,9 @@ const make = Effect.gen(function* () {
            messageId,
            text: input.message,
            attachments: [],
@@ -8567,10 +8566,10 @@ index 00000000000..ef4f4a69ecb
 +  return supported.includes(requested) ? requested : null;
 +}
 diff --git a/apps/server/src/orchestration-v2/Orchestrator.ts b/apps/server/src/orchestration-v2/Orchestrator.ts
-index 9a4d6c6d747..594e31a2580 100644
+index a51c669af98..a90cb064915 100644
 --- a/apps/server/src/orchestration-v2/Orchestrator.ts
 +++ b/apps/server/src/orchestration-v2/Orchestrator.ts
-@@ -8041,6 +8041,40 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -8034,6 +8034,40 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
          }
        }
      }
@@ -8635,41 +8634,33 @@ index b3c7a1042b3..ebb276f30b3 100644
        ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
        dispatchMode,
 diff --git a/apps/server/src/provider/AgentContextBudget.test.ts b/apps/server/src/provider/AgentContextBudget.test.ts
-index a46cd5b8fac..635d3c79357 100644
+index ad8593c3875..f60c7c85d98 100644
 --- a/apps/server/src/provider/AgentContextBudget.test.ts
 +++ b/apps/server/src/provider/AgentContextBudget.test.ts
-@@ -31,6 +31,7 @@ import { ThreadSearch } from "../orchestration-v2/ThreadSearch.ts";
- import { PeerForwarding } from "../peer/PeerForwarding.ts";
- import { PeerLinkRequests } from "../peer/PeerLinkRequests.ts";
- import { PickRequests } from "../picks/PickRequests.ts";
-+import { ModelRoutingService } from "../modelRouting/service.ts";
- import { PeerLinks } from "../peer/PeerLinks.ts";
- import { RemoteDelegation } from "../peer/RemoteDelegation.ts";
- import { PreviewManager } from "../preview/Manager.ts";
-@@ -74,6 +75,7 @@ const toolHandlerServices = Layer.mergeAll(
-   Layer.mock(PeerForwarding)({}),
-   Layer.mock(PeerLinkRequests)({}),
-   Layer.mock(PickRequests)({}),
+@@ -67,6 +67,7 @@ const toolHandlerServices = Layer.mergeAll(
+   Layer.mock(GitWorkflowService)({}),
+   Layer.mock(TaskFolders)({}),
+   Layer.mock(IssueService)({}),
 +  Layer.mock(ModelRoutingService)({}),
-   Layer.mock(PeerLinks)({}),
-   Layer.mock(PreviewAutomationBroker)({}),
-   Layer.mock(PreviewBrowser)({}),
+   Layer.mock(ManagedProjectFolders)({ namedProjectsRoot: "" }),
+   Layer.mock(McpProviderSessions)({}),
+   Layer.mock(OrchestratorV2)({}),
 diff --git a/apps/server/src/provider/agentContextBudget.json b/apps/server/src/provider/agentContextBudget.json
-index 9d6a7b521fe..a9026ec55bb 100644
+index 129e0ce294b..3c1ade77507 100644
 --- a/apps/server/src/provider/agentContextBudget.json
 +++ b/apps/server/src/provider/agentContextBudget.json
 @@ -1,5 +1,5 @@
  {
    "claudeSystemAppendBytes": 6245,
    "codexAdditionalContextBytes": 7814,
--  "mcpToolListJsonBytes": 63800
-+  "mcpToolListJsonBytes": 72786
+-  "mcpToolListJsonBytes": 62140
++  "mcpToolListJsonBytes": 71126
  }
 diff --git a/apps/server/src/server.ts b/apps/server/src/server.ts
-index 624e0db7d9c..3378052b1de 100644
+index 491669209f7..9c2176ef083 100644
 --- a/apps/server/src/server.ts
 +++ b/apps/server/src/server.ts
-@@ -129,6 +129,9 @@ import { hasCloudPublicConfig } from "./cloud/publicConfig.ts";
+@@ -128,6 +128,9 @@ import { hasCloudPublicConfig } from "./cloud/publicConfig.ts";
  import * as ServerSettings from "./serverSettings.ts";
  import * as ManagedLimits from "./policy/managedLimits.ts";
  import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
@@ -8679,7 +8670,7 @@ index 624e0db7d9c..3378052b1de 100644
  import * as ProjectEnrichmentService from "./project/ProjectEnrichmentService.ts";
  import * as NativeAppIconResolver from "./assets/NativeAppIconResolver.ts";
  import * as AntigravityInstallation from "./provider/AntigravityInstallation.ts";
-@@ -920,6 +923,7 @@ const layerMakeRoutes = Layer.mergeAll(
+@@ -919,6 +922,7 @@ const layerMakeRoutes = Layer.mergeAll(
      ServerHttp.layerDesktopReadinessProofRoute,
      ServerHttp.layerAssetRoute,
      ServerHttp.layerAttachmentUploadRoute,
@@ -8687,7 +8678,7 @@ index 624e0db7d9c..3378052b1de 100644
      GuestHttp.layer,
      LinkThreadHttp.layer,
      DeviceHubProxy.layer,
-@@ -1426,9 +1430,12 @@ const layerMakeServer = Layer.unwrap(
+@@ -1423,9 +1427,12 @@ const layerMakeServer = Layer.unwrap(
        layerTailscaleServe,
        layerCloudDesiredLinkReconcile,
        HeapSnapshot.layer,
@@ -8701,10 +8692,10 @@ index 624e0db7d9c..3378052b1de 100644
        Layer.provideMerge(layerRuntimeServices),
        Layer.provideMerge(
 diff --git a/apps/web/src/components/sidebar/SidebarChrome.tsx b/apps/web/src/components/sidebar/SidebarChrome.tsx
-index f4ff04d7ff8..3376bca6343 100644
+index 637921f1f91..0c78dadaadc 100644
 --- a/apps/web/src/components/sidebar/SidebarChrome.tsx
 +++ b/apps/web/src/components/sidebar/SidebarChrome.tsx
-@@ -45,6 +45,7 @@ import { readPullRequestListPreferences } from "../pullRequest/pullRequestListPr
+@@ -36,6 +36,7 @@ import { readPullRequestListPreferences } from "../pullRequest/pullRequestListPr
  import { readIssueListPreferences } from "../issue/issueListPreferences";
  import { IssueGlyph } from "../issue/issuePresentation";
  import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
@@ -8712,7 +8703,7 @@ index f4ff04d7ff8..3376bca6343 100644
  import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
  import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
  import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUpdatePill";
-@@ -353,6 +354,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
+@@ -308,6 +309,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
        )}
        <SidebarThreadUndoNotice />
        <SidebarUpdatePill />
@@ -9472,15 +9463,11 @@ index 00000000000..69c997abd84
 +    .catch(() => undefined);
 +}
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index d4d4301ae49..7e25b77afbc 100644
+index 71717b63538..f8d569fb23b 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
-@@ -13195,5 +13195,24 @@
-   "5b64ad372d386e02": "Die Picks „{title}“ löschen?",
-   "1d72becb90e6b463": "Der Agent hat diese Picks als erforderlich markiert. Er hält an und fragt dich, wie es weitergehen soll.",
-   "d57a365c7748d28c": "Der Agent wird informiert und macht ohne sie weiter.",
--  "f87ef52b782bf4a8": "Picks löschen"
-+  "f87ef52b782bf4a8": "Picks löschen",
+@@ -1,4 +1,23 @@
+ {
 +  "7342bfc328008926": "Läuft",
 +  "edb9bc067fe3638c": "Bestanden",
 +  "f9e810f78e60fbe9": "{model} lieferte {snapshot}",
@@ -9499,18 +9486,40 @@ index d4d4301ae49..7e25b77afbc 100644
 +  "2104dd5f25df8e8f": "Die Bewertungen konnten nicht übersprungen werden.",
 +  "8fcba43a24626ef0": "Die Modellbewertungen konnten nicht aktualisiert werden.",
 +  "c77d054d96189feb": "Bewertungen für {model} bestanden",
-+  "0706fe816a6d8076": "Bewertungen für {model} fehlgeschlagen"
- }
++  "0706fe816a6d8076": "Bewertungen für {model} fehlgeschlagen",
+   "6c6e16b9488f8b91": "Scrolle, um alles zu lesen.",
+   "035aab5e99159bd8": "{count, plural, one {… {hidden} Zeichen in der Mitte wird nicht angezeigt.} other {… {hidden} Zeichen in der Mitte werden nicht angezeigt.}} Der Text endet mit:",
+   "011b1ef726fa9928": "Scrolle in beiden Teilen, um alles zu lesen.",
+@@ -3224,7 +3243,10 @@
+     {
+       "t": "span",
+       "i": 2,
+-      "c": [" ", "auf dem Computer, der diese Seite geöffnet hat"]
++      "c": [
++        " ",
++        "auf dem Computer, der diese Seite geöffnet hat"
++      ]
+     }
+   ],
+   "b2d53b4d1d48fbef": [
+@@ -3236,7 +3258,10 @@
+     {
+       "t": "span",
+       "i": 2,
+-      "c": [" ", "· wer es ausführt, erhält diesen Zugriff"]
++      "c": [
++        " ",
++        "· wer es ausführt, erhält diesen Zugriff"
++      ]
+     }
+   ],
+   "c54cc9c75db9dc58": "Genehmige nur eine Anmeldung, die du gerade selbst gestartet hast.",
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index 5ecf4d4f149..0d1b269f207 100644
+index 13ad1e91106..2bc096ea3bb 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
-@@ -13204,5 +13204,24 @@
-   "5b64ad372d386e02": "Delete the picks \"{title}\"?",
-   "1d72becb90e6b463": "The agent marked these picks required, so it will stop and ask you what to do next.",
-   "d57a365c7748d28c": "The agent will be told and will continue without them.",
--  "f87ef52b782bf4a8": "Delete picks"
-+  "f87ef52b782bf4a8": "Delete picks",
+@@ -1,4 +1,23 @@
+ {
 +  "7342bfc328008926": "Running",
 +  "edb9bc067fe3638c": "Passed",
 +  "f9e810f78e60fbe9": "{model} served {snapshot}",
@@ -9529,18 +9538,40 @@ index 5ecf4d4f149..0d1b269f207 100644
 +  "2104dd5f25df8e8f": "Could not skip evals.",
 +  "8fcba43a24626ef0": "Could not refresh model evals.",
 +  "c77d054d96189feb": "Evals passed for {model}",
-+  "0706fe816a6d8076": "Evals failed for {model}"
- }
++  "0706fe816a6d8076": "Evals failed for {model}",
+   "6c6e16b9488f8b91": "Scroll to read all of it.",
+   "035aab5e99159bd8": "{count, plural, one {… {hidden} character in the middle is not shown.} other {… {hidden} characters in the middle are not shown.}} The text ends with:",
+   "011b1ef726fa9928": "Scroll each part to read all of it.",
+@@ -3223,7 +3242,10 @@
+     {
+       "t": "span",
+       "i": 2,
+-      "c": [" ", "on the computer that opened this page"]
++      "c": [
++        " ",
++        "on the computer that opened this page"
++      ]
+     }
+   ],
+   "b2d53b4d1d48fbef": [
+@@ -3235,7 +3257,10 @@
+     {
+       "t": "span",
+       "i": 2,
+-      "c": [" ", "· whoever runs it gets this access"]
++      "c": [
++        " ",
++        "· whoever runs it gets this access"
++      ]
+     }
+   ],
+   "c54cc9c75db9dc58": "Only approve a sign-in you just started.",
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index d794faf975e..8ccfbb654f9 100644
+index 191e9c15a3b..e3f925ceb7e 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
-@@ -13190,5 +13190,24 @@
-   "5b64ad372d386e02": "¿Eliminar los picks «{title}»?",
-   "1d72becb90e6b463": "El agente marcó estos picks como obligatorios, así que se detendrá y te preguntará qué hacer a continuación.",
-   "d57a365c7748d28c": "Se avisará al agente y continuará sin ellos.",
--  "f87ef52b782bf4a8": "Eliminar picks"
-+  "f87ef52b782bf4a8": "Eliminar picks",
+@@ -1,4 +1,23 @@
+ {
 +  "7342bfc328008926": "En curso",
 +  "edb9bc067fe3638c": "Aprobado",
 +  "f9e810f78e60fbe9": "{model} respondió con {snapshot}",
@@ -9559,18 +9590,40 @@ index d794faf975e..8ccfbb654f9 100644
 +  "2104dd5f25df8e8f": "No se pudieron omitir las evaluaciones.",
 +  "8fcba43a24626ef0": "No se pudieron actualizar las evaluaciones de modelos.",
 +  "c77d054d96189feb": "{model} superó las evaluaciones",
-+  "0706fe816a6d8076": "{model} no superó las evaluaciones"
- }
++  "0706fe816a6d8076": "{model} no superó las evaluaciones",
+   "6c6e16b9488f8b91": "Desplázate para leerlo todo.",
+   "035aab5e99159bd8": "{count, plural, one {… No se muestra {hidden} carácter del medio.} other {… No se muestran {hidden} caracteres del medio.}} El texto termina con:",
+   "011b1ef726fa9928": "Desplázate en cada parte para leerla entera.",
+@@ -3223,7 +3242,10 @@
+     {
+       "t": "span",
+       "i": 2,
+-      "c": [" ", "en el ordenador que abrió esta página"]
++      "c": [
++        " ",
++        "en el ordenador que abrió esta página"
++      ]
+     }
+   ],
+   "b2d53b4d1d48fbef": [
+@@ -3235,7 +3257,10 @@
+     {
+       "t": "span",
+       "i": 2,
+-      "c": [" ", "· quien lo ejecute obtiene este acceso"]
++      "c": [
++        " ",
++        "· quien lo ejecute obtiene este acceso"
++      ]
+     }
+   ],
+   "c54cc9c75db9dc58": "Aprueba solo un inicio de sesión que acabes de iniciar.",
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index 2c425f03083..eed423fe27c 100644
+index f080390c5e1..49c6038dc46 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
-@@ -13195,5 +13195,24 @@
-   "5b64ad372d386e02": "Supprimer les picks « {title} » ?",
-   "1d72becb90e6b463": "L’agent a marqué ces picks comme requis : il s’arrêtera et vous demandera quoi faire ensuite.",
-   "d57a365c7748d28c": "L’agent sera prévenu et continuera sans eux.",
--  "f87ef52b782bf4a8": "Supprimer les picks"
-+  "f87ef52b782bf4a8": "Supprimer les picks",
+@@ -1,4 +1,23 @@
+ {
 +  "7342bfc328008926": "En cours",
 +  "edb9bc067fe3638c": "Réussi",
 +  "f9e810f78e60fbe9": "{model} a répondu avec {snapshot}",
@@ -9589,18 +9642,40 @@ index 2c425f03083..eed423fe27c 100644
 +  "2104dd5f25df8e8f": "Impossible d’ignorer les évaluations.",
 +  "8fcba43a24626ef0": "Impossible d’actualiser les évaluations des modèles.",
 +  "c77d054d96189feb": "Évaluations réussies pour {model}",
-+  "0706fe816a6d8076": "Évaluations échouées pour {model}"
- }
++  "0706fe816a6d8076": "Évaluations échouées pour {model}",
+   "6c6e16b9488f8b91": "Faites défiler pour tout lire.",
+   "035aab5e99159bd8": "{count, plural, one {… {hidden} caractère au milieu n’est pas affiché.} other {… {hidden} caractères au milieu ne sont pas affichés.}} Le texte se termine par :",
+   "011b1ef726fa9928": "Faites défiler chaque partie pour la lire en entier.",
+@@ -3223,7 +3242,10 @@
+     {
+       "t": "span",
+       "i": 2,
+-      "c": [" ", "sur l’ordinateur qui a ouvert cette page"]
++      "c": [
++        " ",
++        "sur l’ordinateur qui a ouvert cette page"
++      ]
+     }
+   ],
+   "b2d53b4d1d48fbef": [
+@@ -3235,7 +3257,10 @@
+     {
+       "t": "span",
+       "i": 2,
+-      "c": [" ", "· quiconque l’exécute obtient cet accès"]
++      "c": [
++        " ",
++        "· quiconque l’exécute obtient cet accès"
++      ]
+     }
+   ],
+   "c54cc9c75db9dc58": "N’approuvez qu’une connexion que vous venez de lancer.",
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index 06268bd2e3a..786ff00156a 100644
+index b75c1eb6386..fe4fa8d7668 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
-@@ -13131,5 +13131,24 @@
-   "5b64ad372d386e02": "ピック「{title}」を削除しますか？",
-   "1d72becb90e6b463": "エージェントはこのピックを必須にしているため、作業を止めて次にどうするかをあなたに尋ねます。",
-   "d57a365c7748d28c": "エージェントに通知され、ピックなしで続行します。",
--  "f87ef52b782bf4a8": "ピックを削除"
-+  "f87ef52b782bf4a8": "ピックを削除",
+@@ -1,4 +1,23 @@
+ {
 +  "7342bfc328008926": "実行中",
 +  "edb9bc067fe3638c": "合格",
 +  "f9e810f78e60fbe9": "{model} は {snapshot} で応答しました",
@@ -9619,18 +9694,40 @@ index 06268bd2e3a..786ff00156a 100644
 +  "2104dd5f25df8e8f": "評価をスキップできませんでした。",
 +  "8fcba43a24626ef0": "モデル評価を更新できませんでした。",
 +  "c77d054d96189feb": "{model} の評価に合格しました",
-+  "0706fe816a6d8076": "{model} の評価に失敗しました"
- }
++  "0706fe816a6d8076": "{model} の評価に失敗しました",
+   "6c6e16b9488f8b91": "スクロールしてすべて読んでください。",
+   "035aab5e99159bd8": "{count, plural, other {… 途中の {hidden} 文字は表示されていません。}} テキストの末尾:",
+   "011b1ef726fa9928": "それぞれの部分をスクロールしてすべて読んでください。",
+@@ -3221,7 +3240,10 @@
+     {
+       "t": "span",
+       "i": 2,
+-      "c": [" ", "(このページを開いたコンピューター上)"]
++      "c": [
++        " ",
++        "(このページを開いたコンピューター上)"
++      ]
+     }
+   ],
+   "b2d53b4d1d48fbef": [
+@@ -3233,7 +3255,10 @@
+     {
+       "t": "span",
+       "i": 2,
+-      "c": [" ", "· 実行した人にこのアクセス権が付与されます"]
++      "c": [
++        " ",
++        "· 実行した人にこのアクセス権が付与されます"
++      ]
+     }
+   ],
+   "c54cc9c75db9dc58": "自分で開始したばかりのサインインだけを承認してください。",
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index c1b25ea5875..827020611e7 100644
+index 3f31195356f..8addc76835a 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
-@@ -13128,5 +13128,24 @@
-   "5b64ad372d386e02": "\"{title}\" 픽을 삭제할까요?",
-   "1d72becb90e6b463": "에이전트가 이 픽을 필수로 표시했으므로, 멈추고 다음에 무엇을 할지 물어봅니다.",
-   "d57a365c7748d28c": "에이전트에게 알리고, 에이전트는 픽 없이 계속 진행합니다.",
--  "f87ef52b782bf4a8": "픽 삭제"
-+  "f87ef52b782bf4a8": "픽 삭제",
+@@ -1,4 +1,23 @@
+ {
 +  "7342bfc328008926": "실행 중",
 +  "edb9bc067fe3638c": "통과",
 +  "f9e810f78e60fbe9": "{model}의 응답 스냅샷: {snapshot}",
@@ -9649,18 +9746,40 @@ index c1b25ea5875..827020611e7 100644
 +  "2104dd5f25df8e8f": "평가를 건너뛸 수 없습니다.",
 +  "8fcba43a24626ef0": "모델 평가를 새로 고칠 수 없습니다.",
 +  "c77d054d96189feb": "{model} 평가 통과",
-+  "0706fe816a6d8076": "{model} 평가 실패"
- }
++  "0706fe816a6d8076": "{model} 평가 실패",
+   "6c6e16b9488f8b91": "스크롤하여 전체를 읽으세요.",
+   "035aab5e99159bd8": "{count, plural, other {… 중간의 {hidden}자는 표시되지 않습니다.}} 텍스트의 끝부분:",
+   "011b1ef726fa9928": "각 부분을 스크롤하여 전체를 읽으세요.",
+@@ -3222,7 +3241,10 @@
+     {
+       "t": "span",
+       "i": 2,
+-      "c": [" ", "(이 페이지를 연 컴퓨터)"]
++      "c": [
++        " ",
++        "(이 페이지를 연 컴퓨터)"
++      ]
+     }
+   ],
+   "b2d53b4d1d48fbef": [
+@@ -3234,7 +3256,10 @@
+     {
+       "t": "span",
+       "i": 2,
+-      "c": [" ", "· 실행하는 사람이 이 액세스 권한을 얻습니다"]
++      "c": [
++        " ",
++        "· 실행하는 사람이 이 액세스 권한을 얻습니다"
++      ]
+     }
+   ],
+   "c54cc9c75db9dc58": "방금 시작한 로그인만 승인하세요.",
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index b198abaecd2..571b5e1d0c5 100644
+index 3d43b615c9e..95f4dbffd94 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
-@@ -13195,5 +13195,24 @@
-   "5b64ad372d386e02": "Excluir os picks \"{title}\"?",
-   "1d72becb90e6b463": "O agente marcou estes picks como obrigatórios, então vai parar e perguntar o que fazer em seguida.",
-   "d57a365c7748d28c": "O agente será avisado e continuará sem eles.",
--  "f87ef52b782bf4a8": "Excluir picks"
-+  "f87ef52b782bf4a8": "Excluir picks",
+@@ -1,4 +1,23 @@
+ {
 +  "7342bfc328008926": "Em execução",
 +  "edb9bc067fe3638c": "Aprovado",
 +  "f9e810f78e60fbe9": "{model} respondeu com {snapshot}",
@@ -9679,18 +9798,40 @@ index b198abaecd2..571b5e1d0c5 100644
 +  "2104dd5f25df8e8f": "Não foi possível pular as avaliações.",
 +  "8fcba43a24626ef0": "Não foi possível atualizar as avaliações de modelos.",
 +  "c77d054d96189feb": "{model} passou nas avaliações",
-+  "0706fe816a6d8076": "{model} falhou nas avaliações"
- }
++  "0706fe816a6d8076": "{model} falhou nas avaliações",
+   "6c6e16b9488f8b91": "Role para ler tudo.",
+   "035aab5e99159bd8": "{count, plural, one {… {hidden} caractere do meio não é exibido.} other {… {hidden} caracteres do meio não são exibidos.}} O texto termina com:",
+   "011b1ef726fa9928": "Role cada parte para ler tudo.",
+@@ -3223,7 +3242,10 @@
+     {
+       "t": "span",
+       "i": 2,
+-      "c": [" ", "no computador que abriu esta página"]
++      "c": [
++        " ",
++        "no computador que abriu esta página"
++      ]
+     }
+   ],
+   "b2d53b4d1d48fbef": [
+@@ -3235,7 +3257,10 @@
+     {
+       "t": "span",
+       "i": 2,
+-      "c": [" ", "· quem executar recebe este acesso"]
++      "c": [
++        " ",
++        "· quem executar recebe este acesso"
++      ]
+     }
+   ],
+   "c54cc9c75db9dc58": "Aprove apenas um login que você acabou de iniciar.",
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index 112580f9ced..9f39b22959d 100644
+index 5737e00024c..71a7bc401fe 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
-@@ -13194,5 +13194,24 @@
-   "5b64ad372d386e02": "Удалить пики «{title}»?",
-   "1d72becb90e6b463": "Агент отметил эти пики как обязательные, поэтому он остановится и спросит, что делать дальше.",
-   "d57a365c7748d28c": "Агент получит уведомление и продолжит без них.",
--  "f87ef52b782bf4a8": "Удалить пики"
-+  "f87ef52b782bf4a8": "Удалить пики",
+@@ -1,4 +1,23 @@
+ {
 +  "7342bfc328008926": "Выполняется",
 +  "edb9bc067fe3638c": "Пройдено",
 +  "f9e810f78e60fbe9": "{model} вернула снимок {snapshot}",
@@ -9709,18 +9850,40 @@ index 112580f9ced..9f39b22959d 100644
 +  "2104dd5f25df8e8f": "Не удалось пропустить оценки.",
 +  "8fcba43a24626ef0": "Не удалось обновить оценки моделей.",
 +  "c77d054d96189feb": "Модель {model} прошла оценку",
-+  "0706fe816a6d8076": "Модель {model} не прошла оценку"
- }
++  "0706fe816a6d8076": "Модель {model} не прошла оценку",
+   "6c6e16b9488f8b91": "Прокрутите, чтобы прочитать всё.",
+   "035aab5e99159bd8": "{count, plural, one {… {hidden} символ в середине не показан.} few {… {hidden} символа в середине не показаны.} many {… {hidden} символов в середине не показаны.} other {… {hidden} символа в середине не показаны.}} Текст заканчивается так:",
+   "011b1ef726fa9928": "Прокрутите каждую часть, чтобы прочитать её целиком.",
+@@ -3223,7 +3242,10 @@
+     {
+       "t": "span",
+       "i": 2,
+-      "c": [" ", "на компьютере, который открыл эту страницу"]
++      "c": [
++        " ",
++        "на компьютере, который открыл эту страницу"
++      ]
+     }
+   ],
+   "b2d53b4d1d48fbef": [
+@@ -3235,7 +3257,10 @@
+     {
+       "t": "span",
+       "i": 2,
+-      "c": [" ", "· этот доступ получит любой, кто это запустит"]
++      "c": [
++        " ",
++        "· этот доступ получит любой, кто это запустит"
++      ]
+     }
+   ],
+   "c54cc9c75db9dc58": "Подтверждайте только тот вход, который вы только что начали.",
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index 7ef9994d5d6..dc4b6f6099c 100644
+index 75a0b4d43e1..a8a3a7b0d73 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
-@@ -13202,5 +13202,24 @@
-   "5b64ad372d386e02": "Ta bort picks ”{title}”?",
-   "1d72becb90e6b463": "Agenten markerade de här picks som obligatoriska, så den stannar och frågar dig vad som ska hända härnäst.",
-   "d57a365c7748d28c": "Agenten får veta det och fortsätter utan dem.",
--  "f87ef52b782bf4a8": "Ta bort picks"
-+  "f87ef52b782bf4a8": "Ta bort picks",
+@@ -1,4 +1,23 @@
+ {
 +  "7342bfc328008926": "Pågår",
 +  "edb9bc067fe3638c": "Godkänd",
 +  "f9e810f78e60fbe9": "{model} svarade med {snapshot}",
@@ -9739,18 +9902,40 @@ index 7ef9994d5d6..dc4b6f6099c 100644
 +  "2104dd5f25df8e8f": "Det gick inte att hoppa över utvärderingarna.",
 +  "8fcba43a24626ef0": "Det gick inte att uppdatera modellutvärderingarna.",
 +  "c77d054d96189feb": "{model} klarade utvärderingarna",
-+  "0706fe816a6d8076": "{model} klarade inte utvärderingarna"
- }
++  "0706fe816a6d8076": "{model} klarade inte utvärderingarna",
+   "6c6e16b9488f8b91": "Scrolla för att läsa allt.",
+   "035aab5e99159bd8": "{count, plural, one {… {hidden} tecken i mitten visas inte.} other {… {hidden} tecken i mitten visas inte.}} Texten slutar med:",
+   "011b1ef726fa9928": "Scrolla i varje del för att läsa allt.",
+@@ -3223,7 +3242,10 @@
+     {
+       "t": "span",
+       "i": 2,
+-      "c": [" ", "på datorn som öppnade den här sidan"]
++      "c": [
++        " ",
++        "på datorn som öppnade den här sidan"
++      ]
+     }
+   ],
+   "b2d53b4d1d48fbef": [
+@@ -3235,7 +3257,10 @@
+     {
+       "t": "span",
+       "i": 2,
+-      "c": [" ", "· den som kör den får den här åtkomsten"]
++      "c": [
++        " ",
++        "· den som kör den får den här åtkomsten"
++      ]
+     }
+   ],
+   "c54cc9c75db9dc58": "Godkänn bara en inloggning som du själv precis har startat.",
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index 7db63aab5ce..fc4018778b2 100644
+index 2f6fd725ebd..d1b7258fc4d 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
-@@ -13210,5 +13210,24 @@
-   "5b64ad372d386e02": "删除 picks“{title}”？",
-   "1d72becb90e6b463": "代理将这些 picks 标记为必需，因此它会停下来询问你下一步怎么做。",
-   "d57a365c7748d28c": "代理会收到通知，并在没有它们的情况下继续。",
--  "f87ef52b782bf4a8": "删除 picks"
-+  "f87ef52b782bf4a8": "删除 picks",
+@@ -1,4 +1,23 @@
+ {
 +  "7342bfc328008926": "运行中",
 +  "edb9bc067fe3638c": "已通过",
 +  "f9e810f78e60fbe9": "{model} 使用 {snapshot} 响应",
@@ -9769,10 +9954,36 @@ index 7db63aab5ce..fc4018778b2 100644
 +  "2104dd5f25df8e8f": "无法跳过评估。",
 +  "8fcba43a24626ef0": "无法刷新模型评估。",
 +  "c77d054d96189feb": "{model} 已通过评估",
-+  "0706fe816a6d8076": "{model} 未通过评估"
- }
++  "0706fe816a6d8076": "{model} 未通过评估",
+   "6c6e16b9488f8b91": "滚动以阅读全部内容。",
+   "035aab5e99159bd8": "{count, plural, other {… 中间的 {hidden} 个字符未显示。}} 文本结尾为：",
+   "011b1ef726fa9928": "滚动每个部分以阅读全部内容。",
+@@ -3227,7 +3246,10 @@
+     {
+       "t": "span",
+       "i": 2,
+-      "c": [" ", "位于打开此页面的计算机上"]
++      "c": [
++        " ",
++        "位于打开此页面的计算机上"
++      ]
+     }
+   ],
+   "b2d53b4d1d48fbef": [
+@@ -3239,7 +3261,10 @@
+     {
+       "t": "span",
+       "i": 2,
+-      "c": [" ", "· 运行它的任何人都会获得此访问权限"]
++      "c": [
++        " ",
++        "· 运行它的任何人都会获得此访问权限"
++      ]
+     }
+   ],
+   "c54cc9c75db9dc58": "请只批准你刚刚发起的登录。",
 diff --git a/packages/contracts/src/index.ts b/packages/contracts/src/index.ts
-index b96b6ed8d16..0361c80eb36 100644
+index 58863aaebd5..271b6854bc6 100644
 --- a/packages/contracts/src/index.ts
 +++ b/packages/contracts/src/index.ts
 @@ -25,6 +25,7 @@ export * from "./modelSelection.ts";
@@ -10535,10 +10746,10 @@ index 00000000000..0a87aed36e5
 +export type ModelRoutingResolvedRouteAdmissionInput =
 +  typeof ModelRoutingResolvedRouteAdmissionInput.Type;
 diff --git a/packages/contracts/src/orchestrationV2.ts b/packages/contracts/src/orchestrationV2.ts
-index 3a03a893f92..926b8abdac5 100644
+index ded60ba899b..80f018c96e9 100644
 --- a/packages/contracts/src/orchestrationV2.ts
 +++ b/packages/contracts/src/orchestrationV2.ts
-@@ -3658,6 +3658,7 @@ export const OrchestrationV2Command = Schema.Union([
+@@ -3633,6 +3633,7 @@ export const OrchestrationV2Command = Schema.Union([
      attachments: Schema.Array(ChatAttachment),
      titleSeed: Schema.optional(TrimmedNonEmptyString),
      modelSelection: Schema.optional(ModelSelection),
