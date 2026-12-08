@@ -1910,7 +1910,7 @@ index b6bb677fb41b2c5bcc6d1527e970df8a3fdfe224..1d83053e1840218d7f1e62fc386c8344
      Flag.withDescription("Keep temporary staging files (env: T3CODE_DESKTOP_KEEP_STAGE)."),
      Flag.optional,
 diff --git a/scripts/check-changed-command.ts b/scripts/check-changed-command.ts
-index ba9960127c28a4486b3b7b2abd2a88b2af7da73e..aa0e66b1067da5f8bb89be227dd8ee6e6a2e1f3f 100644
+index ba9960127c28a4486b3b7b2abd2a88b2af7da73e..9d1397a5a90936f32a6acc52a02bbf5e6a9f0255 100644
 --- a/scripts/check-changed-command.ts
 +++ b/scripts/check-changed-command.ts
 @@ -1,4 +1,8 @@
@@ -1922,7 +1922,7 @@ index ba9960127c28a4486b3b7b2abd2a88b2af7da73e..aa0e66b1067da5f8bb89be227dd8ee6e
  import * as NodeURL from "node:url";
  
  export function vitePlusCommand(
-@@ -17,3 +21,186 @@ export function vitePlusCommand(
+@@ -17,3 +21,191 @@ export function vitePlusCommand(
    }
    return ["vp", [...args]];
  }
@@ -2019,7 +2019,8 @@ index ba9960127c28a4486b3b7b2abd2a88b2af7da73e..aa0e66b1067da5f8bb89be227dd8ee6e
 +      if (spaceAt !== -1) statusFiles.push(token.slice(spaceAt + 1));
 +      i += 1;
 +    } else if (token.startsWith("? ")) {
-+      statusFiles.push(token.slice(2));
++      const untracked = token.slice(2);
++      if (untracked !== ".desktop-build.lock") statusFiles.push(untracked);
 +    }
 +  }
 +  if (!head || head === "(initial)") {
@@ -2030,7 +2031,11 @@ index ba9960127c28a4486b3b7b2abd2a88b2af7da73e..aa0e66b1067da5f8bb89be227dd8ee6e
 +  hash.update(
 +    `${process.version}\0${head}\0${env.CI ?? ""}\0${env.BSTACK_VERIFY_WORKERS ?? ""}\0${env.VITEST_MAX_WORKERS ?? ""}\0`,
 +  );
-+  hash.update(status);
++  hash.update(
++    tokens
++      .filter((token) => token !== "? .desktop-build.lock")
++      .join("\0"),
++  );
 +
 +  const ignored = ignoredCheckInputsSync(root, env);
 +  const allFiles = [
@@ -2243,7 +2248,7 @@ index 5874eef8de5159e88a263f2faef14f49d31f6a86..be8b11132b9f9725a5823666558a0d43
 +  expect(computePatcherVerificationDigest(project.root, env)).not.toBe(lockDigest);
 +});
 diff --git a/scripts/check-changed.ts b/scripts/check-changed.ts
-index d5881661f4cdc0d0a7f5d8002a5ac6b95eed0899..f193a8330f2e04098740cc770c58465cff640677 100644
+index d5881661f4cdc0d0a7f5d8002a5ac6b95eed0899..959cf54ae56c7b4ccd70eb38cbdf3854711bee15 100644
 --- a/scripts/check-changed.ts
 +++ b/scripts/check-changed.ts
 @@ -39,7 +39,11 @@ import { Argument, Command, Flag } from "effect/cli";
@@ -2283,7 +2288,17 @@ index d5881661f4cdc0d0a7f5d8002a5ac6b95eed0899..f193a8330f2e04098740cc770c58465c
  const decodeCacheEntry = Schema.decodeEffect(CacheEntry);
  const encodeCacheEntry = Schema.encodeEffect(CacheEntry);
  const decodeRootPackageJson = Schema.decodeEffect(
-@@ -336,11 +354,51 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
+@@ -152,7 +170,8 @@ export const gitLines = (cwd: string, args: ReadonlyArray<string>) =>
+ 
+ // Ignored files that checks read: generated sources, declarations, and env files.
+ const checkInput = /(^|\/)\.(generated|astro)\/|\.d\.ts$|(^|\/)\.env[^/]*$/;
+-const inNodeModules = /(^|\/)node_modules\//;
++const inNodeModules =
++  /(^|\/)node_modules\/|(^|\/)(?:release|release-mock)\/|^apps\/[^/]+\/(?:dist|dist-electron)\/|^native\/[^/]+\/build\//;
+ 
+ // Pathspecs don't stop git from walking an ignored directory, and on Windows it follows pnpm's
+ // junctions in node_modules until MAX_PATH. `--directory` lists one without entering it.
+@@ -336,11 +355,51 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
    });
    const key = yield* inputKey;
    const cachePath = inRoot("node_modules/.cache/check-changed.json");
@@ -2336,7 +2351,7 @@ index d5881661f4cdc0d0a7f5d8002a5ac6b95eed0899..f193a8330f2e04098740cc770c58465c
      yield* Console.log("Nothing changed since the last passing run.\n");
      for (const line of cached.value.summary) yield* Console.log(line);
      return true;
-@@ -366,6 +424,15 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
+@@ -366,6 +425,15 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
    for (const test of docReaderTests(files)) tests.add(test);
    // It reads files other than the ones beside it, so no changed file selects it.
    if (affected.includes("t3")) tests.add("apps/server/src/provider/AgentContextBudget.test.ts");
@@ -2352,7 +2367,7 @@ index d5881661f4cdc0d0a7f5d8002a5ac6b95eed0899..f193a8330f2e04098740cc770c58465c
    const { vitestTests, nodeTests } = splitTests(tests);
  
    // React Compiler coverage compiles every client source file, so run only the
-@@ -439,14 +506,18 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
+@@ -439,14 +507,18 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
  
    // Output is piped, so keep the colors a terminal would get.
    const env = process.stdout.isTTY ? { FORCE_COLOR: "1" } : {};
@@ -2373,7 +2388,7 @@ index d5881661f4cdc0d0a7f5d8002a5ac6b95eed0899..f193a8330f2e04098740cc770c58465c
              extendEnv: true,
              forceKillAfter: "5 seconds",
            }),
-@@ -506,18 +577,15 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
+@@ -506,18 +578,15 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
    const typecheckWorkers = Math.min(concurrency, affected.length);
    const command = (name: string, args: ReadonlyArray<string>) => ({ name, run: vp(args) });
    const compilerFiles = compilerApps.reduce((count, app) => count + app.names.length, 0);
@@ -2394,7 +2409,7 @@ index d5881661f4cdc0d0a7f5d8002a5ac6b95eed0899..f193a8330f2e04098740cc770c58465c
      ...graphql.map((dir) =>
        command(`graphql (${dir})`, ["run", "--filter", `./${dir}`, "generate", "--check"]),
      ),
-@@ -539,16 +607,53 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
+@@ -539,16 +608,53 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
            },
          ]
        : []),
@@ -2454,7 +2469,7 @@ index d5881661f4cdc0d0a7f5d8002a5ac6b95eed0899..f193a8330f2e04098740cc770c58465c
              serial: true,
            },
          ]
-@@ -563,20 +668,6 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
+@@ -563,20 +669,6 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
            ]),
          ]
        : []),
@@ -2475,7 +2490,24 @@ index d5881661f4cdc0d0a7f5d8002a5ac6b95eed0899..f193a8330f2e04098740cc770c58465c
    ];
  
    const results = yield* runSteps(steps, { concurrency, timeoutSeconds });
-@@ -612,9 +703,27 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
+@@ -604,6 +696,16 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
+   yield* Console.log(`\n${summary.join("\n")}`);
+ 
+   if (results.some((result) => result.outcome !== "pass")) return false;
++  const receiptDigestAfter = yield* computePatcherDigest;
++  if (
++    Option.isSome(receiptDigestBefore) &&
++    Option.isSome(receiptDigestAfter) &&
++    receiptDigestAfter.value === receiptDigestBefore.value
++  ) {
++    yield* writePatcherReceipt(receiptDigestAfter.value, executedVitestTests, runI18n).pipe(
++      Effect.ignore,
++    );
++  }
+   if ((yield* inputKey) !== key) {
+     yield* Console.log("  pass not cached: files changed during the run");
+     return true;
+@@ -612,7 +714,15 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
    const temp = `${cachePath}.${process.pid}`;
    yield* Effect.gen(function* () {
      yield* fs.makeDirectory(path.dirname(cachePath), { recursive: true });
@@ -2491,19 +2523,7 @@ index d5881661f4cdc0d0a7f5d8002a5ac6b95eed0899..f193a8330f2e04098740cc770c58465c
 +    );
      yield* fs.rename(temp, cachePath);
    }).pipe(Effect.catch((error) => Console.warn(`  pass not cached: ${error.message}`)));
-+  const receiptDigestAfter = yield* computePatcherDigest;
-+  if (
-+    Option.isSome(receiptDigestBefore) &&
-+    Option.isSome(receiptDigestAfter) &&
-+    receiptDigestAfter.value === receiptDigestBefore.value
-+  ) {
-+    yield* writePatcherReceipt(receiptDigestAfter.value, executedVitestTests, runI18n).pipe(
-+      Effect.ignore,
-+    );
-+  }
    return true;
- });
- 
 diff --git a/scripts/i18n-check.ts b/scripts/i18n-check.ts
 index 82ae0e6d237c9236c9a259cc354b9ef382d327d2..48c8eea98cf88c51c525e4e458e9b9e3a6c26f29 100644
 --- a/scripts/i18n-check.ts

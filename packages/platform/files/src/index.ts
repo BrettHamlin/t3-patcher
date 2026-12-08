@@ -214,9 +214,15 @@ export const defaultSettings = (input: { readonly patches: string; readonly work
     // Everything that writes the source tree: compiling aligns the release manifests. The app is packaged from those
     // bundles alongside the checks, when the build script can split (journey-kit); otherwise setup builds it all.
     setup: [
-      { name: "install packages", run: `. "$T3_PATCHER_ENV" && pnpm install --frozen-lockfile` },
+      {
+        name: "install packages",
+        run: `. "$T3_PATCHER_ENV" && if cmp -s pnpm-lock.yaml node_modules/.pnpm/lock.yaml && [ -x node_modules/.bin/vp ]; then true; else pnpm install --frozen-lockfile; fi`,
+      },
       // The full Chromium T3's browser tests use (journey-kit), into the build env's browser folder.
-      { name: "test browser", run: `. "$T3_PATCHER_ENV" && pnpm --dir apps/web exec playwright install chromium` },
+      {
+        name: "test browser",
+        run: `. "$T3_PATCHER_ENV" && if ls "$PLAYWRIGHT_BROWSERS_PATH"/chromium-* >/dev/null 2>&1; then true; else pnpm --dir apps/web exec playwright install chromium; fi`,
+      },
       { name: "env file", run: "test -f .env || cp .env.example .env" },
       {
         name: "bundles",

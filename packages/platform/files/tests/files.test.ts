@@ -284,8 +284,14 @@ describe("settings", () => {
           installed: "/Applications/T3 Code (Beta).app",
           built: "release/mac-arm64/T3 Code (Beta).app",
           setup: [
-            { name: "install packages", run: `. "$T3_PATCHER_ENV" && pnpm install --frozen-lockfile` },
-            { name: "test browser", run: `. "$T3_PATCHER_ENV" && pnpm --dir apps/web exec playwright install chromium` },
+            {
+              name: "install packages",
+              run: `. "$T3_PATCHER_ENV" && if cmp -s pnpm-lock.yaml node_modules/.pnpm/lock.yaml && [ -x node_modules/.bin/vp ]; then true; else pnpm install --frozen-lockfile; fi`,
+            },
+            {
+              name: "test browser",
+              run: `. "$T3_PATCHER_ENV" && if ls "$PLAYWRIGHT_BROWSERS_PATH"/chromium-* >/dev/null 2>&1; then true; else pnpm --dir apps/web exec playwright install chromium; fi`,
+            },
             { name: "env file", run: "test -f .env || cp .env.example .env" },
             {
               name: "bundles",
