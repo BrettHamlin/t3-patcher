@@ -14,6 +14,39 @@ A run:
 
 The run stops at the first step that fails and skips the rest. The last run's report is kept and is shown when the app opens again.
 
+## Install on a new machine
+
+These steps take a Mac with T3 Code installed but no patcher and leave it running the patched app. An agent can follow them as written.
+
+Requirements: macOS on Apple Silicon (the pinned Node.js and pnpm are `darwin-arm64` builds), `git`, Python 3.11 or later, T3 Code installed at `/Applications/T3 Code (Beta).app`, and the `claude` CLI on the PATH if you keep the default conflict resolver. Node.js and pnpm don't need to be installed: the scripts download pinned copies.
+
+1. Clone the repository somewhere permanent, because the installed app runs updates from this checkout later:
+
+   ```sh
+   git clone https://github.com/BrettHamlin/t3-patcher.git ~/Code/t3-patcher
+   cd ~/Code/t3-patcher
+   ```
+
+2. Write the settings. `init` needs a work folder for source checkouts and builds (several GB). Pass one with `--work`, or set `$BSTACK_CACHE_DIR` or `cache_dir` in `~/.config/b-stack/config.toml` and leave it out:
+
+   ```sh
+   python3 scripts/patcher.py init --work ~/.cache/t3-patcher
+   ```
+
+   The first command builds the patcher, so it takes a few minutes.
+
+3. Quit T3 Code, then apply the stack and install it:
+
+   ```sh
+   python3 scripts/patcher.py apply --install
+   ```
+
+   Every patch in `patches/` is on by default. Run `status` first and `disable <id>` for any you don't want. The run checks out T3 Code's source at the installed version, applies the patches, builds, runs each patch's journeys and replaces the app, keeping a backup of the old one.
+
+4. Open T3 Code. It reads `~/.t3/userdata/patcher/installed.json` and offers patch updates from then on.
+
+If a step fails, the command exits 1 and names the failed step. `python3 scripts/patcher.py status` shows the last run, and its logs are under the work folder.
+
 ## Where things live
 
 - `patches/<id>/` in this repository: the patches.
