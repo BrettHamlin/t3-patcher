@@ -1,6 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -148,6 +149,47 @@ const resolveWorkDir = Effect.fn("gradeRunner.resolveWorkDir")(function* () {
   });
 });
 
+const withCheckoutLock = Effect.fn("gradeRunner.withCheckoutLock")(function* <A, E, R>(
+  lockDir: string,
+  effect: Effect.Effect<A, E, R>,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  let acquired = false;
+  for (let attempt = 0; attempt < 600; attempt += 1) {
+    const created = yield* fs.makeDirectory(lockDir, { recursive: false }).pipe(
+      Effect.as(true),
+      Effect.orElseSucceed(() => false),
+    );
+    if (created) {
+      acquired = true;
+      break;
+    }
+    const stat = yield* fs.stat(lockDir).pipe(Effect.option);
+    if (Option.isSome(stat) && Option.isSome(stat.value.mtime)) {
+      const nowMs = yield* Clock.currentTimeMillis;
+      if (nowMs - stat.value.mtime.value.getTime() > 300_000) {
+        yield* fs.remove(lockDir, { recursive: true, force: true }).pipe(Effect.ignore);
+        continue;
+      }
+    }
+    yield* Effect.sleep(Duration.millis(100));
+  }
+  if (!acquired) {
+    return yield* new GradeRunnerError({
+      detail: `Timed out waiting for grade checkout lock at ${lockDir}`,
+    });
+  }
+  return yield* effect.pipe(
+    Effect.ensuring(fs.remove(lockDir, { recursive: true, force: true }).pipe(Effect.ignore)),
+  );
+});
+
+const readTrimmedFile = Effect.fn("gradeRunner.readTrimmedFile")(function* (filePath: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const content = yield* fs.readFileString(filePath).pipe(Effect.option);
+  return Option.isSome(content) ? content.value.trim() : null;
+});
+
 const ensureAppliedCheckout = Effect.fn("gradeRunner.ensureAppliedCheckout")(function* (
   tmpDir: string,
 ) {
@@ -159,105 +201,228 @@ const ensureAppliedCheckout = Effect.fn("gradeRunner.ensureAppliedCheckout")(fun
   const upstreamGit = path.join(workDir, "upstream.git");
   const buildEnvSh = path.join(workDir, "build-env", "env.sh");
 
-  const hashRes = yield* runCommand({
-    command: "git",
-    args: ["hash-object", patchPath],
-  });
-  if (hashRes.code !== 0 || hashRes.stdout.trim().length === 0) {
+  const [patchHashRes, adapterHashRes] = yield* Effect.all([
+    runCommand({
+      command: "git",
+      args: ["hash-object", patchPath],
+    }),
+    runCommand({
+      command: "git",
+      args: ["hash-object", "--stdin"],
+      stdinText: ADAPTER_SOURCE,
+    }),
+  ]);
+  if (patchHashRes.code !== 0 || patchHashRes.stdout.trim().length === 0) {
     return yield* new GradeRunnerError({
-      detail: `Failed to hash ${patchPath}: ${hashRes.stderr}`,
+      detail: `Failed to hash ${patchPath}: ${patchHashRes.stderr}`,
     });
   }
-  const patchHash = hashRes.stdout.trim().slice(0, 16);
-  const cacheBase = path.join(workDir, "grade-runner");
-  const checkoutDir = path.join(cacheBase, `model-routing-${patchHash}`);
-  const readyFile = path.join(checkoutDir, ".ready");
+  if (adapterHashRes.code !== 0 || adapterHashRes.stdout.trim().length === 0) {
+    return yield* new GradeRunnerError({
+      detail: `Failed to hash embedded grade adapter: ${adapterHashRes.stderr}`,
+    });
+  }
+  const desiredStamp = `${patchHashRes.stdout.trim()}:${adapterHashRes.stdout.trim()}`;
 
-  if (yield* fs.exists(readyFile).pipe(Effect.orElseSucceed(() => false))) {
-    return checkoutDir;
+  const cacheBase = path.join(workDir, "grade-runner");
+  const checkoutDir = path.join(cacheBase, "model-routing-checkout");
+  const baseReadyFile = path.join(checkoutDir, ".base-ready");
+  const patchStampFile = path.join(checkoutDir, ".patch-hash");
+  const adapterPath = path.join(checkoutDir, ".grade-adapter.mjs");
+
+  const isUpToDate = Effect.gen(function* () {
+    const [baseReady, currentStamp, adapterExists] = yield* Effect.all([
+      readTrimmedFile(baseReadyFile),
+      readTrimmedFile(patchStampFile),
+      fs.exists(adapterPath).pipe(Effect.orElseSucceed(() => false)),
+    ]);
+    return baseReady === UPSTREAM_BASE_COMMIT && currentStamp === desiredStamp && adapterExists;
+  });
+
+  if (yield* isUpToDate) {
+    return { checkoutDir, adapterPath };
   }
 
   yield* fs
     .makeDirectory(cacheBase, { recursive: true })
     .pipe(Effect.mapError((cause) => new GradeRunnerError({ detail: String(cause) })));
-  const nowMs = yield* Clock.currentTimeMillis;
-  const stagingDir = path.join(cacheBase, `.staging-model-routing-${patchHash}-${String(nowMs)}`);
-  yield* fs
-    .makeDirectory(stagingDir, { recursive: true })
-    .pipe(Effect.mapError((cause) => new GradeRunnerError({ detail: String(cause) })));
 
-  const prepare = Effect.gen(function* () {
-    const initRes = yield* runCommand({
-      command: "git",
-      args: ["init", "-q"],
-      cwd: stagingDir,
-    });
-    if (initRes.code !== 0) {
-      return yield* new GradeRunnerError({ detail: `git init failed: ${initRes.stderr}` });
-    }
+  const lockDir = path.join(cacheBase, ".model-routing-checkout.lock");
+  yield* withCheckoutLock(
+    lockDir,
+    Effect.gen(function* () {
+      if (yield* isUpToDate) {
+        return;
+      }
 
-    const checkoutRes = yield* runCommand({
-      command: "git",
-      args: [
-        "--git-dir",
-        upstreamGit,
-        "--work-tree",
-        stagingDir,
-        "checkout",
-        UPSTREAM_BASE_COMMIT,
-        "--",
-        ".",
-      ],
-    });
-    if (checkoutRes.code !== 0) {
-      return yield* new GradeRunnerError({
-        detail: `git checkout upstream base failed: ${checkoutRes.stderr}`,
+      const initGitWithAlternates = Effect.fn("gradeRunner.initGitWithAlternates")(function* (
+        dir: string,
+      ) {
+        yield* fs
+          .remove(path.join(dir, ".git"), { recursive: true, force: true })
+          .pipe(Effect.ignore);
+        const initRes = yield* runCommand({
+          command: "git",
+          args: ["init", "-q"],
+          cwd: dir,
+        });
+        if (initRes.code !== 0) {
+          return yield* new GradeRunnerError({ detail: `git init failed: ${initRes.stderr}` });
+        }
+        const alternatesPath = path.join(dir, ".git", "objects", "info", "alternates");
+        yield* fs
+          .makeDirectory(path.dirname(alternatesPath), { recursive: true })
+          .pipe(Effect.mapError((cause) => new GradeRunnerError({ detail: String(cause) })));
+        yield* fs
+          .writeFileString(alternatesPath, `${path.join(upstreamGit, "objects")}\n`)
+          .pipe(Effect.mapError((cause) => new GradeRunnerError({ detail: String(cause) })));
+
+        const checkoutRes = yield* runCommand({
+          command: "git",
+          args: ["checkout", "-f", "-B", "base", UPSTREAM_BASE_COMMIT],
+          cwd: dir,
+        });
+        if (checkoutRes.code !== 0) {
+          return yield* new GradeRunnerError({
+            detail: `git checkout upstream base failed: ${checkoutRes.stderr}`,
+          });
+        }
       });
-    }
 
-    const applyRes = yield* runCommand({
-      command: "git",
-      args: ["apply", patchPath],
-      cwd: stagingDir,
-    });
-    if (applyRes.code !== 0) {
-      return yield* new GradeRunnerError({
-        detail: `git apply model-routing patch failed: ${applyRes.stderr}`,
+      const runPnpmInstall = Effect.fn("gradeRunner.runPnpmInstall")(function* (dir: string) {
+        const installCmd = `. "${buildEnvSh}" && pnpm install --frozen-lockfile --offline`;
+        const installRes = yield* runCommand({
+          command: "sh",
+          args: ["-c", installCmd],
+          cwd: dir,
+          env: { TMPDIR: tmpDir, T3_PATCHER_TMP: tmpDir },
+        });
+        if (installRes.code !== 0) {
+          return yield* new GradeRunnerError({
+            detail: `pnpm install in grade checkout failed: ${installRes.stderr || installRes.stdout}`,
+          });
+        }
       });
-    }
 
-    const installCmd = `. "${buildEnvSh}" && pnpm install --frozen-lockfile --offline`;
-    const installRes = yield* runCommand({
-      command: "sh",
-      args: ["-c", installCmd],
-      cwd: stagingDir,
-      env: { TMPDIR: tmpDir, T3_PATCHER_TMP: tmpDir },
-    });
-    if (installRes.code !== 0) {
-      return yield* new GradeRunnerError({
-        detail: `pnpm install in grade checkout failed: ${installRes.stderr || installRes.stdout}`,
+      const currentBaseReady = yield* readTrimmedFile(baseReadyFile);
+      const hasNodeModules = yield* fs
+        .exists(path.join(checkoutDir, "node_modules"))
+        .pipe(Effect.orElseSucceed(() => false));
+
+      if (currentBaseReady !== UPSTREAM_BASE_COMMIT || !hasNodeModules) {
+        const nowMs = yield* Clock.currentTimeMillis;
+        const stagingDir = path.join(cacheBase, `.staging-model-routing-${String(nowMs)}`);
+        yield* fs.remove(stagingDir, { recursive: true, force: true }).pipe(Effect.ignore);
+
+        let adoptedExistingNodeModules = false;
+        const emptyEntries: ReadonlyArray<string> = [];
+        const entries = yield* fs
+          .readDirectory(cacheBase)
+          .pipe(Effect.orElseSucceed(() => emptyEntries));
+        for (const entry of entries) {
+          if (!/^model-routing-[0-9a-f]{16}$/.test(entry)) continue;
+          const candidateDir = path.join(cacheBase, entry);
+          const [hasReady, hasMods] = yield* Effect.all([
+            fs.exists(path.join(candidateDir, ".ready")).pipe(Effect.orElseSucceed(() => false)),
+            fs
+              .exists(path.join(candidateDir, "node_modules"))
+              .pipe(Effect.orElseSucceed(() => false)),
+          ]);
+          if (!hasReady || !hasMods) continue;
+          const moved = yield* fs.rename(candidateDir, stagingDir).pipe(
+            Effect.as(true),
+            Effect.orElseSucceed(() => false),
+          );
+          if (moved) {
+            adoptedExistingNodeModules = true;
+            break;
+          }
+        }
+
+        if (!adoptedExistingNodeModules) {
+          yield* fs
+            .makeDirectory(stagingDir, { recursive: true })
+            .pipe(Effect.mapError((cause) => new GradeRunnerError({ detail: String(cause) })));
+        }
+
+        yield* Effect.gen(function* () {
+          yield* initGitWithAlternates(stagingDir);
+          const cleanRes = yield* runCommand({
+            command: "git",
+            args: ["clean", "-fd"],
+            cwd: stagingDir,
+          });
+          if (cleanRes.code !== 0) {
+            return yield* new GradeRunnerError({ detail: `git clean failed: ${cleanRes.stderr}` });
+          }
+          if (!adoptedExistingNodeModules) {
+            yield* runPnpmInstall(stagingDir);
+          }
+          yield* fs
+            .writeFileString(path.join(stagingDir, ".base-ready"), `${UPSTREAM_BASE_COMMIT}\n`)
+            .pipe(Effect.mapError((cause) => new GradeRunnerError({ detail: String(cause) })));
+          yield* fs.remove(checkoutDir, { recursive: true, force: true }).pipe(Effect.ignore);
+          yield* fs
+            .rename(stagingDir, checkoutDir)
+            .pipe(Effect.mapError((cause) => new GradeRunnerError({ detail: String(cause) })));
+        }).pipe(
+          Effect.onError(() =>
+            fs.remove(stagingDir, { recursive: true, force: true }).pipe(Effect.ignore),
+          ),
+        );
+      }
+
+      yield* fs.remove(patchStampFile, { force: true }).pipe(Effect.ignore);
+      const resetRes = yield* runCommand({
+        command: "git",
+        args: ["reset", "--hard", UPSTREAM_BASE_COMMIT],
+        cwd: checkoutDir,
       });
-    }
-
-    yield* fs
-      .writeFileString(path.join(stagingDir, ".ready"), `${patchHash}\n`)
-      .pipe(Effect.mapError((cause) => new GradeRunnerError({ detail: String(cause) })));
-
-    const moved = yield* fs.rename(stagingDir, checkoutDir).pipe(
-      Effect.as(true),
-      Effect.orElseSucceed(() => false),
-    );
-    if (!moved && !(yield* fs.exists(readyFile).pipe(Effect.orElseSucceed(() => false)))) {
-      return yield* new GradeRunnerError({
-        detail: `Failed to place grade checkout at ${checkoutDir}`,
+      if (resetRes.code !== 0) {
+        return yield* new GradeRunnerError({ detail: `git reset failed: ${resetRes.stderr}` });
+      }
+      const cleanRes = yield* runCommand({
+        command: "git",
+        args: ["clean", "-fd", "-e", ".base-ready"],
+        cwd: checkoutDir,
       });
-    }
-  });
+      if (cleanRes.code !== 0) {
+        return yield* new GradeRunnerError({ detail: `git clean failed: ${cleanRes.stderr}` });
+      }
 
-  yield* prepare.pipe(
-    Effect.ensuring(fs.remove(stagingDir, { recursive: true, force: true }).pipe(Effect.ignore)),
+      const applyRes = yield* runCommand({
+        command: "git",
+        args: ["apply", patchPath],
+        cwd: checkoutDir,
+      });
+      if (applyRes.code !== 0) {
+        return yield* new GradeRunnerError({
+          detail: `git apply model-routing patch failed: ${applyRes.stderr}`,
+        });
+      }
+
+      const statusRes = yield* runCommand({
+        command: "git",
+        args: ["status", "--porcelain"],
+        cwd: checkoutDir,
+      });
+      const needsInstall = statusRes.stdout
+        .split("\n")
+        .some((line) => /(?:^|\/)(?:package\.json|pnpm-lock\.yaml)$/.test(line.trim()));
+      if (needsInstall) {
+        yield* runPnpmInstall(checkoutDir);
+      }
+
+      yield* fs
+        .writeFileString(adapterPath, ADAPTER_SOURCE)
+        .pipe(Effect.mapError((cause) => new GradeRunnerError({ detail: String(cause) })));
+      yield* fs
+        .writeFileString(patchStampFile, `${desiredStamp}\n`)
+        .pipe(Effect.mapError((cause) => new GradeRunnerError({ detail: String(cause) })));
+    }),
   );
-  return checkoutDir;
+
+  return { checkoutDir, adapterPath };
 });
 
 const runAdapterBatch = Effect.fn("gradeRunner.runAdapterBatch")(function* (stdinJson: string) {
@@ -268,11 +433,7 @@ const runAdapterBatch = Effect.fn("gradeRunner.runAdapterBatch")(function* (stdi
   yield* fs
     .makeDirectory(tmpDir, { recursive: true })
     .pipe(Effect.mapError((cause) => new GradeRunnerError({ detail: String(cause) })));
-  const checkoutDir = yield* ensureAppliedCheckout(tmpDir);
-  const adapterPath = path.join(checkoutDir, ".grade-adapter.mjs");
-  yield* fs
-    .writeFileString(adapterPath, ADAPTER_SOURCE)
-    .pipe(Effect.mapError((cause) => new GradeRunnerError({ detail: String(cause) })));
+  const { checkoutDir, adapterPath } = yield* ensureAppliedCheckout(tmpDir);
   const res = yield* runCommand({
     command: process.execPath,
     args: [adapterPath],
