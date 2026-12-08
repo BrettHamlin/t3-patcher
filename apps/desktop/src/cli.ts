@@ -33,6 +33,7 @@ import {
   defaultUserdata,
   installedVersion,
   linkElectronCache,
+  ownCloneUpdate,
   PREPULLED_ENV,
   resolvedVerifyWorkers,
   runPublishedUpdate,
@@ -182,10 +183,16 @@ const repository = Effect.gen(function* () {
   return (yield* Path.Path).resolve(import.meta.dirname, "../../..");
 });
 
-/** What an install records besides what it installed: the feed, and how the app runs `update` with `userdata`. */
-const recordSource = Effect.fn("recordSource")(function* (settings: Settings, userdata: string) {
+/**
+ * What an install records besides what it installed: the feeds, and how the app runs `update` with `userdata`. Handed
+ * a run by a patcher from before patch repositories were configurable, it records this patcher's own repository's
+ * clone instead, so later updates don't go through that older patcher again.
+ */
+const recordSource = Effect.fn("recordSource")(function* (settings: Settings, userdata: string, fromOlder = false) {
   const repo = yield* repository;
-  const update = yield* updateSource(settings, userdata, yield* Config.String("PATH"));
+  const searchPath = yield* Config.String("PATH");
+  const ownClone = fromOlder ? yield* ownCloneUpdate(settings, userdata, searchPath, repo) : undefined;
+  const update = ownClone ?? (yield* updateSource(settings, userdata, searchPath));
   const feeds = recordedFeeds(settings.repos);
   if (update === undefined || update.cwd === repo) return { feeds, update };
   const localBin = `${repo}/node_modules/.bin`;
@@ -311,7 +318,7 @@ const command = Effect.fn("command")(function* (argv: ReadonlyArray<string>) {
         userdata,
         settings,
         request,
-        source: yield* recordSource(settings, userdata),
+        source: yield* recordSource(settings, userdata, request.inheritedLock !== undefined),
         runningRepository: yield* repository,
         searchPath: yield* Config.String("PATH"),
       }).pipe(Effect.provide(Layer.merge(services, printer)));

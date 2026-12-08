@@ -612,6 +612,24 @@ const originOf = Effect.fn("originOf")(function* (folder: string) {
   return url === "" ? undefined : url;
 });
 
+/**
+ * How the app runs `update` from the clone of the patcher's own repository (the origin of `runningRepository`, else
+ * the default) under the work folder, when that repository is on: updates keep that clone current, so the command
+ * always runs a patcher that knows the repositories in settings. Undefined when that repository is off.
+ */
+export const ownCloneUpdate = Effect.fn("ownCloneUpdate")(function* (
+  settings: Settings,
+  userdata: string,
+  searchPath: string,
+  runningRepository: string,
+) {
+  const ownUrl = (yield* originOf(runningRepository)) ?? DEFAULT_REPO_URL;
+  const own = enabledRepos(settings.repos).find((repo) => sameSource(repo.url, ownUrl));
+  if (own === undefined) return undefined;
+  const clone = (yield* Path.Path).join(settings.work, "repos", cloneName(own.url));
+  return yield* updateCommand(clone, userdata, searchPath);
+});
+
 export const runPublishedUpdate = Effect.fn("runPublishedUpdate")(function* (input: PublishedUpdateInput) {
   const path = yield* Path.Path;
   const resolvedUserdata = path.resolve(input.userdata);
