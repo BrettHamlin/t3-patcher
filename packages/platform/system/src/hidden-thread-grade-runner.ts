@@ -1041,7 +1041,7 @@ const evaluateCase = (caseInput) => {
     const reloadActiveIndex = yield* projections.listActiveShellIndex();
     const reloadIndexShells = [];
     for (const entry of reloadActiveIndex) {
-      const shell = yield* projections.getThreadShell(entry.threadId);
+      const shell = yield* projections.getThreadShell(entry.id);
       if (shell !== null) reloadIndexShells.push(shell);
     }
     observers.observeShells(reloadSnap.threads, threadIdToAlias, [

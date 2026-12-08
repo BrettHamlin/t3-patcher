@@ -1036,10 +1036,10 @@ index 685d865c4e9adfce47a13d25bd843244815c04cf..45e9e3c4603dbbaeccd288ce25a5f8c8
 +});
 diff --git a/apps/web/src/components/ThreadNotificationCoordinator.visibility.browser.test.ts b/apps/web/src/components/ThreadNotificationCoordinator.visibility.browser.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..2880d6ba147b7bd5e47ced6ab80a9f77fe77672b
+index 0000000000000000000000000000000000000000..d4df2f4046c35c2b4993941585ad05523ff7da2a
 --- /dev/null
 +++ b/apps/web/src/components/ThreadNotificationCoordinator.visibility.browser.test.ts
-@@ -0,0 +1,285 @@
+@@ -0,0 +1,288 @@
 +import type { AnyRouter } from "@tanstack/react-router";
 +import * as DateTime from "effect/DateTime";
 +import * as Option from "effect/Option";
@@ -1139,6 +1139,9 @@ index 0000000000000000000000000000000000000000..2880d6ba147b7bd5e47ced6ab80a9f77
 +  static permission = "granted";
 +  static sent: TestNotification[] = [];
 +  close = vi.fn();
++  get tag() {
++    return this.options.tag ?? "";
++  }
 +  constructor(
 +    readonly title: string,
 +    readonly options: NotificationOptions,
