@@ -1111,10 +1111,10 @@ index 0000000000000000000000000000000000000000..63714bc70cbc436d3292333fd1a1ab9f
 +});
 diff --git a/apps/desktop/src/updates/DesktopPatchUpdates.ts b/apps/desktop/src/updates/DesktopPatchUpdates.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..cf00710eb6866aad654c0666247adeda2aeef4c5
+index 0000000000000000000000000000000000000000..3e5c311b98822a622f551b7cf8db9b39fad29493
 --- /dev/null
 +++ b/apps/desktop/src/updates/DesktopPatchUpdates.ts
-@@ -0,0 +1,574 @@
+@@ -0,0 +1,573 @@
 +// Patch updates on a build made by T3 Patcher, which writes <T3 home>/userdata/patcher/installed.json. Only then
 +// are the feed's newer versions of the installed patches offered; the patcher's update rebuilds and installs the
 +// app, quitting it first and opening it again after.
@@ -1434,8 +1434,8 @@ index 0000000000000000000000000000000000000000..cf00710eb6866aad654c0666247adeda
 +          status: "idle",
 +          runnable: installed.value.update !== undefined,
 +        };
-+  // The state, and its generation: each update run starts a new one, and a check started in an earlier one is out of
-+  // date when it ends. One Ref, so a run's reservation and a check's start or result are each one atomic step.
++  // The state, and its generation: each update run and each check starts a new one, and a check started in an earlier
++  // one is out of date when it ends (only the latest check's result stands). One Ref, so a run's reservation and a check's start or result are each one atomic step.
 +  const core = yield* Ref.make({ state: initial, generation: 0 });
 +  const getState = Ref.get(core).pipe(Effect.map(({ state }) => state));
 +  const publish = (state: DesktopPatchUpdateState) =>
@@ -1455,14 +1455,12 @@ index 0000000000000000000000000000000000000000..cf00710eb6866aad654c0666247adeda
 +    if (feedUrls.length === 0) {
 +      // No repository to check: offers from an earlier check no longer stand.
 +      const cleared = yield* Ref.modify(core, (held) => {
-+        if (
-+          held.state.status === "disabled" ||
-+          held.state.status === "updating" ||
-+          held.state.updates.length === 0
-+        )
++        if (held.state.status === "disabled" || held.state.status === "updating")
 +          return [undefined, held];
++        const generation = held.generation + 1;
++        if (held.state.updates.length === 0) return [undefined, { ...held, generation }];
 +        const state: DesktopPatchUpdateState = { ...held.state, status: "idle", updates: [] };
-+        return [state, { ...held, state }];
++        return [state, { state, generation }];
 +      });
 +      if (cleared !== undefined) yield* publish(cleared);
 +      return yield* getState;
@@ -1472,9 +1470,10 @@ index 0000000000000000000000000000000000000000..cf00710eb6866aad654c0666247adeda
 +      if (held.state.status === "disabled" || held.state.status === "updating")
 +        return [undefined, held];
 +      const checking: DesktopPatchUpdateState = { ...held.state, status: "checking" };
++      const generation = held.generation + 1;
 +      return [
-+        { generation: held.generation, state: checking },
-+        { ...held, state: checking },
++        { generation, state: checking },
++        { state: checking, generation },
 +      ];
 +    });
 +    if (started === undefined) return yield* getState;
@@ -1540,7 +1539,7 @@ index 0000000000000000000000000000000000000000..cf00710eb6866aad654c0666247adeda
 +        checkedAt,
 +      };
 +    };
-+    // Published only if no run started since this check did (reserved, going, failed or done): its state stands.
++    // Published only if no run or other check started since this check did: their state stands.
 +    const next = yield* Ref.modify(core, (held) => {
 +      if (held.generation !== started.generation) return [undefined, held];
 +      const checked = result(held.state);

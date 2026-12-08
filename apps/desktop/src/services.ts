@@ -35,6 +35,7 @@ import {
   loadInstalled,
   loadReport,
   loadSettings,
+  loadFeeds,
   saveFeeds,
   saveInstalled,
   saveReport,
@@ -281,9 +282,12 @@ const recorder =
     Effect.gen(function* () {
       const now = DateTime.formatIso(yield* DateTime.now);
       yield* saveInstalled(userdata, installedRecord(version, patches, now, source.feeds, source.update));
-      // The feeds the app checks follow the repositories on now, which may have changed while the run went on.
-      const current = yield* settingsIn(userdata).pipe(Effect.option);
-      if (Option.isSome(current)) yield* saveFeeds(userdata, { feeds: recordedFeeds(current.value.repos) });
+      // feeds.json is the window's to keep as the repositories change; an install only makes it when there's none (the
+      // first install), so it never writes back feeds the window has since changed.
+      if (Option.isNone(yield* loadFeeds(userdata).pipe(Effect.orElseSucceed(() => Option.none())))) {
+        const current = yield* settingsIn(userdata).pipe(Effect.option);
+        if (Option.isSome(current)) yield* saveFeeds(userdata, { feeds: recordedFeeds(current.value.repos) });
+      }
     }).pipe(
       Effect.provide(NodeServices.layer),
       Effect.mapError((failure) => new StepFailed({ reason: failure.message })),
@@ -632,7 +636,19 @@ export const runPublishedUpdate = Effect.fn("runPublishedUpdate")(function* (inp
       const own = pulled.success.synced.findIndex((synced) => sameSource(synced.url, ownUrl));
       const ownSynced = pulled.success.synced[own];
       const ownFolder = pulled.success.folders[own];
-      const targetPatcher = ownFolder === undefined ? undefined : yield* patcherCheckout(ownFolder);
+      const found = ownFolder === undefined ? undefined : yield* patcherCheckout(ownFolder);
+      // A patcher from before patch repositories were configurable would apply its own clone alone: with others
+      // pulled too, it isn't handed the run, which goes on here with every repository's patches.
+      const multiRepo =
+        found === undefined
+          ? false
+          : yield* fs
+              .readFileString(path.join(found.checkout, "apps", "desktop", "src", "services.ts"))
+              .pipe(
+                Effect.map((text) => text.includes("syncedRepos")),
+                Effect.orElseSucceed(() => false),
+              );
+      const targetPatcher = multiRepo || pulled.success.synced.length === 1 ? found : undefined;
       if (targetPatcher === undefined) {
         const report = yield* applyPulled(
           resolvedUserdata,

@@ -44,10 +44,11 @@ export const parseBranch = (raw: string): Effect.Effect<string, InvalidBranch> =
   return isBranchName(branch) ? Effect.succeed(branch) : Effect.fail(new InvalidBranch());
 };
 
-/** An explicit feed URL as given: https, no spaces. */
+/** An explicit feed URL as given: https, a host name (with an optional port), a path, and no spaces. */
 export const parseFeedUrl = (raw: string): Effect.Effect<string, InvalidRepoUrl> => {
   const feed = raw.trim();
-  return /\s/.test(feed) || !/^https:\/\/[^/]/.test(feed) ? Effect.fail(new InvalidRepoUrl()) : Effect.succeed(feed);
+  const valid = /^https:\/\/[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*(?::\d{1,5})?\/\S*$/;
+  return valid.test(feed) ? Effect.succeed(feed) : Effect.fail(new InvalidRepoUrl());
 };
 
 /** The URL two spellings of one repository share: without trailing slashes or ".git", in lowercase. */

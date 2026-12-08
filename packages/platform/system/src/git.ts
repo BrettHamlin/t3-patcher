@@ -541,6 +541,18 @@ export const gitPublishedPatches = (input: {
           ),
         );
       const cloneOf = (url: string) => path.join(input.root, cloneName(url));
+      // Fetch the branch, and make sure what came is that branch: git can resolve refs/heads/<name> to a tag called
+      // "refs/heads/<name>" when there's no such branch, so the fetched commit must be the remote's exact branch ref.
+      const fetchBranch = Effect.fn("fetchBranch")(function* (clone: string, branch: string) {
+        const ref = `refs/heads/${branch}`;
+        yield* git(clone, ["fetch", "--quiet", "origin", ref]);
+        const fetched = yield* git(clone, ["rev-parse", "FETCH_HEAD"]);
+        const listed = (yield* git(clone, ["ls-remote", "origin", ref]))
+          .split("\n")
+          .map((line) => line.split("\t"))
+          .find(([, name]) => name === ref);
+        if (listed?.[0] !== fetched) return yield* stepFailed(`the repository has no branch ${branch}`);
+      });
       return {
         folder: (repo) => path.join(cloneOf(repo.url), "patches"),
         sync: Effect.fn("PublishedPatches.sync")(function* (repo) {
@@ -556,14 +568,14 @@ export const gitPublishedPatches = (input: {
             const made = yield* Effect.gen(function* () {
               yield* git(clone, ["init", "--quiet"]);
               yield* git(clone, ["remote", "add", "origin", url]);
-              yield* git(clone, ["fetch", "--quiet", "origin", `refs/heads/${branch}`]);
+              yield* fetchBranch(clone, branch);
               yield* git(clone, ["checkout", "--quiet", "-B", "published", "FETCH_HEAD"]);
               return yield* git(clone, ["rev-parse", "HEAD"]);
             }).pipe(Effect.tapError(() => fs.remove(clone, { recursive: true, force: true }).pipe(Effect.ignore)));
             return { url, from: null, to: made, reset: false };
           }
           yield* git(clone, ["remote", "set-url", "origin", url]);
-          yield* git(clone, ["fetch", "--quiet", "origin", `refs/heads/${branch}`]);
+          yield* fetchBranch(clone, branch);
           const from = (yield* attempt(clone, ["rev-parse", "--verify", "--quiet", "HEAD"])).stdout.trim();
           const forward = yield* attempt(clone, ["merge", "--ff-only", "--quiet", "FETCH_HEAD"]);
           // It's a cache: when it can't fast-forward, is ahead of the published branch (a fast-forward "succeeds"

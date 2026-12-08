@@ -57,7 +57,7 @@ If a step fails, the command exits 1 and names the failed step. `python3 scripts
 
 ## Command line
 
-Every operation in the window is also a command, for agents and scripts:
+Every operation in the window except managing patch repositories (in the window, or `repos` in settings.json) is also a command, for agents and scripts:
 
 ```sh
 python3 scripts/patcher.py <command> [--userdata <folder>]
