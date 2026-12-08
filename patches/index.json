@@ -21,7 +21,7 @@
     {
       "id": "music-visualizer",
       "title": "Music visualizer",
-      "summary": "Adds 4 multi-color live-animated music visualizer backgrounds (Prismatic Spectrum Bars, Silk Ribbon Waves, Aurora Beat Horizon, and bottom-up Chromatic LED Matrix) plus an Off state behind T3 Code's chat composer, driven by GET /api/music-visualizer/now-playing (Spotify and Apple Music playback on macOS, or T3CODE_MUSIC_VISUALIZER_MOCK in tests). Includes a toolbar cycle button with persisted mode selection, interruptible 320ms cubic-eased crossfades, dynamic multi-line prompt text-safe masking, Light and Dark jewel palettes, prefers-reduced-motion static mode, and idle rAF sleep.",
+      "summary": "Adds 4 multi-color live-animated music visualizer backgrounds (Prismatic Spectrum Bars, Silk Ribbon Waves, Aurora Beat Horizon, and bottom-up Chromatic LED Matrix) plus an Off state behind T3 Code's chat composer. Streams true real-time 32-band logarithmic FFT audio levels at 30 Hz via a native macOS CoreAudio Process Tap + Accelerate/vDSP Swift helper (t3-audio-tap) over GET /api/music-visualizer/fft-stream (SSE), with automatic fallback to GET /api/music-visualizer/now-playing (Spotify and Apple Music playback on macOS, or T3CODE_MUSIC_VISUALIZER_MOCK in tests). Includes a toolbar cycle button with persisted mode selection, interruptible 320ms cubic-eased crossfades, dynamic multi-line prompt text-safe masking, Light and Dark jewel palettes, prefers-reduced-motion static mode, and idle rAF sleep.",
       "version": 1
     },
     {

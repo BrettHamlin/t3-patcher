@@ -1,19 +1,358 @@
+diff --git a/apps/desktop/scripts/build-audio-tap.mjs b/apps/desktop/scripts/build-audio-tap.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..6a49a51f6e5baef0c1e8c9af5e8592be51a164e5
+--- /dev/null
++++ b/apps/desktop/scripts/build-audio-tap.mjs
+@@ -0,0 +1,81 @@
++import * as NodeChildProcess from "node:child_process";
++import * as NodeFS from "node:fs";
++import * as NodePath from "node:path";
++import * as NodeURL from "node:url";
++import * as NodeUtil from "node:util";
++
++// oxlint-disable-next-line t3code/no-global-process-runtime -- The Swift compiler targets the actual host; this script has no Effect runtime.
++const hostArch = process.arch;
++// oxlint-disable-next-line t3code/no-global-process-runtime -- CoreAudio Process Tap exists only in the macOS SDK.
++const hostPlatform = process.platform;
++
++const { values } = NodeUtil.parseArgs({
++  options: { output: { type: "string" }, arch: { type: "string", default: hostArch } },
++});
++const required = values.output !== undefined;
++
++if (hostPlatform !== "darwin") {
++  if (required) throw new Error("The Audio Tap helper can only be built on macOS.");
++} else {
++  const targets = { arm64: ["arm64"], x64: ["x86_64"], universal: ["arm64", "x86_64"] }[
++    values.arch
++  ];
++  if (targets === undefined) throw new Error(`Unsupported macOS architecture: ${values.arch}`);
++  const root = NodeURL.fileURLToPath(new URL("../../../native/audio-tap/", import.meta.url));
++  const sources = ["AudioTapFft.swift"].map((file) => NodePath.resolve(root, file));
++  const output = values.output ?? NodePath.resolve(root, "build", values.arch, "t3-audio-tap");
++  let current = false;
++  try {
++    current =
++      NodeFS.statSync(output).mtimeMs >=
++      Math.max(
++        ...sources.map((source) => NodeFS.statSync(source).mtimeMs),
++        NodeFS.statSync(NodeURL.fileURLToPath(import.meta.url)).mtimeMs,
++      );
++  } catch {}
++  if (!current) {
++    NodeFS.mkdirSync(NodePath.dirname(output), { recursive: true });
++    const temporary = `${output}.${process.pid}.tmp`;
++    const slices = targets.map((target) => `${temporary}.${target}`);
++    try {
++      targets.forEach((target, index) =>
++        NodeChildProcess.execFileSync(
++          "xcrun",
++          [
++            "swiftc",
++            "-O",
++            "-swift-version",
++            "5",
++            "-parse-as-library",
++            "-target",
++            `${target}-apple-macos14.2`,
++            "-framework",
++            "CoreAudio",
++            "-framework",
++            "AudioToolbox",
++            "-framework",
++            "Accelerate",
++            "-framework",
++            "Foundation",
++            ...sources,
++            "-o",
++            slices[index],
++          ],
++          { stdio: "inherit" },
++        ),
++      );
++      NodeChildProcess.execFileSync("xcrun", ["lipo", "-create", ...slices, "-output", temporary], {
++        stdio: "inherit",
++      });
++      NodeFS.renameSync(temporary, output);
++    } catch (cause) {
++      if (required)
++        throw new Error("Building the Audio Tap helper requires macOS 14.2+ SDK.", { cause });
++      console.warn(
++        "Skipping the Audio Tap helper (requires macOS 14.2+ SDK); visualizer will use beat-sync fallback.",
++      );
++    } finally {
++      for (const file of [temporary, ...slices]) NodeFS.rmSync(file, { force: true });
++    }
++  }
++}
+diff --git a/apps/desktop/vite.config.ts b/apps/desktop/vite.config.ts
+index ef49993109c751324ec4ef9db8f020bcbc85e056..41977f38d1ddb8a33b5264f45c749393c166e8d5 100644
+--- a/apps/desktop/vite.config.ts
++++ b/apps/desktop/vite.config.ts
+@@ -59,7 +59,7 @@ export default defineConfig({
+     tasks: {
+       "build:main": {
+         command:
+-          "node scripts/build-browser-secret.mjs && node scripts/build-apple-speech.mjs && node scripts/build-preview-annotation-css.mjs && vp pack",
++          "node scripts/build-browser-secret.mjs && node scripts/build-apple-speech.mjs && node scripts/build-audio-tap.mjs && node scripts/build-preview-annotation-css.mjs && vp pack",
+         cache: false,
+       },
+       build: {
+@@ -79,13 +79,13 @@ export default defineConfig({
+       },
+       dev: {
+         command:
+-          "node scripts/build-browser-secret.mjs && node scripts/build-apple-speech.mjs && node scripts/build-preview-annotation-css.mjs && cross-env T3CODE_DESKTOP_DEV=1 vp pack --watch",
++          "node scripts/build-browser-secret.mjs && node scripts/build-apple-speech.mjs && node scripts/build-audio-tap.mjs && node scripts/build-preview-annotation-css.mjs && cross-env T3CODE_DESKTOP_DEV=1 vp pack --watch",
+         dependsOn: ["t3#build"],
+         cache: false,
+       },
+       "dev:bundle": {
+         command:
+-          "node scripts/build-browser-secret.mjs && node scripts/build-apple-speech.mjs && node scripts/build-preview-annotation-css.mjs && vp pack --watch",
++          "node scripts/build-browser-secret.mjs && node scripts/build-apple-speech.mjs && node scripts/build-audio-tap.mjs && node scripts/build-preview-annotation-css.mjs && vp pack --watch",
+         cache: false,
+       },
+       "dev:electron": {
+diff --git a/apps/server/src/musicVisualizer/audioTap.test.ts b/apps/server/src/musicVisualizer/audioTap.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..1c49e4adbcb33d7b38b6823f0d68a9a5df953e7a
+--- /dev/null
++++ b/apps/server/src/musicVisualizer/audioTap.test.ts
+@@ -0,0 +1,67 @@
++import { it } from "@effect/vitest";
++import * as HostProcess from "@t3tools/shared/HostProcess";
++import * as Effect from "effect/Effect";
++import * as FileSystem from "effect/FileSystem";
++import * as Layer from "effect/Layer";
++import * as Path from "effect/Path";
++import * as Stream from "effect/Stream";
++import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
++import { describe, expect } from "vite-plus/test";
++
++import {
++  FFT_BAND_COUNT,
++  createAudioFftStream,
++  parseAudioFftLine,
++  parseMockFftEnv,
++} from "./audioTap.ts";
++
++describe("musicVisualizer audioTap", () => {
++  it("parses valid 32-band FFT JSON lines and rejects malformed input", () => {
++    const bands = Array.from({ length: FFT_BAND_COUNT }, (_, i) => Number((i / 31).toFixed(3)));
++    const parsed = parseAudioFftLine(JSON.stringify({ bands, rms: 0.42 }));
++    expect(parsed).toEqual({ bands, rms: 0.42 });
++
++    expect(parseAudioFftLine("")).toBeNull();
++    expect(parseAudioFftLine('{"bands":[0.1,0.2],"rms":0.1}')).toBeNull();
++    expect(parseAudioFftLine("not-json")).toBeNull();
++  });
++
++  it("parses mock FFT bands from T3CODE_MUSIC_VISUALIZER_MOCK", () => {
++    const bands = Array.from({ length: FFT_BAND_COUNT }, () => 0.75);
++    const parsed = parseMockFftEnv(JSON.stringify({ playing: true, fftBands: bands, fftRms: 0.6 }));
++    expect(parsed).toEqual({ bands, rms: 0.6 });
++    expect(parseMockFftEnv(JSON.stringify({ playing: true }))).toBeNull();
++  });
++
++  it.live(
++    "streams deterministic live FFT frames when T3CODE_MUSIC_VISUALIZER_MOCK has fftBands",
++    () =>
++      Effect.gen(function* () {
++        const stream = yield* createAudioFftStream();
++        expect(stream).not.toBeNull();
++        const frames = yield* Stream.runCollect(stream!.pipe(Stream.take(2)));
++        expect(frames).toHaveLength(2);
++        expect(frames[0]?.bands).toHaveLength(FFT_BAND_COUNT);
++        expect(frames[0]?.rms).toBeGreaterThan(0.3);
++      }).pipe(
++        Effect.provide(
++          Layer.mergeAll(
++            Layer.succeed(HostProcess.Platform, "linux"),
++            Layer.succeed(HostProcess.Environment, {
++              T3CODE_MUSIC_VISUALIZER_MOCK: JSON.stringify({
++                playing: true,
++                fftBands: Array.from({ length: FFT_BAND_COUNT }, () => 0.8),
++                fftRms: 0.55,
++              }),
++            }),
++            Layer.succeed(
++              ChildProcessSpawner.ChildProcessSpawner,
++              ChildProcessSpawner.make(() => Effect.die("unused")),
++            ),
++            FileSystem.layerNoop({}),
++            Path.layer,
++          ),
++        ),
++      ),
++  );
++});
+diff --git a/apps/server/src/musicVisualizer/audioTap.ts b/apps/server/src/musicVisualizer/audioTap.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..4e4e4596d0a9c87a295d0746a3413fe1d0df9b1e
+--- /dev/null
++++ b/apps/server/src/musicVisualizer/audioTap.ts
+@@ -0,0 +1,139 @@
++import * as NodeURL from "node:url";
++
++import * as HostProcess from "@t3tools/shared/HostProcess";
++import * as Duration from "effect/Duration";
++import * as Effect from "effect/Effect";
++import * as FileSystem from "effect/FileSystem";
++import * as Path from "effect/Path";
++import * as Stream from "effect/Stream";
++import * as ChildProcess from "effect/process/ChildProcess";
++import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
++
++export const FFT_BAND_COUNT = 32;
++
++export interface AudioFftFrame {
++  readonly bands: readonly number[];
++  readonly rms: number;
++}
++
++export function parseAudioFftLine(line: string): AudioFftFrame | null {
++  const trimmed = line.trim();
++  if (!trimmed.startsWith("{")) return null;
++  try {
++    const parsed: unknown = JSON.parse(trimmed);
++    if (!parsed || typeof parsed !== "object") return null;
++    const obj = parsed as Record<string, unknown>;
++    if (!Array.isArray(obj.bands) || obj.bands.length !== FFT_BAND_COUNT) return null;
++    const bands: number[] = [];
++    for (let i = 0; i < FFT_BAND_COUNT; i++) {
++      const v = Number(obj.bands[i]);
++      if (!Number.isFinite(v)) return null;
++      bands.push(Math.max(0, Math.min(1, v)));
++    }
++    const rmsRaw = Number(obj.rms);
++    const rms = Number.isFinite(rmsRaw) ? Math.max(0, Math.min(1, rmsRaw)) : 0;
++    return { bands, rms };
++  } catch {
++    return null;
++  }
++}
++
++export function parseMockFftEnv(raw: string | undefined): AudioFftFrame | null {
++  if (!raw?.trim()) return null;
++  try {
++    const parsed: unknown = JSON.parse(raw);
++    if (!parsed || typeof parsed !== "object") return null;
++    const obj = parsed as Record<string, unknown>;
++    if (Array.isArray(obj.fftBands) && obj.fftBands.length === FFT_BAND_COUNT) {
++      const bands = obj.fftBands.map((v) => {
++        const n = Number(v);
++        return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
++      });
++      const rmsRaw = Number(obj.fftRms);
++      const rms = Number.isFinite(rmsRaw) ? Math.max(0, Math.min(1, rmsRaw)) : 0.45;
++      return { bands, rms };
++    }
++    return null;
++  } catch {
++    return null;
++  }
++}
++
++const resolveAudioTapBinary = Effect.fnUntraced(function* () {
++  const env = yield* HostProcess.Environment;
++  const fs = yield* FileSystem.FileSystem;
++  const path = yield* Path.Path;
++  const candidates: string[] = [];
++  if (env.T3CODE_AUDIO_TAP_BIN) {
++    candidates.push(env.T3CODE_AUDIO_TAP_BIN);
++  }
++  const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
++  if (resourcesPath) {
++    candidates.push(path.join(resourcesPath, "audio-tap", "t3-audio-tap"));
++  }
++  const devRoot = NodeURL.fileURLToPath(
++    new URL("../../../../native/audio-tap/build/", import.meta.url),
++  );
++  // oxlint-disable-next-line t3code/no-global-process-runtime -- selects the matching local native build slice in dev checkouts
++  candidates.push(path.join(devRoot, process.arch, "t3-audio-tap"));
++  candidates.push(path.join(devRoot, "universal", "t3-audio-tap"));
++
++  for (const candidate of candidates) {
++    const exists = yield* fs.exists(candidate).pipe(Effect.orElseSucceed(() => false));
++    if (exists) return candidate;
++  }
++  return null;
++});
++
++/**
++ * Returns a live stream of 32-band FFT frames from the macOS CoreAudio Process Tap helper
++ * (`t3-audio-tap`), or a deterministic mock stream when `T3CODE_MUSIC_VISUALIZER_MOCK` includes
++ * `fftBands`. Returns `null` when unavailable (non-macOS or helper missing).
++ */
++export const createAudioFftStream = Effect.fnUntraced(function* () {
++  const env = yield* HostProcess.Environment;
++  const mockFrame = parseMockFftEnv(env.T3CODE_MUSIC_VISUALIZER_MOCK);
++  if (mockFrame) {
++    let tick = 0;
++    return Stream.tick(Duration.millis(33)).pipe(
++      Stream.map(() => {
++        const pulse = 0.85 + 0.15 * Math.sin(tick++ * 0.35);
++        return {
++          bands: mockFrame.bands.map((b) => Math.max(0, Math.min(1, b * pulse))),
++          rms: Math.max(0, Math.min(1, mockFrame.rms * pulse)),
++        } satisfies AudioFftFrame;
++      }),
++    );
++  }
++
++  const platform = yield* HostProcess.Platform;
++  if (platform !== "darwin") {
++    return null;
++  }
++
++  const binary = yield* resolveAudioTapBinary();
++  if (!binary) {
++    return null;
++  }
++
++  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
++  const cmd = ChildProcess.make(binary, [], {
++    env,
++    stdin: "ignore",
++    stderr: "ignore",
++  });
++
++  // Stream.unwrap ties the spawned CoreAudio tap handle to the stream's scope so it exits cleanly on disconnect.
++  return Stream.unwrap(
++    Effect.gen(function* () {
++      const handle = yield* spawner.spawn(cmd);
++      return handle.stdout.pipe(
++        Stream.decodeText(),
++        Stream.splitLines,
++        Stream.map((line) => parseAudioFftLine(line)),
++        Stream.filter((frame): frame is AudioFftFrame => frame !== null),
++        Stream.catch(() => Stream.empty),
++      );
++    }),
++  );
++});
 diff --git a/apps/server/src/musicVisualizer/http.ts b/apps/server/src/musicVisualizer/http.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..abffda6d1c55a027c74f98a7c7a509c5ded9beee
+index 0000000000000000000000000000000000000000..555da40dfd1d873724b03c27761e9e0ae2144790
 --- /dev/null
 +++ b/apps/server/src/musicVisualizer/http.ts
-@@ -0,0 +1,42 @@
+@@ -0,0 +1,73 @@
 +import { AuthOrchestrationReadScope } from "@t3tools/contracts";
 +import * as Clock from "effect/Clock";
++import * as Duration from "effect/Duration";
 +import * as Effect from "effect/Effect";
++import * as Layer from "effect/Layer";
 +import * as Option from "effect/Option";
++import * as Stream from "effect/Stream";
 +import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 +
 +import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
++import { createAudioFftStream } from "./audioTap.ts";
 +import { idleNowPlayingSnapshot, readMusicNowPlaying } from "./nowPlaying.ts";
 +
 +const MUSIC_VISUALIZER_NOW_PLAYING_PATH = "/api/music-visualizer/now-playing";
++const MUSIC_VISUALIZER_FFT_STREAM_PATH = "/api/music-visualizer/fft-stream";
 +
 +const NO_STORE = { "cache-control": "no-store" };
 +
@@ -45,7 +384,33 @@ index 0000000000000000000000000000000000000000..abffda6d1c55a027c74f98a7c7a509c5
 +  }),
 +);
 +
-+export const layer = nowPlayingRoute;
++const fftStreamRoute = HttpRouter.add(
++  "GET",
++  MUSIC_VISUALIZER_FFT_STREAM_PATH,
++  Effect.gen(function* () {
++    const refusal = yield* refuseUnlessReadable();
++    if (refusal !== undefined) return refusal;
++    const fftStream = yield* createAudioFftStream().pipe(Effect.orElseSucceed(() => null));
++    if (!fftStream) {
++      return HttpServerResponse.text('event: fallback\ndata: {"reason":"unavailable"}\n\n', {
++        status: 200,
++        contentType: "text/event-stream",
++        headers: { "cache-control": "no-store, no-transform", "x-accel-buffering": "no" },
++      });
++    }
++    const sseLines = fftStream.pipe(Stream.map((frame) => `data: ${JSON.stringify(frame)}\n\n`));
++    const heartbeat = Stream.tick(Duration.seconds(20)).pipe(Stream.map(() => ": ping\n\n"));
++    return HttpServerResponse.stream(
++      sseLines.pipe(Stream.merge(heartbeat, { haltStrategy: "left" }), Stream.encodeText),
++      {
++        contentType: "text/event-stream",
++        headers: { "cache-control": "no-store, no-transform", "x-accel-buffering": "no" },
++      },
++    );
++  }),
++);
++
++export const layer = Layer.mergeAll(nowPlayingRoute, fftStreamRoute);
 diff --git a/apps/server/src/musicVisualizer/nowPlaying.test.ts b/apps/server/src/musicVisualizer/nowPlaying.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..7d17502a363e59e85a803796003101c44010c694
@@ -517,10 +882,10 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..e2daa50e0fb139916b1a67ab5e50f63d
                    data-chat-composer-transition-actions="true"
 diff --git a/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx b/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..f58906d4c59dd96af5776d0538d5852615fe6e51
+index 0000000000000000000000000000000000000000..680a7a3a7d1abb293240fd70c2552e37c5eab61c
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx
-@@ -0,0 +1,399 @@
+@@ -0,0 +1,431 @@
 +import { memo, useEffect, useRef } from "react";
 +
 +import { observeResize } from "~/lib/observeResize";
@@ -538,6 +903,7 @@ index 0000000000000000000000000000000000000000..f58906d4c59dd96af5776d0538d58526
 +  type MusicNowPlaying,
 +  type MusicVisualizerMode,
 +} from "./musicVisualizerTypes";
++import { useMusicFftStream } from "./useMusicFftStream";
 +
 +export interface ComposerMusicVisualizerBackgroundProps {
 +  readonly mode: MusicVisualizerMode;
@@ -557,8 +923,13 @@ index 0000000000000000000000000000000000000000..f58906d4c59dd96af5776d0538d58526
 +  isDark,
 +  surfaceRef,
 +}: ComposerMusicVisualizerBackgroundProps) {
++  const rootRef = useRef<HTMLDivElement | null>(null);
 +  const canvasRef = useRef<HTMLCanvasElement | null>(null);
 +  const scrimRef = useRef<HTMLDivElement | null>(null);
++  const wakeRef = useRef<() => void>(() => {});
++  const liveFftRef = useMusicFftStream(mode !== "off", () => {
++    wakeRef.current();
++  });
 +
 +  const stateRef = useRef({
 +    mode,
@@ -748,6 +1119,9 @@ index 0000000000000000000000000000000000000000..f58906d4c59dd96af5776d0538d58526
 +
 +    const isIdle = () => {
 +      if (st.mode === "off" && st.transitionT >= 1) return true;
++      const fft = liveFftRef.current;
++      const hasFreshFft = fft.connected && performance.now() - fft.lastFrameAtMs < 400;
++      if (hasFreshFft && !st.reducedMotion) return false;
 +      return st.sim.isSettled(st.nowPlaying.playing, st.reducedMotion, st.transitionT);
 +    };
 +
@@ -758,7 +1132,26 @@ index 0000000000000000000000000000000000000000..f58906d4c59dd96af5776d0538d58526
 +        st.lastNow > 0 ? Math.min(0.05, Math.max(0.001, (now - st.lastNow) / 1000)) : 0.016;
 +      st.lastNow = now;
 +
-+      st.sim.update(dt, st.nowPlaying, st.reducedMotion);
++      const fft = liveFftRef.current;
++      const hasFreshFft = fft.connected && now - fft.lastFrameAtMs < 400;
++      const hasLiveSignal =
++        hasFreshFft &&
++        (fft.rms > 0.004 || st.nowPlaying.playing || fft.bands.some((v) => v > 0.015));
++
++      if (hasFreshFft) {
++        st.sim.updateFromLiveFft(dt, fft.bands, fft.rms, st.reducedMotion);
++        rootRef.current?.setAttribute(
++          "data-music-visualizer-source",
++          hasLiveSignal ? "live-fft" : "idle",
++        );
++      } else {
++        st.sim.update(dt, st.nowPlaying, st.reducedMotion);
++        rootRef.current?.setAttribute(
++          "data-music-visualizer-source",
++          st.nowPlaying.playing ? "synth" : "idle",
++        );
++      }
++
 +      if (st.transitionT < 1) {
 +        st.transitionT = Math.min(1, st.transitionT + dt / CROSSFADE_SEC);
 +        if (st.transitionT >= 1) st.useSnapshotFade = false;
@@ -777,6 +1170,7 @@ index 0000000000000000000000000000000000000000..f58906d4c59dd96af5776d0538d58526
 +      st.rafId = requestAnimationFrame(loop);
 +    };
 +    st.wake = wake;
++    wakeRef.current = wake;
 +
 +    const initialRect = canvas.getBoundingClientRect();
 +    if (initialRect.width > 0 && initialRect.height > 0) {
@@ -821,6 +1215,7 @@ index 0000000000000000000000000000000000000000..f58906d4c59dd96af5776d0538d58526
 +        st.rafId = null;
 +      }
 +      st.wake = () => {};
++      wakeRef.current = () => {};
 +    };
 +  }, [surfaceRef]);
 +
@@ -828,9 +1223,11 @@ index 0000000000000000000000000000000000000000..f58906d4c59dd96af5776d0538d58526
 +
 +  return (
 +    <div
++      ref={rootRef}
 +      data-music-visualizer="true"
 +      data-music-visualizer-mode={mode}
 +      data-music-visualizer-playing={nowPlaying.playing ? "true" : "false"}
++      data-music-visualizer-source="idle"
 +      aria-hidden="true"
 +      className="pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-[inherit]"
 +    >
@@ -922,10 +1319,10 @@ index 0000000000000000000000000000000000000000..f58906d4c59dd96af5776d0538d58526
 +});
 diff --git a/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.test.ts b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..05510335d90edb4b2a565c15a4c99f3ae6edb063
+index 0000000000000000000000000000000000000000..bfee2583fe95ae0b22642c166daada33ac5d3560
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.test.ts
-@@ -0,0 +1,134 @@
+@@ -0,0 +1,150 @@
 +import { describe, expect, it, vi } from "vite-plus/test";
 +
 +import {
@@ -1039,6 +1436,22 @@ index 0000000000000000000000000000000000000000..05510335d90edb4b2a565c15a4c99f3a
 +    expect(sim.isSettled(true, true, 1)).toBe(true);
 +  });
 +
++  it("drives bands, spectral-flux beatPulse, and peak-hold from live FFT frames", () => {
++    const sim = new MusicAudioSim();
++    const quiet = new Float32Array(BANDS);
++    const kick = new Float32Array(BANDS);
++    for (let i = 0; i < 6; i++) kick[i] = 0.92;
++    for (let i = 10; i < 18; i++) kick[i] = 0.65;
++
++    sim.updateFromLiveFft(1 / 60, quiet, 0, false);
++    for (let i = 0; i < 6; i++) sim.updateFromLiveFft(1 / 60, kick, 0.7, false);
++
++    expect(sim.beatEnergy).toBeGreaterThan(0.5);
++    expect(sim.midEnergy).toBeGreaterThan(0.2);
++    expect(sim.beatPulse).toBeGreaterThan(0.4);
++    expect(sim.playMix).toBeGreaterThan(0.3);
++  });
++
 +  it("renders all 4 modes cleanly in Light and Dark themes without rgba(0,0,0,0) haze stops", () => {
 +    const sim = new MusicAudioSim();
 +    const playing = { ...DEFAULT_NOW_PLAYING, playing: true, tempoBpm: 122, energy: 0.95 };
@@ -1062,10 +1475,10 @@ index 0000000000000000000000000000000000000000..05510335d90edb4b2a565c15a4c99f3a
 +});
 diff --git a/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ba917ded8a45dcecbff6f8dd27eb33c6d58c6717
+index 0000000000000000000000000000000000000000..c66851ba0302a3d683d5d7d0abb8ddaaf26a48d7
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts
-@@ -0,0 +1,630 @@
+@@ -0,0 +1,715 @@
 +import type { MusicNowPlaying, MusicVisualizerMode } from "./musicVisualizerTypes";
 +
 +export type RgbTuple = readonly [number, number, number];
@@ -1144,6 +1557,91 @@ index 0000000000000000000000000000000000000000..ba917ded8a45dcecbff6f8dd27eb33c6
 +  midEnergy = 0;
 +  highEnergy = 0;
 +  beatPulse = 0;
++  private prevBassAvg = 0;
++
++  /**
++   * Drives all 32 bands, spectral-flux kick transients, and peak-hold physics from real-time
++   * macOS CoreAudio FFT bands (0..1 per band) + RMS energy.
++   */
++  updateFromLiveFft(
++    dtSec: number,
++    liveBands: Float32Array,
++    liveRms: number,
++    reducedMotion: boolean,
++  ): void {
++    const isAudible = liveRms > 0.004 || this.maxBand(liveBands) > 0.015;
++    if (reducedMotion) {
++      this.applyReducedMotionStatic(isAudible);
++      return;
++    }
++
++    const dt = Math.min(0.05, Math.max(0.001, dtSec));
++    const targetMix = isAudible ? 1 : 0;
++    const mixAlpha = 1 - Math.exp(-dt / 0.18);
++    this.playMix += (targetMix - this.playMix) * mixAlpha;
++    if (Math.abs(this.playMix - targetMix) < 0.002) {
++      this.playMix = targetMix;
++    }
++
++    // Advance slow ambient phase only while real audio is audible.
++    this.simTime += dt * this.playMix;
++
++    const attackAlpha = 1 - Math.exp(-dt / 0.018);
++    const releaseAlpha = 1 - Math.exp(-dt / 0.11);
++
++    let bSum = 0;
++    let mSum = 0;
++    let hSum = 0;
++    for (let i = 0; i < BANDS; i++) {
++      const target = Math.max(0, Math.min(1, liveBands[i] ?? 0));
++      const current = this.levels[i] ?? 0;
++      const a = target > current ? attackAlpha : releaseAlpha;
++      const nextLevel = current + (target - current) * a;
++      this.levels[i] = nextLevel < 0.0005 && target === 0 ? 0 : nextLevel;
++
++      const currentPeak = this.peaks[i] ?? 0;
++      if (this.levels[i]! >= currentPeak) {
++        this.peaks[i] = this.levels[i]!;
++        this.peakVel[i] = 0;
++      } else {
++        const nextVel = (this.peakVel[i] ?? 0) + 2.4 * dt;
++        this.peakVel[i] = nextVel;
++        this.peaks[i] = Math.max(this.levels[i]!, currentPeak - nextVel * dt);
++      }
++
++      if (i < 7) bSum += this.levels[i]!;
++      else if (i < 20) mSum += this.levels[i]!;
++      else hSum += this.levels[i]!;
++    }
++
++    for (let i = 0; i < BANDS; i++) {
++      const l = this.levels[Math.max(0, i - 1)] ?? 0;
++      const c = this.levels[i] ?? 0;
++      const r = this.levels[Math.min(BANDS - 1, i + 1)] ?? 0;
++      this.smoothedBands[i] = l * 0.24 + c * 0.52 + r * 0.24;
++    }
++
++    this.beatEnergy = bSum / 7;
++    this.midEnergy = mSum / 13;
++    this.highEnergy = hSum / 12;
++
++    // Positive bass spectral flux detects real kick/drum hits cleanly.
++    const bassFlux = Math.max(0, this.beatEnergy - this.prevBassAvg) * 3.2;
++    this.prevBassAvg = this.beatEnergy;
++    const targetPulse = Math.min(1, Math.max(this.beatEnergy * 0.72, bassFlux));
++    const pulseTau = targetPulse > this.beatPulse ? 0.02 : 0.18;
++    this.beatPulse += (targetPulse - this.beatPulse) * (1 - Math.exp(-dt / pulseTau));
++    if (this.beatPulse < 0.001 && targetPulse === 0) this.beatPulse = 0;
++  }
++
++  private maxBand(bands: Float32Array): number {
++    let m = 0;
++    for (let i = 0; i < bands.length; i++) {
++      const v = bands[i] ?? 0;
++      if (v > m) m = v;
++    }
++    return m;
++  }
 +
 +  applyReducedMotionStatic(isPlaying: boolean): void {
 +    const mix = isPlaying ? 1 : 0.16;
@@ -1766,6 +2264,158 @@ index 0000000000000000000000000000000000000000..73dbf373c426e179db78c88d49436d17
 +    // Ignore storage write errors in restricted environments.
 +  }
 +}
+diff --git a/apps/web/src/components/chat/musicVisualizer/useMusicFftStream.ts b/apps/web/src/components/chat/musicVisualizer/useMusicFftStream.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..38829348d53bdf12979ae75748b5d0af8f41790a
+--- /dev/null
++++ b/apps/web/src/components/chat/musicVisualizer/useMusicFftStream.ts
+@@ -0,0 +1,146 @@
++import * as Effect from "effect/Effect";
++import * as Option from "effect/Option";
++import * as Schema from "effect/Schema";
++import * as Stream from "effect/Stream";
++import { HttpClient, HttpClientResponse } from "effect/http";
++import { useEffect, useEffectEvent, useRef } from "react";
++
++import { layerForCurrentOrigin } from "../../../environments/primary/httpLayer";
++import { resolvePrimaryEnvironmentHttpUrl } from "../../../environments/primary/target";
++import { BANDS } from "./musicVisualizerEngine";
++
++const FFT_STREAM_PATH = "/api/music-visualizer/fft-stream";
++const decodeJsonUnknown = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
++
++export interface LiveFftBufferRef {
++  readonly bands: Float32Array;
++  rms: number;
++  lastFrameAtMs: number;
++  connected: boolean;
++}
++
++function runFftStream(
++  buffer: LiveFftBufferRef,
++  onFrame: () => void,
++  signal: AbortSignal,
++): Promise<void> {
++  const streamEffect = Effect.gen(function* () {
++    const response = yield* HttpClient.get(resolvePrimaryEnvironmentHttpUrl(FFT_STREAM_PATH));
++    yield* HttpClientResponse.filterStatusOk(response);
++    yield* response.stream.pipe(
++      Stream.decodeText(),
++      Stream.splitLines,
++      Stream.runForEach((line) =>
++        Effect.sync(() => {
++          if (!line.startsWith("data:")) return;
++          const payload = line.slice(5).trim();
++          if (!payload.startsWith("{")) return;
++          const decoded = decodeJsonUnknown(payload);
++          if (Option.isNone(decoded) || !decoded.value || typeof decoded.value !== "object") {
++            return;
++          }
++          const parsed = decoded.value as {
++            bands?: unknown;
++            rms?: unknown;
++            reason?: unknown;
++          };
++          if (typeof parsed.reason === "string") {
++            buffer.connected = false;
++            return;
++          }
++          if (Array.isArray(parsed.bands) && parsed.bands.length === BANDS) {
++            for (let i = 0; i < BANDS; i++) {
++              const v = Number(parsed.bands[i]);
++              buffer.bands[i] = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0;
++            }
++            const r = Number(parsed.rms);
++            buffer.rms = Number.isFinite(r) ? Math.max(0, Math.min(1, r)) : 0;
++            buffer.lastFrameAtMs = performance.now();
++            buffer.connected = true;
++            onFrame();
++          }
++        }),
++      ),
++    );
++  });
++
++  return Effect.runPromise(streamEffect.pipe(Effect.provide(layerForCurrentOrigin())), {
++    signal,
++  });
++}
++
++/**
++ * Connects to `GET /api/music-visualizer/fft-stream` (SSE) while the visualizer is active and
++ * stores incoming 30 Hz 32-band CoreAudio FFT frames in a mutable ref (zero React re-renders).
++ */
++export function useMusicFftStream(
++  enabled: boolean,
++  onFrame?: () => void,
++): React.RefObject<LiveFftBufferRef> {
++  const notifyFrame = useEffectEvent(() => {
++    onFrame?.();
++  });
++  const ref = useRef<LiveFftBufferRef>({
++    bands: new Float32Array(BANDS),
++    rms: 0,
++    lastFrameAtMs: 0,
++    connected: false,
++  });
++
++  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds live SSE connection to /api/music-visualizer/fft-stream until unmount or off
++  useEffect(() => {
++    if (!enabled) {
++      ref.current.connected = false;
++      ref.current.lastFrameAtMs = 0;
++      ref.current.rms = 0;
++      return;
++    }
++
++    let disposed = false;
++    let activeController: AbortController | null = null;
++    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
++
++    const connect = () => {
++      if (disposed || document.hidden) return;
++      activeController?.abort();
++      const controller = new AbortController();
++      activeController = controller;
++
++      void runFftStream(ref.current, notifyFrame, controller.signal)
++        .catch(() => {
++          // Handled in finally below.
++        })
++        .finally(() => {
++          ref.current.connected = false;
++          if (!disposed && !document.hidden && !controller.signal.aborted) {
++            reconnectTimer = setTimeout(connect, 4_000);
++          }
++        });
++    };
++
++    const handleVisibility = () => {
++      if (document.hidden) {
++        activeController?.abort();
++        if (reconnectTimer !== null) {
++          clearTimeout(reconnectTimer);
++          reconnectTimer = null;
++        }
++      } else {
++        connect();
++      }
++    };
++
++    connect();
++    document.addEventListener("visibilitychange", handleVisibility);
++
++    return () => {
++      disposed = true;
++      ref.current.connected = false;
++      activeController?.abort();
++      if (reconnectTimer !== null) clearTimeout(reconnectTimer);
++      document.removeEventListener("visibilitychange", handleVisibility);
++    };
++  }, [enabled]);
++
++  return ref;
++}
 diff --git a/apps/web/src/components/chat/musicVisualizer/useMusicNowPlaying.ts b/apps/web/src/components/chat/musicVisualizer/useMusicNowPlaying.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..0abf57bd9f639846322bf4d299d54090bda93550
@@ -1864,12 +2514,302 @@ index 0000000000000000000000000000000000000000..0abf57bd9f639846322bf4d299d54090
 +
 +  return enabled ? snapshot : DEFAULT_NOW_PLAYING;
 +}
+diff --git a/native/audio-tap/AudioTapFft.swift b/native/audio-tap/AudioTapFft.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..bc35a600b315c406b467c8ddfa0de09782063fb8
+--- /dev/null
++++ b/native/audio-tap/AudioTapFft.swift
+@@ -0,0 +1,284 @@
++import Accelerate
++import AudioToolbox
++import CoreAudio
++import Foundation
++
++// Real-time 32-band logarithmic FFT of macOS system audio using CoreAudio Process Tap (macOS 14.2+).
++// Emits newline-delimited JSON frames at 30 Hz on stdout: {"bands":[...32 floats...],"rms":0.0}
++
++final class AudioRingBuffer: @unchecked Sendable {
++  private let capacity: Int
++  private var buffer: [Float]
++  private var writeIndex: Int = 0
++  private var lock = os_unfair_lock()
++
++  init(capacity: Int = 4096) {
++    self.capacity = capacity
++    self.buffer = [Float](repeating: 0, count: capacity)
++  }
++
++  func push(_ samples: UnsafePointer<Float>, count: Int, stride: Int) {
++    os_unfair_lock_lock(&lock)
++    var idx = writeIndex
++    for i in 0..<count {
++      buffer[idx] = samples[i * stride]
++      idx = (idx + 1) % capacity
++    }
++    writeIndex = idx
++    os_unfair_lock_unlock(&lock)
++  }
++
++  func copyLatest(into dest: inout [Float]) {
++    let n = dest.count
++    os_unfair_lock_lock(&lock)
++    var start = writeIndex - n
++    if start < 0 { start += capacity }
++    for i in 0..<n {
++      dest[i] = buffer[(start + i) % capacity]
++    }
++    os_unfair_lock_unlock(&lock)
++  }
++}
++
++final class SpectrumAnalyzer {
++  static let fftSize = 1024
++  static let halfSize = fftSize / 2
++  static let log2n = vDSP_Length(10)
++  static let bandCount = 32
++
++  private let fftSetup: FFTSetup
++  private var window: [Float]
++  private var windowed: [Float]
++  private var real: [Float]
++  private var imag: [Float]
++  private var magnitudes: [Float]
++  private let bandRanges: [(Int, Int)]
++  private var smoothed: [Float]
++
++  init(sampleRate: Double) {
++    guard let setup = vDSP_create_fftsetup(Self.log2n, FFTRadix(kFFTRadix2)) else {
++      fatalError("Failed to create vDSP FFT setup")
++    }
++    self.fftSetup = setup
++    self.window = [Float](repeating: 0, count: Self.fftSize)
++    vDSP_hann_window(&self.window, vDSP_Length(Self.fftSize), Int32(vDSP_HANN_NORM))
++    self.windowed = [Float](repeating: 0, count: Self.fftSize)
++    self.real = [Float](repeating: 0, count: Self.halfSize)
++    self.imag = [Float](repeating: 0, count: Self.halfSize)
++    self.magnitudes = [Float](repeating: 0, count: Self.halfSize)
++    self.smoothed = [Float](repeating: 0, count: Self.bandCount)
++
++    // Logarithmic band edges from 35 Hz (sub-bass) to 14 kHz (air/hi-hats).
++    let minFreq = 35.0
++    let maxFreq = min(14_000.0, sampleRate * 0.45)
++    let binHz = sampleRate / Double(Self.fftSize)
++    var ranges: [(Int, Int)] = []
++    for i in 0..<Self.bandCount {
++      let f0 = minFreq * pow(maxFreq / minFreq, Double(i) / Double(Self.bandCount))
++      let f1 = minFreq * pow(maxFreq / minFreq, Double(i + 1) / Double(Self.bandCount))
++      let b0 = max(1, min(Self.halfSize - 1, Int(floor(f0 / binHz))))
++      let b1 = max(b0 + 1, min(Self.halfSize, Int(ceil(f1 / binHz))))
++      ranges.append((b0, b1))
++    }
++    self.bandRanges = ranges
++  }
++
++  deinit {
++    vDSP_destroy_fftsetup(fftSetup)
++  }
++
++  func analyze(_ samples: [Float]) -> (bands: [Float], rms: Float) {
++    // RMS energy
++    var rms: Float = 0
++    vDSP_rmsqv(samples, 1, &rms, vDSP_Length(Self.fftSize))
++
++    // Apply Hann window
++    vDSP_vmul(samples, 1, window, 1, &windowed, 1, vDSP_Length(Self.fftSize))
++
++    // Pack real signal into split complex and run forward real FFT
++    real.withUnsafeMutableBufferPointer { rBuf in
++      imag.withUnsafeMutableBufferPointer { iBuf in
++        var split = DSPSplitComplex(realp: rBuf.baseAddress!, imagp: iBuf.baseAddress!)
++        windowed.withUnsafeBytes { raw in
++          let complexPtr = raw.bindMemory(to: DSPComplex.self).baseAddress!
++          vDSP_ctoz(complexPtr, 2, &split, 1, vDSP_Length(Self.halfSize))
++        }
++        vDSP_fft_zrip(fftSetup, &split, 1, Self.log2n, FFTDirection(FFT_FORWARD))
++        vDSP_zvabs(&split, 1, &magnitudes, 1, vDSP_Length(Self.halfSize))
++      }
++    }
++
++    let scale = 1.0 / Float(Self.fftSize)
++    var out = [Float](repeating: 0, count: Self.bandCount)
++    for (i, (b0, b1)) in bandRanges.enumerated() {
++      var peak: Float = 0
++      var sum: Float = 0
++      let count = max(1, b1 - b0)
++      for b in b0..<b1 {
++        let m = magnitudes[b] * scale
++        sum += m
++        if m > peak { peak = m }
++      }
++      // Blend RMS and peak per band for punchy transients + smooth body.
++      let energy = (sum / Float(count)) * 0.45 + peak * 0.55
++      // Perceptual pink-noise tilt (+10 dB from sub-bass to treble so vocals & hi-hats pop).
++      let tiltDb = (Float(i) / Float(Self.bandCount - 1)) * 10.0
++      let db = 20.0 * log10(max(energy, 1e-7)) + tiltDb
++      // Map [-60 dB .. -12 dB] -> [0 .. 1]
++      let normalized = max(0, min(1, (db + 60.0) / 48.0))
++      let shaped = pow(normalized, 1.15)
++      // Fast attack, smooth release
++      let prev = smoothed[i]
++      let next = shaped > prev ? prev + (shaped - prev) * 0.65 : prev * 0.72 + shaped * 0.28
++      smoothed[i] = next < 0.002 ? 0 : next
++      out[i] = smoothed[i]
++    }
++    return (out, min(1, rms * 3.5))
++  }
++}
++
++@available(macOS 14.2, *)
++func runTap() -> Int32 {
++  // Capture stereo global system output (includes Spotify, Apple Music, browser audio, etc.).
++  let tapDesc = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
++  tapDesc.name = "T3 Code Music Visualizer Tap"
++  tapDesc.isPrivate = true
++  tapDesc.muteBehavior = .unmuted
++
++  var tapID: AudioObjectID = kAudioObjectUnknown
++  var status = AudioHardwareCreateProcessTap(tapDesc, &tapID)
++  guard status == noErr else {
++    fputs("{\"error\":\"AudioHardwareCreateProcessTap failed: \(status)\"}\n", stderr)
++    return 1
++  }
++
++  var tapUIDRef: Unmanaged<CFString>?
++  var uidSize = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
++  var uidAddr = AudioObjectPropertyAddress(
++    mSelector: kAudioTapPropertyUID,
++    mScope: kAudioObjectPropertyScopeGlobal,
++    mElement: kAudioObjectPropertyElementMain
++  )
++  status = AudioObjectGetPropertyData(tapID, &uidAddr, 0, nil, &uidSize, &tapUIDRef)
++  guard status == noErr, let tapUID = tapUIDRef?.takeRetainedValue() as String? else {
++    AudioHardwareDestroyProcessTap(tapID)
++    fputs("{\"error\":\"Failed to read tap UID: \(status)\"}\n", stderr)
++    return 1
++  }
++
++  let aggUID = "com.t3code.music-visualizer.agg.\(ProcessInfo.processInfo.processIdentifier)"
++  let aggDesc: [String: Any] = [
++    kAudioAggregateDeviceNameKey as String: "T3 Code Music Visualizer Aggregate",
++    kAudioAggregateDeviceUIDKey as String: aggUID,
++    kAudioAggregateDeviceIsPrivateKey as String: true,
++    kAudioAggregateDeviceIsStackedKey as String: false,
++    kAudioAggregateDeviceTapAutoStartKey as String: true,
++    kAudioAggregateDeviceTapListKey as String: [
++      [
++        kAudioSubTapUIDKey as String: tapUID,
++        kAudioSubTapDriftCompensationKey as String: true,
++      ]
++    ],
++  ]
++
++  var aggDeviceID: AudioObjectID = kAudioObjectUnknown
++  status = AudioHardwareCreateAggregateDevice(aggDesc as CFDictionary, &aggDeviceID)
++  guard status == noErr else {
++    AudioHardwareDestroyProcessTap(tapID)
++    fputs("{\"error\":\"AudioHardwareCreateAggregateDevice failed: \(status)\"}\n", stderr)
++    return 1
++  }
++
++  // Read sample rate from aggregate device (fallback 48 kHz).
++  var sampleRate: Double = 48_000
++  var srSize = UInt32(MemoryLayout<Double>.size)
++  var srAddr = AudioObjectPropertyAddress(
++    mSelector: kAudioDevicePropertyNominalSampleRate,
++    mScope: kAudioObjectPropertyScopeGlobal,
++    mElement: kAudioObjectPropertyElementMain
++  )
++  _ = AudioObjectGetPropertyData(aggDeviceID, &srAddr, 0, nil, &srSize, &sampleRate)
++  if sampleRate < 8_000 || sampleRate > 384_000 { sampleRate = 48_000 }
++
++  let ring = AudioRingBuffer(capacity: 4096)
++  let analyzer = SpectrumAnalyzer(sampleRate: sampleRate)
++
++  var ioProcID: AudioDeviceIOProcID?
++  status = AudioDeviceCreateIOProcIDWithBlock(&ioProcID, aggDeviceID, nil) {
++    _, inInputData, _, _, _ in
++    let abl = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: inInputData))
++    guard let first = abl.first, let mData = first.mData, first.mDataByteSize > 0 else { return }
++    let channels = max(1, Int(first.mNumberChannels))
++    let totalFloats = Int(first.mDataByteSize) / MemoryLayout<Float>.size
++    let frameCount = totalFloats / channels
++    if frameCount > 0 {
++      let ptr = mData.assumingMemoryBound(to: Float.self)
++      ring.push(ptr, count: frameCount, stride: channels)
++    }
++  }
++  guard status == noErr, let procID = ioProcID else {
++    AudioHardwareDestroyAggregateDevice(aggDeviceID)
++    AudioHardwareDestroyProcessTap(tapID)
++    fputs("{\"error\":\"AudioDeviceCreateIOProcIDWithBlock failed: \(status)\"}\n", stderr)
++    return 1
++  }
++
++  status = AudioDeviceStart(aggDeviceID, procID)
++  guard status == noErr else {
++    AudioDeviceDestroyIOProcID(aggDeviceID, procID)
++    AudioHardwareDestroyAggregateDevice(aggDeviceID)
++    AudioHardwareDestroyProcessTap(tapID)
++    fputs("{\"error\":\"AudioDeviceStart failed: \(status)\"}\n", stderr)
++    return 1
++  }
++
++  let cleanup = {
++    AudioDeviceStop(aggDeviceID, procID)
++    AudioDeviceDestroyIOProcID(aggDeviceID, procID)
++    AudioHardwareDestroyAggregateDevice(aggDeviceID)
++    AudioHardwareDestroyProcessTap(tapID)
++  }
++
++  signal(SIGINT, SIG_IGN)
++  signal(SIGTERM, SIG_IGN)
++  signal(SIGPIPE, SIG_IGN)
++
++  let sigInt = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
++  let sigTerm = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
++  let shutdown = {
++    cleanup()
++    exit(0)
++  }
++  sigInt.setEventHandler(handler: shutdown)
++  sigTerm.setEventHandler(handler: shutdown)
++  sigInt.resume()
++  sigTerm.resume()
++
++  var samples = [Float](repeating: 0, count: SpectrumAnalyzer.fftSize)
++  let timer = DispatchSource.makeTimerSource(queue: .main)
++  timer.schedule(deadline: .now(), repeating: .milliseconds(33))
++  timer.setEventHandler {
++    ring.copyLatest(into: &samples)
++    let (bands, rms) = analyzer.analyze(samples)
++    let bandStr = bands.map { String(format: "%.3f", $0) }.joined(separator: ",")
++    let line = "{\"bands\":[\(bandStr)],\"rms\":\(String(format: "%.3f", rms))}\n"
++    if fputs(line, stdout) == EOF || fflush(stdout) != 0 {
++      shutdown()
++    }
++  }
++  timer.resume()
++
++  dispatchMain()
++}
++
++@main
++struct AudioTapFftMain {
++  static func main() {
++    if #available(macOS 14.2, *) {
++      exit(runTap())
++    } else {
++      fputs("{\"error\":\"CoreAudio Process Tap requires macOS 14.2+\"}\n", stderr)
++      exit(1)
++    }
++  }
++}
 diff --git a/patcher/journeys/music-visualizer.mjs b/patcher/journeys/music-visualizer.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..8e7ca1b0f91fa798825c9f950e2aa50fc042da74
+index 0000000000000000000000000000000000000000..264341561fdd059e2ba8f50acc4158c5ac0c8be0
 --- /dev/null
 +++ b/patcher/journeys/music-visualizer.mjs
-@@ -0,0 +1,116 @@
+@@ -0,0 +1,123 @@
 +// Journey: verifies the composer music visualizer draws live pixels in all 4 modes,
 +// cycles Spectrum -> Waves -> Aura -> Matrix -> Off -> Spectrum, and persists across reload.
 +//   T3_PATCHER_APP=<built .app> T3_PATCHER_EVIDENCE=<dir> node patcher/journeys/music-visualizer.mjs
@@ -1881,6 +2821,10 @@ index 0000000000000000000000000000000000000000..8e7ca1b0f91fa798825c9f950e2aa50f
 +  artistName: "Daft Punk",
 +  tempoBpm: 122,
 +  energy: 0.95,
++  fftBands: Array.from({ length: 32 }, (_, i) =>
++    Number((0.35 + 0.55 * Math.exp(-Math.pow((i - 6) / 9, 2))).toFixed(3)),
++  ),
++  fftRms: 0.62,
 +});
 +
 +await journey(
@@ -1893,12 +2837,15 @@ index 0000000000000000000000000000000000000000..8e7ca1b0f91fa798825c9f950e2aa50f
 +    const vizRoot = page.locator('[data-music-visualizer="true"]').first();
 +    await vizRoot.waitFor({ timeout: STEP_TIMEOUT_MS });
 +
-+    step("verifying active playback state reaches the composer visualizer");
++    step("verifying live SSE FFT stream and playback state reach the composer visualizer");
 +    await page.waitForFunction(
-+      () =>
-+        document
-+          .querySelector('[data-music-visualizer="true"]')
-+          ?.getAttribute("data-music-visualizer-playing") === "true",
++      () => {
++        const el = document.querySelector('[data-music-visualizer="true"]');
++        return (
++          el?.getAttribute("data-music-visualizer-playing") === "true" &&
++          el?.getAttribute("data-music-visualizer-source") === "live-fft"
++        );
++      },
 +      { timeout: STEP_TIMEOUT_MS },
 +    );
 +
@@ -1986,3 +2933,85 @@ index 0000000000000000000000000000000000000000..8e7ca1b0f91fa798825c9f950e2aa50f
 +    },
 +  },
 +);
+diff --git a/scripts/build-desktop-artifact.ts b/scripts/build-desktop-artifact.ts
+index 4bde933ec979229b11a996497811c4f3b59c7385..0cba04f1626ebec135fea17a66b8c8e4026cb65e 100644
+--- a/scripts/build-desktop-artifact.ts
++++ b/scripts/build-desktop-artifact.ts
+@@ -1001,6 +1001,8 @@ export const DESKTOP_FILE_EXCLUSIONS = [
+   "!apps/desktop/prod-resources/browser-secret/**/*",
+   "!apps/desktop/prod-resources/apple-speech",
+   "!apps/desktop/prod-resources/apple-speech/**/*",
++  "!apps/desktop/prod-resources/audio-tap",
++  "!apps/desktop/prod-resources/audio-tap/**/*",
+   "!apps/desktop/prod-resources/windows-server",
+   "!apps/desktop/prod-resources/windows-server/**/*",
+   "!apps/desktop/prod-resources/wsl-runtime.tar.gz",
+@@ -1132,6 +1134,9 @@ export const LINUX_REQUIRED_RESOURCE_EXECUTABLES = [
+ export const MAC_APPLE_SPEECH_EXTRA_RESOURCES = [
+   { from: "apps/desktop/prod-resources/apple-speech", to: "apple-speech" },
+ ] as const;
++const MAC_AUDIO_TAP_EXTRA_RESOURCES = [
++  { from: "apps/desktop/prod-resources/audio-tap", to: "audio-tap" },
++] as const;
+ 
+ export interface MacPasskeySigningConfiguration {
+   readonly appId: string;
+@@ -2568,6 +2573,36 @@ export const stageAppleSpeech = Effect.fn("stageAppleSpeech")(function* (input:
+   yield* fs.chmod(destination, 0o755);
+ });
+ 
++const stageAudioTap = Effect.fn("stageAudioTap")(function* (input: {
++  readonly repoRoot: string;
++  readonly stageResourcesDir: string;
++  readonly platform: typeof BuildPlatform.Type;
++  readonly arch: typeof BuildArch.Type;
++  readonly verbose: boolean;
++}) {
++  if (input.platform !== "mac") return;
++  const fs = yield* FileSystem.FileSystem;
++  const path = yield* Path.Path;
++  const cachedBinary = path.join(
++    input.repoRoot,
++    "native/audio-tap/build",
++    input.arch,
++    "t3-audio-tap",
++  );
++  yield* runCommand(
++    ChildProcess.make(
++      "node",
++      [path.join(input.repoRoot, "apps/desktop/scripts/build-audio-tap.mjs"), "--arch", input.arch],
++      { cwd: input.repoRoot },
++    ),
++    { label: "build macOS Audio Tap FFT helper", verbose: input.verbose },
++  );
++  const destination = path.join(input.stageResourcesDir, "audio-tap", "t3-audio-tap");
++  yield* fs.makeDirectory(path.dirname(destination), { recursive: true });
++  yield* fs.copyFile(cachedBinary, destination);
++  yield* fs.chmod(destination, 0o755);
++});
++
+ const generateMacIconSet = Effect.fn("build-desktop-artifact.generateMacIconSet")(function* (
+   sourcePng: string,
+   targetIcns: string,
+@@ -2953,6 +2988,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
+       ...(platform === "linux" ? LINUX_CAPTURE_EXTRA_RESOURCES : []),
+       ...(platform === "linux" ? LINUX_BROWSER_SECRET_EXTRA_RESOURCES : []),
+       ...(platform === "mac" ? MAC_APPLE_SPEECH_EXTRA_RESOURCES : []),
++      ...(platform === "mac" ? MAC_AUDIO_TAP_EXTRA_RESOURCES : []),
+       ...(platform === "win" ? WINDOWS_SERVER_EXTRA_RESOURCES : []),
+       ...(platform === "win" && wslRuntimeBundled ? WSL_RUNTIME_EXTRA_RESOURCES : []),
+     ],
+@@ -4283,6 +4319,13 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
+         arch: options.arch,
+         verbose: options.verbose,
+       }),
++      stageAudioTap({
++        repoRoot,
++        stageResourcesDir,
++        platform: options.platform,
++        arch: options.arch,
++        verbose: options.verbose,
++      }),
+     ],
+     { concurrency: "unbounded" },
+   );
