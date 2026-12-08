@@ -959,6 +959,18 @@ index bb00171eb6041f4872750b74bd916c9f12af0b9a..a46c4c469a8eef6d0127a5155921c644
          AND json_extract(threads.payload_json, '$.settledOverride') = 'settled'
          AND json_extract(threads.payload_json, '$.settledAt') < ${before}
          AND (${projectIds} IS NULL
+diff --git a/apps/server/src/persistence/Migrations/098_ActiveShellIndexIndexes.ts b/apps/server/src/persistence/Migrations/098_ActiveShellIndexIndexes.ts
+index da25d04c6ebf79bb04bf356d21c284496e88dc19..e5f998afba2e0062c3f203093d92962f230dc056 100644
+--- a/apps/server/src/persistence/Migrations/098_ActiveShellIndexIndexes.ts
++++ b/apps/server/src/persistence/Migrations/098_ActiveShellIndexIndexes.ts
+@@ -16,6 +16,7 @@ export default Effect.gen(function* () {
+       CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.lineage.parentThreadId') END,
+       CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.lineage.rootThreadId') END,
+       CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.lineage.sideChat') END,
++      CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.lineage.hidden') END,
+       CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.settledOverride') END,
+       CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.settledAt') END,
+       CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.pinnedAt') END,
 diff --git a/apps/server/src/provider/agentContextBudget.json b/apps/server/src/provider/agentContextBudget.json
 index b9ee345c496ffbecb9fc95b82a03287500359ee1..fdd8fb84a10c0cdb9e3bec8a8882bc8e7c39025a 100644
 --- a/apps/server/src/provider/agentContextBudget.json
