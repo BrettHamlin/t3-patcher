@@ -718,10 +718,10 @@ index 0000000000000000000000000000000000000000..7258764f516719f15ac086486fb6769d
 +});
 diff --git a/patcher/journeys/support.mjs b/patcher/journeys/support.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..e59e6c8d595775c6c07d95b25ebbc9fb9d41038e
+index 0000000000000000000000000000000000000000..bddae0b273751eae856a6fdf1463e30e0d85eb88
 --- /dev/null
 +++ b/patcher/journeys/support.mjs
-@@ -0,0 +1,390 @@
+@@ -0,0 +1,456 @@
 +// Launches a built app for t3-patcher journeys, isolated from the installed app and the keychain.
 +// Env: T3_PATCHER_APP (built .app), T3_PATCHER_EVIDENCE (screenshots, logs), optional
 +// T3_PATCHER_TMP (parent of the throwaway home; defaults to $TMPDIR).
@@ -814,6 +814,64 @@ index 0000000000000000000000000000000000000000..e59e6c8d595775c6c07d95b25ebbc9fb
 +        } catch {}
 +      }
 +    }
++  }
++}
++
++function processTable() {
++  const res = NodeChildProcess.spawnSync("/bin/ps", ["-axww", "-o", "pid=,ppid=,lstart="], {
++    encoding: "utf8",
++  });
++  const table = new Map();
++  for (const line of (res.stdout ?? "").split("\n")) {
++    const match = /^\s*(\d+)\s+(\d+)\s+(.+?)\s*$/.exec(line);
++    if (match) table.set(Number(match[1]), { ppid: Number(match[2]), start: match[3] });
++  }
++  return table;
++}
++
++// The app's helpers (e.g. `codex app-server` and its `git ls-remote`, or the shells that probe
++// editors like `cursor`) can clear the launch tag from their environment and outlive the app once
++// orphaned, so every descendant seen is kept, keyed by start time, and the descendants of those
++// still running are followed too.
++function recordTree(rootPid, tree) {
++  const table = processTable();
++  const children = new Map();
++  for (const [pid, row] of table) {
++    const siblings = children.get(row.ppid) ?? [];
++    siblings.push(pid);
++    children.set(row.ppid, siblings);
++  }
++  const queue = [...tree]
++    .filter(([pid, start]) => table.get(pid)?.start === start)
++    .map(([pid]) => pid);
++  if (rootPid !== undefined) queue.push(rootPid);
++  const seen = new Set(queue);
++  while (queue.length > 0) {
++    const parent = queue.pop();
++    for (const pid of children.get(parent) ?? []) {
++      if (seen.has(pid) || pid === process.pid) continue;
++      seen.add(pid);
++      tree.set(pid, table.get(pid).start);
++      queue.push(pid);
++    }
++  }
++  return table;
++}
++
++async function killTree(rootPid, tree) {
++  const deadline = Date.now() + 3_000;
++  for (;;) {
++    const table = recordTree(rootPid, tree);
++    const live = [...tree]
++      .filter(([pid, start]) => table.get(pid)?.start === start)
++      .map(([pid]) => pid);
++    if (live.length === 0 || Date.now() > deadline) return;
++    for (const pid of live) {
++      try {
++        process.kill(pid, "SIGKILL");
++      } catch {}
++    }
++    await new Promise((resolve) => setTimeout(resolve, 50));
 +  }
 +}
 +
@@ -981,6 +1039,11 @@ index 0000000000000000000000000000000000000000..e59e6c8d595775c6c07d95b25ebbc9fb
 +    },
 +  );
 +  const requestIpc = createIpcClient(child);
++  const tree = new Map();
++  const running = () =>
++    child.exitCode === null && child.signalCode === null ? child.pid : undefined;
++  const watcher = setInterval(() => recordTree(running(), tree), 200);
++  watcher.unref();
 +
 +  let browser;
 +  let teardownPromise;
@@ -994,6 +1057,7 @@ index 0000000000000000000000000000000000000000..e59e6c8d595775c6c07d95b25ebbc9fb
 +          }
 +        } catch {}
 +        await browser?.close().catch(() => {});
++        recordTree(running(), tree);
 +        if (child.exitCode === null && child.signalCode === null) {
 +          const exited = new Promise((resolve) => child.once("exit", resolve));
 +          await requestIpc({ type: "quit" }, 1_500).catch(() => {});
@@ -1015,7 +1079,9 @@ index 0000000000000000000000000000000000000000..e59e6c8d595775c6c07d95b25ebbc9fb
 +            child.kill("SIGKILL");
 +          } catch {}
 +        }
++        clearInterval(watcher);
 +        killTaggedDescendants(launchId);
++        await killTree(running(), tree);
 +        if (child.connected) child.disconnect();
 +        for (const stream of child.stdio ?? []) {
 +          stream?.destroy?.();
