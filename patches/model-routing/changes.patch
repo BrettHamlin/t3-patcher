@@ -9463,7 +9463,7 @@ index 00000000000..69c997abd84
 +    .catch(() => undefined);
 +}
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index 71717b63538..f8d569fb23b 100644
+index 71717b63538..0ff43876980 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
 @@ -1,4 +1,23 @@
@@ -9490,32 +9490,8 @@ index 71717b63538..f8d569fb23b 100644
    "6c6e16b9488f8b91": "Scrolle, um alles zu lesen.",
    "035aab5e99159bd8": "{count, plural, one {… {hidden} Zeichen in der Mitte wird nicht angezeigt.} other {… {hidden} Zeichen in der Mitte werden nicht angezeigt.}} Der Text endet mit:",
    "011b1ef726fa9928": "Scrolle in beiden Teilen, um alles zu lesen.",
-@@ -3224,7 +3243,10 @@
-     {
-       "t": "span",
-       "i": 2,
--      "c": [" ", "auf dem Computer, der diese Seite geöffnet hat"]
-+      "c": [
-+        " ",
-+        "auf dem Computer, der diese Seite geöffnet hat"
-+      ]
-     }
-   ],
-   "b2d53b4d1d48fbef": [
-@@ -3236,7 +3258,10 @@
-     {
-       "t": "span",
-       "i": 2,
--      "c": [" ", "· wer es ausführt, erhält diesen Zugriff"]
-+      "c": [
-+        " ",
-+        "· wer es ausführt, erhält diesen Zugriff"
-+      ]
-     }
-   ],
-   "c54cc9c75db9dc58": "Genehmige nur eine Anmeldung, die du gerade selbst gestartet hast.",
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index 13ad1e91106..2bc096ea3bb 100644
+index 13ad1e91106..87770355828 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
 @@ -1,4 +1,23 @@
@@ -9542,32 +9518,8 @@ index 13ad1e91106..2bc096ea3bb 100644
    "6c6e16b9488f8b91": "Scroll to read all of it.",
    "035aab5e99159bd8": "{count, plural, one {… {hidden} character in the middle is not shown.} other {… {hidden} characters in the middle are not shown.}} The text ends with:",
    "011b1ef726fa9928": "Scroll each part to read all of it.",
-@@ -3223,7 +3242,10 @@
-     {
-       "t": "span",
-       "i": 2,
--      "c": [" ", "on the computer that opened this page"]
-+      "c": [
-+        " ",
-+        "on the computer that opened this page"
-+      ]
-     }
-   ],
-   "b2d53b4d1d48fbef": [
-@@ -3235,7 +3257,10 @@
-     {
-       "t": "span",
-       "i": 2,
--      "c": [" ", "· whoever runs it gets this access"]
-+      "c": [
-+        " ",
-+        "· whoever runs it gets this access"
-+      ]
-     }
-   ],
-   "c54cc9c75db9dc58": "Only approve a sign-in you just started.",
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index 191e9c15a3b..e3f925ceb7e 100644
+index 191e9c15a3b..5aac9dbd08e 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
 @@ -1,4 +1,23 @@
@@ -9594,32 +9546,8 @@ index 191e9c15a3b..e3f925ceb7e 100644
    "6c6e16b9488f8b91": "Desplázate para leerlo todo.",
    "035aab5e99159bd8": "{count, plural, one {… No se muestra {hidden} carácter del medio.} other {… No se muestran {hidden} caracteres del medio.}} El texto termina con:",
    "011b1ef726fa9928": "Desplázate en cada parte para leerla entera.",
-@@ -3223,7 +3242,10 @@
-     {
-       "t": "span",
-       "i": 2,
--      "c": [" ", "en el ordenador que abrió esta página"]
-+      "c": [
-+        " ",
-+        "en el ordenador que abrió esta página"
-+      ]
-     }
-   ],
-   "b2d53b4d1d48fbef": [
-@@ -3235,7 +3257,10 @@
-     {
-       "t": "span",
-       "i": 2,
--      "c": [" ", "· quien lo ejecute obtiene este acceso"]
-+      "c": [
-+        " ",
-+        "· quien lo ejecute obtiene este acceso"
-+      ]
-     }
-   ],
-   "c54cc9c75db9dc58": "Aprueba solo un inicio de sesión que acabes de iniciar.",
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index f080390c5e1..49c6038dc46 100644
+index f080390c5e1..7b81b0ed604 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
 @@ -1,4 +1,23 @@
@@ -9646,32 +9574,8 @@ index f080390c5e1..49c6038dc46 100644
    "6c6e16b9488f8b91": "Faites défiler pour tout lire.",
    "035aab5e99159bd8": "{count, plural, one {… {hidden} caractère au milieu n’est pas affiché.} other {… {hidden} caractères au milieu ne sont pas affichés.}} Le texte se termine par :",
    "011b1ef726fa9928": "Faites défiler chaque partie pour la lire en entier.",
-@@ -3223,7 +3242,10 @@
-     {
-       "t": "span",
-       "i": 2,
--      "c": [" ", "sur l’ordinateur qui a ouvert cette page"]
-+      "c": [
-+        " ",
-+        "sur l’ordinateur qui a ouvert cette page"
-+      ]
-     }
-   ],
-   "b2d53b4d1d48fbef": [
-@@ -3235,7 +3257,10 @@
-     {
-       "t": "span",
-       "i": 2,
--      "c": [" ", "· quiconque l’exécute obtient cet accès"]
-+      "c": [
-+        " ",
-+        "· quiconque l’exécute obtient cet accès"
-+      ]
-     }
-   ],
-   "c54cc9c75db9dc58": "N’approuvez qu’une connexion que vous venez de lancer.",
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index b75c1eb6386..fe4fa8d7668 100644
+index b75c1eb6386..e07fc19b108 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
 @@ -1,4 +1,23 @@
@@ -9698,32 +9602,8 @@ index b75c1eb6386..fe4fa8d7668 100644
    "6c6e16b9488f8b91": "スクロールしてすべて読んでください。",
    "035aab5e99159bd8": "{count, plural, other {… 途中の {hidden} 文字は表示されていません。}} テキストの末尾:",
    "011b1ef726fa9928": "それぞれの部分をスクロールしてすべて読んでください。",
-@@ -3221,7 +3240,10 @@
-     {
-       "t": "span",
-       "i": 2,
--      "c": [" ", "(このページを開いたコンピューター上)"]
-+      "c": [
-+        " ",
-+        "(このページを開いたコンピューター上)"
-+      ]
-     }
-   ],
-   "b2d53b4d1d48fbef": [
-@@ -3233,7 +3255,10 @@
-     {
-       "t": "span",
-       "i": 2,
--      "c": [" ", "· 実行した人にこのアクセス権が付与されます"]
-+      "c": [
-+        " ",
-+        "· 実行した人にこのアクセス権が付与されます"
-+      ]
-     }
-   ],
-   "c54cc9c75db9dc58": "自分で開始したばかりのサインインだけを承認してください。",
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index 3f31195356f..8addc76835a 100644
+index 3f31195356f..79406cb0067 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
 @@ -1,4 +1,23 @@
@@ -9750,32 +9630,8 @@ index 3f31195356f..8addc76835a 100644
    "6c6e16b9488f8b91": "스크롤하여 전체를 읽으세요.",
    "035aab5e99159bd8": "{count, plural, other {… 중간의 {hidden}자는 표시되지 않습니다.}} 텍스트의 끝부분:",
    "011b1ef726fa9928": "각 부분을 스크롤하여 전체를 읽으세요.",
-@@ -3222,7 +3241,10 @@
-     {
-       "t": "span",
-       "i": 2,
--      "c": [" ", "(이 페이지를 연 컴퓨터)"]
-+      "c": [
-+        " ",
-+        "(이 페이지를 연 컴퓨터)"
-+      ]
-     }
-   ],
-   "b2d53b4d1d48fbef": [
-@@ -3234,7 +3256,10 @@
-     {
-       "t": "span",
-       "i": 2,
--      "c": [" ", "· 실행하는 사람이 이 액세스 권한을 얻습니다"]
-+      "c": [
-+        " ",
-+        "· 실행하는 사람이 이 액세스 권한을 얻습니다"
-+      ]
-     }
-   ],
-   "c54cc9c75db9dc58": "방금 시작한 로그인만 승인하세요.",
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index 3d43b615c9e..95f4dbffd94 100644
+index 3d43b615c9e..32ce8fccc7b 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
 @@ -1,4 +1,23 @@
@@ -9802,32 +9658,8 @@ index 3d43b615c9e..95f4dbffd94 100644
    "6c6e16b9488f8b91": "Role para ler tudo.",
    "035aab5e99159bd8": "{count, plural, one {… {hidden} caractere do meio não é exibido.} other {… {hidden} caracteres do meio não são exibidos.}} O texto termina com:",
    "011b1ef726fa9928": "Role cada parte para ler tudo.",
-@@ -3223,7 +3242,10 @@
-     {
-       "t": "span",
-       "i": 2,
--      "c": [" ", "no computador que abriu esta página"]
-+      "c": [
-+        " ",
-+        "no computador que abriu esta página"
-+      ]
-     }
-   ],
-   "b2d53b4d1d48fbef": [
-@@ -3235,7 +3257,10 @@
-     {
-       "t": "span",
-       "i": 2,
--      "c": [" ", "· quem executar recebe este acesso"]
-+      "c": [
-+        " ",
-+        "· quem executar recebe este acesso"
-+      ]
-     }
-   ],
-   "c54cc9c75db9dc58": "Aprove apenas um login que você acabou de iniciar.",
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index 5737e00024c..71a7bc401fe 100644
+index 5737e00024c..62fd6755a71 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
 @@ -1,4 +1,23 @@
@@ -9854,32 +9686,8 @@ index 5737e00024c..71a7bc401fe 100644
    "6c6e16b9488f8b91": "Прокрутите, чтобы прочитать всё.",
    "035aab5e99159bd8": "{count, plural, one {… {hidden} символ в середине не показан.} few {… {hidden} символа в середине не показаны.} many {… {hidden} символов в середине не показаны.} other {… {hidden} символа в середине не показаны.}} Текст заканчивается так:",
    "011b1ef726fa9928": "Прокрутите каждую часть, чтобы прочитать её целиком.",
-@@ -3223,7 +3242,10 @@
-     {
-       "t": "span",
-       "i": 2,
--      "c": [" ", "на компьютере, который открыл эту страницу"]
-+      "c": [
-+        " ",
-+        "на компьютере, который открыл эту страницу"
-+      ]
-     }
-   ],
-   "b2d53b4d1d48fbef": [
-@@ -3235,7 +3257,10 @@
-     {
-       "t": "span",
-       "i": 2,
--      "c": [" ", "· этот доступ получит любой, кто это запустит"]
-+      "c": [
-+        " ",
-+        "· этот доступ получит любой, кто это запустит"
-+      ]
-     }
-   ],
-   "c54cc9c75db9dc58": "Подтверждайте только тот вход, который вы только что начали.",
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index 75a0b4d43e1..a8a3a7b0d73 100644
+index 75a0b4d43e1..b7063f5efb5 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
 @@ -1,4 +1,23 @@
@@ -9906,32 +9714,8 @@ index 75a0b4d43e1..a8a3a7b0d73 100644
    "6c6e16b9488f8b91": "Scrolla för att läsa allt.",
    "035aab5e99159bd8": "{count, plural, one {… {hidden} tecken i mitten visas inte.} other {… {hidden} tecken i mitten visas inte.}} Texten slutar med:",
    "011b1ef726fa9928": "Scrolla i varje del för att läsa allt.",
-@@ -3223,7 +3242,10 @@
-     {
-       "t": "span",
-       "i": 2,
--      "c": [" ", "på datorn som öppnade den här sidan"]
-+      "c": [
-+        " ",
-+        "på datorn som öppnade den här sidan"
-+      ]
-     }
-   ],
-   "b2d53b4d1d48fbef": [
-@@ -3235,7 +3257,10 @@
-     {
-       "t": "span",
-       "i": 2,
--      "c": [" ", "· den som kör den får den här åtkomsten"]
-+      "c": [
-+        " ",
-+        "· den som kör den får den här åtkomsten"
-+      ]
-     }
-   ],
-   "c54cc9c75db9dc58": "Godkänn bara en inloggning som du själv precis har startat.",
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index 2f6fd725ebd..d1b7258fc4d 100644
+index 2f6fd725ebd..4787b4938c7 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
 @@ -1,4 +1,23 @@
@@ -9958,30 +9742,6 @@ index 2f6fd725ebd..d1b7258fc4d 100644
    "6c6e16b9488f8b91": "滚动以阅读全部内容。",
    "035aab5e99159bd8": "{count, plural, other {… 中间的 {hidden} 个字符未显示。}} 文本结尾为：",
    "011b1ef726fa9928": "滚动每个部分以阅读全部内容。",
-@@ -3227,7 +3246,10 @@
-     {
-       "t": "span",
-       "i": 2,
--      "c": [" ", "位于打开此页面的计算机上"]
-+      "c": [
-+        " ",
-+        "位于打开此页面的计算机上"
-+      ]
-     }
-   ],
-   "b2d53b4d1d48fbef": [
-@@ -3239,7 +3261,10 @@
-     {
-       "t": "span",
-       "i": 2,
--      "c": [" ", "· 运行它的任何人都会获得此访问权限"]
-+      "c": [
-+        " ",
-+        "· 运行它的任何人都会获得此访问权限"
-+      ]
-     }
-   ],
-   "c54cc9c75db9dc58": "请只批准你刚刚发起的登录。",
 diff --git a/packages/contracts/src/index.ts b/packages/contracts/src/index.ts
 index 58863aaebd5..271b6854bc6 100644
 --- a/packages/contracts/src/index.ts
