@@ -31,6 +31,73 @@ index ddaf0dc3fb1..cc27a6848c0 100644
  );
  
  const layerToolExposure = Layer.effect(
+diff --git a/apps/server/src/mcp/OrchestratorMcpService.ts b/apps/server/src/mcp/OrchestratorMcpService.ts
+index d2ea838c424..31a60e8714b 100644
+--- a/apps/server/src/mcp/OrchestratorMcpService.ts
++++ b/apps/server/src/mcp/OrchestratorMcpService.ts
+@@ -4,7 +4,7 @@ import {
+   idleCompactionOf,
+   isProviderAvailable,
+   MessageId,
+-  type ModelSelection,
++  ModelSelection,
+   NodeId,
+   ORCHESTRATOR_MCP_RUNNING_TASK_NEXT,
+   TurnItemId,
+@@ -88,6 +88,8 @@ import * as Layer from "effect/Layer";
+ import * as Option from "effect/Option";
+ import * as Ref from "effect/Ref";
+ import * as Schema from "effect/Schema";
++
++const decodeAdmittedModelSelection = Schema.decodeUnknownEffect(ModelSelection);
+ import * as Stream from "effect/Stream";
+ 
+ import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
+@@ -268,6 +270,7 @@ export function threadManagementFailure(error: unknown): OrchestratorMcpFailure
+         `${error.message} Send with mode: "auto" or "queue" to start a new turn there.`,
+       );
+     case "ThreadManagementRunOutputRejectedError":
++    case "ThreadManagementRouteMismatchError":
+       return failure("invalid_request", error.message);
+     case "ThreadManagementThreadNotInterruptibleError":
+       return failure("thread_not_interruptible", error.message);
+@@ -3769,6 +3772,26 @@ const make = Effect.gen(function* () {
+       yield* assertTargetWithinLimits(limits, target.thread);
+ 
+       const mode = input.mode ?? "auto";
++      let admittedModelSelection: ModelSelection | undefined;
++      if (input.resolvedRoute !== undefined) {
++        const resolvedRoute = input.resolvedRoute;
++        const routeOptionEntries = Object.entries(resolvedRoute.options).map(([id, value]) => ({
++          id,
++          value,
++        }));
++        admittedModelSelection = yield* decodeAdmittedModelSelection({
++          instanceId: resolvedRoute.route.providerInstanceId,
++          model: resolvedRoute.route.model,
++          ...(routeOptionEntries.length > 0 ? { options: routeOptionEntries } : {}),
++        }).pipe(
++          Effect.mapError(() =>
++            failure(
++              "invalid_request",
++              "Admitted resolvedRoute could not be bound to a valid modelSelection.",
++            ),
++          ),
++        );
++      }
+       const key = yield* requestKey(input.clientRequestId);
+       const messageId = stableOperationMessageId({
+         scope,
+@@ -3792,6 +3815,9 @@ const make = Effect.gen(function* () {
+           messageId,
+           text: input.message,
+           attachments: [],
++          ...(admittedModelSelection === undefined
++            ? {}
++            : { modelSelection: admittedModelSelection, enforceModelSelectionMatch: true }),
+           mode,
+           ...(input.freshContext ? { freshContext: true } : {}),
+           ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
 diff --git a/apps/server/src/mcp/toolkits/modelRouting/handlers.test.ts b/apps/server/src/mcp/toolkits/modelRouting/handlers.test.ts
 new file mode 100644
 index 00000000000..7f338019cc1
@@ -8507,6 +8574,78 @@ index 00000000000..ef4f4a69ecb
 +): ModelRoutingAccessMode | null {
 +  return supported.includes(requested) ? requested : null;
 +}
+diff --git a/apps/server/src/orchestration-v2/ThreadManagementService.ts b/apps/server/src/orchestration-v2/ThreadManagementService.ts
+index b3c7a1042b3..880bab8a4ce 100644
+--- a/apps/server/src/orchestration-v2/ThreadManagementService.ts
++++ b/apps/server/src/orchestration-v2/ThreadManagementService.ts
+@@ -164,6 +164,8 @@ export interface ThreadManagementSendInput {
+   readonly text: string;
+   readonly attachments: ReadonlyArray<ChatAttachment>;
+   readonly modelSelection?: ModelSelection;
++  /** When true, refuse steering an active run whose modelSelection differs from `modelSelection`. */
++  readonly enforceModelSelectionMatch?: boolean;
+   readonly mode: ThreadManagementSendMode;
+   /** Start a new provider session; the orchestrator queues it instead of steering. */
+   readonly freshContext?: boolean;
+@@ -287,6 +289,17 @@ export class ThreadManagementNoSteerableRunError extends Schema.TaggedError<Thre
+   }
+ }
+ 
++export class ThreadManagementRouteMismatchError extends Schema.TaggedError<ThreadManagementRouteMismatchError>()(
++  "ThreadManagementRouteMismatchError",
++  {
++    threadId: ThreadId,
++  },
++) {
++  override get message(): string {
++    return `Active run modelSelection on thread ${this.threadId} does not match the admitted resolvedRoute.`;
++  }
++}
++
+ export class ThreadManagementRunOutputRejectedError extends Schema.TaggedError<ThreadManagementRunOutputRejectedError>()(
+   "ThreadManagementRunOutputRejectedError",
+   {
+@@ -404,6 +417,7 @@ export const ThreadManagementError = Schema.Union([
+   ThreadManagementRunNotFoundError,
+   ThreadManagementThreadArchivedError,
+   ThreadManagementNoSteerableRunError,
++  ThreadManagementRouteMismatchError,
+   ThreadManagementRunOutputRejectedError,
+   ThreadManagementThreadNotInterruptibleError,
+   ThreadManagementProjectionLoadError,
+@@ -941,6 +955,32 @@ const make = Effect.gen(function* () {
+       { readonly type: "message.dispatch" }
+     >["dispatchMode"];
+     if ((explicitSteer || mode === "auto") && steerableRun !== undefined) {
++      if (
++        mode !== "restart" &&
++        input.enforceModelSelectionMatch === true &&
++        input.modelSelection !== undefined
++      ) {
++        const expected = input.modelSelection;
++        const actual = steerableRun.modelSelection;
++        const expectedOptions = expected.options ?? [];
++        const actualOptions = actual.options ?? [];
++        const optionsMatch =
++          actualOptions.length === expectedOptions.length &&
++          expectedOptions.every((entry) =>
++            actualOptions.some(
++              (candidate) => candidate.id === entry.id && candidate.value === entry.value,
++            ),
++          );
++        if (
++          actual.instanceId !== expected.instanceId ||
++          actual.model !== expected.model ||
++          !optionsMatch
++        ) {
++          return yield* new ThreadManagementRouteMismatchError({
++            threadId: input.threadId,
++          });
++        }
++      }
+       dispatchMode = {
+         type: mode === "restart" ? "restart_active" : "steer_active",
+         targetRunId: steerableRun.id,
 diff --git a/apps/server/src/provider/AgentContextBudget.test.ts b/apps/server/src/provider/AgentContextBudget.test.ts
 index a46cd5b8fac..635d3c79357 100644
 --- a/apps/server/src/provider/AgentContextBudget.test.ts
