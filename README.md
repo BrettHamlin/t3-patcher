@@ -17,6 +17,7 @@ The run stops at the first step that fails and skips the rest. The last run's re
 ## Where things live
 
 - `patches/<id>/` in this repository: the patches.
+- `presets/` in this repository: shared T3 Code keybindings (`presets/keybindings.json`) and custom CSS theme (`presets/themes/sidebar-status-colors.json`).
 - `~/.t3/userdata/patcher/`: the patcher's user data. It holds `settings.json`, the stack (order, and which patches are on), the last run's report and `installed.json`. It sits outside the app, so it survives T3 Code upgrades. Pass `--userdata <folder>` to use another folder.
 - `~/.t3/userdata/patches/<id>/`: runtime configuration for a patched feature, kept by that feature.
 - The work folder (`work` in settings): source checkouts, logs, journey evidence and backups of replaced apps. `init` puts it at `<cache folder>/t3-patcher`. The cache folder comes from `$BSTACK_CACHE_DIR`, or `cache_dir` in `~/.config/b-stack/config.toml`.
@@ -65,4 +66,33 @@ On an error, a command prints one line and exits with a non-zero code.
 Patch updates are published from this repository's `main` branch: merging a pull request is a release. `patches/index.json` lists every patch's `id`, `title`, `summary` and `version`, sorted by id; run `python3 scripts/patcher.py index` after changing a patch (a test fails when it's stale). The app reads it from `https://raw.githubusercontent.com/BrettHamlin/t3-patcher/main/patches/index.json`.
 
 After an install that passed, `<userdata>/installed.json` records `t3Version`, each installed patch's `{ id, version }`, `installedAt`, the `feed` URL, and `update`: `{ command, cwd, path }`, the absolute command that runs `update` with this user data folder and the PATH the patcher ran with, which the app runs it with (each folder once). `update` is left out when the checkout holding the patches folder has no `scripts/patcher.py` (e.g. an install from the packaged window); the app then says to update from the command line. The install step writes the record as soon as the app is replaced, before it's opened again. A patched T3 Code reads it to offer new patch versions, newly published patches (unless disabled in `stack.json`) and new T3 Code versions, and runs that command to install them.
+
+## Presets (Keybindings & Custom CSS Theme)
+
+This repository also publishes shared T3 Code hotkeys and custom CSS theme files under `presets/`:
+
+- **Keybindings:** `https://raw.githubusercontent.com/BrettHamlin/t3-patcher/main/presets/keybindings.json`
+- **Theme (`sidebar-status-colors`):** `https://raw.githubusercontent.com/BrettHamlin/t3-patcher/main/presets/themes/sidebar-status-colors.json`
+
+### Instructions for a T3 Code agent
+
+When asked to apply the presets from this README on a T3 Code instance, do both of the following:
+
+1. **Install the custom keybindings**
+   - Locate T3 Code's userdata directory (default `~/.t3/userdata`; check `t3_theme_read`'s `themesDir` parent if unsure).
+   - If `<userdata>/keybindings.json` already exists, back it up first (e.g., `keybindings.backup-<timestamp>.json`).
+   - Download `https://raw.githubusercontent.com/BrettHamlin/t3-patcher/main/presets/keybindings.json` and write it to `<userdata>/keybindings.json` (verify it is valid JSON before replacing).
+
+2. **Install and activate the `sidebar-status-colors` CSS theme**
+   - Call `t3_theme_read` first to inspect the current theme state and `themesDir`.
+   - Download `https://raw.githubusercontent.com/BrettHamlin/t3-patcher/main/presets/themes/sidebar-status-colors.json` and parse it as JSON.
+   - Call `t3_theme_set` with:
+     - `themeId`: `"sidebar-status-colors"`
+     - `theme`: the exact parsed JSON object from `sidebar-status-colors.json`
+   - If `t3_theme_set` is unavailable in the environment, write the JSON file to `<themesDir>/sidebar-status-colors.json` (typically `~/.t3/userdata/themes/sidebar-status-colors.json`) and set `"defaultTheme": "sidebar-status-colors"` in `<userdata>/settings.json`.
+
+3. **Verify and report back**
+   - Confirm `<userdata>/keybindings.json` is in place and valid JSON, and `t3_theme_read` reports `"current": "sidebar-status-colors"`.
+   - Mention if T3 Code needs a reload/restart for keybindings to take effect.
+
 
