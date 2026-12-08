@@ -1,8 +1,8 @@
 {
   "id": "model-routing",
   "title": "Model routing",
-  "summary": "Adds dynamic, eval-driven, quota-aware per-stage model routing to T3 Code under <T3 home>/userdata/patches/model-routing/: canonical model catalog + catalog-additions.json, v1 harness profiles, git-backed cross-machine eval ledger with Skip-vs-Pass conflict rules, route inventory with opaque ECPA pools and fail-closed attestation, tri-state health with TTL-independent exhaustion holds, per-request requestEvidence turn verification gate, server-owned eval runner with target/grader tokens and server-computed evalDigest, 7-tier deterministic CSP solver with quota-only earliestResetAt, MCP tools (t3_resolve_models, t3_validate_assignment, t3_report_route_health), split route-vs-qualification admission, and the sidebar Model Evals pill/popover with defensive Notification Center hook.",
-  "version": 2,
+  "summary": "Adds dynamic, eval-driven, quota-aware per-stage model routing and the full Settings -> Model Routing UI (/settings/model-routing) to T3 Code under <T3 home>/userdata/patches/model-routing/: canonical model catalog + catalog-additions.json, v1 harness profiles, git-backed cross-machine eval ledger with append-only runs/<evalSessionId>.json history and Skip-vs-Pass conflict rules, route inventory with opaque ECPA pools and fail-closed 3-checkbox proxy attestation, tri-state health with TTL-independent exhaustion holds and trip clearing, per-request requestEvidence turn verification gate, server-owned eval runner with target/grader tokens and server-computed evalDigest, 7-tier deterministic CSP solver with quota-only earliestResetAt, MCP tools (t3_resolve_models, t3_validate_assignment, t3_report_route_health), split route-vs-qualification admission, sidebar Model Evals pill/popover with Open Settings link and defensive Notification Center hook, and the 4-tab Settings -> Model Routing view (Rankings with SVG score trend + driver-scoped bans, Benchmarks with auto-version-bumping form, Evals with New Eval Run + Eval History, and Setup with unmapped catalog mapping, route/proxy trust, and git ledger sync).",
+  "version": 3,
   "base": {
     "version": "0.1.13",
     "commit": "bc0f04da94f64b5e487c598761a43b4cf06b2ac9"
@@ -13,8 +13,8 @@
       "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest apps/server/src/modelRouting/modelRouting.test.ts apps/server/src/modelRouting/modelRouting.runtime.test.ts apps/server/src/mcp/toolkits/modelRouting/handlers.test.ts apps/server/src/provider/AgentContextBudget.test.ts"
     },
     {
-      "name": "model routing web sidebar pill logic and browser tests",
-      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest apps/web/src/components/sidebar/modelEvals.logic.test.ts apps/web/src/components/sidebar/SidebarModelEvalsPill.browser.test.tsx"
+      "name": "model routing web sidebar pill and settings UI tests",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest apps/web/src/components/sidebar/modelEvals.logic.test.ts apps/web/src/components/sidebar/SidebarModelEvalsPill.browser.test.tsx apps/web/src/components/settings/modelRouting/modelRoutingSettings.logic.test.ts apps/web/src/components/settings/modelRouting/ModelRoutingSettingsPanel.browser.test.tsx"
     },
     {
       "name": "translations",
@@ -24,7 +24,7 @@
   "journeys": [
     {
       "name": "model_routing",
-      "proves": "Launches the built app on isolated homes proving: (1) unconfigured mode opens cleanly without creating a ledger directory; (2) configured mode clones the local bare ledger, discovers models from live Codex capabilities, surfaces the sidebar Model Evals pill and Notification Center item, persists Skip across relaunch while protecting seeded Pass records, shows live eval progress and fails closed (gate_failed, no record written) without provider evidence, and resolves + fails over via MCP t3_resolve_models and t3_report_route_health on simulated quota_exhausted.",
+      "proves": "Launches the built app on isolated homes proving: (1) unconfigured mode opens cleanly without creating a ledger directory; (2) configured mode clones the local bare ledger, discovers models from live Codex capabilities, surfaces the sidebar Model Evals pill and Notification Center item, persists Skip across relaunch while protecting seeded Pass records, shows live eval progress and fails closed (gate_failed, no record written) without provider evidence, resolves + fails over via MCP t3_resolve_models and t3_report_route_health on simulated quota_exhausted, and opens Settings -> Model Routing from the popover proving all 4 tabs (Rankings with SVG trend + leaderboard, Benchmarks, Evals with New Eval Run + Eval History, and Setup with Sync Across Machines).",
       "run": ". \"$T3_PATCHER_ENV\" && node patcher/journeys/model-routing.mjs"
     }
   ]
