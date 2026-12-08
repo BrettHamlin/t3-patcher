@@ -8567,20 +8567,22 @@ index 00000000000..ef4f4a69ecb
 +  return supported.includes(requested) ? requested : null;
 +}
 diff --git a/apps/server/src/orchestration-v2/Orchestrator.ts b/apps/server/src/orchestration-v2/Orchestrator.ts
-index 9a4d6c6d747..1d80156c433 100644
+index 9a4d6c6d747..594e31a2580 100644
 --- a/apps/server/src/orchestration-v2/Orchestrator.ts
 +++ b/apps/server/src/orchestration-v2/Orchestrator.ts
-@@ -7942,6 +7942,38 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -8041,6 +8041,40 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
          }
        }
      }
++    const steeredRunId =
++      steerWhenReadyRunId ??
++      (dispatchMode.type === "steer_active" ? dispatchMode.targetRunId : undefined);
 +    if (
 +      command.enforceModelSelectionMatch === true &&
 +      command.modelSelection !== undefined &&
-+      dispatchMode.type === "steer_active"
++      steeredRunId !== undefined
 +    ) {
-+      const targetRunId = dispatchMode.targetRunId;
-+      const targetRun = projection.runs.find((run) => run.id === targetRunId);
++      const targetRun = projection.runs.find((run) => run.id === steeredRunId);
 +      if (targetRun !== undefined) {
 +        const expected = command.modelSelection;
 +        const actual = targetRun.modelSelection;
@@ -8606,9 +8608,9 @@ index 9a4d6c6d747..1d80156c433 100644
 +        }
 +      }
 +    }
-     const notification =
-       command.manualContinuationOfRunId === undefined
-         ? command.notification
+     if (dispatchMode.type === "steer_active" || dispatchMode.type === "restart_active") {
+       yield* ensureGoalCommandSupported(command, command, modelSelection.instanceId);
+       yield* dispatchSteerIntoRun({
 diff --git a/apps/server/src/orchestration-v2/ThreadManagementService.ts b/apps/server/src/orchestration-v2/ThreadManagementService.ts
 index b3c7a1042b3..ebb276f30b3 100644
 --- a/apps/server/src/orchestration-v2/ThreadManagementService.ts
