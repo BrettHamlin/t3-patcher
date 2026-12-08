@@ -1,5 +1,5 @@
 diff --git a/apps/server/src/mcp/McpHttpServer.ts b/apps/server/src/mcp/McpHttpServer.ts
-index ddaf0dc3fb1a4f23eb5edbe06f98702734c93c9e..cc27a6848c067a206722f9d75eaa564259a38214 100644
+index ddaf0dc3fb1..cc27a6848c0 100644
 --- a/apps/server/src/mcp/McpHttpServer.ts
 +++ b/apps/server/src/mcp/McpHttpServer.ts
 @@ -110,6 +110,8 @@ import * as HtmlHandlers from "./toolkits/html/handlers.ts";
@@ -33,7 +33,7 @@ index ddaf0dc3fb1a4f23eb5edbe06f98702734c93c9e..cc27a6848c067a206722f9d75eaa5642
  const layerToolExposure = Layer.effect(
 diff --git a/apps/server/src/mcp/toolkits/modelRouting/handlers.test.ts b/apps/server/src/mcp/toolkits/modelRouting/handlers.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..7f338019cc106eeea0233257e87a38952c098813
+index 00000000000..7f338019cc1
 --- /dev/null
 +++ b/apps/server/src/mcp/toolkits/modelRouting/handlers.test.ts
 @@ -0,0 +1,131 @@
@@ -170,7 +170,7 @@ index 0000000000000000000000000000000000000000..7f338019cc106eeea0233257e87a3895
 +);
 diff --git a/apps/server/src/mcp/toolkits/modelRouting/handlers.ts b/apps/server/src/mcp/toolkits/modelRouting/handlers.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..7c82f8c4f0a57239d8237f66c4141bf1df665a88
+index 00000000000..7c82f8c4f0a
 --- /dev/null
 +++ b/apps/server/src/mcp/toolkits/modelRouting/handlers.ts
 @@ -0,0 +1,27 @@
@@ -203,7 +203,7 @@ index 0000000000000000000000000000000000000000..7c82f8c4f0a57239d8237f66c4141bf1
 +});
 diff --git a/apps/server/src/mcp/toolkits/modelRouting/tools.ts b/apps/server/src/mcp/toolkits/modelRouting/tools.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c8c72d192f591c5312599de4990323e26a85ad23
+index 00000000000..c8c72d192f5
 --- /dev/null
 +++ b/apps/server/src/mcp/toolkits/modelRouting/tools.ts
 @@ -0,0 +1,77 @@
@@ -285,10 +285,10 @@ index 0000000000000000000000000000000000000000..c8c72d192f591c5312599de4990323e2
 +  ReportRouteHealthTool,
 +);
 diff --git a/apps/server/src/mcp/toolkits/orchestrator/handlers.ts b/apps/server/src/mcp/toolkits/orchestrator/handlers.ts
-index 57932ac21a619b5338c8c1526e91bc384d461b5f..fffa100e833cc3a41002ed7fcae644879db97cd0 100644
+index 57932ac21a6..d54b6e2062d 100644
 --- a/apps/server/src/mcp/toolkits/orchestrator/handlers.ts
 +++ b/apps/server/src/mcp/toolkits/orchestrator/handlers.ts
-@@ -1,6 +1,8 @@
+@@ -1,12 +1,14 @@
  import { OrchestratorMcpFailure } from "@t3tools/contracts";
  import { OrchestratorToolkit } from "./tools.ts";
  import * as Effect from "effect/Effect";
@@ -297,7 +297,14 @@ index 57932ac21a619b5338c8c1526e91bc384d461b5f..fffa100e833cc3a41002ed7fcae64487
  
  import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
  import * as PeerLinkRequests from "../../../peer/PeerLinkRequests.ts";
-@@ -180,6 +182,22 @@ const handlers = {
+ import * as PeerLinks from "../../../peer/PeerLinks.ts";
+ import * as RemoteDelegation from "../../../peer/RemoteDelegation.ts";
+-import { readCaller } from "../../threadAccess.ts";
++import { readCaller, unavailable } from "../../threadAccess.ts";
+ import * as McpInvocationContext from "../../McpInvocationContext.ts";
+ import * as McpToolAccess from "../../McpToolAccess.ts";
+ import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
+@@ -180,6 +182,47 @@ const handlers = {
        (input) =>
          Effect.gen(function* () {
            const scope = yield* McpInvocationContext.McpInvocationContext;
@@ -316,14 +323,48 @@ index 57932ac21a619b5338c8c1526e91bc384d461b5f..fffa100e833cc3a41002ed7fcae64487
 +                message: `Resolved route admission refused: ${admission.reasons.join("; ")}`,
 +              });
 +            }
++            const { threads } = yield* readCaller();
++            const target = yield* threads
++              .getThreadShell(input.threadId)
++              .pipe(Effect.mapError(unavailable));
++            if (target === null || target.deletedAt !== null) {
++              return yield* new OrchestratorMcpFailure({
++                code: "thread_not_found",
++                message: "Target thread was not found.",
++              });
++            }
++            const actualOptions = target.modelSelection.options ?? [];
++            const routeOptions = input.resolvedRoute.options;
++            const optionsMatch =
++              actualOptions.length === Object.keys(routeOptions).length &&
++              actualOptions.every((entry) => routeOptions[entry.id] === entry.value);
++            if (
++              target.modelSelection.instanceId !== input.resolvedRoute.route.providerInstanceId ||
++              target.modelSelection.model !== input.resolvedRoute.route.model ||
++              !optionsMatch
++            ) {
++              return yield* new OrchestratorMcpFailure({
++                code: "invalid_request",
++                message: "Target thread modelSelection does not match the admitted resolvedRoute.",
++              });
++            }
 +          }
            const service = yield* OrchestratorMcpService.OrchestratorMcpService;
            return yield* service.sendToThread(scope, input);
          }),
 diff --git a/apps/server/src/mcp/toolkits/project/handlers.ts b/apps/server/src/mcp/toolkits/project/handlers.ts
-index 75d11f46d066bfc07134ad60a7229cccc0dfaf0c..aa6dfea95066218ff07678a56af17169f0d0454e 100644
+index 75d11f46d06..f98076be7a7 100644
 --- a/apps/server/src/mcp/toolkits/project/handlers.ts
 +++ b/apps/server/src/mcp/toolkits/project/handlers.ts
+@@ -1,7 +1,7 @@
+ import {
+   CommandId,
+   MessageId,
+-  type ModelSelection,
++  ModelSelection,
+   ThreadId,
+   OrchestratorMcpFailure,
+   type OrchestrationV2ThreadLaunchWorkspaceStrategy,
 @@ -30,6 +30,7 @@ import * as Repositories from "../../../sourceControl/SourceControlRepositorySer
  import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
  import * as ServerSettings from "../../../serverSettings.ts";
@@ -332,7 +373,44 @@ index 75d11f46d066bfc07134ad60a7229cccc0dfaf0c..aa6dfea95066218ff07678a56af17169
  import * as DateTime from "effect/DateTime";
  import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
  import {
-@@ -227,6 +228,22 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
+@@ -50,6 +51,36 @@ import { newCommandId, readCaller, resolveProjectId, unavailable } from "../../t
+ import { ProjectToolkit } from "./tools.ts";
+ 
+ const isAboveCeilingError = Schema.is(OrchestratorRuntimeModeAboveCeilingError);
++const decodeModelSelection = Schema.decodeUnknownEffect(ModelSelection);
++
++function sameRoutingOptions(
++  selectionOptions:
++    | ReadonlyArray<{ readonly id: string; readonly value: string | boolean }>
++    | undefined,
++  routeOptions: Readonly<Record<string, string | boolean>>,
++): boolean {
++  const actual = selectionOptions ?? [];
++  const routeKeys = Object.keys(routeOptions);
++  if (actual.length !== routeKeys.length) return false;
++  for (const entry of actual) {
++    if (routeOptions[entry.id] !== entry.value) return false;
++  }
++  return true;
++}
++
++function matchesResolvedRoute(
++  selection: ModelSelection,
++  resolvedRoute: {
++    readonly route: { readonly providerInstanceId: string; readonly model: string };
++    readonly options: Readonly<Record<string, string | boolean>>;
++  },
++): boolean {
++  return (
++    selection.instanceId === resolvedRoute.route.providerInstanceId &&
++    selection.model === resolvedRoute.route.model &&
++    sameRoutingOptions(selection.options, resolvedRoute.options)
++  );
++}
+ 
+ function projectFailure(error: Project.ProjectServiceError) {
+   if (error._tag === "ProjectOperationError") return unavailable();
+@@ -227,6 +258,22 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
      (input, { runtimeMode, interactionMode, linkOrigin }) =>
        Effect.gen(function* () {
          const scope = yield* McpInvocationContext.McpInvocationContext;
@@ -355,8 +433,76 @@ index 75d11f46d066bfc07134ad60a7229cccc0dfaf0c..aa6dfea95066218ff07678a56af17169
          const context = yield* readCaller();
          const { caller } = context;
          // A retry with the same key replays the first launch: the ids derive
+@@ -327,9 +374,47 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
+                 ),
+               }
+             : input.workspaceStrategy;
+-        let validatedModelSelection = input.modelSelection;
+-        if (!replaying && input.modelSelection !== undefined) {
+-          const requestedSelection = input.modelSelection;
++        let requestedModelSelection = input.modelSelection;
++        if (input.resolvedRoute !== undefined) {
++          if (requestedModelSelection !== undefined) {
++            if (!matchesResolvedRoute(requestedModelSelection, input.resolvedRoute)) {
++              return yield* new OrchestratorMcpFailure({
++                code: "invalid_request",
++                message: "modelSelection must match the admitted resolvedRoute.",
++              });
++            }
++          } else {
++            const routeOptionEntries = Object.entries(input.resolvedRoute.options).map(
++              ([id, value]) => ({ id, value }),
++            );
++            requestedModelSelection = yield* decodeModelSelection({
++              instanceId: input.resolvedRoute.route.providerInstanceId,
++              model: input.resolvedRoute.route.model,
++              ...(routeOptionEntries.length > 0 ? { options: routeOptionEntries } : {}),
++            }).pipe(
++              Effect.mapError(
++                () =>
++                  new OrchestratorMcpFailure({
++                    code: "invalid_request",
++                    message: "Admitted resolvedRoute could not be bound to a valid modelSelection.",
++                  }),
++              ),
++            );
++          }
++          if (
++            replaying &&
++            launchedModel !== undefined &&
++            !matchesResolvedRoute(launchedModel, input.resolvedRoute)
++          ) {
++            return yield* new OrchestratorMcpFailure({
++              code: "invalid_request",
++              message: "Replayed launch modelSelection does not match the admitted resolvedRoute.",
++            });
++          }
++        }
++        let validatedModelSelection = requestedModelSelection;
++        if (!replaying && requestedModelSelection !== undefined) {
++          const requestedSelection = requestedModelSelection;
+           const { instanceId, model } = requestedSelection;
+           const registry = yield* ProviderRegistry.ProviderRegistry;
+           // The thread runs in this folder, whose own provider config can add models.
+@@ -380,6 +465,16 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
+                     ),
+                 ),
+               );
++          if (
++            input.resolvedRoute !== undefined &&
++            validatedModelSelection !== undefined &&
++            !matchesResolvedRoute(validatedModelSelection, input.resolvedRoute)
++          ) {
++            return yield* new OrchestratorMcpFailure({
++              code: "invalid_request",
++              message: "Validated modelSelection does not match the admitted resolvedRoute.",
++            });
++          }
+         }
+         const projectSettings =
+           replaying || project === undefined
 diff --git a/apps/server/src/mcp/toolkits/project/tools.ts b/apps/server/src/mcp/toolkits/project/tools.ts
-index 4aff1e4385c8d45fee62745dae8e660bd97c40e8..ea5bf7c2dfb7a2387b63dcfad5786d66929cf2bd 100644
+index 4aff1e4385c..ea5bf7c2dfb 100644
 --- a/apps/server/src/mcp/toolkits/project/tools.ts
 +++ b/apps/server/src/mcp/toolkits/project/tools.ts
 @@ -3,6 +3,7 @@ import {
@@ -377,7 +523,7 @@ index 4aff1e4385c8d45fee62745dae8e660bd97c40e8..ea5bf7c2dfb7a2387b63dcfad5786d66
      threadId: ThreadId,
 diff --git a/apps/server/src/modelRouting/admission.ts b/apps/server/src/modelRouting/admission.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..4a2899c4e9d8c678105e037d8f8572c962d4dfbd
+index 00000000000..4a2899c4e9d
 --- /dev/null
 +++ b/apps/server/src/modelRouting/admission.ts
 @@ -0,0 +1,149 @@
@@ -532,7 +678,7 @@ index 0000000000000000000000000000000000000000..4a2899c4e9d8c678105e037d8f8572c9
 +}
 diff --git a/apps/server/src/modelRouting/canonicalCatalog.ts b/apps/server/src/modelRouting/canonicalCatalog.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..f0c556276c2d194155942b5201a6f6c0c31d0e27
+index 00000000000..f0c556276c2
 --- /dev/null
 +++ b/apps/server/src/modelRouting/canonicalCatalog.ts
 @@ -0,0 +1,239 @@
@@ -777,7 +923,7 @@ index 0000000000000000000000000000000000000000..f0c556276c2d194155942b5201a6f6c0
 +}
 diff --git a/apps/server/src/modelRouting/canonicalJson.ts b/apps/server/src/modelRouting/canonicalJson.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..6925671e62407d02908cea146ddf6413f3ebe5c2
+index 00000000000..6925671e624
 --- /dev/null
 +++ b/apps/server/src/modelRouting/canonicalJson.ts
 @@ -0,0 +1,132 @@
@@ -915,7 +1061,7 @@ index 0000000000000000000000000000000000000000..6925671e62407d02908cea146ddf6413
 +}
 diff --git a/apps/server/src/modelRouting/evalRunner.ts b/apps/server/src/modelRouting/evalRunner.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..a6c72ed6f63e2e12f0baf87d367d73539d30b8f4
+index 00000000000..a6c72ed6f63
 --- /dev/null
 +++ b/apps/server/src/modelRouting/evalRunner.ts
 @@ -0,0 +1,304 @@
@@ -1225,7 +1371,7 @@ index 0000000000000000000000000000000000000000..a6c72ed6f63e2e12f0baf87d367d7353
 +}
 diff --git a/apps/server/src/modelRouting/evals.ts b/apps/server/src/modelRouting/evals.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d2705c573e763e288eb1eae18ae95148bd74006f
+index 00000000000..d2705c573e7
 --- /dev/null
 +++ b/apps/server/src/modelRouting/evals.ts
 @@ -0,0 +1,221 @@
@@ -1452,7 +1598,7 @@ index 0000000000000000000000000000000000000000..d2705c573e763e288eb1eae18ae95148
 +});
 diff --git a/apps/server/src/modelRouting/harnessProfiles.ts b/apps/server/src/modelRouting/harnessProfiles.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..819530afaf57318d7d425583978319afe54fae97
+index 00000000000..819530afaf5
 --- /dev/null
 +++ b/apps/server/src/modelRouting/harnessProfiles.ts
 @@ -0,0 +1,100 @@
@@ -1558,7 +1704,7 @@ index 0000000000000000000000000000000000000000..819530afaf57318d7d425583978319af
 +}
 diff --git a/apps/server/src/modelRouting/health.ts b/apps/server/src/modelRouting/health.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..cadc3ae9ef54c2aaa7a5b34ea8d6da196b54aef7
+index 00000000000..378106be16e
 --- /dev/null
 +++ b/apps/server/src/modelRouting/health.ts
 @@ -0,0 +1,212 @@
@@ -1747,7 +1893,7 @@ index 0000000000000000000000000000000000000000..cadc3ae9ef54c2aaa7a5b34ea8d6da19
 +      const previous = entries.get(key);
 +      if (report.state === "unknown" && previous !== undefined) {
 +        const current = effectiveHealth(previous, now, catalog);
-+        if (current.exhausted) {
++        if (current.tier === "exhausted") {
 +          return { key, canonicalModel };
 +        }
 +      }
@@ -1776,7 +1922,7 @@ index 0000000000000000000000000000000000000000..cadc3ae9ef54c2aaa7a5b34ea8d6da19
 +}
 diff --git a/apps/server/src/modelRouting/http.ts b/apps/server/src/modelRouting/http.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..a365bc2e37c2cb7ab1ee80fa819c8644600dce24
+index 00000000000..a365bc2e37c
 --- /dev/null
 +++ b/apps/server/src/modelRouting/http.ts
 @@ -0,0 +1,89 @@
@@ -1871,7 +2017,7 @@ index 0000000000000000000000000000000000000000..a365bc2e37c2cb7ab1ee80fa819c8644
 +export const layer = Layer.mergeAll(statusRoute, runRoute, skipRoute);
 diff --git a/apps/server/src/modelRouting/index.ts b/apps/server/src/modelRouting/index.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..a60ddf758f3bb9fdcbb29cfeefa83b463f677db8
+index 00000000000..a60ddf758f3
 --- /dev/null
 +++ b/apps/server/src/modelRouting/index.ts
 @@ -0,0 +1,97 @@
@@ -1974,7 +2120,7 @@ index 0000000000000000000000000000000000000000..a60ddf758f3bb9fdcbb29cfeefa83b46
 +} from "./turnVerification.ts";
 diff --git a/apps/server/src/modelRouting/ledgerService.ts b/apps/server/src/modelRouting/ledgerService.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..bc8dec6d1ff972d0934e9a06f0bde0a24db62ae5
+index 00000000000..bc8dec6d1ff
 --- /dev/null
 +++ b/apps/server/src/modelRouting/ledgerService.ts
 @@ -0,0 +1,1900 @@
@@ -3880,7 +4026,7 @@ index 0000000000000000000000000000000000000000..bc8dec6d1ff972d0934e9a06f0bde0a2
 +  );
 diff --git a/apps/server/src/modelRouting/modelRouting.runtime.test.ts b/apps/server/src/modelRouting/modelRouting.runtime.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..88cd6c345201abae104c675adc760cdf991f91b9
+index 00000000000..88cd6c34520
 --- /dev/null
 +++ b/apps/server/src/modelRouting/modelRouting.runtime.test.ts
 @@ -0,0 +1,1187 @@
@@ -5073,7 +5219,7 @@ index 0000000000000000000000000000000000000000..88cd6c345201abae104c675adc760cdf
 +});
 diff --git a/apps/server/src/modelRouting/modelRouting.test.ts b/apps/server/src/modelRouting/modelRouting.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..773380ad1728ec9de31cec8646dc1b2469966579
+index 00000000000..773380ad172
 --- /dev/null
 +++ b/apps/server/src/modelRouting/modelRouting.test.ts
 @@ -0,0 +1,1325 @@
@@ -6404,7 +6550,7 @@ index 0000000000000000000000000000000000000000..773380ad1728ec9de31cec8646dc1b24
 +);
 diff --git a/apps/server/src/modelRouting/options.ts b/apps/server/src/modelRouting/options.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..855c907aab179a2e03773f28bd39dfb99313962f
+index 00000000000..855c907aab1
 --- /dev/null
 +++ b/apps/server/src/modelRouting/options.ts
 @@ -0,0 +1,114 @@
@@ -6524,7 +6670,7 @@ index 0000000000000000000000000000000000000000..855c907aab179a2e03773f28bd39dfb9
 +}
 diff --git a/apps/server/src/modelRouting/policyDigest.ts b/apps/server/src/modelRouting/policyDigest.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..cfd6a8a704bae3633be82f68b47c5cf08e32cff8
+index 00000000000..cfd6a8a704b
 --- /dev/null
 +++ b/apps/server/src/modelRouting/policyDigest.ts
 @@ -0,0 +1,121 @@
@@ -6651,7 +6797,7 @@ index 0000000000000000000000000000000000000000..cfd6a8a704bae3633be82f68b47c5cf0
 +);
 diff --git a/apps/server/src/modelRouting/records.ts b/apps/server/src/modelRouting/records.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c1f56becd44610ca5fc8e01f427431812e6f0617
+index 00000000000..c1f56becd44
 --- /dev/null
 +++ b/apps/server/src/modelRouting/records.ts
 @@ -0,0 +1,165 @@
@@ -6822,7 +6968,7 @@ index 0000000000000000000000000000000000000000..c1f56becd44610ca5fc8e01f42743181
 +}
 diff --git a/apps/server/src/modelRouting/routes.ts b/apps/server/src/modelRouting/routes.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d19f4c192ee3b4ecc244009b70f4c98b07a6630b
+index 00000000000..d19f4c192ee
 --- /dev/null
 +++ b/apps/server/src/modelRouting/routes.ts
 @@ -0,0 +1,132 @@
@@ -6960,7 +7106,7 @@ index 0000000000000000000000000000000000000000..d19f4c192ee3b4ecc244009b70f4c98b
 +});
 diff --git a/apps/server/src/modelRouting/service.ts b/apps/server/src/modelRouting/service.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..4b686963e49cd865d165983210e2dc03f031fb93
+index 00000000000..4b686963e49
 --- /dev/null
 +++ b/apps/server/src/modelRouting/service.ts
 @@ -0,0 +1,739 @@
@@ -7705,10 +7851,10 @@ index 0000000000000000000000000000000000000000..4b686963e49cd865d165983210e2dc03
 +}
 diff --git a/apps/server/src/modelRouting/solver.ts b/apps/server/src/modelRouting/solver.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..cedf59d88332e7208b941c9aff9e1f68259f0b86
+index 00000000000..38ab91077ca
 --- /dev/null
 +++ b/apps/server/src/modelRouting/solver.ts
-@@ -0,0 +1,493 @@
+@@ -0,0 +1,496 @@
 +import {
 +  MODEL_ROUTING_FAILOVER_SCORE_DROP_WARNING,
 +  MODEL_ROUTING_LOW_POOL_BELOW_PERCENT,
@@ -8106,7 +8252,8 @@ index 0000000000000000000000000000000000000000..cedf59d88332e7208b941c9aff9e1f68
 +        : candidate,
 +    );
 +    const active = buildActive(input.slots, constraints, simulated);
-+    if (search(active, constraints, historicalFamilies).best !== undefined) return time;
++    const sim = search(active, constraints, historicalFamilies);
++    if (sim.best !== undefined && !sim.truncated) return time;
 +  }
 +  return null;
 +}
@@ -8132,7 +8279,9 @@ index 0000000000000000000000000000000000000000..cedf59d88332e7208b941c9aff9e1f68
 +        : empty.length > 0
 +          ? `No usable qualified route for slot(s): ${empty.join(", ")}.`
 +          : "No assignment satisfies every constraint.",
-+      earliestResetAt: earliestResetAt(input, constraints, context, historicalFamilies),
++      earliestResetAt: outcome.truncated
++        ? null
++        : earliestResetAt(input, constraints, context, historicalFamilies),
 +    };
 +  }
 +  const best = outcome.best;
@@ -8204,7 +8353,7 @@ index 0000000000000000000000000000000000000000..cedf59d88332e7208b941c9aff9e1f68
 +}
 diff --git a/apps/server/src/modelRouting/turnVerification.ts b/apps/server/src/modelRouting/turnVerification.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ef4f4a69ecb9287e81fb21f4b92bd168356b508b
+index 00000000000..ef4f4a69ecb
 --- /dev/null
 +++ b/apps/server/src/modelRouting/turnVerification.ts
 @@ -0,0 +1,150 @@
@@ -8359,7 +8508,7 @@ index 0000000000000000000000000000000000000000..ef4f4a69ecb9287e81fb21f4b92bd168
 +  return supported.includes(requested) ? requested : null;
 +}
 diff --git a/apps/server/src/provider/AgentContextBudget.test.ts b/apps/server/src/provider/AgentContextBudget.test.ts
-index a46cd5b8facdd9910913f52405d57200ce9171d3..635d3c793570df08661f3d63b5f5c846792e1601 100644
+index a46cd5b8fac..635d3c79357 100644
 --- a/apps/server/src/provider/AgentContextBudget.test.ts
 +++ b/apps/server/src/provider/AgentContextBudget.test.ts
 @@ -31,6 +31,7 @@ import { ThreadSearch } from "../orchestration-v2/ThreadSearch.ts";
@@ -8379,7 +8528,7 @@ index a46cd5b8facdd9910913f52405d57200ce9171d3..635d3c793570df08661f3d63b5f5c846
    Layer.mock(PreviewAutomationBroker)({}),
    Layer.mock(PreviewBrowser)({}),
 diff --git a/apps/server/src/provider/agentContextBudget.json b/apps/server/src/provider/agentContextBudget.json
-index 9d6a7b521fe18895db60095926040f5ac52098ad..a9026ec55bb476ab8433ec0a83a8a358c58242da 100644
+index 9d6a7b521fe..a9026ec55bb 100644
 --- a/apps/server/src/provider/agentContextBudget.json
 +++ b/apps/server/src/provider/agentContextBudget.json
 @@ -1,5 +1,5 @@
@@ -8390,7 +8539,7 @@ index 9d6a7b521fe18895db60095926040f5ac52098ad..a9026ec55bb476ab8433ec0a83a8a358
 +  "mcpToolListJsonBytes": 72786
  }
 diff --git a/apps/server/src/server.ts b/apps/server/src/server.ts
-index 624e0db7d9c0bb04ceadf67336f1eabdd75ac406..3378052b1deab01eb9c6b36511f12b42282f9fff 100644
+index 624e0db7d9c..3378052b1de 100644
 --- a/apps/server/src/server.ts
 +++ b/apps/server/src/server.ts
 @@ -129,6 +129,9 @@ import { hasCloudPublicConfig } from "./cloud/publicConfig.ts";
@@ -8425,7 +8574,7 @@ index 624e0db7d9c0bb04ceadf67336f1eabdd75ac406..3378052b1deab01eb9c6b36511f12b42
        Layer.provideMerge(layerRuntimeServices),
        Layer.provideMerge(
 diff --git a/apps/web/src/components/sidebar/SidebarChrome.tsx b/apps/web/src/components/sidebar/SidebarChrome.tsx
-index f4ff04d7ff87e3643182650d827fb09bce4aeee7..3376bca63431c90ac2ef1bd6d5844baa52ba072f 100644
+index f4ff04d7ff8..3376bca6343 100644
 --- a/apps/web/src/components/sidebar/SidebarChrome.tsx
 +++ b/apps/web/src/components/sidebar/SidebarChrome.tsx
 @@ -45,6 +45,7 @@ import { readPullRequestListPreferences } from "../pullRequest/pullRequestListPr
@@ -8446,7 +8595,7 @@ index f4ff04d7ff87e3643182650d827fb09bce4aeee7..3376bca63431c90ac2ef1bd6d5844baa
  });
 diff --git a/apps/web/src/components/sidebar/SidebarModelEvalsPill.browser.test.tsx b/apps/web/src/components/sidebar/SidebarModelEvalsPill.browser.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..5e87a9369ca187aa6ffe9a21d5942d6f3676fff0
+index 00000000000..5e87a9369ca
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/SidebarModelEvalsPill.browser.test.tsx
 @@ -0,0 +1,203 @@
@@ -8655,7 +8804,7 @@ index 0000000000000000000000000000000000000000..5e87a9369ca187aa6ffe9a21d5942d6f
 +});
 diff --git a/apps/web/src/components/sidebar/SidebarModelEvalsPill.tsx b/apps/web/src/components/sidebar/SidebarModelEvalsPill.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..b61dabbc63ac9ea3ef964ebb27aff72afd2db046
+index 00000000000..b61dabbc63a
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/SidebarModelEvalsPill.tsx
 @@ -0,0 +1,365 @@
@@ -9026,7 +9175,7 @@ index 0000000000000000000000000000000000000000..b61dabbc63ac9ea3ef964ebb27aff72a
 +}
 diff --git a/apps/web/src/components/sidebar/modelEvals.logic.test.ts b/apps/web/src/components/sidebar/modelEvals.logic.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..56db0badd1e071e98cf511a880c82cfe57301a2d
+index 00000000000..56db0badd1e
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/modelEvals.logic.test.ts
 @@ -0,0 +1,59 @@
@@ -9091,7 +9240,7 @@ index 0000000000000000000000000000000000000000..56db0badd1e071e98cf511a880c82cfe
 +});
 diff --git a/apps/web/src/components/sidebar/modelEvals.logic.ts b/apps/web/src/components/sidebar/modelEvals.logic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ddda06f20dd08f2489af1f92d3404564a34efb4e
+index 00000000000..ddda06f20dd
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/modelEvals.logic.ts
 @@ -0,0 +1,44 @@
@@ -9141,7 +9290,7 @@ index 0000000000000000000000000000000000000000..ddda06f20dd08f2489af1f92d3404564
 +}
 diff --git a/apps/web/src/components/sidebar/modelEvalsNotification.ts b/apps/web/src/components/sidebar/modelEvalsNotification.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..69c997abd843a9986c6b9fd7a5becbc7b1b9a150
+index 00000000000..69c997abd84
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/modelEvalsNotification.ts
 @@ -0,0 +1,50 @@
@@ -9196,7 +9345,7 @@ index 0000000000000000000000000000000000000000..69c997abd843a9986c6b9fd7a5becbc7
 +    .catch(() => undefined);
 +}
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index d4d4301ae49de3a9a151c9cc9ca8d17d45ff40f7..7e25b77afbce1441d5fc1740d8bf3194c4933a87 100644
+index d4d4301ae49..7e25b77afbc 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
 @@ -13195,5 +13195,24 @@
@@ -9226,7 +9375,7 @@ index d4d4301ae49de3a9a151c9cc9ca8d17d45ff40f7..7e25b77afbce1441d5fc1740d8bf3194
 +  "0706fe816a6d8076": "Bewertungen für {model} fehlgeschlagen"
  }
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index 5ecf4d4f14970e8758c130a8744c86da644f5a7e..0d1b269f207c52b1c2ed8c6cac2ec0c6ecf1b41f 100644
+index 5ecf4d4f149..0d1b269f207 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
 @@ -13204,5 +13204,24 @@
@@ -9256,7 +9405,7 @@ index 5ecf4d4f14970e8758c130a8744c86da644f5a7e..0d1b269f207c52b1c2ed8c6cac2ec0c6
 +  "0706fe816a6d8076": "Evals failed for {model}"
  }
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index d794faf975e48c5f5cdf75dca4b6b5982ef46c52..8ccfbb654f9ceb5cd1aff43a4c31462c68e2f2fd 100644
+index d794faf975e..8ccfbb654f9 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
 @@ -13190,5 +13190,24 @@
@@ -9286,7 +9435,7 @@ index d794faf975e48c5f5cdf75dca4b6b5982ef46c52..8ccfbb654f9ceb5cd1aff43a4c31462c
 +  "0706fe816a6d8076": "{model} no superó las evaluaciones"
  }
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index 2c425f03083245b6a168853b00937a0dc28e129c..eed423fe27cbd791fd60237f50b6ff34f9a7367d 100644
+index 2c425f03083..eed423fe27c 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
 @@ -13195,5 +13195,24 @@
@@ -9316,7 +9465,7 @@ index 2c425f03083245b6a168853b00937a0dc28e129c..eed423fe27cbd791fd60237f50b6ff34
 +  "0706fe816a6d8076": "Évaluations échouées pour {model}"
  }
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index 06268bd2e3a914bf4fb7a31c976554b6e22a5317..786ff00156a8c634eb6895fa71fd0501f2619613 100644
+index 06268bd2e3a..786ff00156a 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
 @@ -13131,5 +13131,24 @@
@@ -9346,7 +9495,7 @@ index 06268bd2e3a914bf4fb7a31c976554b6e22a5317..786ff00156a8c634eb6895fa71fd0501
 +  "0706fe816a6d8076": "{model} の評価に失敗しました"
  }
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index c1b25ea5875eb7d4e4584ad196b375f73b55ce54..827020611e710a0cc70077277e1c1ad4d926076b 100644
+index c1b25ea5875..827020611e7 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
 @@ -13128,5 +13128,24 @@
@@ -9376,7 +9525,7 @@ index c1b25ea5875eb7d4e4584ad196b375f73b55ce54..827020611e710a0cc70077277e1c1ad4
 +  "0706fe816a6d8076": "{model} 평가 실패"
  }
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index b198abaecd20ab96a34528a44c445ae4bec54297..571b5e1d0c51ce2ecc10e31fe56d5ef6cbffcd51 100644
+index b198abaecd2..571b5e1d0c5 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
 @@ -13195,5 +13195,24 @@
@@ -9406,7 +9555,7 @@ index b198abaecd20ab96a34528a44c445ae4bec54297..571b5e1d0c51ce2ecc10e31fe56d5ef6
 +  "0706fe816a6d8076": "{model} falhou nas avaliações"
  }
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index 112580f9ced7685526475c4fd8acfed2d23e267d..9f39b22959d94c7d8901ae55cb3ac3796e84331f 100644
+index 112580f9ced..9f39b22959d 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
 @@ -13194,5 +13194,24 @@
@@ -9436,7 +9585,7 @@ index 112580f9ced7685526475c4fd8acfed2d23e267d..9f39b22959d94c7d8901ae55cb3ac379
 +  "0706fe816a6d8076": "Модель {model} не прошла оценку"
  }
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index 7ef9994d5d6e6d9093503c178bbdb080cc15c636..dc4b6f6099c6b8452e1d689a26d6d2d1d14d8ca5 100644
+index 7ef9994d5d6..dc4b6f6099c 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
 @@ -13202,5 +13202,24 @@
@@ -9466,7 +9615,7 @@ index 7ef9994d5d6e6d9093503c178bbdb080cc15c636..dc4b6f6099c6b8452e1d689a26d6d2d1
 +  "0706fe816a6d8076": "{model} klarade inte utvärderingarna"
  }
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index 7db63aab5ce75e70e67681c344223e307d142e6e..fc4018778b29acc04d20e1050c8b378950864767 100644
+index 7db63aab5ce..fc4018778b2 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
 @@ -13210,5 +13210,24 @@
@@ -9496,7 +9645,7 @@ index 7db63aab5ce75e70e67681c344223e307d142e6e..fc4018778b29acc04d20e1050c8b3789
 +  "0706fe816a6d8076": "{model} 未通过评估"
  }
 diff --git a/packages/contracts/src/index.ts b/packages/contracts/src/index.ts
-index b96b6ed8d164e651fc41fa4447414c936ba221d0..0361c80eb36be7c9a9a81c4f67fe161804f770e3 100644
+index b96b6ed8d16..0361c80eb36 100644
 --- a/packages/contracts/src/index.ts
 +++ b/packages/contracts/src/index.ts
 @@ -25,6 +25,7 @@ export * from "./modelSelection.ts";
@@ -9509,7 +9658,7 @@ index b96b6ed8d164e651fc41fa4447414c936ba221d0..0361c80eb36be7c9a9a81c4f67fe1618
  export * from "./settings.ts";
 diff --git a/packages/contracts/src/modelRouting.ts b/packages/contracts/src/modelRouting.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..56a9ec25d73e9902b7a729f02c5322b36c68f830
+index 00000000000..0a87aed36e5
 --- /dev/null
 +++ b/packages/contracts/src/modelRouting.ts
 @@ -0,0 +1,745 @@
@@ -10254,12 +10403,12 @@ index 0000000000000000000000000000000000000000..56a9ec25d73e9902b7a729f02c5322b3
 +  options: ModelRoutingOptions,
 +  requestedAccess: ModelRoutingAccessMode,
 +  requiresEvals: Schema.Array(NonEmptyString),
-+  policyDigest: Schema.optional(NonEmptyString),
++  policyDigest: Schema.optionalKey(NonEmptyString),
 +});
 +export type ModelRoutingResolvedRouteAdmissionInput =
 +  typeof ModelRoutingResolvedRouteAdmissionInput.Type;
 diff --git a/packages/contracts/src/orchestratorMcp.ts b/packages/contracts/src/orchestratorMcp.ts
-index 49595364ad78677fe9d15f26e2314c692ec4a2cd..280184496a380a847cb349f4cdafa9a746bed44b 100644
+index 49595364ad7..280184496a3 100644
 --- a/packages/contracts/src/orchestratorMcp.ts
 +++ b/packages/contracts/src/orchestratorMcp.ts
 @@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
@@ -10280,7 +10429,7 @@ index 49595364ad78677fe9d15f26e2314c692ec4a2cd..280184496a380a847cb349f4cdafa9a7
  
 diff --git a/patcher/journeys/model-routing.mjs b/patcher/journeys/model-routing.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..37c7f94316219154c8ab6f130893ac37aba0ca6f
+index 00000000000..37c7f943162
 --- /dev/null
 +++ b/patcher/journeys/model-routing.mjs
 @@ -0,0 +1,595 @@
