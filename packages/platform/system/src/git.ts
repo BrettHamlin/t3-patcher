@@ -341,6 +341,7 @@ export const gitSource = (input: {
 
       const readyFile = (slot: string): string => path.join(slots, `${slot}.ready`);
       const head = (folder: string) => commitOf(folder, "HEAD");
+      const tree = (folder: string) => commitOf(folder, "HEAD^{tree}");
 
       const workspace = (folder: string, base: Commit, ready: string): Workspace => {
         let pendingRebaseKey: string | undefined;
@@ -429,8 +430,8 @@ export const gitSource = (input: {
             if (diff.trim() === "") return [];
             return yield* Effect.scoped(
               Effect.gen(function* () {
-                const currentHead = yield* head(folder);
-                const cacheKey = yield* rebaseCacheKey(currentHead, diff);
+                const currentTree = yield* tree(folder);
+                const cacheKey = yield* rebaseCacheKey(currentTree, diff);
                 const cachedFile = path.join(rebaseCache, `${cacheKey}.patch`);
                 if (yield* fs.exists(cachedFile).pipe(Effect.orElseSucceed(() => false))) {
                   const checked = yield* attempt(folder, ["apply", "--check", "--whitespace=nowarn", cachedFile]);
@@ -600,9 +601,9 @@ export const gitSource = (input: {
             yield* fs.writeFileString(ready, `${version}\n${sha}\n`).pipe(Effect.mapError(couldnt(`write ${ready}`)));
           }),
           restoreVerified: Effect.fn("Workspace.restoreVerified")(function* (key: string, dest: string) {
-            const currentHead = yield* head(folder).pipe(Effect.option);
-            if (Option.isNone(currentHead)) return undefined;
-            const digest = yield* sha256Hex(`${currentHead.value}\0${key}`);
+            const currentTree = yield* tree(folder).pipe(Effect.option);
+            if (Option.isNone(currentTree)) return undefined;
+            const digest = yield* sha256Hex(`${currentTree.value}\0${key}`);
             const entryDir = path.join(verifiedCache, digest);
             const marker = path.join(entryDir, "ready.json");
             const artifact = path.join(entryDir, "artifact");
@@ -628,10 +629,10 @@ export const gitSource = (input: {
             return digest.slice(0, 12);
           }),
           saveVerified: Effect.fn("Workspace.saveVerified")(function* (key: string, built: string) {
-            const currentHead = yield* head(folder).pipe(Effect.option);
-            if (Option.isNone(currentHead)) return;
+            const currentTree = yield* tree(folder).pipe(Effect.option);
+            if (Option.isNone(currentTree)) return;
             if (!(yield* fs.exists(built).pipe(Effect.orElseSucceed(() => false)))) return;
-            const digest = yield* sha256Hex(`${currentHead.value}\0${key}`);
+            const digest = yield* sha256Hex(`${currentTree.value}\0${key}`);
             const entryDir = path.join(verifiedCache, digest);
             const tmpDir = `${entryDir}.${process.pid}.tmp`;
             const tmpArtifact = path.join(tmpDir, "artifact");
@@ -652,7 +653,7 @@ export const gitSource = (input: {
                   return;
                 }
               }
-              yield* fs.writeFileString(path.join(tmpDir, "ready.json"), `{"head":"${currentHead.value}"}\n`);
+              yield* fs.writeFileString(path.join(tmpDir, "ready.json"), `{"tree":"${currentTree.value}"}\n`);
               yield* fs.remove(entryDir, { recursive: true, force: true });
               yield* fs.rename(tmpDir, entryDir);
               // Keep the 3 most recent verified artifacts so cache size stays bounded.

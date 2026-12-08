@@ -548,7 +548,7 @@ index 7fe191330ad11388d845f7ad9843dcbf040c708a..f5dfe8e7fb168703406e3b660562a97f
   * Rows derived from the previous projection of the same list, so a streamed
   * text update patches its message rows instead of deriving every row again.
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index efea12d8aa557a67a84959774a438cd3ac782c23..9a858892a59cddf1607879013dc7849859493841 100644
+index efea12d8aa557a67a84959774a438cd3ac782c23..6953db51ad82fa90100fef1d1a382eae4352b839 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
 @@ -435,6 +435,8 @@
@@ -1885,8 +1885,8 @@ index efea12d8aa557a67a84959774a438cd3ac782c23..9a858892a59cddf1607879013dc78498
    "3d9a2f6b9c114039": "Anbieter",
    "f4baf8deafbb227d": "Übersprungen",
    "f938bb483eb3d189": "startet zuletzt neu",
-+  "c5dbac9149cadf49": "Evals passed for {model}",
-+  "2137407cfc46139b": "Evals failed for {model}",
++  "038dffe40f244ca8": ["Evals passed for ", ["model"]],
++  "f5025a55b6de0dfa": ["Evals failed for ", ["model"]],
    "c7a96a282279387e": "T3 Code auf diesem Rechner aktualisieren",
    "4a537961b4c9ed6d": "nicht verbunden",
    "b65827a0bb2842d9": "erfordert manuelles Update",
@@ -2025,29 +2025,7 @@ index efea12d8aa557a67a84959774a438cd3ac782c23..9a858892a59cddf1607879013dc78498
 -        "other": [["count"], " Festplatten"]
 -      }
 -    ]
-+  "5637e6fb9fcedd85": ["Score Trend: ", ["name"], " v", ["version"]],
-+  "75bf74887fbfaf2a": "Model score trend over eval runs",
-+  "3c0d6039722c5d30": "files changed",
-+  "ad95749433141628": [["label"], " (stale)"],
-+  "50e047956a668c2f": ["Eval already running for ", ["targetLabel"], "."],
-+  "ee5c46f20a7dd528": ["Started ", ["name"], " for ", ["targetLabel"], "."],
-+  "0b0fec131c83a1f9": "Skip aborted: couldn’t reach shared ledger. Fix sync in Setup first.",
-+  "4d3b2a293e587b72": [
-+    "Checked shared ledger · Skipped ",
-+    ["written"],
-+    " (",
-+    ["aborted"],
-+    " already evaluated elsewhere)."
-+  ],
-+  "c118945a6f3d30e5": [
-+    "Checked shared ledger · Skipped ",
-+    ["written"],
-+    " for ",
-+    ["name"],
-+    " v",
-+    ["version"],
-+    "."
-   ],
+-  ],
 -  "0ac46648469c172c": [["used"], " / ", ["total"], " belegt (", ["percent"], "%)"],
 -  "dad537d19fd2b20d": [["free"], " frei von ", ["total"]],
 -  "5e392fe6184a9cfd": [["percent"], "% belegt"],
@@ -2094,6 +2072,45 @@ index efea12d8aa557a67a84959774a438cd3ac782c23..9a858892a59cddf1607879013dc78498
 -      "t": "strong"
 -    },
 -    " zum Diktieren oder Vorlesen nutzen, verlieren den Zugriff."
++  "5637e6fb9fcedd85": ["Score Trend: ", ["name"], " v", ["version"]],
++  "75bf74887fbfaf2a": "Model score trend over eval runs",
++  "3c0d6039722c5d30": "files changed",
++  "ad95749433141628": [["label"], " (stale)"],
++  "50e047956a668c2f": ["Eval already running for ", ["targetLabel"], "."],
++  "ee5c46f20a7dd528": ["Started ", ["name"], " for ", ["targetLabel"], "."],
++  "0b0fec131c83a1f9": "Skip aborted: couldn’t reach shared ledger. Fix sync in Setup first.",
++  "4d3b2a293e587b72": [
++    "Checked shared ledger · Skipped ",
++    ["written"],
++    " (",
++    ["aborted"],
++    " already evaluated elsewhere)."
++  ],
++  "c118945a6f3d30e5": [
++    "Checked shared ledger · Skipped ",
++    ["written"],
++    " for ",
++    ["name"],
++    " v",
++    ["version"],
++    "."
+   ],
+-  "6a2aa7285096e11d": [
+-    "Antworten, die Sie abspielen, werden über ",
+-    {
+-      "c": {
+-        "i": 3,
+-        "v": "v"
+-      },
+-      "i": 2,
+-      "t": "strong"
+-    },
+-    " an ",
+-    {
+-      "i": 1,
+-      "v": "v"
+-    },
+-    " gesendet und über dessen API-Schlüssel abgerechnet. Der Schlüssel wird mit dem Diktat geteilt."
 +  "a6b837f64a99c81b": "Saved ledger remote and synced.",
 +  "096231846a0b9327": "Model Routing is unavailable on this server.",
 +  "ffd6b9fb78b35854": ["Uncataloged snapshot · requested as ", ["model"]],
@@ -2131,22 +2148,13 @@ index efea12d8aa557a67a84959774a438cd3ac782c23..9a858892a59cddf1607879013dc78498
 +    ["driver"],
 +    " across all benchmarks and options, and blocks evals on that driver."
    ],
--  "6a2aa7285096e11d": [
--    "Antworten, die Sie abspielen, werden über ",
--    {
--      "c": {
--        "i": 3,
--        "v": "v"
--      },
--      "i": 2,
--      "t": "strong"
--    },
--    " an ",
+-  "82c3fa468dc6423c": [
+-    "Verbinden Sie sich mit ",
 -    {
 -      "i": 1,
 -      "v": "v"
 -    },
--    " gesendet und über dessen API-Schlüssel abgerechnet. Der Schlüssel wird mit dem Diktat geteilt."
+-    ", um fortzufahren."
 +  "86659c18abf0be18": [
 +    "Bans ",
 +    ["model"],
@@ -2173,32 +2181,6 @@ index efea12d8aa557a67a84959774a438cd3ac782c23..9a858892a59cddf1607879013dc78498
 +    ["nextVersion"],
 +    "."
    ],
--  "82c3fa468dc6423c": [
--    "Verbinden Sie sich mit ",
--    {
--      "i": 1,
--      "v": "v"
--    },
--    ", um fortzufahren."
-+  "c67eb01f80c9064a": "No scoring-contract changes yet.",
-+  "c7e008d6998c4792": "Keep runner & test files inside the synced ledger folder so all machines run the same benchmark.",
-+  "db3035c8ea6c3107": ["Save as v", ["version"]],
-+  "589ac0bb310c4d4b": "Save Benchmark",
-+  "cd7831d183283423": ["Save as v", ["version"], " & run evals"],
-+  "b15937a471372d97": ["Pass ≥ ", ["passBar"]],
-+  "31f7efbb2ea1576a": "0 qualified · routing paused",
-+  "edb9a0f9e44564cc": [["qualified"], " qualified · ", ["stale"], " stale"],
-+  "0d0017cd24d5c7e4": [["qualified"], " qualified"],
-+  "c418371550cd7724": "Structured JSON",
-+  "561fad3d033344d7": "Freeform",
-+  "acacfb40d649180c": ["Pass · ", ["score"]],
-+  "722937bd8069b17f": ["Didn’t pass · ", ["score"]],
-+  "8afd687d21f8e349": ["Below bar · ", ["score"]],
-+  "8788f3785c75503e": "1 runnable target selected · saved locally; shares once sync is fixed",
-+  "f53dbb85fee0473b": [
-+    ["count"],
-+    " runnable targets selected · saved locally; shares once sync is fixed"
-   ],
 -  "b0900f4938210634": "API-Schlüssel",
 -  "d36051f565e7adbe": "Das Modell konnte nicht heruntergeladen werden. Prüfen Sie die Verbindung und den Speicherplatz der Umgebung.",
 -  "0a75e07822f0a9dc": "Das Modell konnte nicht geändert werden. Versuchen Sie es erneut.",
@@ -2218,7 +2200,25 @@ index efea12d8aa557a67a84959774a438cd3ac782c23..9a858892a59cddf1607879013dc78498
 -    " hat keinen ",
 -    ["company"],
 -    "-API-Schlüssel. Fügen Sie über die Schlüssel-Schaltfläche einen hinzu."
--  ],
++  "c67eb01f80c9064a": "No scoring-contract changes yet.",
++  "c7e008d6998c4792": "Keep runner & test files inside the synced ledger folder so all machines run the same benchmark.",
++  "db3035c8ea6c3107": ["Save as v", ["version"]],
++  "589ac0bb310c4d4b": "Save Benchmark",
++  "cd7831d183283423": ["Save as v", ["version"], " & run evals"],
++  "b15937a471372d97": ["Pass ≥ ", ["passBar"]],
++  "31f7efbb2ea1576a": "0 qualified · routing paused",
++  "edb9a0f9e44564cc": [["qualified"], " qualified · ", ["stale"], " stale"],
++  "0d0017cd24d5c7e4": [["qualified"], " qualified"],
++  "c418371550cd7724": "Structured JSON",
++  "561fad3d033344d7": "Freeform",
++  "acacfb40d649180c": ["Pass · ", ["score"]],
++  "722937bd8069b17f": ["Didn’t pass · ", ["score"]],
++  "8afd687d21f8e349": ["Below bar · ", ["score"]],
++  "8788f3785c75503e": "1 runnable target selected · saved locally; shares once sync is fixed",
++  "f53dbb85fee0473b": [
++    ["count"],
++    " runnable targets selected · saved locally; shares once sync is fixed"
+   ],
 -  "effc8d20d853fff8": [
 -    "Diese Umgebung hat keinen ",
 -    ["company"],
@@ -2581,7 +2581,7 @@ index efea12d8aa557a67a84959774a438cd3ac782c23..9a858892a59cddf1607879013dc78498
 +  "9031e7500b4a95fe": "Save remote"
  }
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index e37fd60b0f2297c158f9cc6ebd34f40251ec863e..1c34751dc98b576cbb7894e23cd0383361e665d4 100644
+index e37fd60b0f2297c158f9cc6ebd34f40251ec863e..80005215c8168917109487a881a18db9e19c6710 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
 @@ -404,6 +404,8 @@
@@ -3913,8 +3913,8 @@ index e37fd60b0f2297c158f9cc6ebd34f40251ec863e..1c34751dc98b576cbb7894e23cd03833
    "3d9a2f6b9c114039": "Providers",
    "f4baf8deafbb227d": "Skipped",
    "f938bb483eb3d189": "restarts last",
-+  "c5dbac9149cadf49": "Evals passed for {model}",
-+  "2137407cfc46139b": "Evals failed for {model}",
++  "038dffe40f244ca8": ["Evals passed for ", ["model"]],
++  "f5025a55b6de0dfa": ["Evals failed for ", ["model"]],
    "c7a96a282279387e": "update T3 Code on that machine",
    "4a537961b4c9ed6d": "not connected",
    "b65827a0bb2842d9": "needs a manual update",
@@ -4609,7 +4609,7 @@ index e37fd60b0f2297c158f9cc6ebd34f40251ec863e..1c34751dc98b576cbb7894e23cd03833
 +  "9031e7500b4a95fe": "Save remote"
  }
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index a362ed3e4697857af6eaf46e534f879adac8ad87..101a0582eb1b1f9fef3344e2379e6b7f54b978e1 100644
+index a362ed3e4697857af6eaf46e534f879adac8ad87..2998f0bc863c3acbfa26da7be4285ce81c8ae7fc 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
 @@ -430,6 +430,8 @@
@@ -5931,8 +5931,8 @@ index a362ed3e4697857af6eaf46e534f879adac8ad87..101a0582eb1b1f9fef3344e2379e6b7f
    "3d9a2f6b9c114039": "Proveedores",
    "f4baf8deafbb227d": "Omitido",
    "f938bb483eb3d189": "se reinicia el último",
-+  "c5dbac9149cadf49": "Evals passed for {model}",
-+  "2137407cfc46139b": "Evals failed for {model}",
++  "038dffe40f244ca8": ["Evals passed for ", ["model"]],
++  "f5025a55b6de0dfa": ["Evals failed for ", ["model"]],
    "c7a96a282279387e": "actualiza T3 Code en ese equipo",
    "4a537961b4c9ed6d": "sin conexión",
    "b65827a0bb2842d9": "requiere una actualización manual",
@@ -6617,7 +6617,7 @@ index a362ed3e4697857af6eaf46e534f879adac8ad87..101a0582eb1b1f9fef3344e2379e6b7f
 +  "9031e7500b4a95fe": "Save remote"
  }
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index 9af437cf5c05d76548139240dc06b9bcb23251cc..e65793a4a7dd1608a40151a2b43796299b359892 100644
+index 9af437cf5c05d76548139240dc06b9bcb23251cc..6938dbdd62640dbad4efaaf890f9e9749d2220d7 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
 @@ -435,6 +435,8 @@
@@ -7956,8 +7956,8 @@ index 9af437cf5c05d76548139240dc06b9bcb23251cc..e65793a4a7dd1608a40151a2b4379629
    "3d9a2f6b9c114039": "Fournisseurs",
    "f4baf8deafbb227d": "Ignorés",
    "f938bb483eb3d189": "redémarre en dernier",
-+  "c5dbac9149cadf49": "Evals passed for {model}",
-+  "2137407cfc46139b": "Evals failed for {model}",
++  "038dffe40f244ca8": ["Evals passed for ", ["model"]],
++  "f5025a55b6de0dfa": ["Evals failed for ", ["model"]],
    "c7a96a282279387e": "mettez à jour T3 Code sur cette machine",
    "4a537961b4c9ed6d": "non connecté",
    "b65827a0bb2842d9": "nécessite une mise à jour manuelle",
@@ -8647,7 +8647,7 @@ index 9af437cf5c05d76548139240dc06b9bcb23251cc..e65793a4a7dd1608a40151a2b4379629
 +  "9031e7500b4a95fe": "Save remote"
  }
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index 1e6b4d330709874bd3c0f2e65a441dddfc0cfd5f..3dea6c1acc05a314789e2fa2c9c54e1d53667d36 100644
+index 1e6b4d330709874bd3c0f2e65a441dddfc0cfd5f..feaaf90db7b4d4db2760b1021d55bf6326af7409 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
 @@ -422,6 +422,8 @@
@@ -9997,8 +9997,8 @@ index 1e6b4d330709874bd3c0f2e65a441dddfc0cfd5f..3dea6c1acc05a314789e2fa2c9c54e1d
    "3d9a2f6b9c114039": "プロバイダー",
    "f4baf8deafbb227d": "スキップ",
    "f938bb483eb3d189": "最後に再起動",
-+  "c5dbac9149cadf49": "Evals passed for {model}",
-+  "2137407cfc46139b": "Evals failed for {model}",
++  "038dffe40f244ca8": ["Evals passed for ", ["model"]],
++  "f5025a55b6de0dfa": ["Evals failed for ", ["model"]],
    "c7a96a282279387e": "そのマシンで T3 Code を更新してください",
    "4a537961b4c9ed6d": "未接続",
    "b65827a0bb2842d9": "手動での更新が必要",
@@ -10171,20 +10171,7 @@ index 1e6b4d330709874bd3c0f2e65a441dddfc0cfd5f..3dea6c1acc05a314789e2fa2c9c54e1d
 -      "v": "v"
 -    },
 -    " を使っているすべてのユーザーがアクセスできなくなります。"
-+  "5637e6fb9fcedd85": ["Score Trend: ", ["name"], " v", ["version"]],
-+  "75bf74887fbfaf2a": "Model score trend over eval runs",
-+  "3c0d6039722c5d30": "files changed",
-+  "ad95749433141628": [["label"], " (stale)"],
-+  "50e047956a668c2f": ["Eval already running for ", ["targetLabel"], "."],
-+  "ee5c46f20a7dd528": ["Started ", ["name"], " for ", ["targetLabel"], "."],
-+  "0b0fec131c83a1f9": "Skip aborted: couldn’t reach shared ledger. Fix sync in Setup first.",
-+  "4d3b2a293e587b72": [
-+    "Checked shared ledger · Skipped ",
-+    ["written"],
-+    " (",
-+    ["aborted"],
-+    " already evaluated elsewhere)."
-   ],
+-  ],
 -  "6a2aa7285096e11d": [
 -    "再生する返信は ",
 -    {
@@ -10201,6 +10188,27 @@ index 1e6b4d330709874bd3c0f2e65a441dddfc0cfd5f..3dea6c1acc05a314789e2fa2c9c54e1d
 -      "v": "v"
 -    },
 -    " に送信され、その API キーに課金されます。このキーは音声入力と共有されます。"
++  "5637e6fb9fcedd85": ["Score Trend: ", ["name"], " v", ["version"]],
++  "75bf74887fbfaf2a": "Model score trend over eval runs",
++  "3c0d6039722c5d30": "files changed",
++  "ad95749433141628": [["label"], " (stale)"],
++  "50e047956a668c2f": ["Eval already running for ", ["targetLabel"], "."],
++  "ee5c46f20a7dd528": ["Started ", ["name"], " for ", ["targetLabel"], "."],
++  "0b0fec131c83a1f9": "Skip aborted: couldn’t reach shared ledger. Fix sync in Setup first.",
++  "4d3b2a293e587b72": [
++    "Checked shared ledger · Skipped ",
++    ["written"],
++    " (",
++    ["aborted"],
++    " already evaluated elsewhere)."
+   ],
+-  "82c3fa468dc6423c": [
+-    "続行するには ",
+-    {
+-      "i": 1,
+-      "v": "v"
+-    },
+-    " に接続してください。"
 +  "c118945a6f3d30e5": [
 +    "Checked shared ledger · Skipped ",
 +    ["written"],
@@ -10247,13 +10255,25 @@ index 1e6b4d330709874bd3c0f2e65a441dddfc0cfd5f..3dea6c1acc05a314789e2fa2c9c54e1d
 +    ["driver"],
 +    " across all benchmarks and options, and blocks evals on that driver."
    ],
--  "82c3fa468dc6423c": [
--    "続行するには ",
--    {
--      "i": 1,
--      "v": "v"
--    },
--    " に接続してください。"
+-  "b0900f4938210634": "API キー",
+-  "d36051f565e7adbe": "モデルをダウンロードできませんでした。環境の接続とディスク容量を確認してください。",
+-  "0a75e07822f0a9dc": "モデルを変更できませんでした。もう一度お試しください。",
+-  "71c234bec79ffadf": "単語のタイミング",
+-  "3c7e71927fd34fac": "読み上げ中の単語を正確に追い、選んだ単語からそのまま読み上げを始めます。モデルがない場合、ハイライトの位置は推定になります。このモデルは非商用目的でのみ使用できます。",
+-  "6824eba4ad58e35a": "単語タイミングのダウンロードをキャンセル",
+-  "6914a3bab90407f8": "単語タイミングのモデルを削除",
+-  "28b12cbfd2d8ff59": ["ダウンロード（", ["size"], "）"],
+-  "5980af7915ca477f": "そのパスに音声モデルのファイルが見つかりませんでした。",
+-  "7cf85962765685ae": "選択した環境に一度だけダウンロードされ、テキストを外部に出さずに返信を読み上げます。",
+-  "5022f68899d7f68b": "音声モデルを検索",
+-  "a895ce2cca36dcc5": "読み上げモデル",
+-  "885e0aee8c35a656": "音声モデルを読み込めませんでした。選択した環境とプロバイダーの設定を確認してください。",
+-  "261386581f512a13": "音声プロバイダー",
+-  "9ed2e7d282523c0e": [
+-    ["environment"],
+-    " には ",
+-    ["company"],
+-    " の API キーがありません。キーボタンから追加してください。"
 +  "86659c18abf0be18": [
 +    "Bans ",
 +    ["model"],
@@ -10299,26 +10319,6 @@ index 1e6b4d330709874bd3c0f2e65a441dddfc0cfd5f..3dea6c1acc05a314789e2fa2c9c54e1d
 +    ["count"],
 +    " runnable targets selected · saved locally; shares once sync is fixed"
    ],
--  "b0900f4938210634": "API キー",
--  "d36051f565e7adbe": "モデルをダウンロードできませんでした。環境の接続とディスク容量を確認してください。",
--  "0a75e07822f0a9dc": "モデルを変更できませんでした。もう一度お試しください。",
--  "71c234bec79ffadf": "単語のタイミング",
--  "3c7e71927fd34fac": "読み上げ中の単語を正確に追い、選んだ単語からそのまま読み上げを始めます。モデルがない場合、ハイライトの位置は推定になります。このモデルは非商用目的でのみ使用できます。",
--  "6824eba4ad58e35a": "単語タイミングのダウンロードをキャンセル",
--  "6914a3bab90407f8": "単語タイミングのモデルを削除",
--  "28b12cbfd2d8ff59": ["ダウンロード（", ["size"], "）"],
--  "5980af7915ca477f": "そのパスに音声モデルのファイルが見つかりませんでした。",
--  "7cf85962765685ae": "選択した環境に一度だけダウンロードされ、テキストを外部に出さずに返信を読み上げます。",
--  "5022f68899d7f68b": "音声モデルを検索",
--  "a895ce2cca36dcc5": "読み上げモデル",
--  "885e0aee8c35a656": "音声モデルを読み込めませんでした。選択した環境とプロバイダーの設定を確認してください。",
--  "261386581f512a13": "音声プロバイダー",
--  "9ed2e7d282523c0e": [
--    ["environment"],
--    " には ",
--    ["company"],
--    " の API キーがありません。キーボタンから追加してください。"
--  ],
 -  "effc8d20d853fff8": [
 -    "この環境には ",
 -    ["company"],
@@ -10673,7 +10673,7 @@ index 1e6b4d330709874bd3c0f2e65a441dddfc0cfd5f..3dea6c1acc05a314789e2fa2c9c54e1d
 +  "9031e7500b4a95fe": "Save remote"
  }
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index 9766e106950bd4cbf743916af270dfc02c5895d1..cca84b77f9e65d4453a4e1a092bee1d4bd251626 100644
+index 9766e106950bd4cbf743916af270dfc02c5895d1..b4f32adc8abb75a41e53486e4c570a12c7be8e3f 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
 @@ -386,6 +386,8 @@
@@ -12022,8 +12022,8 @@ index 9766e106950bd4cbf743916af270dfc02c5895d1..cca84b77f9e65d4453a4e1a092bee1d4
    "3d9a2f6b9c114039": "제공자",
    "f4baf8deafbb227d": "건너뜀",
    "f938bb483eb3d189": "마지막에 다시 시작",
-+  "c5dbac9149cadf49": "Evals passed for {model}",
-+  "2137407cfc46139b": "Evals failed for {model}",
++  "038dffe40f244ca8": ["Evals passed for ", ["model"]],
++  "f5025a55b6de0dfa": ["Evals failed for ", ["model"]],
    "c7a96a282279387e": "해당 기기에서 T3 Code를 업데이트하세요",
    "4a537961b4c9ed6d": "연결되지 않음",
    "b65827a0bb2842d9": "수동 업데이트 필요",
@@ -12686,7 +12686,7 @@ index 9766e106950bd4cbf743916af270dfc02c5895d1..cca84b77f9e65d4453a4e1a092bee1d4
 +  "9031e7500b4a95fe": "Save remote"
  }
 diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
-index 593c688d1a9ee91a1b3809100085612510f073d5..c0b8dac889c28ab83eaa2d8a654eb26b375ebf63 100644
+index 593c688d1a9ee91a1b3809100085612510f073d5..2595c43f4e2ad2a64c94ecc53571c41dda719d6b 100644
 --- a/apps/web/src/i18n/translations/pl.json
 +++ b/apps/web/src/i18n/translations/pl.json
 @@ -449,6 +449,8 @@
@@ -14038,8 +14038,8 @@ index 593c688d1a9ee91a1b3809100085612510f073d5..c0b8dac889c28ab83eaa2d8a654eb26b
    "3d9a2f6b9c114039": "Dostawcy",
    "f4baf8deafbb227d": "Pominięte",
    "f938bb483eb3d189": "uruchamia się ponownie jako ostatni",
-+  "c5dbac9149cadf49": "Evals passed for {model}",
-+  "2137407cfc46139b": "Evals failed for {model}",
++  "038dffe40f244ca8": ["Evals passed for ", ["model"]],
++  "f5025a55b6de0dfa": ["Evals failed for ", ["model"]],
    "c7a96a282279387e": "zaktualizuj T3 Code na tym komputerze",
    "4a537961b4c9ed6d": "niepołączony",
    "b65827a0bb2842d9": "wymaga ręcznej aktualizacji",
@@ -14712,7 +14712,7 @@ index 593c688d1a9ee91a1b3809100085612510f073d5..c0b8dac889c28ab83eaa2d8a654eb26b
 +  "9031e7500b4a95fe": "Save remote"
  }
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index 15573b3291f1d0a9f320cef586b7657f25bba070..43070d16aa115d9cbd0fca4242c759c9c53a0ea9 100644
+index 15573b3291f1d0a9f320cef586b7657f25bba070..82cc53794d3c3d5a8e3e400e8a9acc61f5fee993 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
 @@ -430,6 +430,8 @@
@@ -16050,8 +16050,8 @@ index 15573b3291f1d0a9f320cef586b7657f25bba070..43070d16aa115d9cbd0fca4242c759c9
    "3d9a2f6b9c114039": "Provedores",
    "f4baf8deafbb227d": "Ignorado",
    "f938bb483eb3d189": "reinicia por último",
-+  "c5dbac9149cadf49": "Evals passed for {model}",
-+  "2137407cfc46139b": "Evals failed for {model}",
++  "038dffe40f244ca8": ["Evals passed for ", ["model"]],
++  "f5025a55b6de0dfa": ["Evals failed for ", ["model"]],
    "c7a96a282279387e": "atualize o T3 Code nessa máquina",
    "4a537961b4c9ed6d": "não conectado",
    "b65827a0bb2842d9": "precisa de atualização manual",
@@ -16173,20 +16173,7 @@ index 15573b3291f1d0a9f320cef586b7657f25bba070..43070d16aa115d9cbd0fca4242c759c9
 -        "other": "do pull request"
 -      }
 -    ]
-+  "5637e6fb9fcedd85": ["Score Trend: ", ["name"], " v", ["version"]],
-+  "75bf74887fbfaf2a": "Model score trend over eval runs",
-+  "3c0d6039722c5d30": "files changed",
-+  "ad95749433141628": [["label"], " (stale)"],
-+  "50e047956a668c2f": ["Eval already running for ", ["targetLabel"], "."],
-+  "ee5c46f20a7dd528": ["Started ", ["name"], " for ", ["targetLabel"], "."],
-+  "0b0fec131c83a1f9": "Skip aborted: couldn’t reach shared ledger. Fix sync in Setup first.",
-+  "4d3b2a293e587b72": [
-+    "Checked shared ledger · Skipped ",
-+    ["written"],
-+    " (",
-+    ["aborted"],
-+    " already evaluated elsewhere)."
-   ],
+-  ],
 -  "6e3c8364346c2462": ["Quase sem espaço em disco · ", ["free"], " livres"],
 -  "dc7dde9e5aa8c55e": "Os agentes falham quando o disco enche. Libere espaço ou remova worktrees sem uso.",
 -  "58a95270c996a4c9": ["Pouco espaço em disco · ", ["free"], " livres"],
@@ -16202,14 +16189,19 @@ index 15573b3291f1d0a9f320cef586b7657f25bba070..43070d16aa115d9cbd0fca4242c759c9
 -        "other": [["count"], " discos"]
 -      }
 -    ]
-+  "c118945a6f3d30e5": [
++  "5637e6fb9fcedd85": ["Score Trend: ", ["name"], " v", ["version"]],
++  "75bf74887fbfaf2a": "Model score trend over eval runs",
++  "3c0d6039722c5d30": "files changed",
++  "ad95749433141628": [["label"], " (stale)"],
++  "50e047956a668c2f": ["Eval already running for ", ["targetLabel"], "."],
++  "ee5c46f20a7dd528": ["Started ", ["name"], " for ", ["targetLabel"], "."],
++  "0b0fec131c83a1f9": "Skip aborted: couldn’t reach shared ledger. Fix sync in Setup first.",
++  "4d3b2a293e587b72": [
 +    "Checked shared ledger · Skipped ",
 +    ["written"],
-+    " for ",
-+    ["name"],
-+    " v",
-+    ["version"],
-+    "."
++    " (",
++    ["aborted"],
++    " already evaluated elsewhere)."
    ],
 -  "0ac46648469c172c": [["used"], " / ", ["total"], " usados (", ["percent"], "%)"],
 -  "dad537d19fd2b20d": [["free"], " livres de ", ["total"]],
@@ -16257,6 +16249,31 @@ index 15573b3291f1d0a9f320cef586b7657f25bba070..43070d16aa115d9cbd0fca4242c759c9
 -      "t": "strong"
 -    },
 -    " perderão o acesso."
++  "c118945a6f3d30e5": [
++    "Checked shared ledger · Skipped ",
++    ["written"],
++    " for ",
++    ["name"],
++    " v",
++    ["version"],
++    "."
+   ],
+-  "6a2aa7285096e11d": [
+-    "As respostas que você reproduz são enviadas à ",
+-    {
+-      "i": 1,
+-      "v": "v"
+-    },
+-    " por meio de ",
+-    {
+-      "c": {
+-        "i": 3,
+-        "v": "v"
+-      },
+-      "i": 2,
+-      "t": "strong"
+-    },
+-    ", que cobra na chave de API dele. A chave é compartilhada com o ditado."
 +  "a6b837f64a99c81b": "Saved ledger remote and synced.",
 +  "096231846a0b9327": "Model Routing is unavailable on this server.",
 +  "ffd6b9fb78b35854": ["Uncataloged snapshot · requested as ", ["model"]],
@@ -16294,22 +16311,13 @@ index 15573b3291f1d0a9f320cef586b7657f25bba070..43070d16aa115d9cbd0fca4242c759c9
 +    ["driver"],
 +    " across all benchmarks and options, and blocks evals on that driver."
    ],
--  "6a2aa7285096e11d": [
--    "As respostas que você reproduz são enviadas à ",
+-  "82c3fa468dc6423c": [
+-    "Conecte-se a ",
 -    {
 -      "i": 1,
 -      "v": "v"
 -    },
--    " por meio de ",
--    {
--      "c": {
--        "i": 3,
--        "v": "v"
--      },
--      "i": 2,
--      "t": "strong"
--    },
--    ", que cobra na chave de API dele. A chave é compartilhada com o ditado."
+-    " para continuar."
 +  "86659c18abf0be18": [
 +    "Bans ",
 +    ["model"],
@@ -16336,32 +16344,6 @@ index 15573b3291f1d0a9f320cef586b7657f25bba070..43070d16aa115d9cbd0fca4242c759c9
 +    ["nextVersion"],
 +    "."
    ],
--  "82c3fa468dc6423c": [
--    "Conecte-se a ",
--    {
--      "i": 1,
--      "v": "v"
--    },
--    " para continuar."
-+  "c67eb01f80c9064a": "No scoring-contract changes yet.",
-+  "c7e008d6998c4792": "Keep runner & test files inside the synced ledger folder so all machines run the same benchmark.",
-+  "db3035c8ea6c3107": ["Save as v", ["version"]],
-+  "589ac0bb310c4d4b": "Save Benchmark",
-+  "cd7831d183283423": ["Save as v", ["version"], " & run evals"],
-+  "b15937a471372d97": ["Pass ≥ ", ["passBar"]],
-+  "31f7efbb2ea1576a": "0 qualified · routing paused",
-+  "edb9a0f9e44564cc": [["qualified"], " qualified · ", ["stale"], " stale"],
-+  "0d0017cd24d5c7e4": [["qualified"], " qualified"],
-+  "c418371550cd7724": "Structured JSON",
-+  "561fad3d033344d7": "Freeform",
-+  "acacfb40d649180c": ["Pass · ", ["score"]],
-+  "722937bd8069b17f": ["Didn’t pass · ", ["score"]],
-+  "8afd687d21f8e349": ["Below bar · ", ["score"]],
-+  "8788f3785c75503e": "1 runnable target selected · saved locally; shares once sync is fixed",
-+  "f53dbb85fee0473b": [
-+    ["count"],
-+    " runnable targets selected · saved locally; shares once sync is fixed"
-   ],
 -  "b0900f4938210634": "Chave de API",
 -  "d36051f565e7adbe": "Não foi possível baixar o modelo. Verifique a conexão e o espaço em disco do ambiente.",
 -  "0a75e07822f0a9dc": "Não foi possível alterar o modelo. Tente novamente.",
@@ -16381,7 +16363,25 @@ index 15573b3291f1d0a9f320cef586b7657f25bba070..43070d16aa115d9cbd0fca4242c759c9
 -    " não tem uma chave de API da ",
 -    ["company"],
 -    ". Adicione uma com o botão de chave."
--  ],
++  "c67eb01f80c9064a": "No scoring-contract changes yet.",
++  "c7e008d6998c4792": "Keep runner & test files inside the synced ledger folder so all machines run the same benchmark.",
++  "db3035c8ea6c3107": ["Save as v", ["version"]],
++  "589ac0bb310c4d4b": "Save Benchmark",
++  "cd7831d183283423": ["Save as v", ["version"], " & run evals"],
++  "b15937a471372d97": ["Pass ≥ ", ["passBar"]],
++  "31f7efbb2ea1576a": "0 qualified · routing paused",
++  "edb9a0f9e44564cc": [["qualified"], " qualified · ", ["stale"], " stale"],
++  "0d0017cd24d5c7e4": [["qualified"], " qualified"],
++  "c418371550cd7724": "Structured JSON",
++  "561fad3d033344d7": "Freeform",
++  "acacfb40d649180c": ["Pass · ", ["score"]],
++  "722937bd8069b17f": ["Didn’t pass · ", ["score"]],
++  "8afd687d21f8e349": ["Below bar · ", ["score"]],
++  "8788f3785c75503e": "1 runnable target selected · saved locally; shares once sync is fixed",
++  "f53dbb85fee0473b": [
++    ["count"],
++    " runnable targets selected · saved locally; shares once sync is fixed"
+   ],
 -  "effc8d20d853fff8": [
 -    "Este ambiente não tem uma chave de API da ",
 -    ["company"],
@@ -16736,7 +16736,7 @@ index 15573b3291f1d0a9f320cef586b7657f25bba070..43070d16aa115d9cbd0fca4242c759c9
 +  "9031e7500b4a95fe": "Save remote"
  }
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index 06a63c32f10be93d6e9a2a17356468b5510a684a..f16be30c902ee9fabea66c0ce9422a9b71e1bc0e 100644
+index 06a63c32f10be93d6e9a2a17356468b5510a684a..711516709c6d9961fd563b355c6d60291e146376 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
 @@ -436,6 +436,8 @@
@@ -18065,8 +18065,8 @@ index 06a63c32f10be93d6e9a2a17356468b5510a684a..f16be30c902ee9fabea66c0ce9422a9b
    "3d9a2f6b9c114039": "Провайдеры",
    "f4baf8deafbb227d": "Пропущено",
    "f938bb483eb3d189": "перезапуск последним",
-+  "c5dbac9149cadf49": "Evals passed for {model}",
-+  "2137407cfc46139b": "Evals failed for {model}",
++  "038dffe40f244ca8": ["Evals passed for ", ["model"]],
++  "f5025a55b6de0dfa": ["Evals failed for ", ["model"]],
    "c7a96a282279387e": "обновите T3 Code на этом компьютере",
    "4a537961b4c9ed6d": "не подключено",
    "b65827a0bb2842d9": "нужно обновить вручную",
@@ -18756,7 +18756,7 @@ index 06a63c32f10be93d6e9a2a17356468b5510a684a..f16be30c902ee9fabea66c0ce9422a9b
 +  "9031e7500b4a95fe": "Save remote"
  }
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index 61d6c4a560ede30bec9894e025e6115e77e80c64..7363cd7c64f6b19f16ce5fed6bf7cd520948d74e 100644
+index 61d6c4a560ede30bec9894e025e6115e77e80c64..7662639a280bbf7bdfa2c36c92e1d16f3090a125 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
 @@ -425,6 +425,8 @@
@@ -20088,8 +20088,8 @@ index 61d6c4a560ede30bec9894e025e6115e77e80c64..7363cd7c64f6b19f16ce5fed6bf7cd52
    "3d9a2f6b9c114039": "Leverantörer",
    "f4baf8deafbb227d": "Överhoppad",
    "f938bb483eb3d189": "startar om sist",
-+  "c5dbac9149cadf49": "Evals passed for {model}",
-+  "2137407cfc46139b": "Evals failed for {model}",
++  "038dffe40f244ca8": ["Evals passed for ", ["model"]],
++  "f5025a55b6de0dfa": ["Evals failed for ", ["model"]],
    "c7a96a282279387e": "uppdatera T3 Code på den datorn",
    "4a537961b4c9ed6d": "inte ansluten",
    "b65827a0bb2842d9": "behöver uppdateras manuellt",
@@ -20768,7 +20768,7 @@ index 61d6c4a560ede30bec9894e025e6115e77e80c64..7363cd7c64f6b19f16ce5fed6bf7cd52
 +  "9031e7500b4a95fe": "Save remote"
  }
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index e1537270d54318182dc5376a2abdd6cfea42639e..5175166a108926a09b615adaf0f48e69028b29fb 100644
+index e1537270d54318182dc5376a2abdd6cfea42639e..21097590e140ecb53d4f6e9cf3cff0dbde58472c 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
 @@ -347,6 +347,8 @@
@@ -22102,8 +22102,8 @@ index e1537270d54318182dc5376a2abdd6cfea42639e..5175166a108926a09b615adaf0f48e69
    "3d9a2f6b9c114039": "智能体提供方",
    "f4baf8deafbb227d": "已跳过",
    "f938bb483eb3d189": "最后重启",
-+  "c5dbac9149cadf49": "Evals passed for {model}",
-+  "2137407cfc46139b": "Evals failed for {model}",
++  "038dffe40f244ca8": ["Evals passed for ", ["model"]],
++  "f5025a55b6de0dfa": ["Evals failed for ", ["model"]],
    "c7a96a282279387e": "请在该机器上更新 T3 Code",
    "4a537961b4c9ed6d": "未连接",
    "b65827a0bb2842d9": "需要手动更新",

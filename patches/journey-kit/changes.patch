@@ -2407,7 +2407,7 @@ index 1573559daade270fa31ad2b87bf0e8475507e320..9657e498e7ef27dd5111cacf2c2c41ce
 +  expect(computePatcherVerificationDigest(project.root, env)).not.toBe(lockDigest);
 +});
 diff --git a/scripts/check-changed.ts b/scripts/check-changed.ts
-index 7ff958ef170ccf8d3d9fa84fb325711a32a3607d..d47139e6cffec201a6d0dba96ec7f0f7b48cfdec 100644
+index 7ff958ef170ccf8d3d9fa84fb325711a32a3607d..d7a99f89cddc4ed59fb2a1a056e13f791ee30ca5 100644
 --- a/scripts/check-changed.ts
 +++ b/scripts/check-changed.ts
 @@ -41,7 +41,11 @@ import { Argument, Command, Flag } from "effect/cli";
@@ -2523,15 +2523,14 @@ index 7ff958ef170ccf8d3d9fa84fb325711a32a3607d..d47139e6cffec201a6d0dba96ec7f0f7
    const { affected, outputs } = decide(files, packages, false);
  
    // Changed test files, and the test files beside a changed source file
-@@ -515,6 +578,15 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
+@@ -515,6 +578,14 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
    for (const test of docReaderTests(files)) tests.add(test);
    // It reads files other than the ones beside it, so no changed file selects it.
    if (affected.includes("t3")) tests.add("apps/server/src/provider/AgentContextBudget.test.ts");
 +  if (files.includes("apps/web/vite.config.ts")) {
 +    for (const browserTest of [
-+      "apps/web/src/browser/browserDefaults.test.ts",
-+      "apps/web/src/components/ContextChip.browser.test.tsx",
-+      "apps/web/src/components/DiffFilePathCopyButton.browser.test.tsx",
++      "apps/web/src/browser/BrowserProfileReporter.test.ts",
++      "apps/web/src/components/AppSidebarLayout.browser.test.tsx",
 +    ]) {
 +      if (yield* fs.exists(inRoot(browserTest))) tests.add(browserTest);
 +    }
@@ -2539,7 +2538,7 @@ index 7ff958ef170ccf8d3d9fa84fb325711a32a3607d..d47139e6cffec201a6d0dba96ec7f0f7
    const { vitestTests, nodeTests } = splitTests(tests);
  
    // React Compiler coverage compiles every client source file, so run only the
-@@ -616,12 +688,11 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
+@@ -616,12 +687,11 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
    ].filter((dir) => files.some((file) => file.startsWith(`${dir}/`)));
    // CI's Lint job checks the GT catalogs, which gt generates from these apps and the
    // packages they depend on.
@@ -2554,7 +2553,7 @@ index 7ff958ef170ccf8d3d9fa84fb325711a32a3607d..d47139e6cffec201a6d0dba96ec7f0f7
  
    const steps: Array<Step<never>> = [
      ...(runPatchCheck ? [{ name: "unused patches", run: checkPatches }] : []),
-@@ -654,16 +725,48 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
+@@ -654,16 +724,48 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
            },
          ]
        : []),
@@ -2609,7 +2608,7 @@ index 7ff958ef170ccf8d3d9fa84fb325711a32a3607d..d47139e6cffec201a6d0dba96ec7f0f7
              serial: true,
            },
          ]
-@@ -678,20 +781,6 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
+@@ -678,20 +780,6 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
            ]),
          ]
        : []),
@@ -2630,7 +2629,7 @@ index 7ff958ef170ccf8d3d9fa84fb325711a32a3607d..d47139e6cffec201a6d0dba96ec7f0f7
    ];
  
    const results = [
-@@ -722,6 +811,16 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
+@@ -722,6 +810,16 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
    yield* Console.log(`\n${summary.join("\n")}`);
  
    if (results.some((result) => result.outcome !== "pass")) return false;
@@ -2647,7 +2646,7 @@ index 7ff958ef170ccf8d3d9fa84fb325711a32a3607d..d47139e6cffec201a6d0dba96ec7f0f7
    // Recompute after a passing run so edits made during it are never cached as passing.
    const after = yield* inputSnapshot;
    if (after.key !== snapshot.key) {
-@@ -733,7 +832,15 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
+@@ -733,7 +831,15 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
    const temp = `${cachePath}.${process.pid}`;
    const cachedOk = yield* Effect.gen(function* () {
      yield* fs.makeDirectory(path.dirname(cachePath), { recursive: true });

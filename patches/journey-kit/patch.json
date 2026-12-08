@@ -10,7 +10,7 @@
   "checks": [
     {
       "name": "browser runner",
-      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest apps/web/src/browser/browserDefaults.test.ts apps/web/src/components/ContextChip.browser.test.tsx apps/web/src/components/DiffFilePathCopyButton.browser.test.tsx"
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest apps/web/src/browser/BrowserProfileReporter.test.ts apps/web/src/components/AppSidebarLayout.browser.test.tsx"
     }
   ],
   "journeys": [

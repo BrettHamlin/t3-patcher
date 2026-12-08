@@ -14181,7 +14181,7 @@ index 0000000000000000000000000000000000000000..ddda06f20dd08f2489af1f92d3404564
 +}
 diff --git a/apps/web/src/components/sidebar/modelEvalsNotification.ts b/apps/web/src/components/sidebar/modelEvalsNotification.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..69c997abd843a9986c6b9fd7a5becbc7b1b9a150
+index 0000000000000000000000000000000000000000..87e3d4cf0d509c6ec2d3f14b676a5988a0750adc
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/modelEvalsNotification.ts
 @@ -0,0 +1,50 @@
@@ -14217,8 +14217,8 @@ index 0000000000000000000000000000000000000000..69c997abd843a9986c6b9fd7a5becbc7
 +  const model = run.targetLabel ?? m(msg("Model Evals"));
 +  const threadTitle =
 +    category === "completion"
-+      ? m(msg("Evals passed for {model}"), { model })
-+      : m(msg("Evals failed for {model}"), { model });
++      ? m(msg`Evals passed for ${{ model }}`)
++      : m(msg`Evals failed for ${{ model }}`);
 +  const createdAt = new Date().toISOString();
 +  void loadNotificationCenter()
 +    .then((center) =>
