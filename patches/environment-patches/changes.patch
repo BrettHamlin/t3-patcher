@@ -1,8 +1,8 @@
 diff --git a/apps/server/src/environment/ServerEnvironment.test.ts b/apps/server/src/environment/ServerEnvironment.test.ts
-index 49222ecdac52868bdfed80ff6b8e635ba85e8ccc..f371968fb9238a62a4950d775cb11a7a03254735 100644
+index 7aeff0cf1bfbb7a39fbd0220fa250b3566650c58..c0b20a85175e8e6be1555234fa495ea90a73cde8 100644
 --- a/apps/server/src/environment/ServerEnvironment.test.ts
 +++ b/apps/server/src/environment/ServerEnvironment.test.ts
-@@ -13,6 +13,7 @@ import { DEFAULT_SIGNAL_EXPORT } from "@t3tools/shared/observability";
+@@ -12,6 +12,7 @@ import { DEFAULT_SIGNAL_EXPORT } from "@t3tools/shared/observability";
  import * as HostProcess from "@t3tools/shared/HostProcess";
  import * as OtelEnvironment from "@t3tools/shared/otelEnvironment";
  
@@ -11,14 +11,14 @@ index 49222ecdac52868bdfed80ff6b8e635ba85e8ccc..f371968fb9238a62a4950d775cb11a7a
  import {
    PUBLISH_AGENT_ACTIVITY_SECRET,
 @@ -21,6 +22,7 @@ import {
- } from "../cloud/config.ts";
  import * as ServerConfig from "../config.ts";
+ import * as ServerSettings from "../serverSettings.ts";
  import * as ServerEnvironment from "./ServerEnvironment.ts";
 +import { resolveServerEnvironmentPatches } from "./ServerEnvironmentPatches.ts";
  
  const layerServerEnvironment = (baseDir: string) =>
    ServerEnvironment.layer.pipe(
-@@ -365,4 +367,94 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("ServerEnvironmen
+@@ -368,4 +370,94 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("ServerEnvironmen
        }).pipe(Effect.provide(layerTest));
      }),
    );
@@ -114,10 +114,10 @@ index 49222ecdac52868bdfed80ff6b8e635ba85e8ccc..f371968fb9238a62a4950d775cb11a7a
 +  );
  });
 diff --git a/apps/server/src/environment/ServerEnvironment.ts b/apps/server/src/environment/ServerEnvironment.ts
-index a340037016270d7bbe30577cc0992a0185d5dab9..44bb19e17466e7350b4718caff045f3a7493f3bb 100644
+index 53794ec6ce382bda55c5ce321e3a5a0646a42c9a..35c68531d18b18a3864f038010ec1cd257d11d37 100644
 --- a/apps/server/src/environment/ServerEnvironment.ts
 +++ b/apps/server/src/environment/ServerEnvironment.ts
-@@ -25,6 +25,7 @@ import * as ProcessRunner from "../processRunner.ts";
+@@ -31,6 +31,7 @@ import * as ServerSettings from "../serverSettings.ts";
  import { isSpeechPlatformSupported } from "../speech/platform.ts";
  import { resolveServerEnvironmentLabel } from "./ServerEnvironmentLabel.ts";
  import { detectServerEnvironmentMachineKind } from "./ServerEnvironmentMachine.ts";
@@ -125,7 +125,7 @@ index a340037016270d7bbe30577cc0992a0185d5dab9..44bb19e17466e7350b4718caff045f3a
  
  export class ServerEnvironmentIdPersistenceError extends Schema.TaggedError<ServerEnvironmentIdPersistenceError>()(
    "ServerEnvironmentIdPersistenceError",
-@@ -208,6 +209,10 @@ export const make = Effect.gen(function* () {
+@@ -221,11 +222,16 @@ export const make = Effect.gen(function* () {
      serverConfig.desktopTelemetryControlFd !== undefined;
  
    const databaseMigration = databaseMigrationHead(serverConfig.dbPath);
@@ -133,10 +133,8 @@ index a340037016270d7bbe30577cc0992a0185d5dab9..44bb19e17466e7350b4718caff045f3a
 +    stateDir: serverConfig.stateDir,
 +    serverVersion: packageJson.version,
 +  });
-   const descriptor: ExecutionEnvironmentDescriptor = {
+   const baseDescriptor: Omit<ExecutionEnvironmentDescriptor, "label" | "platform"> = {
      environmentId,
-     label,
-@@ -219,6 +224,7 @@ export const make = Effect.gen(function* () {
      serverVersion: packageJson.version,
      orchestrationProtocolVersion: ORCHESTRATION_PROTOCOL_VERSION,
      ...(databaseMigration === undefined ? {} : { databaseMigration }),
@@ -232,48 +230,59 @@ index 0000000000000000000000000000000000000000..ea9e67725542e34cda778b6cb7ab7c22
 +  },
 +);
 diff --git a/apps/server/src/mcp/toolkits/environment/handlers.test.ts b/apps/server/src/mcp/toolkits/environment/handlers.test.ts
-index 9966ef522e93b8c29735022c37d8fe318e9ec823..126fff5b0ead5016bc9f3ab2468c8a782ec3019b 100644
+index 7904b63fe5f930338b71a616732e503c76fc0f85..be5a2148260940482942f510918fac8bfd64f0ea 100644
 --- a/apps/server/src/mcp/toolkits/environment/handlers.test.ts
 +++ b/apps/server/src/mcp/toolkits/environment/handlers.test.ts
-@@ -107,3 +107,60 @@ it("keeps agent feedback out of the preferences agents read and write", () => {
-     Object.keys(EnvironmentToolkit.tools.t3_environment_preferences_update.parametersSchema.fields),
-   ).not.toContain("agentFeedback");
+@@ -33,6 +33,7 @@ const threadId = ThreadId.make("thread:preferences");
+ const projectId = ProjectId.make("project:preferences");
+ 
+ const layerEnvironment = (overrides: {
++  readonly getDescriptor?: Environment.ServerEnvironment["Service"]["getDescriptor"];
+   readonly getThreadShell: ThreadManagement.ThreadManagementService["Service"]["getThreadShell"];
+   readonly updateSettings?: Settings.ServerSettingsService["Service"]["updateSettings"];
+   readonly updateProjectMcpServer?: Settings.ServerSettingsService["Service"]["updateProjectMcpServer"];
+@@ -64,13 +65,15 @@ const layerEnvironment = (overrides: {
+       getThreadShell: overrides.getThreadShell,
+     }),
+     Layer.mock(Environment.ServerEnvironment)({
+-      getDescriptor: Effect.succeed({
+-        environmentId,
+-        label: "Test",
+-        platform: { os: "linux", arch: "x64" },
+-        serverVersion: "0.0.0",
+-        capabilities: { repositoryIdentity: false },
+-      }),
++      getDescriptor:
++        overrides.getDescriptor ??
++        Effect.succeed({
++          environmentId,
++          label: "Test",
++          platform: { os: "linux", arch: "x64" },
++          serverVersion: "0.0.0",
++          capabilities: { repositoryIdentity: false },
++        }),
+     }),
+     Layer.mock(Settings.ServerSettingsService)({
+       getSettings: Effect.succeed(overrides.settings ?? DEFAULT_SERVER_SETTINGS),
+@@ -270,3 +273,40 @@ it.effect("t3_mcp_server_update with projectId switches the environment's server
+     ),
+   );
  });
 +
 +it.effect("returns environment patches from t3_environment_read when present", () =>
 +  Effect.gen(function* () {
 +    const patches = [{ id: "picks", title: "Picks", summary: "Blind A/B comparison.", version: 1 }];
-+    const layerDependencies = Layer.mergeAll(
-+      ThreadCommandExecutor.layer,
-+      Layer.succeed(McpInvocationContext.McpInvocationContext, {
++    const layerDependencies = layerEnvironment({
++      getThreadShell: () => Effect.succeed(liveThreadShell(threadId)),
++      getDescriptor: Effect.succeed({
 +        environmentId,
-+        requestNamespace: "provider:read",
-+        thread: {
-+          threadId,
-+          providerSessionId: "provider:read",
-+          providerInstanceId: ProviderInstanceId.make("codex"),
-+        },
-+        client: undefined,
-+        capabilities: new Set(["orchestration" as const]),
-+        issuedAt: 0,
++        label: "Patched Mac",
++        platform: { os: "darwin", arch: "arm64", machine: "laptop" },
++        serverVersion: "0.1.12",
++        patches,
++        capabilities: { repositoryIdentity: true },
 +      }),
-+      Layer.mock(ThreadManagement.ThreadManagementService)({
-+        getThreadShell: () => Effect.succeed(liveThreadShell(threadId)),
-+      }),
-+      Layer.mock(Environment.ServerEnvironment)({
-+        getDescriptor: Effect.succeed({
-+          environmentId,
-+          label: "Patched Mac",
-+          platform: { os: "darwin", arch: "arm64", machine: "laptop" },
-+          serverVersion: "0.1.12",
-+          patches,
-+          capabilities: { repositoryIdentity: true },
-+        }),
-+      }),
-+      Layer.mock(Settings.ServerSettingsService)({
-+        getSettings: Effect.succeed(DEFAULT_SERVER_SETTINGS),
-+      }),
-+    );
++    });
 +
 +    const output = yield* Effect.gen(function* () {
 +      const toolkit = yield* EnvironmentToolkit;
@@ -297,34 +306,34 @@ index 9966ef522e93b8c29735022c37d8fe318e9ec823..126fff5b0ead5016bc9f3ab2468c8a78
 +  }),
 +);
 diff --git a/apps/server/src/mcp/toolkits/environment/handlers.ts b/apps/server/src/mcp/toolkits/environment/handlers.ts
-index fb1716885d6e877b547a60642116d753968ce177..4b967e36b43aa663fa7b77e046bb705e12ca9ff8 100644
+index 94915a35875bf97881bc6e5f112b3cd3eb52e2c5..0fd53e792b3feb559ad49f0f0bb71987c4f7a306 100644
 --- a/apps/server/src/mcp/toolkits/environment/handlers.ts
 +++ b/apps/server/src/mcp/toolkits/environment/handlers.ts
-@@ -50,6 +50,7 @@ export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
+@@ -291,6 +291,7 @@ export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
          label: descriptor.label,
          serverVersion: descriptor.serverVersion,
          platform: descriptor.platform,
 +        ...(descriptor.patches === undefined ? {} : { patches: descriptor.patches }),
          preferences: preferences(current),
+         machine: yield* machine,
        };
-     }),
 diff --git a/apps/server/src/mcp/toolkits/environment/tools.ts b/apps/server/src/mcp/toolkits/environment/tools.ts
-index 9e10380295de25ab421ecd69fe7eb93e0a348c24..5aba73d1db0e10d83d7c5af8b53bbc23691e1af7 100644
+index 7f1434fb3aaaca90ad0568651ff84f2ab9be5ede..ff6f3d9ca1f39211b34c0c3d3f780d6e0756fceb 100644
 --- a/apps/server/src/mcp/toolkits/environment/tools.ts
 +++ b/apps/server/src/mcp/toolkits/environment/tools.ts
-@@ -48,6 +48,7 @@ const EnvironmentReadTool = Tool.make("t3_environment_read", {
+@@ -75,6 +75,7 @@ const EnvironmentReadTool = Tool.make("t3_environment_read", {
      label: Schema.String,
      serverVersion: Schema.String,
      platform: ExecutionEnvironmentDescriptor.fields.platform,
 +    patches: ExecutionEnvironmentDescriptor.fields.patches,
      preferences: Schema.Struct(PreferenceFields),
-   }),
- })
+     /** Absent from older servers. */
+     machine: Schema.optionalKey(Machine),
 diff --git a/apps/server/vite.config.ts b/apps/server/vite.config.ts
-index 2bec8830d86c51b2fff6883b2e8d232741fa8800..12d58a2e00841dd3be46ffcda8e7ebeb9dcab5f6 100644
+index f51b6ee497d221ff61f875fceda2e4f8aaf48aea..2d9adf937c1c74794314e24b1e36f83050eab3f4 100644
 --- a/apps/server/vite.config.ts
 +++ b/apps/server/vite.config.ts
-@@ -168,6 +168,7 @@ export default mergeConfig(
+@@ -181,6 +181,7 @@ export default mergeConfig(
          __T3CODE_BUILD_RELAY_CLIENT_OTLP_TRACES_TOKEN__: JSON.stringify(
            repoEnv.T3CODE_RELAY_CLIENT_OTLP_TRACES_TOKEN?.trim() ?? "",
          ),
@@ -333,18 +342,18 @@ index 2bec8830d86c51b2fff6883b2e8d232741fa8800..12d58a2e00841dd3be46ffcda8e7ebeb
      },
      test: {
 diff --git a/apps/web/src/components/settings/ConnectionsSettings.tsx b/apps/web/src/components/settings/ConnectionsSettings.tsx
-index b17928b28bc98eacc022858136e9406dc8dce071..f46a5764928ec31176c71f848b758f758acdac6f 100644
+index 23ae1d22dec59b59131f05779729a45231405047..26510dba21e2bb920be29355ceeb922ef575f7cc 100644
 --- a/apps/web/src/components/settings/ConnectionsSettings.tsx
 +++ b/apps/web/src/components/settings/ConnectionsSettings.tsx
-@@ -48,6 +48,7 @@ import { LocalEnvironmentSetting } from "./LocalEnvironmentSetting";
- import { useSearchableSetting } from "./settingsSearch";
+@@ -51,6 +51,7 @@ import { useSearchableSetting } from "./settingsSearch";
  import { ConnectDeviceApprovalSettings } from "./ConnectDeviceApprovalSettings";
  import { EnvironmentIconMenu } from "./EnvironmentIconPicker";
+ import { RenameEnvironmentDialog } from "./RenameEnvironmentDialog";
 +import { EnvironmentDisclosureProvider, LocalEnvironmentRow } from "./EnvironmentPatchesList";
  import { FoldedSettingsSection } from "./FoldedSettingsSection";
  import { EnvironmentsMap } from "./EnvironmentsMap";
  import { LinkedEnvironmentsSettings } from "./LinkedEnvironmentsSettings";
-@@ -182,7 +183,9 @@ export function ConnectionsSettings({ view }: { readonly view: "environments" |
+@@ -187,7 +188,9 @@ export function ConnectionsSettings({ view }: { readonly view: "environments" |
    return view === "access" ? (
      <AccessSettings />
    ) : (
@@ -355,26 +364,26 @@ index b17928b28bc98eacc022858136e9406dc8dce071..f46a5764928ec31176c71f848b758f75
    );
  }
  
-@@ -1830,6 +1833,13 @@ function ConnectionsSettingsContent({
+@@ -1851,6 +1854,13 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
        {desktopBridge ? (
-         <SettingsSection id="this-app" title={gt("This app")}>
+         <SettingsSection id="this-app" title={gt`This app`}>
            <LocalEnvironmentSetting />
 +          {primaryEnvironment && environmentsView === "list" ? (
 +            <LocalEnvironmentRow environment={primaryEnvironment} />
 +          ) : null}
 +        </SettingsSection>
 +      ) : primaryEnvironment && environmentsView === "list" ? (
-+        <SettingsSection id="this-app" title={gt("This machine")}>
++        <SettingsSection id="this-app" title={gt`This machine`}>
 +          <LocalEnvironmentRow environment={primaryEnvironment} />
          </SettingsSection>
        ) : null}
        <SettingsSection
 diff --git a/apps/web/src/components/settings/EnvironmentPatchesList.browser.test.tsx b/apps/web/src/components/settings/EnvironmentPatchesList.browser.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..3d32035a3729ddee8816360299841ddf10b12875
+index 0000000000000000000000000000000000000000..0218bb2dfc4d00f2d142410c7cacdcb9dacc61b5
 --- /dev/null
 +++ b/apps/web/src/components/settings/EnvironmentPatchesList.browser.test.tsx
-@@ -0,0 +1,250 @@
+@@ -0,0 +1,253 @@
 +import {
 +  BearerConnectionProfile,
 +  BearerConnectionTarget,
@@ -475,6 +484,7 @@ index 0000000000000000000000000000000000000000..3d32035a3729ddee8816360299841ddf
 +    label: "Archduke Avacado Odyssey",
 +    displayUrl: "http://192.168.68.203:3773/",
 +    relayManaged: false,
++    pinned: false,
 +    entry: {
 +      target: new BearerConnectionTarget({
 +        environmentId: REMOTE_ID,
@@ -513,6 +523,7 @@ index 0000000000000000000000000000000000000000..3d32035a3729ddee8816360299841ddf
 +      label: "So’s MacBook Air",
 +      displayUrl: null,
 +      relayManaged: false,
++      pinned: false,
 +      entry: {
 +        target: new PrimaryConnectionTarget({
 +          environmentId: LOCAL_ID,
@@ -542,6 +553,7 @@ index 0000000000000000000000000000000000000000..3d32035a3729ddee8816360299841ddf
 +            environment={remote}
 +            removingEnvironmentId={null}
 +            onSetEnabled={() => undefined}
++            onSetPinned={() => undefined}
 +            onRemove={() => undefined}
 +            onAddRoute={() => undefined}
 +          />
@@ -627,17 +639,17 @@ index 0000000000000000000000000000000000000000..3d32035a3729ddee8816360299841ddf
 +});
 diff --git a/apps/web/src/components/settings/EnvironmentPatchesList.tsx b/apps/web/src/components/settings/EnvironmentPatchesList.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..944147b071ea6a259d860e84307f8c2f3f4de09b
+index 0000000000000000000000000000000000000000..3c4ac78b3dd118e3e62da1b6827397feccb6a8ba
 --- /dev/null
 +++ b/apps/web/src/components/settings/EnvironmentPatchesList.tsx
-@@ -0,0 +1,270 @@
+@@ -0,0 +1,268 @@
 +import { connectionStatusTitle } from "@t3tools/client-runtime/connection";
 +import {
 +  type EnvironmentId,
 +  type ExecutionEnvironmentPatch,
 +  resolveEnvironmentMachineKind,
 +} from "@t3tools/contracts";
-+import { T, useGT, useMessages } from "gt-react";
++import { T, useGT, useMessages, plural, part } from "gt-react";
 +import { ChevronRightIcon } from "lucide-react";
 +import { createContext, type ReactNode, useContext, useState } from "react";
 +
@@ -749,7 +761,7 @@ index 0000000000000000000000000000000000000000..944147b071ea6a259d860e84307f8c2f
 +        className="inline-flex shrink-0 items-center gap-0.5 rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
 +      >
 +        {showCount && patchCount > 0 ? (
-+          gt("{count, plural, one {# patch} other {# patches}}", { count: patchCount })
++          gt`${plural({ count: patchCount }, { one: part`${{ count: patchCount }} patch`, other: part`${{ count: patchCount }} patches` })}`
 +        ) : (
 +          <T>Patches</T>
 +        )}
@@ -797,9 +809,7 @@ index 0000000000000000000000000000000000000000..944147b071ea6a259d860e84307f8c2f
 +  }
 +  return (
 +    <ol
-+      aria-label={gt("Patches installed on {environment}", {
-+        environment: environmentLabel,
-+      })}
++      aria-label={gt`Patches installed on ${{ environment: environmentLabel }}`}
 +      className="divide-y divide-border/40 py-1"
 +    >
 +      {patches.map((patch) => {
@@ -833,7 +843,7 @@ index 0000000000000000000000000000000000000000..944147b071ea6a259d860e84307f8c2f
 +                className="mt-1 inline-block rounded-xs text-2xs text-muted-foreground underline underline-offset-2 outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
 +                onClick={() => onTogglePatchDetail(patch.id)}
 +              >
-+                {expanded ? gt("Hide included features") : gt("What’s included")}
++                {expanded ? gt`Hide included features` : gt`What’s included`}
 +              </button>
 +            ) : null}
 +          </li>
@@ -902,25 +912,23 @@ index 0000000000000000000000000000000000000000..944147b071ea6a259d860e84307f8c2f
 +  );
 +}
 diff --git a/apps/web/src/components/settings/EnvironmentsMap.tsx b/apps/web/src/components/settings/EnvironmentsMap.tsx
-index ee914d6b09e9bc09ee2d8c5ab40af05c6fb6271d..83179ff80769667b50e0978fb4128cd604c7830e 100644
+index 6eac361c9f09e1416142a5ef5b0e6af115a916d5..beeadc568a65e4d342f4a0e91201fbde282442c2 100644
 --- a/apps/web/src/components/settings/EnvironmentsMap.tsx
 +++ b/apps/web/src/components/settings/EnvironmentsMap.tsx
-@@ -1179,6 +1179,14 @@ function environmentStatusText(
+@@ -1189,6 +1189,12 @@ function environmentStatusText(
    linkCount: number,
    gt: GT,
  ): string {
 +  const descriptor = environment?.serverConfig?.environment;
 +  if (node.enabled && node.phase !== "unsupported" && !refused && descriptor) {
 +    const patchCount = descriptor.patches?.length ?? 0;
-+    const patchesText = gt("{count, plural, =0 {0 patches} one {# patch} other {# patches}}", {
-+      count: patchCount,
-+    });
++    const patchesText = gt`${plural({ count: patchCount }, { one: part`${{ count: patchCount }} patch`, other: part`${{ count: patchCount }} patches` })}`;
 +    return `${descriptor.serverVersion} · ${patchesText}`;
 +  }
    if (node.phase !== "connected") return connectionStateText(node, environment, refused, gt);
    switch (node.outgoing) {
      case "loading":
-@@ -2161,11 +2169,13 @@ const FleetScene = memo(function FleetScene({
+@@ -2160,10 +2166,11 @@ const FleetScene = memo(function FleetScene({
            gt,
          );
          // The card's state is short; the name carries the reason and what it leaves unknown.
@@ -928,14 +936,12 @@ index ee914d6b09e9bc09ee2d8c5ab40af05c6fb6271d..83179ff80769667b50e0978fb4128cd6
          const spoken =
            node.phase === "connected"
              ? status
-             : gt("{status}. Links unknown", {
--                status: environment ? savedBackendStatus(environment, m).text : status,
-+                status:
-+                  status === connectionStatus ? connectionStatus : `${status}, ${connectionStatus}`,
-               });
+-            : gt`${{ status: environment ? savedBackendStatus(environment, m).text : status }}. Links unknown`;
++            : gt`${{ status: status === connectionStatus ? connectionStatus : `${status}, ${connectionStatus}` }}. Links unknown`;
          const dimmed = !node.enabled || node.phase === "unsupported";
          const handle = layout.handles.get(node.id);
-@@ -2216,7 +2226,9 @@ const FleetScene = memo(function FleetScene({
+         const over = linkDrag?.overId === node.id;
+@@ -2213,7 +2220,9 @@ const FleetScene = memo(function FleetScene({
                  <span
                    className={cn(
                      "block truncate text-2xs leading-4",
@@ -947,7 +953,7 @@ index ee914d6b09e9bc09ee2d8c5ab40af05c6fb6271d..83179ff80769667b50e0978fb4128cd6
                        : "text-muted-foreground",
                    )}
 diff --git a/apps/web/src/components/settings/EnvironmentsMapDetails.tsx b/apps/web/src/components/settings/EnvironmentsMapDetails.tsx
-index e01a10ca71407f54f95dbf3ff302bf5becdd0370..cc5076820f415d95cd18cb8ed73f6ed839ee8e31 100644
+index 49e2edfd4ca76e76839067509119c26be7193da9..6946391f30487693601d045581ecb6363683fd5e 100644
 --- a/apps/web/src/components/settings/EnvironmentsMapDetails.tsx
 +++ b/apps/web/src/components/settings/EnvironmentsMapDetails.tsx
 @@ -1,11 +1,6 @@
@@ -961,9 +967,9 @@ index e01a10ca71407f54f95dbf3ff302bf5becdd0370..cc5076820f415d95cd18cb8ed73f6ed8
 -} from "@t3tools/contracts";
 +import { AuthMcpClientAccess, type EnvironmentId } from "@t3tools/contracts";
  import * as DateTime from "effect/DateTime";
- import { T, useGT, useMessages } from "gt-react";
+ import { T, useGT, useMessages, plural, part, n } from "gt-react";
  import { ArrowRightIcon, ClockAlertIcon, PlusIcon, TriangleAlertIcon, XIcon } from "lucide-react";
-@@ -21,7 +16,7 @@ import { accessConfig } from "../auth/ConnectAgentSurface";
+@@ -23,7 +18,7 @@ import { accessConfig } from "../auth/ConnectAgentSurface";
  import { Button } from "../ui/button";
  import { Input } from "../ui/input";
  import { formatAccessTimestamp } from "./ConnectionsSettings.logic";
@@ -972,7 +978,7 @@ index e01a10ca71407f54f95dbf3ff302bf5becdd0370..cc5076820f415d95cd18cb8ed73f6ed8
  import {
    type FleetEnvironmentNode,
    type FleetFocus,
-@@ -650,7 +645,6 @@ function NodeDetails({
+@@ -694,7 +689,6 @@ function NodeDetails({
    readonly onSelect: (focus: FleetFocus) => void;
  }) {
    const gt = useGT();
@@ -980,7 +986,7 @@ index e01a10ca71407f54f95dbf3ff302bf5becdd0370..cc5076820f415d95cd18cb8ed73f6ed8
    const labelOf = (id: string) => graph.nodes.find((entry) => entry.id === id)?.label ?? "";
    if (node.kind === "client") {
      const hosts = graph.nodes.filter((entry) => entry.kind === "environment");
-@@ -734,23 +728,7 @@ function NodeDetails({
+@@ -785,23 +779,7 @@ function NodeDetails({
    const loaded = node.outgoing === "loaded";
    return (
      <>
@@ -1006,10 +1012,10 @@ index e01a10ca71407f54f95dbf3ff302bf5becdd0370..cc5076820f415d95cd18cb8ed73f6ed8
          {environment && saved !== null ? <Reconnect environment={environment} /> : null}
          {note ? <p className="max-w-2xl text-muted-foreground">{note}</p> : null}
 diff --git a/apps/web/src/components/settings/SavedEnvironmentRows.tsx b/apps/web/src/components/settings/SavedEnvironmentRows.tsx
-index bb429e0627872d7d20503f0ea9bd0375d2ff0d39..75695e18b8bc9103420078f75b2905e74afbc492 100644
+index 2256238313885b0382db674cfbc232f2dc09b0ff..1f547bca47116f7723b0201c23bf916d03154e4c 100644
 --- a/apps/web/src/components/settings/SavedEnvironmentRows.tsx
 +++ b/apps/web/src/components/settings/SavedEnvironmentRows.tsx
-@@ -31,6 +31,12 @@ import { cn } from "../../lib/utils";
+@@ -36,6 +36,12 @@ import { cn } from "../../lib/utils";
  import { SettingsRow } from "./settingsLayout";
  import { useSearchableSetting } from "./settingsSearch";
  import { EnvironmentIconMenu } from "./EnvironmentIconPicker";
@@ -1020,18 +1026,18 @@ index bb429e0627872d7d20503f0ea9bd0375d2ff0d39..75695e18b8bc9103420078f75b2905e7
 +  useEnvironmentDisclosure,
 +} from "./EnvironmentPatchesList";
  import { EnvironmentRoutesList } from "./EnvironmentRoutesList";
+ import { RenameEnvironmentDialog } from "./RenameEnvironmentDialog";
  import {
-   ConnectionDiagnosisPanel,
-@@ -139,6 +145,8 @@ export function SavedBackendListRow({
-   const [permissionsOpen, setPermissionsOpen] = useState(false);
+@@ -176,6 +182,8 @@ export function SavedBackendListRow({
    const [diagnosisOpen, setDiagnosisOpen] = useState(false);
+   const [renameOpen, setRenameOpen] = useState(false);
    const environmentId = environment.environmentId;
 +  const { patchesOpen, setPatchesOpen, expandedPatchIds, togglePatchDetail } =
 +    useEnvironmentDisclosure(environmentId);
    const unsupported = environment.connection.phase === "unsupported";
    const blocked = unsupported && !hasSavedBearerRoute(environment.entry);
    const enabled = environment.entry.enabled && !unsupported;
-@@ -194,7 +202,6 @@ export function SavedBackendListRow({
+@@ -207,7 +215,6 @@ export function SavedBackendListRow({
    const resumingServerUpdate =
      serverUpdateState.status === "running" && serverUpdateState.stage === "resuming";
    const status = savedBackendStatus(environment, messages);
@@ -1039,7 +1045,7 @@ index bb429e0627872d7d20503f0ea9bd0375d2ff0d39..75695e18b8bc9103420078f75b2905e7
    // Discovery empties its map on every refresh, so hold the last descriptor
    // seen or the glyph would blink back to the generic one each time.
    const relayDiscovery = useRelayEnvironmentDiscovery();
-@@ -205,6 +212,10 @@ export function SavedBackendListRow({
+@@ -218,6 +225,10 @@ export function SavedBackendListRow({
    if (discoveredDescriptor !== undefined && discoveredDescriptor !== lastDescriptor) {
      setLastDescriptor(discoveredDescriptor);
    }
@@ -1050,18 +1056,18 @@ index bb429e0627872d7d20503f0ea9bd0375d2ff0d39..75695e18b8bc9103420078f75b2905e7
    const discoveredRelayHttpBaseUrl =
      relayDiscovery.environments.get(environmentId)?.environment.endpoint.httpBaseUrl;
    const [lastRelayHttpBaseUrl, setLastRelayHttpBaseUrl] = useState(discoveredRelayHttpBaseUrl);
-@@ -237,7 +248,6 @@ export function SavedBackendListRow({
+@@ -250,7 +261,6 @@ export function SavedBackendListRow({
      environmentTransportLabel(environment, connectedTarget, messages),
      // The headline below names the failure in full.
-     diagnosis ? null : resumingServerUpdate ? gt("Restarting") : status.text,
+     diagnosis ? null : resumingServerUpdate ? gt`Restarting` : status.text,
 -    enabled && versionMismatch ? serverVersion : null,
    ]
      .filter((value): value is string => value !== null)
      .join(" · ");
-@@ -261,7 +271,9 @@ export function SavedBackendListRow({
-           serverVersion: versionMismatch.serverVersion,
-           clientVersion: versionMismatch.clientVersion,
-         })}`
+@@ -271,7 +281,9 @@ export function SavedBackendListRow({
+   }${
+     versionMismatch
+       ? `\n${gt`Update available: ${{ serverVersion: versionMismatch.serverVersion }} → ${{ clientVersion: versionMismatch.clientVersion }}`}`
 -      : ""
 +      : enabled && serverVersion
 +        ? `\n${serverVersion}`
@@ -1069,7 +1075,7 @@ index bb429e0627872d7d20503f0ea9bd0375d2ff0d39..75695e18b8bc9103420078f75b2905e7
    }`;
  
    return (
-@@ -270,7 +282,7 @@ export function SavedBackendListRow({
+@@ -280,7 +292,7 @@ export function SavedBackendListRow({
        label={environment.label}
        dimmed={!enabled}
        subtitle={
@@ -1078,7 +1084,7 @@ index bb429e0627872d7d20503f0ea9bd0375d2ff0d39..75695e18b8bc9103420078f75b2905e7
            <Tooltip>
              {/* The status can change while the tooltip is open, and base-ui only
                  re-measures the popup when the trigger's payload changes. */}
-@@ -295,6 +307,14 @@ export function SavedBackendListRow({
+@@ -305,6 +317,14 @@ export function SavedBackendListRow({
                {statusTooltip}
              </TooltipPopup>
            </Tooltip>
@@ -1093,7 +1099,7 @@ index bb429e0627872d7d20503f0ea9bd0375d2ff0d39..75695e18b8bc9103420078f75b2905e7
            <span aria-hidden className="shrink-0">
              ·
            </span>
-@@ -336,6 +356,13 @@ export function SavedBackendListRow({
+@@ -350,6 +370,13 @@ export function SavedBackendListRow({
                )}
              />
            </button>
@@ -1107,7 +1113,7 @@ index bb429e0627872d7d20503f0ea9bd0375d2ff0d39..75695e18b8bc9103420078f75b2905e7
          </span>
        }
        below={
-@@ -384,6 +411,18 @@ export function SavedBackendListRow({
+@@ -398,6 +425,18 @@ export function SavedBackendListRow({
                />
              </div>
            )}
@@ -1215,195 +1221,303 @@ index 0000000000000000000000000000000000000000..016fc2a982827c7286be247f5d8cc885
 +  };
 +}
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index ebebb8d288b1f801ca9db4addc7720f739052541..71717b635388bb71e51e72ca37923706dfd862ae 100644
+index 5f17ee384c96678f8a4be81731ea10c3229139af..7f8d431c5a444a2f48331048d16b6cd4601919c7 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
-@@ -9049,6 +9049,14 @@
-   "d1781a918f8a11cf": "Agenten auf diesem Computer ausführen. Ausschalten, um T3 Code nur mit Remote-Umgebungen zu nutzen.",
-   "e1391d08740f38f0": "Ausgeschaltet. Agenten laufen nur in Remote-Umgebungen.",
-   "1bb6eb8f0604ec00": "Lokale Umgebung",
-+  "4b55033768dcc78c": "{count, plural, one {# Patch} other {# Patches}}",
-+  "67bee5774f99fe1b": "Auf {environment} installierte Patches",
-+  "f4fb18612dfa950f": "Enthaltene Funktionen ausblenden",
-+  "c63fa12a48f6c88d": "Enthaltene Funktionen",
+@@ -23105,5 +23105,21 @@
+   "b04d07a7e53f477b": "Das OpenRouter-Modell, das dein Diktat transkribiert.",
+   "e7099a2abf7a2773": "tts text to speech sprachausgabe vorlesen sprechen stimme wiedergabe Grok OpenRouter ElevenLabs",
+   "9cbfb8fc9be6b579": ["Pull Requests ", ["references"], " werden beobachtet"],
+-  "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung."
++  "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung.",
++  "b82f8cf51fc50536": [
++    [
++      "count",
++      "plural",
++      {
++        "one": [["count"], " Patch"],
++        "other": [["count"], " Patches"]
++      }
++    ]
++  ],
++  "6ad162f3fbe81be1": ["Auf ", ["environment"], " installierte Patches"],
++  "a72cc8249e887343": "Enthaltene Funktionen ausblenden",
++  "af6aa721e619d73d": "Was enthalten ist",
 +  "f182ef95c65c9728": "Patches",
 +  "fac2e5e394fb402e": "Verbinden, um installierte Patches anzuzeigen.",
-+  "f28c98ca4ced83d2": "Auf dieser Umgebung sind keine Patches installiert.",
-+  "77e857278bc40a87": "{count, plural, =0 {0 Patches} one {# Patch} other {# Patches}}",
-   "06873604593555f2": "Lokale Umgebung ausschalten?",
-   "4ced358c0a88e181": "Lokale Umgebung einschalten?",
-   "2bb64ad2007e3c6a": "T3 Code startet neu, ohne einen Server auf diesem Computer auszuführen. Hier laufende Agenten und Terminals werden beendet, und andere Geräte können sich nicht mehr mit diesem Computer verbinden. Deine Projekte, dein Verlauf und deine Remote-Umgebungen sind nicht betroffen.",
++  "f28c98ca4ced83d2": "Auf dieser Umgebung sind keine Patches installiert."
+ }
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index f07c9c1f0d6da89c18783f24078c82d9251f67a2..13ad1e91106e661ee8921f5d18021fd24c9653a2 100644
+index 69445015e08baa2a70249c64e70ae6e0b619a5f2..9bdc83206ddfb24c2e867abf3225ee7e37489772 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
-@@ -9057,6 +9057,14 @@
-   "d1781a918f8a11cf": "Run agents on this computer. Turn off to use T3 Code only with remote environments.",
-   "e1391d08740f38f0": "Turned off. Agents only run in remote environments.",
-   "1bb6eb8f0604ec00": "Local environment",
-+  "4b55033768dcc78c": "{count, plural, one {# patch} other {# patches}}",
-+  "67bee5774f99fe1b": "Patches installed on {environment}",
-+  "f4fb18612dfa950f": "Hide included features",
-+  "c63fa12a48f6c88d": "What’s included",
+@@ -22744,5 +22744,21 @@
+   "b04d07a7e53f477b": "The OpenRouter model that transcribes your dictation.",
+   "e7099a2abf7a2773": "tts text to speech speak read aloud Grok OpenRouter ElevenLabs voice playback",
+   "9cbfb8fc9be6b579": ["Watching pull requests ", ["references"]],
+-  "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment."
++  "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment.",
++  "b82f8cf51fc50536": [
++    [
++      "count",
++      "plural",
++      {
++        "one": [["count"], " patch"],
++        "other": [["count"], " patches"]
++      }
++    ]
++  ],
++  "6ad162f3fbe81be1": ["Patches installed on ", ["environment"]],
++  "a72cc8249e887343": "Hide included features",
++  "af6aa721e619d73d": "What’s included",
 +  "f182ef95c65c9728": "Patches",
 +  "fac2e5e394fb402e": "Connect to view installed patches.",
-+  "f28c98ca4ced83d2": "No patches installed on this environment.",
-+  "77e857278bc40a87": "{count, plural, =0 {0 patches} one {# patch} other {# patches}}",
-   "06873604593555f2": "Turn off local environment?",
-   "4ced358c0a88e181": "Turn on local environment?",
-   "2bb64ad2007e3c6a": "T3 Code will restart without running a server on this computer. Any agents and terminals running here will stop, and other devices will no longer be able to connect to this computer. Your projects, history, and remote environments are unaffected.",
++  "f28c98ca4ced83d2": "No patches installed on this environment."
+ }
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index 51ad556830c87183b8295e6b880869ba6069912f..191e9c15a3b265a89a659f8e79352369a6c41cce 100644
+index 337690bb04e6e22b2211ce99f2ce7d53e19ed9b0..40923763ac47d82476405820bc6916eea4130263 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
-@@ -9047,6 +9047,14 @@
-   "d1781a918f8a11cf": "Ejecuta agentes en este equipo. Desactívalo para usar T3 Code solo con entornos remotos.",
-   "e1391d08740f38f0": "Desactivado. Los agentes solo se ejecutan en entornos remotos.",
-   "1bb6eb8f0604ec00": "Entorno local",
-+  "4b55033768dcc78c": "{count, plural, one {# parche} other {# parches}}",
-+  "67bee5774f99fe1b": "Parches instalados en {environment}",
-+  "f4fb18612dfa950f": "Ocultar funciones incluidas",
-+  "c63fa12a48f6c88d": "Qué incluye",
+@@ -23030,5 +23030,21 @@
+   "b04d07a7e53f477b": "El modelo de OpenRouter que transcribe tu dictado.",
+   "e7099a2abf7a2773": "tts texto a voz hablar leer en voz alta voz reproducción Grok OpenRouter ElevenLabs",
+   "9cbfb8fc9be6b579": ["Siguiendo las solicitudes de incorporación ", ["references"]],
+-  "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno."
++  "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno.",
++  "b82f8cf51fc50536": [
++    [
++      "count",
++      "plural",
++      {
++        "one": [["count"], " parche"],
++        "other": [["count"], " parches"]
++      }
++    ]
++  ],
++  "6ad162f3fbe81be1": ["Parches instalados en ", ["environment"]],
++  "a72cc8249e887343": "Ocultar funciones incluidas",
++  "af6aa721e619d73d": "Qué incluye",
 +  "f182ef95c65c9728": "Parches",
 +  "fac2e5e394fb402e": "Conéctate para ver los parches instalados.",
-+  "f28c98ca4ced83d2": "No hay parches instalados en este entorno.",
-+  "77e857278bc40a87": "{count, plural, =0 {0 parches} one {# parche} other {# parches}}",
-   "06873604593555f2": "¿Desactivar el entorno local?",
-   "4ced358c0a88e181": "¿Activar el entorno local?",
-   "2bb64ad2007e3c6a": "T3 Code se reiniciará sin ejecutar un servidor en este equipo. Se detendrán los agentes y terminales que se ejecuten aquí, y otros dispositivos ya no podrán conectarse a este equipo. Tus proyectos, el historial y los entornos remotos no se ven afectados.",
++  "f28c98ca4ced83d2": "No hay parches instalados en este entorno."
+ }
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index 7cb78bf164b121d4df7193840a118430fb73bddd..f080390c5e16f5937d7d5aae00107f93499b35ea 100644
+index d70b0afd13d1a29b667310e5f5eb2be33a37abde..5572a306cac7560897fa5cd064bc66ca894af916 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
-@@ -9049,6 +9049,14 @@
-   "d1781a918f8a11cf": "Exécute des agents sur cet ordinateur. Désactivez l’option pour utiliser T3 Code uniquement avec des environnements distants.",
-   "e1391d08740f38f0": "Désactivé. Les agents ne s’exécutent que dans des environnements distants.",
-   "1bb6eb8f0604ec00": "Environnement local",
-+  "4b55033768dcc78c": "{count, plural, one {# correctif} other {# correctifs}}",
-+  "67bee5774f99fe1b": "Correctifs installés sur {environment}",
-+  "f4fb18612dfa950f": "Masquer les fonctionnalités incluses",
-+  "c63fa12a48f6c88d": "Contenu inclus",
+@@ -23141,5 +23141,21 @@
+   "b04d07a7e53f477b": "Le modèle OpenRouter qui transcrit votre dictée.",
+   "e7099a2abf7a2773": "tts synthèse vocale parler lecture à voix haute voix lecture Grok OpenRouter ElevenLabs",
+   "9cbfb8fc9be6b579": ["Suivi des demandes de fusion ", ["references"]],
+-  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement."
++  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement.",
++  "b82f8cf51fc50536": [
++    [
++      "count",
++      "plural",
++      {
++        "one": [["count"], " correctif"],
++        "other": [["count"], " correctifs"]
++      }
++    ]
++  ],
++  "6ad162f3fbe81be1": ["Correctifs installés sur ", ["environment"]],
++  "a72cc8249e887343": "Masquer les fonctionnalités incluses",
++  "af6aa721e619d73d": "Contenu",
 +  "f182ef95c65c9728": "Correctifs",
 +  "fac2e5e394fb402e": "Connectez-vous pour voir les correctifs installés.",
-+  "f28c98ca4ced83d2": "Aucun correctif installé sur cet environnement.",
-+  "77e857278bc40a87": "{count, plural, =0 {0 correctif} one {# correctif} other {# correctifs}}",
-   "06873604593555f2": "Désactiver l’environnement local ?",
-   "4ced358c0a88e181": "Activer l’environnement local ?",
-   "2bb64ad2007e3c6a": "T3 Code va redémarrer sans exécuter de serveur sur cet ordinateur. Les agents et terminaux en cours ici s’arrêteront, et les autres appareils ne pourront plus se connecter à cet ordinateur. Vos projets, votre historique et vos environnements distants ne sont pas affectés.",
++  "f28c98ca4ced83d2": "Aucun correctif installé sur cet environnement."
+ }
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index ba87bfdead1ad49bdd110f97af7cdd4fc039c4e4..b75c1eb63861ee052211b5ccfbe11ba9706489c1 100644
+index 4330c9d286c2ce325d76cd8a869f44abdc5806b4..9cb103afcf117ae48d055f5ab9a3c8b5490f5ff4 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
-@@ -9004,6 +9004,14 @@
-   "d1781a918f8a11cf": "このコンピューターでエージェントを実行します。オフにすると、T3 Code はリモート環境でのみ使用します。",
-   "e1391d08740f38f0": "オフになっています。エージェントはリモート環境でのみ実行されます。",
-   "1bb6eb8f0604ec00": "ローカル環境",
-+  "4b55033768dcc78c": "{count, plural, other {# 個のパッチ}}",
-+  "67bee5774f99fe1b": "{environment} にインストールされたパッチ",
-+  "f4fb18612dfa950f": "含まれる機能を隠す",
-+  "c63fa12a48f6c88d": "含まれる機能",
+@@ -22020,5 +22020,20 @@
+   "b04d07a7e53f477b": "音声入力を文字起こしする OpenRouter のモデル。",
+   "e7099a2abf7a2773": "tts 音声合成 読み上げ 音声 再生 Grok OpenRouter ElevenLabs",
+   "9cbfb8fc9be6b579": ["プルリクエスト ", ["references"], " を監視中"],
+-  "8aa9ad39cfb09049": "リレーがこの環境からのエージェントアクティビティの更新を制限しています。"
++  "8aa9ad39cfb09049": "リレーがこの環境からのエージェントアクティビティの更新を制限しています。",
++  "b82f8cf51fc50536": [
++    [
++      "count",
++      "plural",
++      {
++        "other": [["count"], " 個のパッチ"]
++      }
++    ]
++  ],
++  "6ad162f3fbe81be1": [["environment"], " にインストールされたパッチ"],
++  "a72cc8249e887343": "含まれる機能を非表示",
++  "af6aa721e619d73d": "含まれる内容",
 +  "f182ef95c65c9728": "パッチ",
 +  "fac2e5e394fb402e": "接続してインストール済みのパッチを表示します。",
-+  "f28c98ca4ced83d2": "この環境にはパッチがインストールされていません。",
-+  "77e857278bc40a87": "{count, plural, =0 {0 個のパッチ} other {# 個のパッチ}}",
-   "06873604593555f2": "ローカル環境をオフにしますか？",
-   "4ced358c0a88e181": "ローカル環境をオンにしますか？",
-   "2bb64ad2007e3c6a": "T3 Code はこのコンピューターでサーバーを実行せずに再起動します。ここで実行中のエージェントとターミナルは停止し、他のデバイスはこのコンピューターに接続できなくなります。プロジェクト、履歴、リモート環境には影響しません。",
++  "f28c98ca4ced83d2": "この環境にはパッチがインストールされていません。"
+ }
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index 99a605a50ae9239d8fec8435d6154b0521a681cb..3f31195356f8cb095d5c67152f8bb9beb5349e54 100644
+index 8eb7408c0aebf6b9a64bc0e4fc6c3dee4b9ad7af..97b814ef42384f6ca46588c98ab111cbcd7b3c15 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
-@@ -9007,6 +9007,14 @@
-   "d1781a918f8a11cf": "이 컴퓨터에서 에이전트를 실행합니다. 끄면 원격 환경에서만 T3 Code를 사용합니다.",
-   "e1391d08740f38f0": "꺼져 있습니다. 에이전트는 원격 환경에서만 실행됩니다.",
-   "1bb6eb8f0604ec00": "로컬 환경",
-+  "4b55033768dcc78c": "{count, plural, other {패치 #개}}",
-+  "67bee5774f99fe1b": "{environment}에 설치된 패치",
-+  "f4fb18612dfa950f": "포함된 기능 숨기기",
-+  "c63fa12a48f6c88d": "포함된 기능",
+@@ -21853,5 +21853,20 @@
+   "b04d07a7e53f477b": "받아쓰기를 전사하는 OpenRouter 모델입니다.",
+   "e7099a2abf7a2773": "tts 텍스트 음성 변환 소리 내어 읽기 음성 재생 Grok OpenRouter ElevenLabs",
+   "9cbfb8fc9be6b579": ["풀 리퀘스트 ", ["references"], " 감시 중"],
+-  "8aa9ad39cfb09049": "릴레이가 이 환경의 에이전트 활동 업데이트를 제한하고 있습니다."
++  "8aa9ad39cfb09049": "릴레이가 이 환경의 에이전트 활동 업데이트를 제한하고 있습니다.",
++  "b82f8cf51fc50536": [
++    [
++      "count",
++      "plural",
++      {
++        "other": [["count"], "개 패치"]
++      }
++    ]
++  ],
++  "6ad162f3fbe81be1": [["environment"], "에 설치된 패치"],
++  "a72cc8249e887343": "포함된 기능 숨기기",
++  "af6aa721e619d73d": "포함된 내용",
 +  "f182ef95c65c9728": "패치",
 +  "fac2e5e394fb402e": "설치된 패치를 보려면 연결하세요.",
-+  "f28c98ca4ced83d2": "이 환경에 설치된 패치가 없습니다.",
-+  "77e857278bc40a87": "{count, plural, =0 {패치 0개} other {패치 #개}}",
-   "06873604593555f2": "로컬 환경을 끌까요?",
-   "4ced358c0a88e181": "로컬 환경을 켤까요?",
-   "2bb64ad2007e3c6a": "T3 Code가 이 컴퓨터에서 서버를 실행하지 않은 상태로 다시 시작됩니다. 여기서 실행 중인 에이전트와 터미널은 중지되고, 다른 기기는 더 이상 이 컴퓨터에 연결할 수 없습니다. 프로젝트, 기록, 원격 환경에는 영향이 없습니다.",
++  "f28c98ca4ced83d2": "이 환경에 설치된 패치가 없습니다."
+ }
+diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
+index 09f52dca2735f3591a31be289409713b5049fe54..6f256865fb8f7b8272b35a02bf01e8b2b7cbbde7 100644
+--- a/apps/web/src/i18n/translations/pl.json
++++ b/apps/web/src/i18n/translations/pl.json
+@@ -24671,5 +24671,23 @@
+   "b04d07a7e53f477b": "Model OpenRouter, który transkrybuje Twoje dyktowanie.",
+   "e7099a2abf7a2773": "tts text to speech synteza mowy czytanie na głos czytaj mów głos odtwarzanie Grok OpenRouter ElevenLabs",
+   "9cbfb8fc9be6b579": ["Obserwowanie pull requestów ", ["references"]],
+-  "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska."
++  "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska.",
++  "b82f8cf51fc50536": [
++    [
++      "count",
++      "plural",
++      {
++        "one": [["count"], " poprawka"],
++        "few": [["count"], " poprawki"],
++        "many": [["count"], " poprawek"],
++        "other": [["count"], " poprawki"]
++      }
++    ]
++  ],
++  "6ad162f3fbe81be1": ["Poprawki zainstalowane w ", ["environment"]],
++  "a72cc8249e887343": "Ukryj zawarte funkcje",
++  "af6aa721e619d73d": "Co zawiera",
++  "f182ef95c65c9728": "Poprawki",
++  "fac2e5e394fb402e": "Połącz się, aby zobaczyć zainstalowane poprawki.",
++  "f28c98ca4ced83d2": "W tym środowisku nie zainstalowano żadnych poprawek."
+ }
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index 4b25fae6328b0e0caf88ebd89f877df58eab288b..3d43b615c9e07dcf7ef6d38642841fcb46cd23b4 100644
+index 653c83ab7a610584d75aeff271268799d6a576f1..ab636f9139da4d696aba95f21319648e6fa1d284 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
-@@ -9048,6 +9048,14 @@
-   "d1781a918f8a11cf": "Executa agentes neste computador. Desative para usar o T3 Code só com ambientes remotos.",
-   "e1391d08740f38f0": "Desativado. Os agentes só rodam em ambientes remotos.",
-   "1bb6eb8f0604ec00": "Ambiente local",
-+  "4b55033768dcc78c": "{count, plural, one {# patch} other {# patches}}",
-+  "67bee5774f99fe1b": "Patches instalados em {environment}",
-+  "f4fb18612dfa950f": "Ocultar recursos incluídos",
-+  "c63fa12a48f6c88d": "O que está incluído",
+@@ -23046,5 +23046,21 @@
+   "b04d07a7e53f477b": "O modelo do OpenRouter que transcreve seu ditado.",
+   "e7099a2abf7a2773": "tts texto para fala ler em voz alta voz reprodução Grok OpenRouter ElevenLabs",
+   "9cbfb8fc9be6b579": ["Monitorando os pull requests ", ["references"]],
+-  "8aa9ad39cfb09049": "O relay está limitando as atualizações de atividade do agente deste ambiente."
++  "8aa9ad39cfb09049": "O relay está limitando as atualizações de atividade do agente deste ambiente.",
++  "b82f8cf51fc50536": [
++    [
++      "count",
++      "plural",
++      {
++        "one": [["count"], " patch"],
++        "other": [["count"], " patches"]
++      }
++    ]
++  ],
++  "6ad162f3fbe81be1": ["Patches instalados em ", ["environment"]],
++  "a72cc8249e887343": "Ocultar recursos incluídos",
++  "af6aa721e619d73d": "O que está incluído",
 +  "f182ef95c65c9728": "Patches",
 +  "fac2e5e394fb402e": "Conecte-se para ver os patches instalados.",
-+  "f28c98ca4ced83d2": "Nenhum patch instalado neste ambiente.",
-+  "77e857278bc40a87": "{count, plural, =0 {0 patches} one {# patch} other {# patches}}",
-   "06873604593555f2": "Desativar o ambiente local?",
-   "4ced358c0a88e181": "Ativar o ambiente local?",
-   "2bb64ad2007e3c6a": "O T3 Code vai reiniciar sem executar um servidor neste computador. Agentes e terminais em execução aqui vão parar, e outros dispositivos não poderão mais se conectar a este computador. Seus projetos, histórico e ambientes remotos não são afetados.",
++  "f28c98ca4ced83d2": "Nenhum patch instalado neste ambiente."
+ }
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index 20cdd8617f61ba05b169155ca204d84fce36b5c6..5737e00024c951b479c31035f223e8e36a7a669d 100644
+index ecf9b7255cec7eefe6aaed96bbf933c096762abb..8993d7656ad9e8c7135c2a813af3f4cf04980dce 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
-@@ -9049,6 +9049,14 @@
-   "d1781a918f8a11cf": "Запускать агентов на этом компьютере. Выключите, чтобы использовать T3 Code только с удалёнными окружениями.",
-   "e1391d08740f38f0": "Выключено. Агенты работают только в удалённых окружениях.",
-   "1bb6eb8f0604ec00": "Локальное окружение",
-+  "4b55033768dcc78c": "{count, plural, one {# патч} few {# патча} many {# патчей} other {# патчей}}",
-+  "67bee5774f99fe1b": "Патчи, установленные на {environment}",
-+  "f4fb18612dfa950f": "Скрыть включённые функции",
-+  "c63fa12a48f6c88d": "Что включено",
+@@ -24509,5 +24509,23 @@
+   "b04d07a7e53f477b": "Модель OpenRouter, которая расшифровывает ваш диктант.",
+   "e7099a2abf7a2773": "tts синтез речи озвучка чтение вслух голос воспроизведение Grok OpenRouter ElevenLabs",
+   "9cbfb8fc9be6b579": ["Отслеживание пул-реквестов ", ["references"]],
+-  "8aa9ad39cfb09049": "Relay ограничивает обновления активности агента из этой среды."
++  "8aa9ad39cfb09049": "Relay ограничивает обновления активности агента из этой среды.",
++  "b82f8cf51fc50536": [
++    [
++      "count",
++      "plural",
++      {
++        "one": [["count"], " патч"],
++        "few": [["count"], " патча"],
++        "many": [["count"], " патчей"],
++        "other": [["count"], " патча"]
++      }
++    ]
++  ],
++  "6ad162f3fbe81be1": ["Патчи, установленные в ", ["environment"]],
++  "a72cc8249e887343": "Скрыть включённые функции",
++  "af6aa721e619d73d": "Что включено",
 +  "f182ef95c65c9728": "Патчи",
 +  "fac2e5e394fb402e": "Подключитесь, чтобы увидеть установленные патчи.",
-+  "f28c98ca4ced83d2": "В этом окружении нет установленных патчей.",
-+  "77e857278bc40a87": "{count, plural, =0 {0 патчей} one {# патч} few {# патча} many {# патчей} other {# патчей}}",
-   "06873604593555f2": "Выключить локальное окружение?",
-   "4ced358c0a88e181": "Включить локальное окружение?",
-   "2bb64ad2007e3c6a": "T3 Code перезапустится без сервера на этом компьютере. Все агенты и терминалы, запущенные здесь, остановятся, а другие устройства больше не смогут подключаться к этому компьютеру. Ваши проекты, история и удалённые окружения не затрагиваются.",
++  "f28c98ca4ced83d2": "В этом окружении нет установленных патчей."
+ }
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index dec8130de522acd420e5084593075c519002eec3..75a0b4d43e1e15c4ed5c6cdea0e8dd2b84e19d31 100644
+index 1be5b5f262453a86835ef0ed301a57819c42f675..84662e15cb30076cde0215992d1429cafaaaeeed 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
-@@ -9055,6 +9055,14 @@
-   "d1781a918f8a11cf": "Kör agenter på den här datorn. Stäng av för att bara använda T3 Code med fjärrmiljöer.",
-   "e1391d08740f38f0": "Avstängd. Agenter körs bara i fjärrmiljöer.",
-   "1bb6eb8f0604ec00": "Lokal miljö",
-+  "4b55033768dcc78c": "{count, plural, one {# patch} other {# patchar}}",
-+  "67bee5774f99fe1b": "Patchar installerade på {environment}",
-+  "f4fb18612dfa950f": "Dölj inkluderade funktioner",
-+  "c63fa12a48f6c88d": "Det här ingår",
+@@ -22879,5 +22879,21 @@
+   "b04d07a7e53f477b": "OpenRouter-modellen som transkriberar din diktering.",
+   "e7099a2abf7a2773": "tts text till tal uppläsning läs upp röst uppspelning Grok OpenRouter ElevenLabs",
+   "9cbfb8fc9be6b579": ["Bevakar pull requests ", ["references"]],
+-  "8aa9ad39cfb09049": "Reläet begränsar uppdateringar av agentaktivitet från den här miljön."
++  "8aa9ad39cfb09049": "Reläet begränsar uppdateringar av agentaktivitet från den här miljön.",
++  "b82f8cf51fc50536": [
++    [
++      "count",
++      "plural",
++      {
++        "one": [["count"], " patch"],
++        "other": [["count"], " patchar"]
++      }
++    ]
++  ],
++  "6ad162f3fbe81be1": ["Patchar installerade på ", ["environment"]],
++  "a72cc8249e887343": "Dölj inkluderade funktioner",
++  "af6aa721e619d73d": "Vad som ingår",
 +  "f182ef95c65c9728": "Patchar",
 +  "fac2e5e394fb402e": "Anslut för att visa installerade patchar.",
-+  "f28c98ca4ced83d2": "Inga patchar är installerade i den här miljön.",
-+  "77e857278bc40a87": "{count, plural, =0 {0 patchar} one {# patch} other {# patchar}}",
-   "06873604593555f2": "Stänga av den lokala miljön?",
-   "4ced358c0a88e181": "Aktivera den lokala miljön?",
-   "2bb64ad2007e3c6a": "T3 Code startar om utan att köra en server på den här datorn. Agenter och terminaler som körs här stoppas, och andra enheter kan inte längre ansluta till den här datorn. Dina projekt, din historik och dina fjärrmiljöer påverkas inte.",
++  "f28c98ca4ced83d2": "Inga patchar är installerade i den här miljön."
+ }
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index bb54babd6289397d32f2f9ded9805013049a8423..2f6fd725ebd4b249e764d8c6fc8e6f8d05a50a37 100644
+index 383c316f29c3b988c390f163f8ce661e527f6ca5..ffb8a2aa0af7d8bfad1481ecdc7752cef0258585 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
-@@ -9064,6 +9064,14 @@
-   "d1781a918f8a11cf": "在本机上运行智能体。关闭后，T3 Code 将仅使用远程环境。",
-   "e1391d08740f38f0": "已关闭。智能体仅在远程环境中运行。",
-   "1bb6eb8f0604ec00": "本地环境",
-+  "4b55033768dcc78c": "{count, plural, other {# 个补丁}}",
-+  "67bee5774f99fe1b": "已安装在 {environment} 上的补丁",
-+  "f4fb18612dfa950f": "隐藏包含的功能",
-+  "c63fa12a48f6c88d": "包含内容",
+@@ -21472,5 +21472,20 @@
+   "b04d07a7e53f477b": "用于转写你的听写内容的 OpenRouter 模型。",
+   "e7099a2abf7a2773": "tts 文字转语音 朗读 语音 播放 Grok OpenRouter ElevenLabs",
+   "9cbfb8fc9be6b579": ["正在监视拉取请求 ", ["references"]],
+-  "8aa9ad39cfb09049": "中继正在限制来自此环境的智能体活动更新。"
++  "8aa9ad39cfb09049": "中继正在限制来自此环境的智能体活动更新。",
++  "b82f8cf51fc50536": [
++    [
++      "count",
++      "plural",
++      {
++        "other": [["count"], " 个补丁"]
++      }
++    ]
++  ],
++  "6ad162f3fbe81be1": [["environment"], " 上安装的补丁"],
++  "a72cc8249e887343": "隐藏包含的功能",
++  "af6aa721e619d73d": "包含内容",
 +  "f182ef95c65c9728": "补丁",
 +  "fac2e5e394fb402e": "连接后可查看已安装的补丁。",
-+  "f28c98ca4ced83d2": "此环境未安装任何补丁。",
-+  "77e857278bc40a87": "{count, plural, =0 {0 个补丁} other {# 个补丁}}",
-   "06873604593555f2": "关闭本地环境？",
-   "4ced358c0a88e181": "开启本地环境？",
-   "2bb64ad2007e3c6a": "T3 Code 将重启，不再在本机上运行服务器。本机上运行的智能体和终端将停止，其他设备也将无法连接本机。你的项目、历史记录和远程环境不受影响。",
++  "f28c98ca4ced83d2": "此环境未安装任何补丁。"
+ }
 diff --git a/packages/contracts/src/environment.test.ts b/packages/contracts/src/environment.test.ts
 index 1646684f1da021363c2c97d3c4bd98a4881af75d..2d23ee88343276f03f3f8bbf508f3deb900d61c9 100644
 --- a/packages/contracts/src/environment.test.ts
@@ -1437,10 +1551,10 @@ index 1646684f1da021363c2c97d3c4bd98a4881af75d..2d23ee88343276f03f3f8bbf508f3deb
 +  });
  });
 diff --git a/packages/contracts/src/environment.ts b/packages/contracts/src/environment.ts
-index b07eeb04f5bb7ccbc2231a08bfe69bd6c7da80d4..beaf66c555d35e1d857ab51c1d8eebe4c6fb8ced 100644
+index 4a1b269307684d212f48959c148f60fff232b633..a492da678f6765ea85e318fc1753efa2f26d1798 100644
 --- a/packages/contracts/src/environment.ts
 +++ b/packages/contracts/src/environment.ts
-@@ -231,6 +231,15 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
+@@ -247,6 +247,15 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
  });
  export type ExecutionEnvironmentCapabilities = typeof ExecutionEnvironmentCapabilities.Type;
  
@@ -1456,10 +1570,10 @@ index b07eeb04f5bb7ccbc2231a08bfe69bd6c7da80d4..beaf66c555d35e1d857ab51c1d8eebe4
  export const ExecutionEnvironmentDescriptor = Schema.Struct({
    environmentId: EnvironmentId,
    label: TrimmedNonEmptyString,
-@@ -239,6 +248,8 @@ export const ExecutionEnvironmentDescriptor = Schema.Struct({
-   orchestrationProtocolVersion: Schema.optionalKey(Schema.Int),
-   /** Highest migration this server's database holds; absent on older servers. */
-   databaseMigration: Schema.optionalKey(Schema.Int),
+@@ -261,6 +270,8 @@ export const ExecutionEnvironmentDescriptor = Schema.Struct({
+    * for it or report it as failing. Absent on older servers and until two days are measured.
+    */
+   alwaysOn: Schema.optionalKey(Schema.Boolean),
 +  /** Patches applied to this server's build, in stack order; absent on unpatched servers. */
 +  patches: ForwardCompatibleOptional(Schema.Array(ExecutionEnvironmentPatch)),
    capabilities: ExecutionEnvironmentCapabilities,
