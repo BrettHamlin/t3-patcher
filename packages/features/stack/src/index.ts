@@ -33,8 +33,8 @@ export const parsePatchId = (raw: string): Effect.Effect<PatchId, InvalidPatchId
 const byId = (a: PatchId, b: PatchId): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
- * The stack for the patches that exist: the saved order first, without patches that no longer exist, then new
- * patches, on, sorted by name.
+ * The stack for the patches that exist: the saved order, without patches that no longer exist, with each new patch
+ * on and placed by name, just before the first saved entry whose id sorts after it, or last if none does.
  */
 export const arranged = (patches: ReadonlyArray<Patch>, saved: Stack): Stack => {
   const ids = new Set(patches.map((patch) => patch.manifest.id));
@@ -42,11 +42,16 @@ export const arranged = (patches: ReadonlyArray<Patch>, saved: Stack): Stack => 
     ids.has(entry.id) && saved.entries.findIndex((other) => other.id === entry.id) === index,
   );
   const known = new Set(kept.map((entry) => entry.id));
-  const added: ReadonlyArray<StackEntry> = [...ids]
+  const added = [...ids]
     .filter((id) => !known.has(id))
     .toSorted(byId)
-    .map((id) => ({ id, enabled: true }));
-  return { entries: [...kept, ...added] };
+    .map((id) => {
+      const next = kept.findIndex((entry) => byId(id, entry.id) < 0);
+      return { at: next === -1 ? kept.length : next, entry: { id, enabled: true } };
+    });
+  const at = (index: number): ReadonlyArray<StackEntry> =>
+    added.filter((each) => each.at === index).map((each) => each.entry);
+  return { entries: [...kept.flatMap((entry, index) => [...at(index), entry]), ...at(kept.length)] };
 };
 
 /** The stack with `id` turned on or off. */
