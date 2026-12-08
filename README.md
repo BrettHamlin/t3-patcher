@@ -18,7 +18,7 @@ The run stops at the first step that fails and skips the rest. The last run's re
 
 These steps take a Mac with T3 Code installed but no patcher and leave it running the patched app. An agent can follow them as written.
 
-Requirements: macOS on Apple Silicon (both the pinned Node.js and pnpm and the default desktop build are `arm64`), Xcode Command Line Tools (`xcode-select --install`, for `git` and the system C/C++ toolchain), Rust / `cargo` on `PATH` (with the `aarch64-apple-darwin` target, for T3 Code's desktop build), Python 3.11.4 or later as `python3` on `PATH` (macOS's `/usr/bin/python3` is 3.9), T3 Code installed at `/Applications/T3 Code (Beta).app`, and the `claude` CLI on `PATH` if you keep the default conflict resolver. Node.js and pnpm don't need to be installed: the scripts download pinned copies.
+Requirements: macOS 13.5 or later on Apple Silicon (the pinned Node.js needs 13.5, and it, pnpm and the default desktop build are `arm64`), Xcode Command Line Tools (`xcode-select --install`, for `git` and the system C/C++ toolchain), Rust / `cargo` on `PATH` (with the `aarch64-apple-darwin` target, for T3 Code's desktop build), Python 3.11.4 or later as `python3` on `PATH` (macOS's `/usr/bin/python3` is 3.9), T3 Code installed at `/Applications/T3 Code (Beta).app`, and the `claude` CLI on `PATH` if you keep the default conflict resolver. Node.js and pnpm don't need to be installed: the scripts download pinned copies.
 
 1. Clone the repository somewhere permanent, because the installed app runs updates from this checkout later:
 
@@ -27,7 +27,7 @@ Requirements: macOS on Apple Silicon (both the pinned Node.js and pnpm and the d
    cd ~/Code/t3-patcher
    ```
 
-2. Write the settings. `init` needs a work folder for source checkouts and builds (several GB). Pass one with `--work`, or point `$BSTACK_CACHE_DIR` or `cache_dir` in `~/.config/b-stack/config.toml` at an existing folder (creating it first if needed) and leave `--work` out:
+2. Write the settings. `init` needs a work folder for source checkouts and builds (several GB). Pass one with `--work`, or set `$BSTACK_CACHE_DIR` or `cache_dir` in `~/.config/b-stack/config.toml` to the absolute path of an existing folder (create it first; no leading `~`, and in the file use double quotes, as in `cache_dir = "/Users/you/.cache"`) and leave `--work` out:
 
    ```sh
    python3 scripts/patcher.py init --work ~/.cache/t3-patcher
@@ -35,7 +35,7 @@ Requirements: macOS on Apple Silicon (both the pinned Node.js and pnpm and the d
 
    `init` snapshots your `PATH` into `<work>/build-env/env.sh`, so `cargo` should be on `PATH` before you run it (or add it to that file afterward). The first command downloads the pinned tools and builds the patcher, so it takes a few minutes.
 
-3. Quit T3 Code, then apply the stack and install it:
+3. Quit T3 Code, then apply the stack and install it. The install refuses to replace a running app, and quitting T3 Code stops every agent running inside it, so an agent hosted by that app must hand this step and step 4 to a terminal or runner that keeps going after T3 Code exits:
 
    ```sh
    python3 scripts/patcher.py apply --install
