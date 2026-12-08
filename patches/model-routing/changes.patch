@@ -32,7 +32,7 @@ index ddaf0dc3fb1..cc27a6848c0 100644
  
  const layerToolExposure = Layer.effect(
 diff --git a/apps/server/src/mcp/OrchestratorMcpService.ts b/apps/server/src/mcp/OrchestratorMcpService.ts
-index d2ea838c424..31a60e8714b 100644
+index d2ea838c424..48ee566ed7e 100644
 --- a/apps/server/src/mcp/OrchestratorMcpService.ts
 +++ b/apps/server/src/mcp/OrchestratorMcpService.ts
 @@ -4,7 +4,7 @@ import {
@@ -53,15 +53,7 @@ index d2ea838c424..31a60e8714b 100644
  import * as Stream from "effect/Stream";
  
  import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
-@@ -268,6 +270,7 @@ export function threadManagementFailure(error: unknown): OrchestratorMcpFailure
-         `${error.message} Send with mode: "auto" or "queue" to start a new turn there.`,
-       );
-     case "ThreadManagementRunOutputRejectedError":
-+    case "ThreadManagementRouteMismatchError":
-       return failure("invalid_request", error.message);
-     case "ThreadManagementThreadNotInterruptibleError":
-       return failure("thread_not_interruptible", error.message);
-@@ -3769,6 +3772,26 @@ const make = Effect.gen(function* () {
+@@ -3769,6 +3771,26 @@ const make = Effect.gen(function* () {
        yield* assertTargetWithinLimits(limits, target.thread);
  
        const mode = input.mode ?? "auto";
@@ -88,7 +80,7 @@ index d2ea838c424..31a60e8714b 100644
        const key = yield* requestKey(input.clientRequestId);
        const messageId = stableOperationMessageId({
          scope,
-@@ -3792,6 +3815,9 @@ const make = Effect.gen(function* () {
+@@ -3792,6 +3814,9 @@ const make = Effect.gen(function* () {
            messageId,
            text: input.message,
            attachments: [],
@@ -8574,56 +8566,24 @@ index 00000000000..ef4f4a69ecb
 +): ModelRoutingAccessMode | null {
 +  return supported.includes(requested) ? requested : null;
 +}
-diff --git a/apps/server/src/orchestration-v2/ThreadManagementService.ts b/apps/server/src/orchestration-v2/ThreadManagementService.ts
-index b3c7a1042b3..880bab8a4ce 100644
---- a/apps/server/src/orchestration-v2/ThreadManagementService.ts
-+++ b/apps/server/src/orchestration-v2/ThreadManagementService.ts
-@@ -164,6 +164,8 @@ export interface ThreadManagementSendInput {
-   readonly text: string;
-   readonly attachments: ReadonlyArray<ChatAttachment>;
-   readonly modelSelection?: ModelSelection;
-+  /** When true, refuse steering an active run whose modelSelection differs from `modelSelection`. */
-+  readonly enforceModelSelectionMatch?: boolean;
-   readonly mode: ThreadManagementSendMode;
-   /** Start a new provider session; the orchestrator queues it instead of steering. */
-   readonly freshContext?: boolean;
-@@ -287,6 +289,17 @@ export class ThreadManagementNoSteerableRunError extends Schema.TaggedError<Thre
-   }
- }
- 
-+export class ThreadManagementRouteMismatchError extends Schema.TaggedError<ThreadManagementRouteMismatchError>()(
-+  "ThreadManagementRouteMismatchError",
-+  {
-+    threadId: ThreadId,
-+  },
-+) {
-+  override get message(): string {
-+    return `Active run modelSelection on thread ${this.threadId} does not match the admitted resolvedRoute.`;
-+  }
-+}
-+
- export class ThreadManagementRunOutputRejectedError extends Schema.TaggedError<ThreadManagementRunOutputRejectedError>()(
-   "ThreadManagementRunOutputRejectedError",
-   {
-@@ -404,6 +417,7 @@ export const ThreadManagementError = Schema.Union([
-   ThreadManagementRunNotFoundError,
-   ThreadManagementThreadArchivedError,
-   ThreadManagementNoSteerableRunError,
-+  ThreadManagementRouteMismatchError,
-   ThreadManagementRunOutputRejectedError,
-   ThreadManagementThreadNotInterruptibleError,
-   ThreadManagementProjectionLoadError,
-@@ -941,6 +955,32 @@ const make = Effect.gen(function* () {
-       { readonly type: "message.dispatch" }
-     >["dispatchMode"];
-     if ((explicitSteer || mode === "auto") && steerableRun !== undefined) {
-+      if (
-+        mode !== "restart" &&
-+        input.enforceModelSelectionMatch === true &&
-+        input.modelSelection !== undefined
-+      ) {
-+        const expected = input.modelSelection;
-+        const actual = steerableRun.modelSelection;
+diff --git a/apps/server/src/orchestration-v2/Orchestrator.ts b/apps/server/src/orchestration-v2/Orchestrator.ts
+index 9a4d6c6d747..444ad2f2cc2 100644
+--- a/apps/server/src/orchestration-v2/Orchestrator.ts
++++ b/apps/server/src/orchestration-v2/Orchestrator.ts
+@@ -7750,6 +7750,38 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+     ) {
+       dispatchMode = { type: "queue_after_active" };
+     }
++    if (
++      command.enforceModelSelectionMatch === true &&
++      command.modelSelection !== undefined &&
++      dispatchMode.type === "steer_active"
++    ) {
++      const targetRunId = dispatchMode.targetRunId;
++      const targetRun = projection.runs.find((run) => run.id === targetRunId);
++      if (targetRun !== undefined) {
++        const expected = command.modelSelection;
++        const actual = targetRun.modelSelection;
 +        const expectedOptions = expected.options ?? [];
 +        const actualOptions = actual.options ?? [];
 +        const optionsMatch =
@@ -8638,14 +8598,40 @@ index b3c7a1042b3..880bab8a4ce 100644
 +          actual.model !== expected.model ||
 +          !optionsMatch
 +        ) {
-+          return yield* new ThreadManagementRouteMismatchError({
-+            threadId: input.threadId,
++          return yield* new OrchestratorDispatchError({
++            commandId: command.commandId,
++            commandType: command.type,
++            cause: "Active run modelSelection does not match the admitted resolvedRoute.",
 +          });
 +        }
 +      }
-       dispatchMode = {
-         type: mode === "restart" ? "restart_active" : "steer_active",
-         targetRunId: steerableRun.id,
++    }
+     let queuedRunStop:
+       | { readonly runId: RunId; readonly reason: string; readonly skipsHeldQueue?: true }
+       | undefined;
+diff --git a/apps/server/src/orchestration-v2/ThreadManagementService.ts b/apps/server/src/orchestration-v2/ThreadManagementService.ts
+index b3c7a1042b3..ebb276f30b3 100644
+--- a/apps/server/src/orchestration-v2/ThreadManagementService.ts
++++ b/apps/server/src/orchestration-v2/ThreadManagementService.ts
+@@ -164,6 +164,8 @@ export interface ThreadManagementSendInput {
+   readonly text: string;
+   readonly attachments: ReadonlyArray<ChatAttachment>;
+   readonly modelSelection?: ModelSelection;
++  /** When true, refuse steering an active run whose modelSelection differs from `modelSelection`. */
++  readonly enforceModelSelectionMatch?: boolean;
+   readonly mode: ThreadManagementSendMode;
+   /** Start a new provider session; the orchestrator queues it instead of steering. */
+   readonly freshContext?: boolean;
+@@ -982,6 +984,9 @@ const make = Effect.gen(function* () {
+       text: input.text,
+       attachments: input.attachments,
+       ...(input.modelSelection === undefined ? {} : { modelSelection: input.modelSelection }),
++      ...(input.enforceModelSelectionMatch === true
++        ? { enforceModelSelectionMatch: true as const }
++        : {}),
+       ...(input.freshContext ? { freshContext: true } : {}),
+       ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
+       dispatchMode,
 diff --git a/apps/server/src/provider/AgentContextBudget.test.ts b/apps/server/src/provider/AgentContextBudget.test.ts
 index a46cd5b8fac..635d3c79357 100644
 --- a/apps/server/src/provider/AgentContextBudget.test.ts
@@ -10546,6 +10532,18 @@ index 00000000000..0a87aed36e5
 +});
 +export type ModelRoutingResolvedRouteAdmissionInput =
 +  typeof ModelRoutingResolvedRouteAdmissionInput.Type;
+diff --git a/packages/contracts/src/orchestrationV2.ts b/packages/contracts/src/orchestrationV2.ts
+index 3a03a893f92..926b8abdac5 100644
+--- a/packages/contracts/src/orchestrationV2.ts
++++ b/packages/contracts/src/orchestrationV2.ts
+@@ -3658,6 +3658,7 @@ export const OrchestrationV2Command = Schema.Union([
+     attachments: Schema.Array(ChatAttachment),
+     titleSeed: Schema.optional(TrimmedNonEmptyString),
+     modelSelection: Schema.optional(ModelSelection),
++    enforceModelSelectionMatch: Schema.optional(Schema.Literal(true)),
+     sourcePlanRef: Schema.optional(Schema.Struct({ threadId: ThreadId, planId: PlanId })),
+     restartContinuationOfRunId: Schema.optional(RunId),
+     usageLimitContinuationOfRunId: Schema.optional(RunId),
 diff --git a/packages/contracts/src/orchestratorMcp.ts b/packages/contracts/src/orchestratorMcp.ts
 index 49595364ad7..280184496a3 100644
 --- a/packages/contracts/src/orchestratorMcp.ts
