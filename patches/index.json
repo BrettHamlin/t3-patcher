@@ -21,8 +21,8 @@
     {
       "id": "music-visualizer",
       "title": "Music visualizer",
-      "summary": "Adds 4 multi-color live-animated music visualizer backgrounds (Prismatic Spectrum Bars, Silk Ribbon Waves, Aurora Beat Horizon, and bottom-up Chromatic LED Matrix) plus an Off state behind T3 Code's chat composer. Streams true real-time 32-band logarithmic FFT audio levels at 30 Hz via a native macOS CoreAudio Process Tap + Accelerate/vDSP Swift helper (t3-audio-tap) over GET /api/music-visualizer/fft-stream (SSE), with automatic fallback to GET /api/music-visualizer/now-playing (Spotify and Apple Music playback on macOS, or T3CODE_MUSIC_VISUALIZER_MOCK in tests). Includes a toolbar cycle button with persisted mode selection, interruptible 320ms cubic-eased crossfades, dynamic multi-line prompt text-safe masking, Light and Dark jewel palettes, prefers-reduced-motion static mode, and idle rAF sleep.",
-      "version": 1
+      "summary": "Adds 5 live-animated visualizer modes (BPM-locked Prismatic Spectrum Bars, Mirrored Vocal Waves, Supernova Stellar Core Aura with bass shockwaves, BPM-locked Chromatic LED Matrix, and voice-gated Siri Harmonic Mic Ribbons) plus Off behind T3 Code's chat composer, with translucent rounded-pill glass styling on composer toolbar buttons while active. Streams real-time 32-band logarithmic FFT audio at 30 Hz via native macOS CoreAudio Process Tap + Accelerate/vDSP (t3-audio-tap) over GET /api/music-visualizer/fft-stream (SSE), with real-time onset/BPM tempo tracking and gentle auto-gain, automatic fallback to GET /api/music-visualizer/now-playing, and Web Audio AnalyserNode microphone capture with adaptive noise-floor VAD gating in Mic mode.",
+      "version": 2
     },
     {
       "id": "notification-center",

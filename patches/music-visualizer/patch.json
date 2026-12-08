@@ -1,8 +1,8 @@
 {
   "id": "music-visualizer",
   "title": "Music visualizer",
-  "summary": "Adds 4 multi-color live-animated music visualizer backgrounds (Prismatic Spectrum Bars, Silk Ribbon Waves, Aurora Beat Horizon, and bottom-up Chromatic LED Matrix) plus an Off state behind T3 Code's chat composer. Streams true real-time 32-band logarithmic FFT audio levels at 30 Hz via a native macOS CoreAudio Process Tap + Accelerate/vDSP Swift helper (t3-audio-tap) over GET /api/music-visualizer/fft-stream (SSE), with automatic fallback to GET /api/music-visualizer/now-playing (Spotify and Apple Music playback on macOS, or T3CODE_MUSIC_VISUALIZER_MOCK in tests). Includes a toolbar cycle button with persisted mode selection, interruptible 320ms cubic-eased crossfades, dynamic multi-line prompt text-safe masking, Light and Dark jewel palettes, prefers-reduced-motion static mode, and idle rAF sleep.",
-  "version": 1,
+  "summary": "Adds 5 live-animated visualizer modes (BPM-locked Prismatic Spectrum Bars, Mirrored Vocal Waves, Supernova Stellar Core Aura with bass shockwaves, BPM-locked Chromatic LED Matrix, and voice-gated Siri Harmonic Mic Ribbons) plus Off behind T3 Code's chat composer, with translucent rounded-pill glass styling on composer toolbar buttons while active. Streams real-time 32-band logarithmic FFT audio at 30 Hz via native macOS CoreAudio Process Tap + Accelerate/vDSP (t3-audio-tap) over GET /api/music-visualizer/fft-stream (SSE), with real-time onset/BPM tempo tracking and gentle auto-gain, automatic fallback to GET /api/music-visualizer/now-playing, and Web Audio AnalyserNode microphone capture with adaptive noise-floor VAD gating in Mic mode.",
+  "version": 2,
   "base": {
     "version": "0.1.15",
     "commit": "4a68c84103da3859d8b363a009216590b1b795ed"
@@ -16,7 +16,7 @@
   "journeys": [
     {
       "name": "music_visualizer",
-      "proves": "With active mock playback in the built desktop app, the chat composer mounts the multi-color music visualizer canvas, draws live pixels in Spectrum, Waves, Aura, and Matrix modes as the toolbar toggle cycles through them (and clears in Off mode), and persists the selected mode across reload.",
+      "proves": "With active mock playback in the built desktop app, the chat composer mounts the multi-color music visualizer canvas, draws live pixels across Spectrum, Waves, Aura (Supernova), and Matrix modes, cycles through Mic and Off (clearing the canvas and toggling translucent toolbar glass pills), and persists the selected mode across reload.",
       "run": ". \"$T3_PATCHER_ENV\" && node patcher/journeys/music-visualizer.mjs"
     }
   ]
