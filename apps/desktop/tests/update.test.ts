@@ -17,7 +17,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   applyStack,
   consumePrePulledEnv,
-  decodePrePulled,
+  decodeHandoff,
   PREPULLED_ENV,
   runPublishedUpdate,
   type RecordSource,
@@ -347,19 +347,26 @@ describe("update", () => {
         { url: `${data}/published.git-again`, branch: "main", enabled: true },
       ]);
       const seen = await runIn(data, "update");
-      expect({
-        steps: seen.report.steps.map((step) => `${step.status} ${step.name}`),
-        first: seen.report.steps[0]?.note,
-        says: seen.report.steps[1]?.note.startsWith(`git clone failed in ${data}/work/repos (exit 128):`),
-        installed: seen.installed,
-        notes: await installedFile(data, "Contents/Resources/notes.txt"),
-      }).toEqual({
-        steps: [`passed ${data}/published.git`, `failed ${missing}`, `skipped ${data}/published.git-again`],
-        first: `cloned ${data}/published.git at ${short(head)}`,
-        says: true,
-        installed: Option.none(),
-        notes: "(missing)",
-      });
+      const stopped: RunReport = {
+        version: "",
+        install: true,
+        steps: [
+          { kind: "pull", name: `${data}/published.git`, status: "passed", note: `cloned ${data}/published.git at ${short(head)}` },
+          {
+            kind: "pull",
+            name: missing,
+            status: "failed",
+            note: `git clone failed in ${data}/work/repos (exit 128): fatal: repository '${missing}' does not exist`,
+          },
+          { kind: "pull", name: `${data}/published.git-again`, status: "skipped", note: "" },
+        ],
+      };
+      expect([seen.report, seen.lastRun, seen.installed, await installedFile(data, "Contents/Resources/notes.txt")]).toEqual([
+        stopped,
+        Option.some(stopped),
+        Option.none(),
+        "(missing)",
+      ]);
     });
   });
 
@@ -519,7 +526,7 @@ const HandoffCapture = Schema.Struct({
   cliBundleExists: Schema.Boolean,
   prePulled: Schema.String,
 });
-const decodeHandoff = Schema.decodeUnknownEffect(Schema.fromJsonString(HandoffCapture));
+const decodeCaptured = Schema.decodeUnknownEffect(Schema.fromJsonString(HandoffCapture));
 
 const commitPublishedScript = async (data: string, scriptBody: string): Promise<string> => {
   const scratch = await Effect.runPromise(
@@ -607,7 +614,7 @@ describe("runPublishedUpdate self-handoff", () => {
 
       const captured = await Effect.runPromise(
         FileSystem.FileSystem.use((fs) => fs.readFileString(capturePath)).pipe(
-          Effect.flatMap(decodeHandoff),
+          Effect.flatMap(decodeCaptured),
           Effect.provide(NodeServices.layer),
         ),
       );
@@ -615,7 +622,8 @@ describe("runPublishedUpdate self-handoff", () => {
       const consumedOnce = consumePrePulledEnv();
       const consumedTwice = consumePrePulledEnv();
       expect([consumedOnce, consumedTwice]).toEqual([captured.prePulled, undefined]);
-      const prePulled = await Effect.runPromise(decodePrePulled(consumedOnce ?? ""));
+      const handoff = await Effect.runPromise(decodeHandoff(consumedOnce ?? ""));
+      const prePulled = "prePulled" in handoff ? handoff.prePulled : undefined;
 
       expect([
         parentOutcome,
@@ -625,7 +633,7 @@ describe("runPublishedUpdate self-handoff", () => {
         captured.argv,
         captured.path,
         captured.lockHolder,
-        prePulled.lockPid,
+        prePulled?.lockPid,
         await headOf(`${data}/repo`),
       ]).toEqual([
         { kind: "handed-off", code: 0 },
@@ -646,7 +654,7 @@ describe("runPublishedUpdate self-handoff", () => {
         runPublishedUpdate({
           userdata: data,
           settings,
-          request: { prePulled },
+          request: prePulled === undefined ? {} : { prePulled },
           source: sourceFor(data),
           runningRepository: cloneOf(data),
           searchPath: "/opt/homebrew/bin:/usr/bin:/bin",
@@ -701,7 +709,7 @@ describe("runPublishedUpdate self-handoff", () => {
       );
       const secondCaptured = await Effect.runPromise(
         FileSystem.FileSystem.use((fs) => fs.readFileString(capturePath)).pipe(
-          Effect.flatMap(decodeHandoff),
+          Effect.flatMap(decodeCaptured),
           Effect.provide(NodeServices.layer),
         ),
       );
@@ -712,16 +720,16 @@ describe("runPublishedUpdate self-handoff", () => {
     });
   });
 
-  it("takes the handoff of a patcher from before patch repositories were configurable: its one clone", async () => {
+  it("takes a handoff from a patcher that pulled only its one clone as just the lock, so it pulls the repositories itself", async () => {
     const synced = { url: "https://github.com/BrettHamlin/t3-patcher.git", from: null, to: "abc1234", reset: false };
     const single = JSON.stringify({ folder: "/work/published/patches", before: [], synced, lockPid: 42 });
     const many = JSON.stringify({ folders: ["/work/repos/a/patches"], before: [], synced: [synced] });
-    const decoded = await Effect.runPromise(Effect.all([decodePrePulled(single), decodePrePulled(many)]));
-    const refused = await Effect.runPromise(Effect.flip(decodePrePulled("{}")).pipe(Effect.map((failure) => failure._tag)));
+    const decoded = await Effect.runPromise(Effect.all([decodeHandoff(single), decodeHandoff(many)]));
+    const refused = await Effect.runPromise(Effect.flip(decodeHandoff("{}")).pipe(Effect.map((failure) => failure._tag)));
     expect({ decoded, refused }).toEqual({
       decoded: [
-        { folders: ["/work/published/patches"], before: [], synced: [synced], lockPid: 42 },
-        { folders: ["/work/repos/a/patches"], before: [], synced: [synced] },
+        { inheritedLock: 42 },
+        { prePulled: { folders: ["/work/repos/a/patches"], before: [], synced: [synced] } },
       ],
       refused: "SchemaError",
     });

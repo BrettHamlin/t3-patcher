@@ -9,10 +9,13 @@ import {
 } from "@app/contracts";
 import * as Effect from "effect/Effect";
 
-/** A repository URL as given: trimmed, non-empty, no spaces. */
+/** The ways git may reach a patch repository: https, ssh (either form), file, or a local path. No remote helpers. */
+const TRANSPORT = /^(?:https:\/\/[^/]|ssh:\/\/[^/]|file:\/\/\/|\/[^/]|[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:[^/:])/;
+
+/** A repository URL as given: trimmed, no spaces, and one git reaches over https, ssh, file or a local path. */
 export const parseRepoUrl = (raw: string): Effect.Effect<string, InvalidRepoUrl> => {
   const url = raw.trim();
-  return url === "" || /\s/.test(url) ? Effect.fail(new InvalidRepoUrl()) : Effect.succeed(url);
+  return /\s/.test(url) || !TRANSPORT.test(url) ? Effect.fail(new InvalidRepoUrl()) : Effect.succeed(url);
 };
 
 /** A branch name as given (blank means the default branch): no spaces or "..", and not starting with "-" or "/". */
@@ -31,7 +34,8 @@ const canonical = (url: string): string =>
     .replace(/\.git$/i, "")
     .toLowerCase();
 
-const sameRepo = (a: string, b: string): boolean => canonical(a) === canonical(b);
+/** Whether two URLs name the same repository. */
+export const sameRepo = (a: string, b: string): boolean => canonical(a) === canonical(b);
 
 /** Add a repository, on, last; fails if the URL or branch isn't valid or the repository is already in the list. */
 export const addRepo = (
@@ -82,7 +86,7 @@ export const checkedRepos = (
       const url = yield* parseRepoUrl(repo.url);
       const branch = yield* parseBranch(repo.branch);
       if (kept.some((each) => sameRepo(each.url, url))) return yield* new DuplicateRepo({ url });
-      kept.push({ url, branch, enabled: repo.enabled });
+      kept.push({ ...repo, url, branch });
     }
     return kept;
   });
@@ -92,6 +96,10 @@ export const enabledRepos = (repos: ReadonlyArray<PatchRepo>): ReadonlyArray<Pat
   repos.filter((repo) => repo.enabled);
 
 const GITHUB = /^(?:https?:\/\/github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i;
+const GITLAB = /^(?:https?:\/\/gitlab\.com\/|(?:ssh:\/\/)?git@gitlab\.com[:/])([^\s]+?)(?:\.git)?\/?$/i;
+
+/** A branch as a URL path: each part encoded, the slashes between them kept. */
+const branchPath = (branch: string): string => branch.split("/").map(encodeURIComponent).join("/");
 
 /** How a repository is named in a report: "owner/name" for GitHub, else its URL. */
 export const repoName = (url: string): string => {
@@ -99,11 +107,19 @@ export const repoName = (url: string): string => {
   return match === null ? url.trim() : `${match[1] ?? ""}/${match[2] ?? ""}`;
 };
 
-/** The feed (patches/index.json on its branch) of a GitHub repository; undefined for other hosts. */
+/**
+ * The feed (patches/index.json on its branch) of a repository: the one it names, else GitHub's or GitLab's raw file;
+ * undefined for other hosts.
+ */
 export const repoFeedUrl = (repo: PatchRepo): string | undefined => {
-  const match = GITHUB.exec(repo.url.trim());
-  if (match === null) return undefined;
-  return `https://raw.githubusercontent.com/${match[1] ?? ""}/${match[2] ?? ""}/${repo.branch}/patches/index.json`;
+  if (repo.feed !== undefined) return repo.feed;
+  const github = GITHUB.exec(repo.url.trim());
+  if (github !== null) {
+    return `https://raw.githubusercontent.com/${github[1] ?? ""}/${github[2] ?? ""}/${branchPath(repo.branch)}/patches/index.json`;
+  }
+  const gitlab = GITLAB.exec(repo.url.trim());
+  if (gitlab !== null) return `https://gitlab.com/${gitlab[1] ?? ""}/-/raw/${branchPath(repo.branch)}/patches/index.json`;
+  return undefined;
 };
 
 /** The feeds an install records for the patched app's update checks: each repository that's on and has one, in order. */

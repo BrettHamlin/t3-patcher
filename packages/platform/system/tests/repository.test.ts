@@ -1,4 +1,5 @@
 import { PublishedPatches } from "@app/apply";
+import { StepFailed } from "@app/contracts";
 import { cloneName, gitPublishedPatches } from "@app/system";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
@@ -145,10 +146,11 @@ describe("gitPublishedPatches", () => {
       const { root, repos, service } = yield* published;
       const missing = { url: `${root}/missing.git`, branch: "main", enabled: true };
       const failure = yield* Effect.flip(service.sync(missing));
-      expect({
-        tag: failure._tag,
-        says: failure.reason.startsWith(`git clone failed in ${repos} (exit 128):`),
-        cloned: yield* exists(`${repos}/${cloneName(missing.url)}`),
-      }).toEqual({ tag: "StepFailed", says: true, cloned: false });
+      expect([failure, yield* exists(`${repos}/${cloneName(missing.url)}`)]).toEqual([
+        new StepFailed({
+          reason: `git clone failed in ${repos} (exit 128): fatal: repository '${missing.url}' does not exist`,
+        }),
+        false,
+      ]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 });

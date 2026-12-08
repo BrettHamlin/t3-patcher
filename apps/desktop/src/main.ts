@@ -11,7 +11,7 @@ import {
   type Settings,
   Stack,
 } from "@app/contracts";
-import { loadReport, saveSettings } from "@app/files";
+import { loadReport, saveFeeds, saveSettings } from "@app/files";
 import { checkedRepos, recordedFeeds } from "@app/repos";
 import { library } from "@app/stack";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -122,6 +122,7 @@ const serve = (window: BrowserWindow, userdata: string, running: Ref.Ref<boolean
         const repos = yield* checkedRepos(given);
         const found = yield* settings;
         yield* node(saveSettings(userdata, { ...found, repos }));
+        yield* node(saveFeeds(userdata, { feeds: recordedFeeds(repos) }));
         return repos;
       }),
     ),

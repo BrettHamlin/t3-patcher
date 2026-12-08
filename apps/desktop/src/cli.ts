@@ -10,7 +10,7 @@ import {
   type Step,
   type UpdateItem,
 } from "@app/contracts";
-import { defaultSettings, fileLibrary, loadReport, saveFeed, saveSettings } from "@app/files";
+import { defaultSettings, fileLibrary, loadReport, saveFeed, saveFeeds, saveSettings } from "@app/files";
 import { recordedFeeds } from "@app/repos";
 import { feedIndex, Library, library, moved, parsePatchId, toggled } from "@app/stack";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -29,7 +29,7 @@ import {
   capturePatch,
   changeStack,
   consumePrePulledEnv,
-  decodePrePulled,
+  decodeHandoff,
   defaultUserdata,
   installedVersion,
   linkElectronCache,
@@ -41,7 +41,7 @@ import {
   settingsIn,
   stackServices,
   updateSource,
-  type PrePulled,
+  type Handoff,
   type UpdateRequest,
   userdataFolder,
   workspaceFor,
@@ -138,7 +138,9 @@ const init = Effect.fn("init")(function* (userdata: string, home: string, line: 
   const given = line.options.get("work");
   const work = given === undefined ? yield* cacheWork(home) : path.resolve(given);
   const verifyWorkers = yield* configuredVerifyWorkers(home);
-  yield* saveSettings(userdata, defaultSettings({ patches, work }));
+  const settings = defaultSettings({ patches, work });
+  yield* saveSettings(userdata, settings);
+  yield* saveFeeds(userdata, { feeds: recordedFeeds(settings.repos) });
   yield* Console.log(`saved ${file}\npatches: ${patches}\nwork: ${work}`);
   const folder = path.join(work, "build-env");
   const env = path.join(folder, "env.sh");
@@ -204,7 +206,7 @@ const index = Effect.fn("index")(function* (line: Line) {
   yield* Console.log(`wrote ${file}: ${patches.map(({ manifest }) => `${manifest.id} ${manifest.version}`).join(", ") || "no patches"}`);
 });
 
-const updateRequest = (line: Line, prePulled?: PrePulled): Effect.Effect<UpdateRequest, Usage> => {
+const updateRequest = (line: Line, handoff?: Handoff): Effect.Effect<UpdateRequest, Usage> => {
   const t3 = line.options.get("t3");
   const relaunch = line.options.get("relaunch");
   if (t3 !== undefined && !/^\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?$/.test(t3)) {
@@ -217,7 +219,10 @@ const updateRequest = (line: Line, prePulled?: PrePulled): Effect.Effect<UpdateR
   return Effect.succeed({
     ...(t3 === undefined ? {} : { t3 }),
     ...(pid === undefined ? {} : { relaunch: pid }),
-    ...(prePulled === undefined ? {} : { prePulled }),
+    ...(handoff === undefined ? {} : "prePulled" in handoff ? { prePulled: handoff.prePulled } : {}),
+    ...(handoff !== undefined && "inheritedLock" in handoff && handoff.inheritedLock !== undefined
+      ? { inheritedLock: handoff.inheritedLock }
+      : {}),
   });
 };
 
@@ -295,13 +300,13 @@ const command = Effect.fn("command")(function* (argv: ReadonlyArray<string>) {
     }
     case "update": {
       const rawPrePulled = yield* Effect.sync(consumePrePulledEnv);
-      const prePulled =
+      const handoff =
         rawPrePulled !== undefined
-          ? yield* decodePrePulled(rawPrePulled).pipe(
+          ? yield* decodeHandoff(rawPrePulled).pipe(
               Effect.mapError(() => new Usage({ what: `invalid ${PREPULLED_ENV}` })),
             )
           : undefined;
-      const request = yield* updateRequest(line, prePulled);
+      const request = yield* updateRequest(line, handoff);
       const result = yield* runPublishedUpdate({
         userdata,
         settings,

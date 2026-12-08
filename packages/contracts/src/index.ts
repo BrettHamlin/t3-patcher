@@ -116,6 +116,8 @@ export const PatchRepo = Schema.Struct({
   url: Text,
   branch: Text.pipe(Schema.withDecodingDefaultKey(Effect.succeed(FEED_BRANCH))),
   enabled: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
+  /** Its feed's URL, for a host whose feed can't be worked out from the repository's URL. */
+  feed: Schema.optionalKey(Text),
 });
 export type PatchRepo = typeof PatchRepo.Type;
 
@@ -169,6 +171,10 @@ export const RunReport = Schema.Struct({
   steps: Schema.Array(Step),
 });
 export type RunReport = typeof RunReport.Type;
+
+/** <user data>/feeds.json: the feeds of the patch repositories that are on, which the patched app checks for updates. */
+export const PatchFeeds = Schema.Struct({ feeds: Schema.Array(Schema.String) });
+export type PatchFeeds = typeof PatchFeeds.Type;
 
 /** A patch as the feed lists it. */
 export const FeedEntry = Schema.Struct({ id: PatchId, title: Text, summary: Text, version: PatchVersion });
@@ -240,7 +246,7 @@ export class InvalidPatchId extends Schema.TaggedError<InvalidPatchId>()("Invali
 
 export class InvalidRepoUrl extends Schema.TaggedError<InvalidRepoUrl>()("InvalidRepoUrl", {}) {
   override get message(): string {
-    return "repository URL must be non-empty and contain no spaces";
+    return "repository URL must be an https, ssh or file URL, or a local path, with no spaces";
   }
 }
 

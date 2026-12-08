@@ -524,7 +524,9 @@ export const gitPublishedPatches = (input: {
       const spawner = yield* ChildProcessSpawner;
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const attempt = (cwd: string, args: ReadonlyArray<string>) => run(spawner, "git", args, { cwd, env: ENV });
+      // Patch repositories are reached over these alone: never a remote helper a URL names.
+      const env = { ...ENV, GIT_ALLOW_PROTOCOL: "https:ssh:file" };
+      const attempt = (cwd: string, args: ReadonlyArray<string>) => run(spawner, "git", args, { cwd, env });
       const git = (cwd: string, args: ReadonlyArray<string>): Effect.Effect<string, StepFailed> =>
         attempt(cwd, args).pipe(
           Effect.flatMap((output) =>
@@ -542,6 +544,7 @@ export const gitPublishedPatches = (input: {
         folder: (repo) => path.join(cloneOf(repo.url), "patches"),
         sync: Effect.fn("PublishedPatches.sync")(function* (repo) {
           const { url, branch } = repo;
+          if (branch.startsWith("-") || /\s/.test(branch)) return yield* stepFailed(`not a branch: ${branch}`);
           const clone = cloneOf(url);
           const cloned = yield* fs.exists(path.join(clone, ".git")).pipe(Effect.mapError(couldnt(`read ${clone}`)));
           if (!cloned) {
@@ -551,7 +554,7 @@ export const gitPublishedPatches = (input: {
             return { url, from: null, to: yield* git(clone, ["rev-parse", "HEAD"]), reset: false };
           }
           yield* git(clone, ["remote", "set-url", "origin", url]);
-          yield* git(clone, ["fetch", "--quiet", "origin", branch]);
+          yield* git(clone, ["fetch", "--quiet", "origin", `refs/heads/${branch}`]);
           const from = (yield* attempt(clone, ["rev-parse", "--verify", "--quiet", "HEAD"])).stdout.trim();
           const forward = yield* attempt(clone, ["merge", "--ff-only", "--quiet", "FETCH_HEAD"]);
           // It's a cache: when it can't fast-forward, is ahead of the published branch (a fast-forward "succeeds"
