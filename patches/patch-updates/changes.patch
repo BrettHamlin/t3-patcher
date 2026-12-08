@@ -1,5 +1,5 @@
 diff --git a/apps/desktop/src/app/DesktopApp.test.ts b/apps/desktop/src/app/DesktopApp.test.ts
-index 360ed62ce306b42d7736f1f7e16b0a05ef8bcad1..3fe4d8436513658915f252d566b94a9a35ff2769 100644
+index 6947347a56260c74834e58ee2add11c1455159a4..534d4b184a9d1e0d8a88b5b9cf7fe3c16c3d6856 100644
 --- a/apps/desktop/src/app/DesktopApp.test.ts
 +++ b/apps/desktop/src/app/DesktopApp.test.ts
 @@ -47,6 +47,7 @@ import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
@@ -39,10 +39,10 @@ index ef2909045bb4f68019e1572d38f78ffc6e7de8e5..2b3d9554ec2ca7dab4fbd9638f48334e
      Config.withDefault(3000),
    ),
 diff --git a/apps/desktop/src/ipc/DesktopIpcHandlers.ts b/apps/desktop/src/ipc/DesktopIpcHandlers.ts
-index 9ffc466d5a825183191b2371022b02f97f301e00..d817c92fea2f8e2a9a65f3f8d420fb02985beba3 100644
+index 0326af51dbad2b0ebe804c9d2f400a0d04682a9c..2ef97f00a1a8ae23e6159974abb7f3ac4a3929f8 100644
 --- a/apps/desktop/src/ipc/DesktopIpcHandlers.ts
 +++ b/apps/desktop/src/ipc/DesktopIpcHandlers.ts
-@@ -39,6 +39,7 @@ import {
+@@ -40,6 +40,7 @@ import {
    installUpdate,
    setUpdateChannel,
  } from "./methods/updates.ts";
@@ -50,7 +50,7 @@ index 9ffc466d5a825183191b2371022b02f97f301e00..d817c92fea2f8e2a9a65f3f8d420fb02
  import {
    getAppBranding,
    getDatabaseMigrationProgress,
-@@ -180,6 +181,8 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
+@@ -182,6 +183,8 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
    yield* ipc.handle(downloadUpdate);
    yield* ipc.handle(installUpdate);
    yield* ipc.handle(checkForUpdate);
@@ -60,7 +60,7 @@ index 9ffc466d5a825183191b2371022b02f97f301e00..d817c92fea2f8e2a9a65f3f8d420fb02
    yield* ipc.handle(installCliCommand);
    yield* ipc.handle(uninstallCliCommand);
 diff --git a/apps/desktop/src/ipc/channels.ts b/apps/desktop/src/ipc/channels.ts
-index d590591f595f515bd2f0a655afd4f4342d8f813c..65e1471f789e7b9a474718502baed0668fd3ed85 100644
+index c2e053b972a127c5de96cb6d168ed88eed1822f7..14dacc7e8f42539277e505810a3777acc5a110dd 100644
 --- a/apps/desktop/src/ipc/channels.ts
 +++ b/apps/desktop/src/ipc/channels.ts
 @@ -30,6 +30,9 @@ export const UPDATE_SET_CHANNEL_CHANNEL = "desktop:update-set-channel";
@@ -162,10 +162,10 @@ index 8c32805a94463363b84f93291ad14e4581f0b036..77f4c020d1a02ee49a86fc1da32273dc
    ),
    // Updates closes the same tunnels the SSH IPC opens before quitAndInstall.
 diff --git a/apps/desktop/src/preload.ts b/apps/desktop/src/preload.ts
-index ab472baabe623f8da2eb9637e291092b4aceba32..a57c262da1262d89e74b36ad6fcfe7c09c63a5a1 100644
+index 7f21dfbce094485540d1d3985669b3a20b5ac838..c287130ade3184f7c1d649ca92a90019fe4247ba 100644
 --- a/apps/desktop/src/preload.ts
 +++ b/apps/desktop/src/preload.ts
-@@ -340,6 +340,19 @@ contextBridge.exposeInMainWorld("desktopBridge", {
+@@ -345,6 +345,19 @@ contextBridge.exposeInMainWorld("desktopBridge", {
    downloadUpdate: () => ipcRenderer.invoke(IpcChannels.UPDATE_DOWNLOAD_CHANNEL),
    installUpdate: (expectedVersion) =>
      ipcRenderer.invoke(IpcChannels.UPDATE_INSTALL_CHANNEL, expectedVersion),
@@ -1457,10 +1457,10 @@ index 0000000000000000000000000000000000000000..e4396c715edb8d39e8f5fd28d86c8704
 +
 +export const layer = Layer.effect(DesktopPatchUpdates, make);
 diff --git a/apps/desktop/src/updates/DesktopRemoteUpdates.test.ts b/apps/desktop/src/updates/DesktopRemoteUpdates.test.ts
-index 5cdf2ba1b56dc80adc27db2a027e5ec19a5e7dbc..9eff984222b1a6dbde2cefec956c9483a5680097 100644
+index 4d427cb3e59dd8125c2c5f5770a14cdc3ef3ca0a..24784538323c50eac5fa5a56e7c95510c21b4b49 100644
 --- a/apps/desktop/src/updates/DesktopRemoteUpdates.test.ts
 +++ b/apps/desktop/src/updates/DesktopRemoteUpdates.test.ts
-@@ -142,6 +142,53 @@ describe("DesktopRemoteUpdates", () => {
+@@ -153,6 +153,53 @@ describe("DesktopRemoteUpdates", () => {
      );
    });
  
@@ -1515,10 +1515,10 @@ index 5cdf2ba1b56dc80adc27db2a027e5ec19a5e7dbc..9eff984222b1a6dbde2cefec956c9483
      const harness = makeHarness();
  
 diff --git a/apps/desktop/src/updates/DesktopRemoteUpdates.ts b/apps/desktop/src/updates/DesktopRemoteUpdates.ts
-index ce2f23ab3e781e724be26ae1f9fec05770d72e94..dc3ac1993cded49266d7f5d9977f82c5d49e9a06 100644
+index 816e4db971ca51f95337ee5715e8740c73139b3e..d5eb1f2c002d8d5cafde41f23d0b822c594b31cd 100644
 --- a/apps/desktop/src/updates/DesktopRemoteUpdates.ts
 +++ b/apps/desktop/src/updates/DesktopRemoteUpdates.ts
-@@ -291,6 +291,15 @@ export const listen: Effect.Effect<
+@@ -300,6 +300,15 @@ export const listen: Effect.Effect<
                );
                return false;
              case "download":
@@ -1689,10 +1689,10 @@ index 0000000000000000000000000000000000000000..f37ffdc8741cbb8a4a98ba4cea8d75b4
 +  });
 +});
 diff --git a/apps/desktop/src/updates/DesktopUpdates.ts b/apps/desktop/src/updates/DesktopUpdates.ts
-index b6a9aa0ac64a2a9001eddf5ce6a902ba256321c5..150c4104e7b5e462afe64b0e3e730d41d70b7898 100644
+index 5482c2bbaccc6000ce88f0a4b8462911ae14917b..8d3c43dbaa30f6ec6ee19fb7520afdbc0b0d2ba2 100644
 --- a/apps/desktop/src/updates/DesktopUpdates.ts
 +++ b/apps/desktop/src/updates/DesktopUpdates.ts
-@@ -38,6 +38,7 @@ import * as ElectronWindow from "../electron/ElectronWindow.ts";
+@@ -40,6 +40,7 @@ import * as ElectronWindow from "../electron/ElectronWindow.ts";
  import * as IpcChannels from "../ipc/channels.ts";
  import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
  import * as DesktopSshEnvironment from "../ssh/DesktopSshEnvironment.ts";
@@ -1700,9 +1700,9 @@ index b6a9aa0ac64a2a9001eddf5ce6a902ba256321c5..150c4104e7b5e462afe64b0e3e730d41
  import * as DesktopUpdatePolicy from "./DesktopUpdatePolicy.ts";
  import {
    normalizeDesktopUpdateReleaseNotes,
-@@ -65,6 +66,9 @@ const CHANNEL_CHANGE_RETRIES = 30;
- const AUTO_UPDATE_STARTUP_DELAY = "15 seconds";
- const AUTO_UPDATE_POLL_INTERVAL = "4 hours";
+@@ -68,6 +69,9 @@ const AUTO_UPDATE_STARTUP_DELAY = "15 seconds";
+ const AUTO_UPDATE_POLL_INTERVAL = "1 hour";
+ const AUTO_UPDATE_RETRY_DELAY = "2 minutes";
  const UPDATE_CHECK_WAIT = Duration.seconds(90);
 +/** What a download says on a build made by T3 Patcher, which installs new versions itself. */
 +export const PATCHED_BUILD_UPDATES =
@@ -1710,7 +1710,7 @@ index b6a9aa0ac64a2a9001eddf5ce6a902ba256321c5..150c4104e7b5e462afe64b0e3e730d41
  
  type UpdateAction = "check" | "download" | "install" | "install-recovery" | "channel";
  
-@@ -195,6 +199,8 @@ export class DesktopUpdates extends Context.Service<
+@@ -198,6 +202,8 @@ export class DesktopUpdates extends Context.Service<
    DesktopUpdates,
    {
      readonly getState: Effect.Effect<DesktopUpdateState>;
@@ -1719,7 +1719,7 @@ index b6a9aa0ac64a2a9001eddf5ce6a902ba256321c5..150c4104e7b5e462afe64b0e3e730d41
      readonly isActionActive: Effect.Effect<boolean>;
      readonly isInstallActive: Effect.Effect<boolean>;
      readonly subscribe: Effect.Effect<
-@@ -398,6 +404,10 @@ export const make = Effect.gen(function* () {
+@@ -402,6 +408,10 @@ export const make = Effect.gen(function* () {
    const policy = yield* DesktopUpdatePolicy.DesktopUpdatePolicy;
    // Any user can set the mock flag, so it never replaces an administrator's update source.
    const mockUpdates = config.mockUpdates && policy.message === null;
@@ -1730,7 +1730,7 @@ index b6a9aa0ac64a2a9001eddf5ce6a902ba256321c5..150c4104e7b5e462afe64b0e3e730d41
  
    const appUpdateYmlConfigRef = yield* Ref.make<Option.Option<AppUpdateYmlConfig>>(Option.none());
    const activeUpdateActionRef = yield* Ref.make<Option.Option<UpdateAction>>(Option.none());
-@@ -480,7 +490,7 @@ export const make = Effect.gen(function* () {
+@@ -485,7 +495,7 @@ export const make = Effect.gen(function* () {
    const hasUpdateFeedConfig = Ref.get(appUpdateYmlConfigRef).pipe(
      Effect.map(
        (appUpdateYmlConfig) =>
@@ -1739,7 +1739,7 @@ index b6a9aa0ac64a2a9001eddf5ce6a902ba256321c5..150c4104e7b5e462afe64b0e3e730d41
      ),
    );
  
-@@ -1090,8 +1100,13 @@ export const make = Effect.gen(function* () {
+@@ -1124,6 +1134,11 @@ export const make = Effect.gen(function* () {
      };
    });
  
@@ -1748,13 +1748,21 @@ index b6a9aa0ac64a2a9001eddf5ce6a902ba256321c5..150c4104e7b5e462afe64b0e3e730d41
 +    onSome: Duration.millis,
 +  });
 +
+   // A check can fire before the network is back, as right after a wake. It gets one retry.
+   const pollForUpdates = Effect.fn("desktop.updates.pollForUpdates")(function* (
+     poller: DesktopUpdatePollerError["poller"],
+@@ -1154,9 +1169,7 @@ export const make = Effect.gen(function* () {
+     );
+ 
    const startUpdatePollers: Effect.Effect<void, never, Scope.Scope> = Effect.gen(function* () {
--    yield* Effect.sleep(AUTO_UPDATE_STARTUP_DELAY).pipe(
-+    yield* Effect.sleep(startupDelay).pipe(
-       Effect.andThen(checkForUpdates("startup")),
-       Effect.catchCause((cause) => {
-         if (Cause.hasInterruptsOnly(cause)) {
-@@ -1303,8 +1318,17 @@ export const make = Effect.gen(function* () {
+-    yield* forkPoller("startup", (poll) =>
+-      Effect.sleep(AUTO_UPDATE_STARTUP_DELAY).pipe(Effect.andThen(poll)),
+-    );
++    yield* forkPoller("startup", (poll) => Effect.sleep(startupDelay).pipe(Effect.andThen(poll)));
+     yield* forkPoller("poll", (poll) =>
+       Effect.sleep(AUTO_UPDATE_POLL_INTERVAL).pipe(Effect.andThen(poll), Effect.forever),
+     );
+@@ -1354,8 +1367,17 @@ export const make = Effect.gen(function* () {
      );
    });
  
@@ -1772,7 +1780,7 @@ index b6a9aa0ac64a2a9001eddf5ce6a902ba256321c5..150c4104e7b5e462afe64b0e3e730d41
      isActionActive: activeUpdateAction.pipe(Effect.map(Option.isSome)),
      isInstallActive: activeUpdateAction.pipe(
        Effect.map((action) => Option.isSome(action) && action.value === "install"),
-@@ -1328,6 +1352,7 @@ export const make = Effect.gen(function* () {
+@@ -1379,6 +1401,7 @@ export const make = Effect.gen(function* () {
          void Effect.runPromiseWith(context)(effect);
        };
  
@@ -1780,7 +1788,7 @@ index b6a9aa0ac64a2a9001eddf5ce6a902ba256321c5..150c4104e7b5e462afe64b0e3e730d41
        const appUpdateYmlConfig = yield* readAppUpdateYml;
        yield* Ref.set(appUpdateYmlConfigRef, appUpdateYmlConfig);
  
-@@ -1351,6 +1376,13 @@ export const make = Effect.gen(function* () {
+@@ -1402,6 +1425,13 @@ export const make = Effect.gen(function* () {
            provider: "generic",
            url: policy.feedUrl,
          } as ElectronUpdater.ElectronUpdaterFeedUrl);
@@ -1794,7 +1802,7 @@ index b6a9aa0ac64a2a9001eddf5ce6a902ba256321c5..150c4104e7b5e462afe64b0e3e730d41
        }
  
        const settings = yield* desktopSettings.get;
-@@ -1491,6 +1523,15 @@ export const make = Effect.gen(function* () {
+@@ -1542,6 +1572,15 @@ export const make = Effect.gen(function* () {
        };
      }),
      download: Effect.gen(function* () {
@@ -1810,7 +1818,7 @@ index b6a9aa0ac64a2a9001eddf5ce6a902ba256321c5..150c4104e7b5e462afe64b0e3e730d41
        const result = yield* downloadAvailableUpdate(true);
        return {
          accepted: result.accepted,
-@@ -1498,11 +1539,15 @@ export const make = Effect.gen(function* () {
+@@ -1549,11 +1588,15 @@ export const make = Effect.gen(function* () {
          state: yield* Ref.get(updateStateRef),
        };
      }).pipe(Effect.withSpan("desktop.updates.download")),
@@ -1831,10 +1839,10 @@ index b6a9aa0ac64a2a9001eddf5ce6a902ba256321c5..150c4104e7b5e462afe64b0e3e730d41
    });
  });
 diff --git a/apps/desktop/src/updates/updatesTestHarness.ts b/apps/desktop/src/updates/updatesTestHarness.ts
-index 9b8f78e19000c03aa8c566fb154f712c2e1008d1..f4ed08f7b220ddd01b3e75463348bf462dd72827 100644
+index d1b560d8570fb9b8a0b10538a736a6c080e44e45..2f9f132341461d6c2f25915343c68a6ccf8dfb0e 100644
 --- a/apps/desktop/src/updates/updatesTestHarness.ts
 +++ b/apps/desktop/src/updates/updatesTestHarness.ts
-@@ -15,6 +15,7 @@ import * as ElectronWindow from "../electron/ElectronWindow.ts";
+@@ -16,6 +16,7 @@ import * as ElectronWindow from "../electron/ElectronWindow.ts";
  import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
  import * as DesktopSshEnvironment from "../ssh/DesktopSshEnvironment.ts";
  import * as DesktopState from "../app/DesktopState.ts";
@@ -1842,7 +1850,7 @@ index 9b8f78e19000c03aa8c566fb154f712c2e1008d1..f4ed08f7b220ddd01b3e75463348bf46
  import * as DesktopUpdatePolicy from "./DesktopUpdatePolicy.ts";
  import * as DesktopUpdates from "./DesktopUpdates.ts";
  
-@@ -44,6 +45,8 @@ export interface UpdatesHarnessOptions {
+@@ -45,6 +46,8 @@ export interface UpdatesHarnessOptions {
    readonly savedChannel?: DesktopAppSettings.DesktopSettings["updateChannel"];
    /** Adds a WSL backend beside the primary, as on a Windows host with WSL enabled. */
    readonly wslBackend?: boolean;
@@ -1851,7 +1859,7 @@ index 9b8f78e19000c03aa8c566fb154f712c2e1008d1..f4ed08f7b220ddd01b3e75463348bf46
  }
  
  export function makeHarness(options: UpdatesHarnessOptions = {}) {
-@@ -57,6 +60,7 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
+@@ -58,6 +61,7 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
    const listeners = new Map<string, Set<(...args: readonly unknown[]) => void>>();
    const sentStates: DesktopUpdateState[] = [];
    const installSteps: string[] = [];
@@ -1859,7 +1867,7 @@ index 9b8f78e19000c03aa8c566fb154f712c2e1008d1..f4ed08f7b220ddd01b3e75463348bf46
  
    const addListener = (eventName: string, listener: (...args: readonly unknown[]) => void) => {
      const eventListeners = listeners.get(eventName) ?? new Set();
-@@ -292,8 +296,34 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
+@@ -301,8 +305,34 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
        }),
    });
  
@@ -1893,8 +1901,8 @@ index 9b8f78e19000c03aa8c566fb154f712c2e1008d1..f4ed08f7b220ddd01b3e75463348bf46
 +    Layer.provide(layerPatchUpdates),
      Layer.provide(DesktopUpdatePolicy.layerTest(options.policy)),
      Layer.provideMerge(layerUpdater),
-     Layer.provideMerge(layerWindow),
-@@ -318,6 +348,8 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
+     Layer.provideMerge(layerPowerMonitor),
+@@ -328,6 +358,8 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
      checkCount: () => checkCount,
      quitAndInstalls: () => quitAndInstallCount,
      installSteps,
@@ -1904,7 +1912,7 @@ index 9b8f78e19000c03aa8c566fb154f712c2e1008d1..f4ed08f7b220ddd01b3e75463348bf46
      updateInProgressMarker: () =>
        [...updateMarkerContents].find(([path]) => path.endsWith("/desktop-update-in-progress"))?.[1],
 diff --git a/apps/desktop/src/window/DesktopApplicationMenu.test.ts b/apps/desktop/src/window/DesktopApplicationMenu.test.ts
-index 5b55b3638ed5a8fcc78c71e18fa282a17e7d2a81..a39a94deaceab2211eee2b096fc29a421bdb80a2 100644
+index e7ad1a67542736b99772ed4a43cd9083c2a4f71b..ef4bf29492ea11f3cfc8a111ba88dcf91631a2f0 100644
 --- a/apps/desktop/src/window/DesktopApplicationMenu.test.ts
 +++ b/apps/desktop/src/window/DesktopApplicationMenu.test.ts
 @@ -78,6 +78,7 @@ const layerElectronDialog = ({ shownMessageBox }: MenuServices) =>
@@ -1916,7 +1924,7 @@ index 5b55b3638ed5a8fcc78c71e18fa282a17e7d2a81..a39a94deaceab2211eee2b096fc29a42
      isActionActive: Effect.succeed(false),
      isInstallActive: Effect.succeed(false),
 diff --git a/apps/mobile/app.config.ts b/apps/mobile/app.config.ts
-index 2a9fcfe5d7be8b6c96f09262ab9403d2ff23dee4..2fd0a3df280d3c6829abeb518825454bd1b20dad 100644
+index 87fd95864c33028a57be439b0e53fb40325e5ca1..84755485bb9c97342e726615874395ec15576ae4 100644
 --- a/apps/mobile/app.config.ts
 +++ b/apps/mobile/app.config.ts
 @@ -301,6 +301,9 @@ const config: ExpoConfig = {
@@ -1929,7 +1937,7 @@ index 2a9fcfe5d7be8b6c96f09262ab9403d2ff23dee4..2fd0a3df280d3c6829abeb518825454b
      ...(repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE
        ? { googleServicesFile: repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE }
        : {}),
-@@ -495,6 +498,11 @@ const config: ExpoConfig = {
+@@ -499,6 +502,11 @@ const config: ExpoConfig = {
        projectId: "d763fcb8-d37c-41ea-a773-b54a0ab4a454",
        observe: { endpointUrl: observeEndpointUrl },
      },
@@ -1941,7 +1949,7 @@ index 2a9fcfe5d7be8b6c96f09262ab9403d2ff23dee4..2fd0a3df280d3c6829abeb518825454b
    },
    owner: "pingdotgg",
    experiments: {
-@@ -503,4 +511,12 @@ const config: ExpoConfig = {
+@@ -507,4 +515,12 @@ const config: ExpoConfig = {
    },
  };
  
@@ -2205,10 +2213,10 @@ index 0000000000000000000000000000000000000000..0e6f029b006037d92561fb17e4ddbf2e
 +  }
 +}
 diff --git a/apps/mobile/src/App.tsx b/apps/mobile/src/App.tsx
-index 7193fcb9b7af8312261575b1ec999b63fbef72b4..42877e1e5d66cd990e02cb1e1ddc15161c6c7e76 100644
+index 3024460fb7faf129e4c0aabe46416cfec2677237..6aa962bdd6cd9fea6c69337b8c1ed30bb7513097 100644
 --- a/apps/mobile/src/App.tsx
 +++ b/apps/mobile/src/App.tsx
-@@ -109,6 +109,7 @@ import {
+@@ -115,6 +115,7 @@ import {
  import { pruneNewTaskFlowStates } from "./features/threads/new-task-flow-state";
  import { pruneNewTaskBranchCheckouts } from "./features/threads/NewTaskDraftRouteScreen";
  import { installAppUpdateChecks } from "./features/updates/app-updates";
@@ -2216,7 +2224,7 @@ index 7193fcb9b7af8312261575b1ec999b63fbef72b4..42877e1e5d66cd990e02cb1e1ddc1516
  import { perfProbe } from "./features/development/perf-probe-hooks";
  
  import "../global.css";
-@@ -217,6 +218,7 @@ const appServiceDisposers = [
+@@ -230,6 +231,7 @@ const appServiceDisposers = [
    installAgentNotificationNavigation(linkToAppPath),
    installAppShortcuts(linkToAppPath),
    installAppUpdateChecks(),
@@ -2225,7 +2233,7 @@ index 7193fcb9b7af8312261575b1ec999b63fbef72b4..42877e1e5d66cd990e02cb1e1ddc1516
  ];
  disposeOnFoundationReplace(typeof module === "undefined" ? undefined : module.hot, () => {
 diff --git a/apps/mobile/src/features/settings/SettingsAboutRouteScreen.tsx b/apps/mobile/src/features/settings/SettingsAboutRouteScreen.tsx
-index a830583b3742c3efccb54ee3a10a38913d82b1fa..3f691d1a8096f125a8d20a62edf96d994515faba 100644
+index 6cb99a79319a0d3a6a01b48eaabf9242a35b7974..882db6cd204c5fafd704d5fc5a7165a037e0593f 100644
 --- a/apps/mobile/src/features/settings/SettingsAboutRouteScreen.tsx
 +++ b/apps/mobile/src/features/settings/SettingsAboutRouteScreen.tsx
 @@ -17,6 +17,13 @@ import {
@@ -2264,28 +2272,28 @@ index a830583b3742c3efccb54ee3a10a38913d82b1fa..3f691d1a8096f125a8d20a62edf96d99
 +
 +  const apkRowLabel =
 +    apkUpdate.state === "available" && apkUpdate.available
-+      ? `${gt("Update ready")} · ${apkUpdate.available.versionName}`
-+      : gt("Update ready");
++      ? `${gt`Update ready`} · ${apkUpdate.available.versionName}`
++      : gt`Update ready`;
 +  const apkRowStatus =
 +    apkUpdate.state === "checking"
-+      ? gt("Checking…")
++      ? gt`Checking…`
 +      : apkUpdate.state === "downloading"
 +        ? formatDownloadProgress(apkUpdate.progress)
 +        : apkUpdate.state === "installing"
-+          ? gt("Install Now")
++          ? gt`Install Now`
 +          : apkUpdate.state === "available" && apkUpdate.available
 +            ? `#${apkUpdate.available.versionCode}`
 +            : apkUpdate.state === "current"
-+              ? gt("Up to date")
-+              : gt("Install Now");
++              ? gt`Up to date`
++              : gt`Install Now`;
 +
    return (
-     <SettingsSection title={gt("App", { $context: "settings section about this mobile app" })}>
-       <SettingsRow
-@@ -141,6 +181,25 @@ function AppSettingsSection() {
+     <SettingsSection title={gt({ context: "settings section about this mobile app" })`App`}>
+       <SettingsRow icon="internaldrive" label={gt`Client Storage`} target="SettingsClientStorage" />
+@@ -137,6 +177,25 @@ function AppSettingsSection() {
          target="SettingsOpenSourceLicenses"
        />
-       <SettingsRow icon="doc.text" label={gt("Legal")} fullScreenTarget="SettingsLegal" />
+       <SettingsRow icon="doc.text" label={gt`Legal`} fullScreenTarget="SettingsLegal" />
 +      {androidSelfUpdateSupported ? (
 +        <Pressable
 +          accessibilityRole="button"
@@ -2307,7 +2315,7 @@ index a830583b3742c3efccb54ee3a10a38913d82b1fa..3f691d1a8096f125a8d20a62edf96d99
 +      ) : null}
        {updateCheckAvailable ? (
          <Pressable
-           accessibilityLabel={gt("Version {version}", { version: versionLabel })}
+           accessibilityLabel={gt`Version ${{ version: versionLabel }}`}
 diff --git a/apps/mobile/src/features/updates/android-apk-updater.test.ts b/apps/mobile/src/features/updates/android-apk-updater.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..98446b5abe62bcec4663b2650f74f108c2edffe6
@@ -3175,10 +3183,10 @@ index 0000000000000000000000000000000000000000..eda0e71cfcb02b766ed9ddf984b3eada
 +});
 diff --git a/apps/web/src/components/sidebar/SidebarPatchUpdatePill.tsx b/apps/web/src/components/sidebar/SidebarPatchUpdatePill.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..9b4352833cb050ce81873699063149a8ab5013b7
+index 0000000000000000000000000000000000000000..5d9caae723352fd951e58bfa199436fdb23f68e4
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/SidebarPatchUpdatePill.tsx
-@@ -0,0 +1,200 @@
+@@ -0,0 +1,198 @@
 +import type {
 +  DesktopPatchUpdateState,
 +  DesktopPatchUpdateStep,
@@ -3212,25 +3220,23 @@ index 0000000000000000000000000000000000000000..9b4352833cb050ce81873699063149a8
 +  return (step: DesktopPatchUpdateStep): string => {
 +    switch (step.kind) {
 +      case "pull":
-+        return gt("Get patches");
++        return gt`Get patches`;
 +      case "source":
-+        return version === null
-+          ? gt("Get T3 Code source")
-+          : gt("Get T3 Code {version} source", { version });
++        return version === null ? gt`Get T3 Code source` : gt`Get T3 Code ${{ version }} source`;
 +      case "patch":
-+        return gt("Apply {name}", {
++        return gt`Apply ${{
 +          name: patch.updates.find((update) => update.id === step.name)?.title ?? step.name,
-+        });
++        }}`;
 +      case "check":
-+        return gt("Check {name}", { name: step.name });
++        return gt`Check ${{ name: step.name }}`;
 +      case "build":
-+        return gt("Build {name}", { name: step.name });
++        return gt`Build ${{ name: step.name }}`;
 +      case "journey":
-+        return gt("Run journey {name}", { name: step.name });
++        return gt`Run journey ${{ name: step.name }}`;
 +      case "save":
-+        return gt("Save rebased patches");
++        return gt`Save rebased patches`;
 +      case "install":
-+        return gt("Install");
++        return gt`Install`;
 +      default:
 +        return step.name;
 +    }
@@ -3255,7 +3261,7 @@ index 0000000000000000000000000000000000000000..9b4352833cb050ce81873699063149a8
 +  const failed = patch.errorContext === "update" && patch.status === "error";
 +  const progress = patchUpdateProgress(patch.steps);
 +  const stepLabel = useStepLabel(patch, app);
-+  const label = updating ? gt("Updating with T3 Patcher…") : gt("Updates available");
++  const label = updating ? gt`Updating with T3 Patcher…` : gt`Updates available`;
 +
 +  const update = async () => {
 +    const bridge = window.desktopBridge;
@@ -3270,8 +3276,8 @@ index 0000000000000000000000000000000000000000..9b4352833cb050ce81873699063149a8
 +    toastManager.add(
 +      stackedThreadToast({
 +        type: "error",
-+        title: gt("Could not start the update"),
-+        description: outcome.reason ?? gt("An unexpected error occurred."),
++        title: gt`Could not start the update`,
++        description: outcome.reason ?? gt`An unexpected error occurred.`,
 +      }),
 +    );
 +  };
@@ -3308,8 +3314,8 @@ index 0000000000000000000000000000000000000000..9b4352833cb050ce81873699063149a8
 +                    <span className="truncate">{row.name}</span>
 +                    <span className="shrink-0 text-muted-foreground tabular-nums">
 +                      {row.added
-+                        ? gt("added, version {version}", { version: row.to })
-+                        : `${row.from} → ${row.removed ? gt("removed") : row.to}`}
++                        ? gt`added, version ${{ version: row.to }}`
++                        : `${row.from} → ${row.removed ? gt`removed` : row.to}`}
 +                    </span>
 +                  </li>
 +                ))}
@@ -3380,7 +3386,7 @@ index 0000000000000000000000000000000000000000..9b4352833cb050ce81873699063149a8
 +  );
 +}
 diff --git a/apps/web/src/components/sidebar/SidebarUpdatePill.tsx b/apps/web/src/components/sidebar/SidebarUpdatePill.tsx
-index 396db469d308f37ebe03d81d99175fae4b5509a2..c3976dc801d8dbb5f0a79d8403c8140e87e0741a 100644
+index 2c410b6a15b30de4a609f0c6f2ed2ec869f15881..24d3d73a8d9d1071b2de8bfd90b048f8c4a9bf9b 100644
 --- a/apps/web/src/components/sidebar/SidebarUpdatePill.tsx
 +++ b/apps/web/src/components/sidebar/SidebarUpdatePill.tsx
 @@ -11,6 +11,7 @@ import { m } from "../../i18n/messages";
@@ -3698,556 +3704,778 @@ index 0000000000000000000000000000000000000000..b96dbccac489b96c43fd3737a85ce157
 +  };
 +}
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index ebebb8d288b1f801ca9db4addc7720f739052541..83c35db557a1d1afc0809e28fc9ba937a3f6dcc9 100644
+index 78993e4bb79eb2af176acc39d351bb6dad52b35f..9004ccaf83a146dd6e63beb557b62617ce14199e 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
-@@ -13018,5 +13018,49 @@
-       "v": "v"
-     },
-     " weitere unter Verknüpfte Elemente"
--  ]
+@@ -9228,6 +9228,11 @@
+   "9b0bc9933df21dd0": "Netzwerkzugriff des Desktops ist nicht verfügbar.",
+   "cd762e21e23327b2": "Der Freigabestatus des Desktop-Servers konnte nicht geladen werden.",
+   "fdc822182cb2f080": "Die angebotenen Desktop-Endpunkte konnten nicht geladen werden.",
++  "9cdc0d06877c203d": [
++    "Der anfängliche Status der Patch-Updates konnte nach ",
++    ["count"],
++    " Versuchen nicht gelesen werden."
 +  ],
-+  "6be71663e706d0f6": "Der anfängliche Status der Patch-Updates konnte nach {count} Versuchen nicht gelesen werden.",
-+  "b03aa2bf52a10a9d": "Wird mit T3 Patcher aktualisiert…",
-+  "7b3a5c5948fc9952": "Updates verfügbar",
-+  "c05afbd731b87eb1": [
+   "ad42a5a54e037bcd": "Aufnahme-Einrichtung konnte nicht geprüft werden",
+   "b55661ec711116fa": "Die SSH-Host-Erkennung des Desktops ist nicht verfügbar.",
+   "ce1c7cc8780d4a14": "SSH-Hosts konnten nicht erkannt werden.",
+@@ -21392,6 +21397,46 @@
+   "2104dd5f25df8e8f": "Die Bewertungen konnten nicht übersprungen werden.",
+   "8fcba43a24626ef0": "Die Modellbewertungen konnten nicht aktualisiert werden.",
+   "0d77317043269532": "Open Settings",
++  "bf09622273c62687": "Patches abrufen",
++  "6560019f3f6d328c": "T3-Code-Quellcode abrufen",
++  "9ea8943387109c5e": ["Quellcode von T3 Code ", ["version"], " abrufen"],
++  "47f7914370b8a561": [["name"], " anwenden"],
++  "c2247833a3a58b38": [["name"], " prüfen"],
++  "99f1e5f69f28deb9": [["name"], " bauen"],
++  "5f3b0301a3f93205": ["Journey ", ["name"], " ausführen"],
++  "92717fbbfdf3bec4": "Neu aufgesetzte Patches speichern",
++  "dc426bf60229ffa3": "Wird mit T3 Patcher aktualisiert…",
++  "444ab41555e49126": "Updates verfügbar",
++  "e419a0d544b3220c": "Das Update konnte nicht gestartet werden",
++  "1625ab4d1dddaffb": ["hinzugefügt, Version ", ["version"]],
++  "2bb7b38724e0c4a3": "entfernt",
++  "06061088ebfd8216": [
 +    "Schritt ",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    },
 +    " von ",
 +    {
 +      "i": 2,
-+      "k": "_gt_value_2",
 +      "v": "v"
 +    }
 +  ],
-+  "a44df79773349443": [
++  "afa3fe6447bc4509": [
 +    "Protokoll: ",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    }
 +  ],
 +  "6b1da89bf7daab6e": "Aktualisieren",
-+  "9501e36dc1ca6d7a": "Patches abrufen",
-+  "827357c2e42f0220": "T3-Code-Quellcode abrufen",
-+  "2a7efd3e54fe8d95": "Quellcode von T3 Code {version} abrufen",
-+  "743c532173a8b3e1": "{name} anwenden",
-+  "013eced1f833f7df": "{name} prüfen",
-+  "15ca7a6ffbeefbdb": "{name} bauen",
-+  "a92ae7e3590f7ddc": "Journey {name} ausführen",
-+  "733bd96278a275cf": "Neu aufgesetzte Patches speichern",
-+  "f94cd760a1df02e3": "entfernt",
-+  "60973e24ba89c58b": [
++  "91d39f6a872799c8": [
 +    "Über die Befehlszeile aktualisieren: ",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    }
 +  ],
-+  "9beaa3885c505fd1": "hinzugefügt, Version {version}"
- }
+   "7737f15cc36390b8": ", braucht dich",
+   "47b0ec14afc8d78e": ", fehlgeschlagen",
+   "d65c42826207b5ea": ", fertig",
+@@ -21919,7 +21964,6 @@
+     " aktualisiert"
+   ],
+   "98fa843b3d894abe": [["items"], " aktualisieren"],
+-  "e419a0d544b3220c": "Das Update konnte nicht gestartet werden",
+   "ef55990f7990c126": [["machine"], ": ", ["failure"]],
+   "a7be9c004ebea0fa": ["Nach ", ["minutes"], " Minuten nicht zurück"],
+   "2d7f09fb99b5c4a9": "Update wurde nicht angewendet",
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index f07c9c1f0d6da89c18783f24078c82d9251f67a2..5d7c57d52291eacae287661da3b94350333034bc 100644
+index ee55628465ce2736f4e753b01aece1e1768a1649..42cac94e968df6afe67f7dabbb4f027900f3aff7 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
-@@ -13027,5 +13027,49 @@
-       "v": "v"
-     },
-     " more in Linked items"
--  ]
+@@ -8995,6 +8995,11 @@
+   "9b0bc9933df21dd0": "Desktop network access is unavailable.",
+   "cd762e21e23327b2": "Failed to load desktop server exposure state.",
+   "fdc822182cb2f080": "Failed to load advertised desktop endpoints.",
++  "9cdc0d06877c203d": [
++    "Failed to read the initial patch update state after ",
++    ["count"],
++    " attempts."
 +  ],
-+  "6be71663e706d0f6": "Failed to read the initial patch update state after {count} attempts.",
-+  "b03aa2bf52a10a9d": "Updating with T3 Patcher…",
-+  "7b3a5c5948fc9952": "Updates available",
-+  "c05afbd731b87eb1": [
+   "ad42a5a54e037bcd": "Couldn't check capture setup",
+   "b55661ec711116fa": "Desktop SSH host discovery is unavailable.",
+   "ce1c7cc8780d4a14": "Failed to discover SSH hosts.",
+@@ -21049,6 +21054,46 @@
+   "2104dd5f25df8e8f": "Could not skip evals.",
+   "8fcba43a24626ef0": "Could not refresh model evals.",
+   "0d77317043269532": "Open Settings",
++  "bf09622273c62687": "Get patches",
++  "6560019f3f6d328c": "Get T3 Code source",
++  "9ea8943387109c5e": ["Get T3 Code ", ["version"], " source"],
++  "47f7914370b8a561": ["Apply ", ["name"]],
++  "c2247833a3a58b38": ["Check ", ["name"]],
++  "99f1e5f69f28deb9": ["Build ", ["name"]],
++  "5f3b0301a3f93205": ["Run journey ", ["name"]],
++  "92717fbbfdf3bec4": "Save rebased patches",
++  "dc426bf60229ffa3": "Updating with T3 Patcher…",
++  "444ab41555e49126": "Updates available",
++  "e419a0d544b3220c": "Could not start the update",
++  "1625ab4d1dddaffb": ["added, version ", ["version"]],
++  "2bb7b38724e0c4a3": "removed",
++  "06061088ebfd8216": [
 +    "Step ",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    },
 +    " of ",
 +    {
 +      "i": 2,
-+      "k": "_gt_value_2",
 +      "v": "v"
 +    }
 +  ],
-+  "a44df79773349443": [
++  "afa3fe6447bc4509": [
 +    "Log: ",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    }
 +  ],
 +  "6b1da89bf7daab6e": "Update",
-+  "9501e36dc1ca6d7a": "Get patches",
-+  "827357c2e42f0220": "Get T3 Code source",
-+  "2a7efd3e54fe8d95": "Get T3 Code {version} source",
-+  "743c532173a8b3e1": "Apply {name}",
-+  "013eced1f833f7df": "Check {name}",
-+  "15ca7a6ffbeefbdb": "Build {name}",
-+  "a92ae7e3590f7ddc": "Run journey {name}",
-+  "733bd96278a275cf": "Save rebased patches",
-+  "f94cd760a1df02e3": "removed",
-+  "60973e24ba89c58b": [
++  "91d39f6a872799c8": [
 +    "Update from the command line: ",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    }
 +  ],
-+  "9beaa3885c505fd1": "added, version {version}"
- }
+   "7737f15cc36390b8": ", needs you",
+   "47b0ec14afc8d78e": ", failed",
+   "d65c42826207b5ea": ", done",
+@@ -21564,7 +21609,6 @@
+     ]
+   ],
+   "98fa843b3d894abe": ["Update ", ["items"]],
+-  "e419a0d544b3220c": "Could not start the update",
+   "ef55990f7990c126": [["machine"], ": ", ["failure"]],
+   "a7be9c004ebea0fa": ["Not back after ", ["minutes"], " minutes"],
+   "2d7f09fb99b5c4a9": "Update did not apply",
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index 51ad556830c87183b8295e6b880869ba6069912f..0282e1b585d9cc46815716c72c8da99eb1a0b4e4 100644
+index 6c1df1596292cf75959d2842b70e3934030c38a4..ebc900dcb0654d2ca694ec982c3fb34f037b4abe 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
-@@ -13013,5 +13013,49 @@
-       "v": "v"
-     },
-     " más en Elementos vinculados"
--  ]
+@@ -9138,6 +9138,11 @@
+   "9b0bc9933df21dd0": "El acceso a la red del escritorio no está disponible.",
+   "cd762e21e23327b2": "No se pudo cargar el estado de exposición del servidor de escritorio.",
+   "fdc822182cb2f080": "No se pudieron cargar los endpoints anunciados del escritorio.",
++  "9cdc0d06877c203d": [
++    "No se pudo leer el estado inicial de las actualizaciones de parches tras ",
++    ["count"],
++    " intentos."
 +  ],
-+  "6be71663e706d0f6": "No se pudo leer el estado inicial de las actualizaciones de parches tras {count} intentos.",
-+  "b03aa2bf52a10a9d": "Actualizando con T3 Patcher…",
-+  "7b3a5c5948fc9952": "Actualizaciones disponibles",
-+  "c05afbd731b87eb1": [
+   "ad42a5a54e037bcd": "No se pudo comprobar la configuración de captura",
+   "b55661ec711116fa": "La detección de hosts SSH del escritorio no está disponible.",
+   "ce1c7cc8780d4a14": "No se pudieron detectar hosts SSH.",
+@@ -21310,6 +21315,46 @@
+   "2104dd5f25df8e8f": "No se pudieron omitir las evaluaciones.",
+   "8fcba43a24626ef0": "No se pudieron actualizar las evaluaciones de modelos.",
+   "0d77317043269532": "Open Settings",
++  "bf09622273c62687": "Obtener parches",
++  "6560019f3f6d328c": "Obtener el código fuente de T3 Code",
++  "9ea8943387109c5e": ["Obtener el código fuente de T3 Code ", ["version"]],
++  "47f7914370b8a561": ["Aplicar ", ["name"]],
++  "c2247833a3a58b38": ["Comprobar ", ["name"]],
++  "99f1e5f69f28deb9": ["Compilar ", ["name"]],
++  "5f3b0301a3f93205": ["Ejecutar el recorrido ", ["name"]],
++  "92717fbbfdf3bec4": "Guardar parches reajustados",
++  "dc426bf60229ffa3": "Actualizando con T3 Patcher…",
++  "444ab41555e49126": "Actualizaciones disponibles",
++  "e419a0d544b3220c": "No se pudo iniciar la actualización",
++  "1625ab4d1dddaffb": ["añadido, versión ", ["version"]],
++  "2bb7b38724e0c4a3": "eliminado",
++  "06061088ebfd8216": [
 +    "Paso ",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    },
 +    " de ",
 +    {
 +      "i": 2,
-+      "k": "_gt_value_2",
 +      "v": "v"
 +    }
 +  ],
-+  "a44df79773349443": [
++  "afa3fe6447bc4509": [
 +    "Registro: ",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    }
 +  ],
 +  "6b1da89bf7daab6e": "Actualizar",
-+  "9501e36dc1ca6d7a": "Obtener parches",
-+  "827357c2e42f0220": "Obtener el código fuente de T3 Code",
-+  "2a7efd3e54fe8d95": "Obtener el código fuente de T3 Code {version}",
-+  "743c532173a8b3e1": "Aplicar {name}",
-+  "013eced1f833f7df": "Comprobar {name}",
-+  "15ca7a6ffbeefbdb": "Compilar {name}",
-+  "a92ae7e3590f7ddc": "Ejecutar el recorrido {name}",
-+  "733bd96278a275cf": "Guardar parches reajustados",
-+  "f94cd760a1df02e3": "eliminado",
-+  "60973e24ba89c58b": [
++  "91d39f6a872799c8": [
 +    "Actualiza desde la línea de comandos: ",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    }
 +  ],
-+  "9beaa3885c505fd1": "añadido, versión {version}"
- }
+   "7737f15cc36390b8": ", te necesita",
+   "47b0ec14afc8d78e": ", con errores",
+   "d65c42826207b5ea": ", terminado",
+@@ -21831,7 +21876,6 @@
+     ]
+   ],
+   "98fa843b3d894abe": ["Actualizar ", ["items"]],
+-  "e419a0d544b3220c": "No se pudo iniciar la actualización",
+   "ef55990f7990c126": [["machine"], ": ", ["failure"]],
+   "a7be9c004ebea0fa": ["No ha vuelto tras ", ["minutes"], " minutos"],
+   "2d7f09fb99b5c4a9": "No se aplicó la actualización",
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index 7cb78bf164b121d4df7193840a118430fb73bddd..f3ac0450d680dd625b3e4ff3e3c54c255638e4b9 100644
+index a7bc208c809bb7166e2b505620bfb6b43a9221d7..1a2453f8b5bbd482b49c68817307896a36cf9bb1 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
-@@ -13018,5 +13018,49 @@
-       "v": "v"
-     },
-     " de plus dans Éléments associés"
--  ]
+@@ -9200,6 +9200,11 @@
+   "9b0bc9933df21dd0": "L’accès réseau de l’app desktop n’est pas disponible.",
+   "cd762e21e23327b2": "Échec du chargement de l’état d’exposition du serveur desktop.",
+   "fdc822182cb2f080": "Échec du chargement des points de terminaison desktop annoncés.",
++  "9cdc0d06877c203d": [
++    "Impossible de lire l’état initial des mises à jour de correctifs après ",
++    ["count"],
++    " tentatives."
 +  ],
-+  "6be71663e706d0f6": "Impossible de lire l’état initial des mises à jour de correctifs après {count} tentatives.",
-+  "b03aa2bf52a10a9d": "Mise à jour avec T3 Patcher…",
-+  "7b3a5c5948fc9952": "Mises à jour disponibles",
-+  "c05afbd731b87eb1": [
+   "ad42a5a54e037bcd": "Impossible de vérifier la configuration de capture",
+   "b55661ec711116fa": "La découverte d’hôtes SSH de l’app desktop n’est pas disponible.",
+   "ce1c7cc8780d4a14": "Échec de la découverte des hôtes SSH.",
+@@ -21430,6 +21435,46 @@
+   "2104dd5f25df8e8f": "Impossible d’ignorer les évaluations.",
+   "8fcba43a24626ef0": "Impossible d’actualiser les évaluations des modèles.",
+   "0d77317043269532": "Open Settings",
++  "bf09622273c62687": "Récupérer les correctifs",
++  "6560019f3f6d328c": "Récupérer les sources de T3 Code",
++  "9ea8943387109c5e": ["Récupérer les sources de T3 Code ", ["version"]],
++  "47f7914370b8a561": ["Appliquer ", ["name"]],
++  "c2247833a3a58b38": ["Vérifier ", ["name"]],
++  "99f1e5f69f28deb9": ["Compiler ", ["name"]],
++  "5f3b0301a3f93205": ["Exécuter le parcours ", ["name"]],
++  "92717fbbfdf3bec4": "Enregistrer les correctifs rebasés",
++  "dc426bf60229ffa3": "Mise à jour avec T3 Patcher…",
++  "444ab41555e49126": "Mises à jour disponibles",
++  "e419a0d544b3220c": "Impossible de lancer la mise à jour",
++  "1625ab4d1dddaffb": ["ajouté, version ", ["version"]],
++  "2bb7b38724e0c4a3": "supprimé",
++  "06061088ebfd8216": [
 +    "Étape ",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    },
 +    " sur ",
 +    {
 +      "i": 2,
-+      "k": "_gt_value_2",
 +      "v": "v"
 +    }
 +  ],
-+  "a44df79773349443": [
++  "afa3fe6447bc4509": [
 +    "Journal : ",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    }
 +  ],
 +  "6b1da89bf7daab6e": "Mettre à jour",
-+  "9501e36dc1ca6d7a": "Récupérer les correctifs",
-+  "827357c2e42f0220": "Récupérer les sources de T3 Code",
-+  "2a7efd3e54fe8d95": "Récupérer les sources de T3 Code {version}",
-+  "743c532173a8b3e1": "Appliquer {name}",
-+  "013eced1f833f7df": "Vérifier {name}",
-+  "15ca7a6ffbeefbdb": "Compiler {name}",
-+  "a92ae7e3590f7ddc": "Exécuter le parcours {name}",
-+  "733bd96278a275cf": "Enregistrer les correctifs rebasés",
-+  "f94cd760a1df02e3": "supprimé",
-+  "60973e24ba89c58b": [
++  "91d39f6a872799c8": [
 +    "Mettre à jour en ligne de commande : ",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    }
 +  ],
-+  "9beaa3885c505fd1": "ajouté, version {version}"
- }
+   "7737f15cc36390b8": ", a besoin de vous",
+   "47b0ec14afc8d78e": ", en échec",
+   "d65c42826207b5ea": ", terminé",
+@@ -21952,7 +21997,6 @@
+     ]
+   ],
+   "98fa843b3d894abe": ["Mettre à jour ", ["items"]],
+-  "e419a0d544b3220c": "Impossible de lancer la mise à jour",
+   "ef55990f7990c126": [["machine"], " : ", ["failure"]],
+   "a7be9c004ebea0fa": ["Pas revenu après ", ["minutes"], " minutes"],
+   "2d7f09fb99b5c4a9": "La mise à jour ne s’est pas appliquée",
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index ba87bfdead1ad49bdd110f97af7cdd4fc039c4e4..6586bd8f663553b4eabe990feb00ca867a45575a 100644
+index 674fc64d8dbf55be4af64b16b42fb2ad93a61f56..9c9c5200e7d3eb49a958001421188a0021130378 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
-@@ -12954,5 +12954,49 @@
-       "v": "v"
-     },
-     " 件をリンクされた項目で表示"
--  ]
+@@ -8657,6 +8657,10 @@
+   "9b0bc9933df21dd0": "デスクトップのネットワークアクセスを利用できません。",
+   "cd762e21e23327b2": "デスクトップサーバーの公開状態を読み込めませんでした。",
+   "fdc822182cb2f080": "公開されているデスクトップのエンドポイントを読み込めませんでした。",
++  "9cdc0d06877c203d": [
++    ["count"],
++    " 回試行しましたが、パッチ更新の初期状態を読み込めませんでした。"
 +  ],
-+  "6be71663e706d0f6": "{count} 回試行しましたが、パッチ更新の初期状態を読み込めませんでした。",
-+  "b03aa2bf52a10a9d": "T3 Patcher で更新中…",
-+  "7b3a5c5948fc9952": "アップデートがあります",
-+  "c05afbd731b87eb1": [
+   "ad42a5a54e037bcd": "キャプチャの設定を確認できませんでした",
+   "b55661ec711116fa": "デスクトップの SSH ホスト検出を利用できません。",
+   "ce1c7cc8780d4a14": "SSH ホストを検出できませんでした。",
+@@ -20402,6 +20406,46 @@
+   "2104dd5f25df8e8f": "評価をスキップできませんでした。",
+   "8fcba43a24626ef0": "モデル評価を更新できませんでした。",
+   "0d77317043269532": "Open Settings",
++  "bf09622273c62687": "パッチを取得",
++  "6560019f3f6d328c": "T3 Code のソースを取得",
++  "9ea8943387109c5e": ["T3 Code ", ["version"], " のソースを取得"],
++  "47f7914370b8a561": [["name"], " を適用"],
++  "c2247833a3a58b38": [["name"], " を確認"],
++  "99f1e5f69f28deb9": [["name"], " をビルド"],
++  "5f3b0301a3f93205": ["ジャーニー ", ["name"], " を実行"],
++  "92717fbbfdf3bec4": "リベースしたパッチを保存",
++  "dc426bf60229ffa3": "T3 Patcher で更新中…",
++  "444ab41555e49126": "アップデートがあります",
++  "e419a0d544b3220c": "更新を開始できませんでした",
++  "1625ab4d1dddaffb": ["追加、バージョン ", ["version"]],
++  "2bb7b38724e0c4a3": "削除",
++  "06061088ebfd8216": [
 +    "ステップ ",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    },
 +    " / ",
 +    {
 +      "i": 2,
-+      "k": "_gt_value_2",
 +      "v": "v"
 +    }
 +  ],
-+  "a44df79773349443": [
++  "afa3fe6447bc4509": [
 +    "ログ: ",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    }
 +  ],
-+  "6b1da89bf7daab6e": "アップデート",
-+  "9501e36dc1ca6d7a": "パッチを取得",
-+  "827357c2e42f0220": "T3 Code のソースを取得",
-+  "2a7efd3e54fe8d95": "T3 Code {version} のソースを取得",
-+  "743c532173a8b3e1": "{name} を適用",
-+  "013eced1f833f7df": "{name} を確認",
-+  "15ca7a6ffbeefbdb": "{name} をビルド",
-+  "a92ae7e3590f7ddc": "ジャーニー {name} を実行",
-+  "733bd96278a275cf": "リベースしたパッチを保存",
-+  "f94cd760a1df02e3": "削除",
-+  "60973e24ba89c58b": [
++  "6b1da89bf7daab6e": "更新",
++  "91d39f6a872799c8": [
 +    "コマンドラインから更新してください: ",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    }
 +  ],
-+  "9beaa3885c505fd1": "追加、バージョン {version}"
- }
+   "7737f15cc36390b8": "、対応が必要",
+   "47b0ec14afc8d78e": "、失敗",
+   "d65c42826207b5ea": "、完了",
+@@ -20898,7 +20942,6 @@
+     "を更新しました"
+   ],
+   "98fa843b3d894abe": [["items"], " を更新"],
+-  "e419a0d544b3220c": "更新を開始できませんでした",
+   "ef55990f7990c126": [["machine"], ": ", ["failure"]],
+   "a7be9c004ebea0fa": [["minutes"], " 分経っても復帰しません"],
+   "2d7f09fb99b5c4a9": "更新は適用されませんでした",
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index 99a605a50ae9239d8fec8435d6154b0521a681cb..e8b445c15dfb988908c8d0222d9b8a0228c4f858 100644
+index f4842ff34180ccb61513c189c1816fa1135ab5b1..c47bfcd44d41d6d103cd9a0531035e1329221fda 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
-@@ -12951,5 +12951,49 @@
-       "v": "v"
-     },
-     "개 더 보기"
--  ]
-+  ],
-+  "6be71663e706d0f6": "{count}번 시도했지만 패치 업데이트의 초기 상태를 읽지 못했습니다.",
-+  "b03aa2bf52a10a9d": "T3 Patcher로 업데이트하는 중…",
-+  "7b3a5c5948fc9952": "업데이트 가능",
-+  "c05afbd731b87eb1": [
+@@ -8555,6 +8555,7 @@
+   "9b0bc9933df21dd0": "데스크톱 네트워크 액세스를 사용할 수 없습니다.",
+   "cd762e21e23327b2": "데스크톱 서버 노출 상태를 불러오지 못했습니다.",
+   "fdc822182cb2f080": "알려진 데스크톱 엔드포인트를 불러오지 못했습니다.",
++  "9cdc0d06877c203d": [["count"], "번 시도했지만 패치 업데이트의 초기 상태를 읽지 못했습니다."],
+   "ad42a5a54e037bcd": "캡처 설정을 확인할 수 없습니다",
+   "b55661ec711116fa": "데스크톱 SSH 호스트 검색을 사용할 수 없습니다.",
+   "ce1c7cc8780d4a14": "SSH 호스트를 검색하지 못했습니다.",
+@@ -20257,6 +20258,46 @@
+   "2104dd5f25df8e8f": "평가를 건너뛸 수 없습니다.",
+   "8fcba43a24626ef0": "모델 평가를 새로 고칠 수 없습니다.",
+   "0d77317043269532": "Open Settings",
++  "bf09622273c62687": "패치 가져오기",
++  "6560019f3f6d328c": "T3 Code 소스 가져오기",
++  "9ea8943387109c5e": ["T3 Code ", ["version"], " 소스 가져오기"],
++  "47f7914370b8a561": [["name"], " 적용"],
++  "c2247833a3a58b38": [["name"], " 확인"],
++  "99f1e5f69f28deb9": [["name"], " 빌드"],
++  "5f3b0301a3f93205": [["name"], " 여정 실행"],
++  "92717fbbfdf3bec4": "리베이스한 패치 저장",
++  "dc426bf60229ffa3": "T3 Patcher로 업데이트하는 중…",
++  "444ab41555e49126": "업데이트 가능",
++  "e419a0d544b3220c": "업데이트를 시작할 수 없습니다",
++  "1625ab4d1dddaffb": ["추가됨, 버전 ", ["version"]],
++  "2bb7b38724e0c4a3": "제거됨",
++  "06061088ebfd8216": [
 +    "단계 ",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    },
 +    "/",
 +    {
 +      "i": 2,
-+      "k": "_gt_value_2",
 +      "v": "v"
 +    }
 +  ],
-+  "a44df79773349443": [
++  "afa3fe6447bc4509": [
 +    "로그: ",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    }
 +  ],
 +  "6b1da89bf7daab6e": "업데이트",
-+  "9501e36dc1ca6d7a": "패치 가져오기",
-+  "827357c2e42f0220": "T3 Code 소스 가져오기",
-+  "2a7efd3e54fe8d95": "T3 Code {version} 소스 가져오기",
-+  "743c532173a8b3e1": "{name} 적용",
-+  "013eced1f833f7df": "{name} 확인",
-+  "15ca7a6ffbeefbdb": "{name} 빌드",
-+  "a92ae7e3590f7ddc": "{name} 여정 실행",
-+  "733bd96278a275cf": "리베이스한 패치 저장",
-+  "f94cd760a1df02e3": "제거됨",
-+  "60973e24ba89c58b": [
++  "91d39f6a872799c8": [
 +    "명령줄에서 업데이트하세요: ",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    }
 +  ],
-+  "9beaa3885c505fd1": "추가됨, 버전 {version}"
- }
+   "7737f15cc36390b8": ", 응답 필요",
+   "47b0ec14afc8d78e": ", 실패",
+   "d65c42826207b5ea": ", 완료",
+@@ -20752,7 +20793,6 @@
+     " 업데이트됨"
+   ],
+   "98fa843b3d894abe": [["items"], " 업데이트"],
+-  "e419a0d544b3220c": "업데이트를 시작할 수 없습니다",
+   "ef55990f7990c126": [["machine"], ": ", ["failure"]],
+   "a7be9c004ebea0fa": [["minutes"], "분이 지나도 돌아오지 않음"],
+   "2d7f09fb99b5c4a9": "업데이트가 적용되지 않았습니다",
+diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
+index 710c63ddc8c0304fabbe0aee2f0497eade64b796..97c3fbf0f7987d3e47979aa0dc62955a20d8609d 100644
+--- a/apps/web/src/i18n/translations/pl.json
++++ b/apps/web/src/i18n/translations/pl.json
+@@ -10091,6 +10091,11 @@
+   "9b0bc9933df21dd0": "Dostęp sieciowy desktopa jest niedostępny.",
+   "cd762e21e23327b2": "Nie udało się wczytać stanu eksponowania serwera desktopa.",
+   "fdc822182cb2f080": "Nie udało się wczytać rozgłaszanych punktów końcowych desktopa.",
++  "9cdc0d06877c203d": [
++    "Failed to read the initial patch update state after ",
++    ["count"],
++    " attempts."
++  ],
+   "ad42a5a54e037bcd": "Nie udało się sprawdzić konfiguracji przechwytywania",
+   "b55661ec711116fa": "Wykrywanie hostów SSH desktopa jest niedostępne.",
+   "ce1c7cc8780d4a14": "Nie udało się wykryć hostów SSH.",
+@@ -22880,6 +22885,46 @@
+   "2104dd5f25df8e8f": "Could not skip evals.",
+   "8fcba43a24626ef0": "Could not refresh model evals.",
+   "0d77317043269532": "Open Settings",
++  "bf09622273c62687": "Get patches",
++  "6560019f3f6d328c": "Get T3 Code source",
++  "9ea8943387109c5e": ["Get T3 Code ", ["version"], " source"],
++  "47f7914370b8a561": ["Apply ", ["name"]],
++  "c2247833a3a58b38": ["Check ", ["name"]],
++  "99f1e5f69f28deb9": ["Build ", ["name"]],
++  "5f3b0301a3f93205": ["Run journey ", ["name"]],
++  "92717fbbfdf3bec4": "Save rebased patches",
++  "dc426bf60229ffa3": "Updating with T3 Patcher…",
++  "444ab41555e49126": "Updates available",
++  "e419a0d544b3220c": "Nie udało się rozpocząć aktualizacji",
++  "1625ab4d1dddaffb": ["added, version ", ["version"]],
++  "2bb7b38724e0c4a3": "removed",
++  "06061088ebfd8216": [
++    "Step ",
++    {
++      "i": 1,
++      "v": "v"
++    },
++    " of ",
++    {
++      "i": 2,
++      "v": "v"
++    }
++  ],
++  "afa3fe6447bc4509": [
++    "Log: ",
++    {
++      "i": 1,
++      "v": "v"
++    }
++  ],
++  "6b1da89bf7daab6e": "Zaktualizuj",
++  "91d39f6a872799c8": [
++    "Update from the command line: ",
++    {
++      "i": 1,
++      "v": "v"
++    }
++  ],
+   "7737f15cc36390b8": ", potrzebuje Ciebie",
+   "47b0ec14afc8d78e": ", niepowodzenie",
+   "d65c42826207b5ea": ", gotowe",
+@@ -23472,7 +23517,6 @@
+     ]
+   ],
+   "98fa843b3d894abe": ["Zaktualizuj ", ["items"]],
+-  "e419a0d544b3220c": "Nie udało się rozpocząć aktualizacji",
+   "ef55990f7990c126": [["machine"], ": ", ["failure"]],
+   "a7be9c004ebea0fa": ["Nie wróciła po ", ["minutes"], " minutach"],
+   "2d7f09fb99b5c4a9": "Aktualizacja nie została zastosowana",
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index 4b25fae6328b0e0caf88ebd89f877df58eab288b..465b88eae2d4926975f8cfd2ac92ce3a983dc067 100644
+index e37611b0f62e31459d4c6bad8253d27b0a6d5178..019672bd268880b6e8e721975e19bf6cd0798100 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
-@@ -13018,5 +13018,49 @@
-       "v": "v"
-     },
-     " mais em Itens vinculados"
--  ]
+@@ -9178,6 +9178,11 @@
+   "9b0bc9933df21dd0": "O acesso à rede do desktop não está disponível.",
+   "cd762e21e23327b2": "Falha ao carregar o estado de exposição do servidor do desktop.",
+   "fdc822182cb2f080": "Falha ao carregar os endpoints anunciados do desktop.",
++  "9cdc0d06877c203d": [
++    "Não foi possível ler o estado inicial das atualizações de patches após ",
++    ["count"],
++    " tentativas."
 +  ],
-+  "6be71663e706d0f6": "Não foi possível ler o estado inicial das atualizações de patches após {count} tentativas.",
-+  "b03aa2bf52a10a9d": "Atualizando com o T3 Patcher…",
-+  "7b3a5c5948fc9952": "Atualizações disponíveis",
-+  "c05afbd731b87eb1": [
+   "ad42a5a54e037bcd": "Não foi possível verificar a configuração de captura",
+   "b55661ec711116fa": "A descoberta de hosts SSH do desktop não está disponível.",
+   "ce1c7cc8780d4a14": "Falha ao descobrir hosts SSH.",
+@@ -21338,6 +21343,46 @@
+   "2104dd5f25df8e8f": "Não foi possível pular as avaliações.",
+   "8fcba43a24626ef0": "Não foi possível atualizar as avaliações de modelos.",
+   "0d77317043269532": "Open Settings",
++  "bf09622273c62687": "Obter patches",
++  "6560019f3f6d328c": "Obter o código-fonte do T3 Code",
++  "9ea8943387109c5e": ["Obter o código-fonte do T3 Code ", ["version"]],
++  "47f7914370b8a561": ["Aplicar ", ["name"]],
++  "c2247833a3a58b38": ["Verificar ", ["name"]],
++  "99f1e5f69f28deb9": ["Compilar ", ["name"]],
++  "5f3b0301a3f93205": ["Executar a jornada ", ["name"]],
++  "92717fbbfdf3bec4": "Salvar patches rebaseados",
++  "dc426bf60229ffa3": "Atualizando com o T3 Patcher…",
++  "444ab41555e49126": "Atualizações disponíveis",
++  "e419a0d544b3220c": "Não foi possível iniciar a atualização",
++  "1625ab4d1dddaffb": ["adicionado, versão ", ["version"]],
++  "2bb7b38724e0c4a3": "removido",
++  "06061088ebfd8216": [
 +    "Etapa ",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    },
 +    " de ",
 +    {
 +      "i": 2,
-+      "k": "_gt_value_2",
 +      "v": "v"
 +    }
 +  ],
-+  "a44df79773349443": [
++  "afa3fe6447bc4509": [
 +    "Log: ",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    }
 +  ],
 +  "6b1da89bf7daab6e": "Atualizar",
-+  "9501e36dc1ca6d7a": "Obter patches",
-+  "827357c2e42f0220": "Obter o código-fonte do T3 Code",
-+  "2a7efd3e54fe8d95": "Obter o código-fonte do T3 Code {version}",
-+  "743c532173a8b3e1": "Aplicar {name}",
-+  "013eced1f833f7df": "Verificar {name}",
-+  "15ca7a6ffbeefbdb": "Compilar {name}",
-+  "a92ae7e3590f7ddc": "Executar a jornada {name}",
-+  "733bd96278a275cf": "Salvar patches rebaseados",
-+  "f94cd760a1df02e3": "removido",
-+  "60973e24ba89c58b": [
++  "91d39f6a872799c8": [
 +    "Atualize pela linha de comando: ",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    }
 +  ],
-+  "9beaa3885c505fd1": "adicionado, versão {version}"
- }
+   "7737f15cc36390b8": ", precisa de você",
+   "47b0ec14afc8d78e": ", falhou",
+   "d65c42826207b5ea": ", pronto",
+@@ -21861,7 +21906,6 @@
+     ]
+   ],
+   "98fa843b3d894abe": ["Atualizar ", ["items"]],
+-  "e419a0d544b3220c": "Não foi possível iniciar a atualização",
+   "ef55990f7990c126": [["machine"], ": ", ["failure"]],
+   "a7be9c004ebea0fa": ["Não voltou após ", ["minutes"], " minutos"],
+   "2d7f09fb99b5c4a9": "A atualização não foi aplicada",
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index 20cdd8617f61ba05b169155ca204d84fce36b5c6..037b68e24f9898f8fa2ff47208ba57e48f13df37 100644
+index a9091283b11c6fd24c73a98e19278d2fe2e8c855..f4b1c278f9425f8b04f1371adf08cd12e8990661 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
-@@ -13017,5 +13017,49 @@
-       "v": "v"
-     },
-     " в разделе «Привязанные элементы»"
--  ]
+@@ -10015,6 +10015,11 @@
+   "9b0bc9933df21dd0": "Сетевой доступ десктопа недоступен.",
+   "cd762e21e23327b2": "Не удалось загрузить состояние доступности десктопного сервера.",
+   "fdc822182cb2f080": "Не удалось загрузить объявленные адреса десктопа.",
++  "9cdc0d06877c203d": [
++    "Не удалось прочитать начальное состояние обновлений патчей после ",
++    ["count"],
++    " попыток."
 +  ],
-+  "6be71663e706d0f6": "Не удалось прочитать начальное состояние обновлений патчей после {count} попыток.",
-+  "b03aa2bf52a10a9d": "Обновление через T3 Patcher…",
-+  "7b3a5c5948fc9952": "Доступны обновления",
-+  "c05afbd731b87eb1": [
+   "ad42a5a54e037bcd": "Не удалось проверить настройку захвата",
+   "b55661ec711116fa": "Поиск SSH-хостов в десктопе недоступен.",
+   "ce1c7cc8780d4a14": "Не удалось найти SSH-хосты.",
+@@ -22697,6 +22702,46 @@
+   "2104dd5f25df8e8f": "Не удалось пропустить оценки.",
+   "8fcba43a24626ef0": "Не удалось обновить оценки моделей.",
+   "0d77317043269532": "Open Settings",
++  "bf09622273c62687": "Получить патчи",
++  "6560019f3f6d328c": "Получить исходный код T3 Code",
++  "9ea8943387109c5e": ["Получить исходный код T3 Code ", ["version"]],
++  "47f7914370b8a561": ["Применить ", ["name"]],
++  "c2247833a3a58b38": ["Проверить ", ["name"]],
++  "99f1e5f69f28deb9": ["Собрать ", ["name"]],
++  "5f3b0301a3f93205": ["Запустить сценарий ", ["name"]],
++  "92717fbbfdf3bec4": "Сохранить перенесённые патчи",
++  "dc426bf60229ffa3": "Обновление через T3 Patcher…",
++  "444ab41555e49126": "Доступны обновления",
++  "e419a0d544b3220c": "Не удалось начать обновление",
++  "1625ab4d1dddaffb": ["добавлен, версия ", ["version"]],
++  "2bb7b38724e0c4a3": "удалён",
++  "06061088ebfd8216": [
 +    "Шаг ",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    },
 +    " из ",
 +    {
 +      "i": 2,
-+      "k": "_gt_value_2",
 +      "v": "v"
 +    }
 +  ],
-+  "a44df79773349443": [
++  "afa3fe6447bc4509": [
 +    "Журнал: ",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    }
 +  ],
 +  "6b1da89bf7daab6e": "Обновить",
-+  "9501e36dc1ca6d7a": "Получить патчи",
-+  "827357c2e42f0220": "Получить исходный код T3 Code",
-+  "2a7efd3e54fe8d95": "Получить исходный код T3 Code {version}",
-+  "743c532173a8b3e1": "Применить {name}",
-+  "013eced1f833f7df": "Проверить {name}",
-+  "15ca7a6ffbeefbdb": "Собрать {name}",
-+  "a92ae7e3590f7ddc": "Запустить сценарий {name}",
-+  "733bd96278a275cf": "Сохранить перенесённые патчи",
-+  "f94cd760a1df02e3": "удалён",
-+  "60973e24ba89c58b": [
++  "91d39f6a872799c8": [
 +    "Обновите из командной строки: ",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    }
 +  ],
-+  "9beaa3885c505fd1": "добавлен, версия {version}"
- }
+   "7737f15cc36390b8": ", ждёт вас",
+   "47b0ec14afc8d78e": ", ошибка",
+   "d65c42826207b5ea": ", готово",
+@@ -23291,7 +23336,6 @@
+     ]
+   ],
+   "98fa843b3d894abe": ["Обновить: ", ["items"]],
+-  "e419a0d544b3220c": "Не удалось начать обновление",
+   "ef55990f7990c126": [["machine"], ": ", ["failure"]],
+   "a7be9c004ebea0fa": ["Не вернулся через ", ["minutes"], " мин"],
+   "2d7f09fb99b5c4a9": "Обновление не применилось",
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index dec8130de522acd420e5084593075c519002eec3..73647c33354ae383a76bd8199e11a1f7a278f860 100644
+index 8b17ecad09560cb7c4e9468197ed8b9e3a5b269a..4985deebfa46d54717ef9079359b7dc6cc44bc7e 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
-@@ -13025,5 +13025,49 @@
-       "v": "v"
-     },
-     " till i Länkade objekt"
--  ]
+@@ -9094,6 +9094,11 @@
+   "9b0bc9933df21dd0": "Skrivbordsappens nätverksåtkomst är inte tillgänglig.",
+   "cd762e21e23327b2": "Det gick inte att läsa in skrivbordsserverns exponeringsstatus.",
+   "fdc822182cb2f080": "Det gick inte att läsa in skrivbordsappens annonserade slutpunkter.",
++  "9cdc0d06877c203d": [
++    "Det gick inte att läsa det ursprungliga läget för patchuppdateringar efter ",
++    ["count"],
++    " försök."
 +  ],
-+  "6be71663e706d0f6": "Det gick inte att läsa det ursprungliga läget för patchuppdateringar efter {count} försök.",
-+  "b03aa2bf52a10a9d": "Uppdaterar med T3 Patcher…",
-+  "7b3a5c5948fc9952": "Uppdateringar finns",
-+  "c05afbd731b87eb1": [
+   "ad42a5a54e037bcd": "Kunde inte kontrollera inspelningskonfigurationen",
+   "b55661ec711116fa": "Identifiering av SSH-värdar i skrivbordsappen är inte tillgänglig.",
+   "ce1c7cc8780d4a14": "Det gick inte att hitta SSH-värdar.",
+@@ -21210,6 +21215,46 @@
+   "2104dd5f25df8e8f": "Det gick inte att hoppa över utvärderingarna.",
+   "8fcba43a24626ef0": "Det gick inte att uppdatera modellutvärderingarna.",
+   "0d77317043269532": "Open Settings",
++  "bf09622273c62687": "Hämta patchar",
++  "6560019f3f6d328c": "Hämta källkoden för T3 Code",
++  "9ea8943387109c5e": ["Hämta källkoden för T3 Code ", ["version"]],
++  "47f7914370b8a561": ["Tillämpa ", ["name"]],
++  "c2247833a3a58b38": ["Kontrollera ", ["name"]],
++  "99f1e5f69f28deb9": ["Bygg ", ["name"]],
++  "5f3b0301a3f93205": ["Kör resan ", ["name"]],
++  "92717fbbfdf3bec4": "Spara ombaserade patchar",
++  "dc426bf60229ffa3": "Uppdaterar med T3 Patcher…",
++  "444ab41555e49126": "Uppdateringar finns",
++  "e419a0d544b3220c": "Kunde inte starta uppdateringen",
++  "1625ab4d1dddaffb": ["tillagd, version ", ["version"]],
++  "2bb7b38724e0c4a3": "borttagen",
++  "06061088ebfd8216": [
 +    "Steg ",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    },
 +    " av ",
 +    {
 +      "i": 2,
-+      "k": "_gt_value_2",
 +      "v": "v"
 +    }
 +  ],
-+  "a44df79773349443": [
++  "afa3fe6447bc4509": [
 +    "Logg: ",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    }
 +  ],
 +  "6b1da89bf7daab6e": "Uppdatera",
-+  "9501e36dc1ca6d7a": "Hämta patchar",
-+  "827357c2e42f0220": "Hämta källkoden för T3 Code",
-+  "2a7efd3e54fe8d95": "Hämta källkoden för T3 Code {version}",
-+  "743c532173a8b3e1": "Tillämpa {name}",
-+  "013eced1f833f7df": "Kontrollera {name}",
-+  "15ca7a6ffbeefbdb": "Bygg {name}",
-+  "a92ae7e3590f7ddc": "Kör resan {name}",
-+  "733bd96278a275cf": "Spara ombaserade patchar",
-+  "f94cd760a1df02e3": "borttagen",
-+  "60973e24ba89c58b": [
++  "91d39f6a872799c8": [
 +    "Uppdatera från kommandoraden: ",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    }
 +  ],
-+  "9beaa3885c505fd1": "tillagd, version {version}"
- }
+   "7737f15cc36390b8": ", behöver dig",
+   "47b0ec14afc8d78e": ", misslyckades",
+   "d65c42826207b5ea": ", klar",
+@@ -21726,7 +21771,6 @@
+     ]
+   ],
+   "98fa843b3d894abe": ["Uppdatera ", ["items"]],
+-  "e419a0d544b3220c": "Kunde inte starta uppdateringen",
+   "ef55990f7990c126": [["machine"], ": ", ["failure"]],
+   "a7be9c004ebea0fa": ["Inte tillbaka efter ", ["minutes"], " minuter"],
+   "2d7f09fb99b5c4a9": "Uppdateringen tillämpades inte",
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index bb54babd6289397d32f2f9ded9805013049a8423..1eb934867d6871030a196b1784ce9da8b30827fb 100644
+index d2ee301b985a343af623246b924dce51a3ea7cb3..dc07b6e3abe080b7e6147bf70b61ed874953a674 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
-@@ -13032,5 +13032,50 @@
-       "v": "v"
-     },
-     " 项"
--  ]
-+  ],
-+  "6be71663e706d0f6": "尝试 {count} 次后仍无法读取补丁更新的初始状态。",
-+  "b03aa2bf52a10a9d": "正在通过 T3 Patcher 更新…",
-+  "7b3a5c5948fc9952": "有可用更新",
-+  "c05afbd731b87eb1": [
+@@ -8350,6 +8350,7 @@
+   "9b0bc9933df21dd0": "桌面网络访问不可用。",
+   "cd762e21e23327b2": "无法加载桌面服务器开放状态。",
+   "fdc822182cb2f080": "无法加载桌面应用公布的端点。",
++  "9cdc0d06877c203d": ["尝试 ", ["count"], " 次后仍无法读取补丁更新的初始状态。"],
+   "ad42a5a54e037bcd": "无法检查截图设置",
+   "b55661ec711116fa": "桌面 SSH 主机发现不可用。",
+   "ce1c7cc8780d4a14": "无法发现 SSH 主机。",
+@@ -19911,6 +19912,47 @@
+   "2104dd5f25df8e8f": "无法跳过评估。",
+   "8fcba43a24626ef0": "无法刷新模型评估。",
+   "0d77317043269532": "Open Settings",
++  "bf09622273c62687": "获取补丁",
++  "6560019f3f6d328c": "获取 T3 Code 源代码",
++  "9ea8943387109c5e": ["获取 T3 Code ", ["version"], " 源代码"],
++  "47f7914370b8a561": ["应用 ", ["name"]],
++  "c2247833a3a58b38": ["检查 ", ["name"]],
++  "99f1e5f69f28deb9": ["构建 ", ["name"]],
++  "5f3b0301a3f93205": ["运行旅程 ", ["name"]],
++  "92717fbbfdf3bec4": "保存变基后的补丁",
++  "dc426bf60229ffa3": "正在通过 T3 Patcher 更新…",
++  "444ab41555e49126": "有可用更新",
++  "e419a0d544b3220c": "无法开始更新",
++  "1625ab4d1dddaffb": ["已添加，版本 ", ["version"]],
++  "2bb7b38724e0c4a3": "已移除",
++  "06061088ebfd8216": [
 +    "第 ",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    },
 +    " 步，共 ",
 +    {
 +      "i": 2,
-+      "k": "_gt_value_2",
 +      "v": "v"
 +    },
 +    " 步"
 +  ],
-+  "a44df79773349443": [
++  "afa3fe6447bc4509": [
 +    "日志：",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    }
 +  ],
 +  "6b1da89bf7daab6e": "更新",
-+  "9501e36dc1ca6d7a": "获取补丁",
-+  "827357c2e42f0220": "获取 T3 Code 源代码",
-+  "2a7efd3e54fe8d95": "获取 T3 Code {version} 源代码",
-+  "743c532173a8b3e1": "应用 {name}",
-+  "013eced1f833f7df": "检查 {name}",
-+  "15ca7a6ffbeefbdb": "构建 {name}",
-+  "a92ae7e3590f7ddc": "运行旅程 {name}",
-+  "733bd96278a275cf": "保存变基后的补丁",
-+  "f94cd760a1df02e3": "已移除",
-+  "60973e24ba89c58b": [
++  "91d39f6a872799c8": [
 +    "请从命令行更新：",
 +    {
 +      "i": 1,
-+      "k": "_gt_value_1",
 +      "v": "v"
 +    }
 +  ],
-+  "9beaa3885c505fd1": "已添加，版本 {version}"
- }
+   "7737f15cc36390b8": "，需要你处理",
+   "47b0ec14afc8d78e": "，失败",
+   "d65c42826207b5ea": "，已完成",
+@@ -20387,7 +20429,6 @@
+     ]
+   ],
+   "98fa843b3d894abe": ["更新 ", ["items"]],
+-  "e419a0d544b3220c": "无法开始更新",
+   "ef55990f7990c126": [["machine"], "：", ["failure"]],
+   "a7be9c004ebea0fa": [["minutes"], " 分钟后仍未恢复"],
+   "2d7f09fb99b5c4a9": "更新未生效",
 diff --git a/apps/web/src/state/desktopPatchUpdate.test.ts b/apps/web/src/state/desktopPatchUpdate.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..968880281397c7d8b6ffc38abd3d3a546207ffbc
@@ -4311,10 +4539,10 @@ index 0000000000000000000000000000000000000000..968880281397c7d8b6ffc38abd3d3a54
 +});
 diff --git a/apps/web/src/state/desktopPatchUpdate.ts b/apps/web/src/state/desktopPatchUpdate.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..95b07c57cf156aa40dfb5287412735d8e6e54620
+index 0000000000000000000000000000000000000000..91d2ed3ef10e448c98e01de67526b381d3b58ce1
 --- /dev/null
 +++ b/apps/web/src/state/desktopPatchUpdate.ts
-@@ -0,0 +1,96 @@
+@@ -0,0 +1,94 @@
 +import { useAtomValue } from "@effect/atom-react";
 +import type { DesktopBridge, DesktopPatchUpdateState } from "@t3tools/contracts";
 +import * as Effect from "effect/Effect";
@@ -4340,9 +4568,7 @@ index 0000000000000000000000000000000000000000..95b07c57cf156aa40dfb5287412735d8
 +) {
 +  override get message(): string {
 +    return m(
-+      msg("Failed to read the initial patch update state after {count} attempts.", {
-+        count: this.attemptCount,
-+      }),
++      msg`Failed to read the initial patch update state after ${{ count: this.attemptCount }} attempts.`,
 +    );
 +  }
 +}
@@ -4412,7 +4638,7 @@ index 0000000000000000000000000000000000000000..95b07c57cf156aa40dfb5287412735d8
 +  return AsyncResult.getOrElse(useAtomValue(desktopPatchUpdateStateAtom), () => null);
 +}
 diff --git a/packages/contracts/src/ipc.ts b/packages/contracts/src/ipc.ts
-index adbb28bbf1202a85f950536b90e3a99f5fcb9846..b19a7558ee4bd619a4c828c3aeab7282ca24b1ba 100644
+index ed91db385fb64256ffe25f67e42f5cfd87c7af40..d71fa774671c3b9cbeb9748c55bf5e0b999e596b 100644
 --- a/packages/contracts/src/ipc.ts
 +++ b/packages/contracts/src/ipc.ts
 @@ -370,6 +370,76 @@ export const DesktopUpdateActionResultSchema = Schema.Struct({
@@ -4492,7 +4718,7 @@ index adbb28bbf1202a85f950536b90e3a99f5fcb9846..b19a7558ee4bd619a4c828c3aeab7282
  export interface DesktopUpdateCheckResult {
    checked: boolean;
    state: DesktopUpdateState;
-@@ -1231,6 +1301,10 @@ export interface DesktopBridge {
+@@ -1246,6 +1316,10 @@ export interface DesktopBridge {
    /** With a version, installs only that downloaded build. */
    installUpdate: (expectedVersion?: string) => Promise<DesktopUpdateActionResult>;
    onUpdateState: (listener: (state: DesktopUpdateState) => void) => () => void;

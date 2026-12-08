@@ -361,10 +361,10 @@ index 4866dd32d08f9c244ec848d6d4751162a89ff78c..6df5a9b94d3bf0ff796af5083336cc4e
      // desktop integration tests can exceed Vitest's 5 second default there.
      testTimeout: 15_000,
 diff --git a/apps/mobile/vite.config.ts b/apps/mobile/vite.config.ts
-index c9fe79e7f5d6b1830bf4568f4328e29c9a58c5ba..99b9402bca50c4f4cab6b415fd709c2e9d8b4393 100644
+index 3459447385b9d6c7af58722831d730481df499d6..ab79947caadcbe115a3acdba97630c61d28469c1 100644
 --- a/apps/mobile/vite.config.ts
 +++ b/apps/mobile/vite.config.ts
-@@ -81,6 +81,11 @@ const babel: {
+@@ -65,6 +65,11 @@ const babel: {
  } = require("@babel/core");
  const babelConfig = require("./babel.config.js")({ cache: () => {} });
  const testPlatform = process.env.T3_MOBILE_TEST_PLATFORM === "android" ? "android" : "ios";
@@ -374,11 +374,11 @@ index c9fe79e7f5d6b1830bf4568f4328e29c9a58c5ba..99b9402bca50c4f4cab6b415fd709c2e
 +    1,
 +);
  
- // gt-react-native loads react-native and its hooks need <GTProvider>; tests get GT's core set up the way gt-react's initializeGTSPA does, which renders English without a provider.
- const gtTestModule = "\0gt-react-native";
-@@ -118,6 +123,8 @@ export default defineConfig({
-     },
-   ],
+ export default defineConfig({
+   resolve: {
+@@ -72,6 +77,8 @@ export default defineConfig({
+     alias: [{ find: /^gt-react-native$/, replacement: "gt-react-native/testing" }],
+   },
    test: {
 +    fileParallelism: verifyWorkers > 1,
 +    maxWorkers: verifyWorkers,
@@ -386,10 +386,10 @@ index c9fe79e7f5d6b1830bf4568f4328e29c9a58c5ba..99b9402bca50c4f4cab6b415fd709c2e
      testTimeout: 60_000,
      projects: [
 diff --git a/apps/server/scripts/cli.ts b/apps/server/scripts/cli.ts
-index c4fa5013579e88c64ff73b75a4465851115a47ee..d8233e560e439d7d169d364f53f512a2d7490a9a 100644
+index f8533b343f53ef4f48edd8cc2699604a75718def..a859fa9e0f5443de7710a6d7238c487493350f8b 100644
 --- a/apps/server/scripts/cli.ts
 +++ b/apps/server/scripts/cli.ts
-@@ -71,6 +71,7 @@ const buildCmd = Command.make(
+@@ -72,6 +72,7 @@ const buildCmd = Command.make(
    "build",
    {
      verbose: Flag.Boolean("verbose").pipe(Flag.withDefault(false)),
@@ -397,7 +397,7 @@ index c4fa5013579e88c64ff73b75a4465851115a47ee..d8233e560e439d7d169d364f53f512a2
    },
    (config) =>
      Effect.gen(function* () {
-@@ -79,15 +80,17 @@ const buildCmd = Command.make(
+@@ -80,15 +81,17 @@ const buildCmd = Command.make(
        const repoRoot = yield* RepoRoot;
        const serverDir = path.join(repoRoot, "apps/server");
  
@@ -425,10 +425,10 @@ index c4fa5013579e88c64ff73b75a4465851115a47ee..d8233e560e439d7d169d364f53f512a2
        const webDist = path.join(repoRoot, "apps/web/dist");
        const clientTarget = path.join(serverDir, "dist/client");
 diff --git a/apps/server/vite.config.ts b/apps/server/vite.config.ts
-index 2bec8830d86c51b2fff6883b2e8d232741fa8800..2fd852304dec5925f046630f422e46157d56126c 100644
+index 9686d19ee63ffc6b2296040821170210b5c63a19..dbe3db04c73b3ae059613571e194aaf46f49c4c8 100644
 --- a/apps/server/vite.config.ts
 +++ b/apps/server/vite.config.ts
-@@ -39,6 +39,11 @@ if (!TELEMETRY_CHANNELS.includes(telemetryChannel)) {
+@@ -40,6 +40,11 @@ if (!TELEMETRY_CHANNELS.includes(telemetryChannel)) {
  // TEMPORARY one-time Node fix. Remove when fixed: https://github.com/nodejs/node/issues/67048
  // "bootstrap" stops at bin.mjs for scripts/cli.ts to inject (linux-arm64).
  const packMode = process.env.T3CODE_PACK_EXE;
@@ -440,7 +440,7 @@ index 2bec8830d86c51b2fff6883b2e8d232741fa8800..2fd852304dec5925f046630f422e4615
  const packBootstrap = packMode === "1" || packMode === "bootstrap";
  const packExecutable = packBootstrap || packMode === "bundle";
  const cliAssetDir = process.env.T3CODE_CLI_ASSET_DIR ?? "";
-@@ -84,9 +89,13 @@ export default mergeConfig(
+@@ -85,9 +90,13 @@ export default mergeConfig(
    defineConfig({
      run: {
        tasks: {
@@ -456,7 +456,7 @@ index 2bec8830d86c51b2fff6883b2e8d232741fa8800..2fd852304dec5925f046630f422e4615
            cache: false,
          },
          // A local tsbuildinfo is leftover build state, not a typecheck input.
-@@ -171,8 +180,9 @@ export default mergeConfig(
+@@ -172,8 +181,9 @@ export default mergeConfig(
        },
      },
      test: {
@@ -469,10 +469,10 @@ index 2bec8830d86c51b2fff6883b2e8d232741fa8800..2fd852304dec5925f046630f422e4615
        setupFiles: [
          "./src/testUtils/gitConfig.setup.ts",
 diff --git a/apps/web/vite.config.ts b/apps/web/vite.config.ts
-index c88106c8d56b7a8dfbf81258055292723967f57b..2baf883c5f047a617bf438aee6af02a2c192e665 100644
+index 047f8f6022082d6105fe2d5580cc951b9f2121f9..a265cb75d547c86478c63ac3f968ec23ac3bd4f1 100644
 --- a/apps/web/vite.config.ts
 +++ b/apps/web/vite.config.ts
-@@ -98,6 +98,11 @@ const unitTestProject = {
+@@ -112,6 +112,11 @@ const namesUnitTest = namedTestFiles?.some((file) => !/\.browser\.test\.tsx?$/.t
  // Hash checkout paths to ports 20000-23999; Vitest's fixed port collides under inherited strictPort.
  // Stay below ephemeral ranges: Windows reserves Hyper-V/WSL blocks there and EACCES is not skipped.
  const browserTestApiPort = 20_000 + ((Hash.string(import.meta.dirname) >>> 0) % 4_000);
@@ -484,7 +484,7 @@ index c88106c8d56b7a8dfbf81258055292723967f57b..2baf883c5f047a617bf438aee6af02a2
  
  const browserTestProject = {
    extends: true,
-@@ -131,6 +136,9 @@ const browserTestProject = {
+@@ -151,6 +156,9 @@ const browserTestProject = {
    test: {
      name: "browser",
      include: ["src/**/*.browser.test.{ts,tsx}"],
@@ -494,7 +494,7 @@ index c88106c8d56b7a8dfbf81258055292723967f57b..2baf883c5f047a617bf438aee6af02a2
      hookTimeout: 15_000,
      testTimeout: 15_000,
      setupFiles: ["./test/browserSetup.ts"],
-@@ -138,7 +146,9 @@ const browserTestProject = {
+@@ -158,7 +166,9 @@ const browserTestProject = {
      browser: {
        enabled: true,
        headless: true,
@@ -505,15 +505,15 @@ index c88106c8d56b7a8dfbf81258055292723967f57b..2baf883c5f047a617bf438aee6af02a2
        instances: [{ browser: "chromium" }],
        screenshotFailures: false,
        commands: {
-@@ -417,6 +427,8 @@ export default defineConfig(({ command }) => {
+@@ -544,6 +554,8 @@ export default defineConfig(({ command, mode }) => {
      },
-     worker: { format: "es" },
+     worker: { format: "es", plugins: () => [wholeCjkFontsOnlyPlugin()] },
      test: {
 +      fileParallelism: verifyWorkers > 1,
 +      maxWorkers: verifyWorkers,
-       projects: [defineProject(unitTestProject), defineProject(browserTestProject)],
-     },
-   };
+       projects: [
+         ...(namesUnitTest === false ? [] : [defineProject(unitTestProject)]),
+         ...(namesBrowserTest === false ? [] : [defineProject(browserTestProject)]),
 diff --git a/packages/client-runtime/vite.config.ts b/packages/client-runtime/vite.config.ts
 index 18cae2d8d8c959f65dd07a577bd3b0d19a08278d..4788eead85392eff74be417310b67bf5b68594fe 100644
 --- a/packages/client-runtime/vite.config.ts
@@ -718,10 +718,10 @@ index 0000000000000000000000000000000000000000..7258764f516719f15ac086486fb6769d
 +});
 diff --git a/patcher/journeys/support.mjs b/patcher/journeys/support.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..e59e6c8d595775c6c07d95b25ebbc9fb9d41038e
+index 0000000000000000000000000000000000000000..bedb5cdbfbea752dad3839df636796d64f19f429
 --- /dev/null
 +++ b/patcher/journeys/support.mjs
-@@ -0,0 +1,390 @@
+@@ -0,0 +1,455 @@
 +// Launches a built app for t3-patcher journeys, isolated from the installed app and the keychain.
 +// Env: T3_PATCHER_APP (built .app), T3_PATCHER_EVIDENCE (screenshots, logs), optional
 +// T3_PATCHER_TMP (parent of the throwaway home; defaults to $TMPDIR).
@@ -814,6 +814,63 @@ index 0000000000000000000000000000000000000000..e59e6c8d595775c6c07d95b25ebbc9fb
 +        } catch {}
 +      }
 +    }
++  }
++}
++
++function processTable() {
++  const res = NodeChildProcess.spawnSync("/bin/ps", ["-axww", "-o", "pid=,ppid=,lstart="], {
++    encoding: "utf8",
++  });
++  const table = new Map();
++  for (const line of (res.stdout ?? "").split("\n")) {
++    const match = /^\s*(\d+)\s+(\d+)\s+(.+?)\s*$/.exec(line);
++    if (match) table.set(Number(match[1]), { ppid: Number(match[2]), start: match[3] });
++  }
++  return table;
++}
++
++// The app's helpers (e.g. `codex app-server` and its `git ls-remote`) can clear the launch tag
++// from their environment and outlive the app once orphaned, so every descendant seen is kept,
++// keyed by start time, and the descendants of those still running are followed too.
++function recordTree(rootPid, tree) {
++  const table = processTable();
++  const children = new Map();
++  for (const [pid, row] of table) {
++    const siblings = children.get(row.ppid) ?? [];
++    siblings.push(pid);
++    children.set(row.ppid, siblings);
++  }
++  const queue = [...tree]
++    .filter(([pid, start]) => table.get(pid)?.start === start)
++    .map(([pid]) => pid);
++  if (rootPid !== undefined) queue.push(rootPid);
++  const seen = new Set(queue);
++  while (queue.length > 0) {
++    const parent = queue.pop();
++    for (const pid of children.get(parent) ?? []) {
++      if (seen.has(pid) || pid === process.pid) continue;
++      seen.add(pid);
++      tree.set(pid, table.get(pid).start);
++      queue.push(pid);
++    }
++  }
++  return table;
++}
++
++async function killTree(rootPid, tree) {
++  const deadline = Date.now() + 3_000;
++  for (;;) {
++    const table = recordTree(rootPid, tree);
++    const live = [...tree]
++      .filter(([pid, start]) => table.get(pid)?.start === start)
++      .map(([pid]) => pid);
++    if (live.length === 0 || Date.now() > deadline) return;
++    for (const pid of live) {
++      try {
++        process.kill(pid, "SIGKILL");
++      } catch {}
++    }
++    await new Promise((resolve) => setTimeout(resolve, 50));
 +  }
 +}
 +
@@ -981,6 +1038,11 @@ index 0000000000000000000000000000000000000000..e59e6c8d595775c6c07d95b25ebbc9fb
 +    },
 +  );
 +  const requestIpc = createIpcClient(child);
++  const tree = new Map();
++  const running = () =>
++    child.exitCode === null && child.signalCode === null ? child.pid : undefined;
++  const watcher = setInterval(() => recordTree(running(), tree), 200);
++  watcher.unref();
 +
 +  let browser;
 +  let teardownPromise;
@@ -994,6 +1056,7 @@ index 0000000000000000000000000000000000000000..e59e6c8d595775c6c07d95b25ebbc9fb
 +          }
 +        } catch {}
 +        await browser?.close().catch(() => {});
++        recordTree(running(), tree);
 +        if (child.exitCode === null && child.signalCode === null) {
 +          const exited = new Promise((resolve) => child.once("exit", resolve));
 +          await requestIpc({ type: "quit" }, 1_500).catch(() => {});
@@ -1015,7 +1078,9 @@ index 0000000000000000000000000000000000000000..e59e6c8d595775c6c07d95b25ebbc9fb
 +            child.kill("SIGKILL");
 +          } catch {}
 +        }
++        clearInterval(watcher);
 +        killTaggedDescendants(launchId);
++        await killTree(running(), tree);
 +        if (child.connected) child.disconnect();
 +        for (const stream of child.stdio ?? []) {
 +          stream?.destroy?.();
@@ -1113,54 +1178,127 @@ index 0000000000000000000000000000000000000000..e59e6c8d595775c6c07d95b25ebbc9fb
 +  }
 +}
 diff --git a/scripts/build-desktop-artifact.test.ts b/scripts/build-desktop-artifact.test.ts
-index 69520b75fb4e451c3ea766254eba9db8c96b2e9b..8e19c04ad25e0ce778ea9c530e4b2d3d1ab742c4 100644
+index 23e4a5ad74be57a8c4eb5902b19a6e39ca6e6d84..e480b97d4a11acebf54ac03f0a4e9ec03d87292f 100644
 --- a/scripts/build-desktop-artifact.test.ts
 +++ b/scripts/build-desktop-artifact.test.ts
-@@ -1848,6 +1848,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
-             buildVersion: Option.none(),
-             outputDir: Option.none(),
-             skipBuild: Option.none(),
-+            bundlesOnly: Option.none(),
-             keepStage: Option.none(),
-             signed: Option.none(),
-             verbose: Option.none(),
-@@ -1872,6 +1873,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
-         buildVersion: Option.none(),
-         outputDir: Option.some("release-test"),
-         skipBuild: Option.some(false),
-+        bundlesOnly: Option.some(false),
-         keepStage: Option.some(false),
-         signed: Option.some(false),
-         verbose: Option.some(false),
-@@ -1884,6 +1886,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
-             ConfigProvider.fromEnv({
-               env: {
-                 T3CODE_DESKTOP_SKIP_BUILD: "true",
-+                T3CODE_DESKTOP_BUNDLES_ONLY: "true",
-                 T3CODE_DESKTOP_KEEP_STAGE: "true",
-                 T3CODE_DESKTOP_SIGNED: "true",
-                 T3CODE_DESKTOP_VERBOSE: "true",
-@@ -1895,6 +1898,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
-       );
+@@ -17,6 +17,8 @@ import { fromYaml } from "@t3tools/shared/schemaYaml";
  
-       assert.equal(resolved.skipBuild, false);
-+      assert.equal(resolved.bundlesOnly, false);
-       assert.equal(resolved.keepStage, false);
-       assert.equal(resolved.signed, false);
-       assert.equal(resolved.verbose, false);
-@@ -1983,6 +1987,10 @@ it.effect("preserves packaged app directories from the dir target", () =>
-     yield* fs.writeFileString(path.join(stage, "mac-arm64"), "flattened");
-     yield* copyDesktopBuildArtifacts(stage, output, true);
-     assert.equal(yield* fs.readFileString(path.join(output, "mac-arm64")), "flattened");
+ import {
+   buildDesktopBundles,
++  copyDesktopBuildArtifacts,
++  copyDirectoryPreservingSymlinks,
+   BundleNotSelfContainedError,
+   BuildCommandFailedError,
+   readWorkspaceConfig,
+@@ -1060,3 +1062,106 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
+     ),
+   );
+ });
++
++it.effect.skipIf(!symlinksSupported)("rebases packaged links into the isolated tree", () =>
++  Effect.gen(function* () {
++    const fs = yield* FileSystem.FileSystem;
++    const path = yield* Path.Path;
++    const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3code-copy-symlinks-" });
++    const source = path.join(root, "source");
++    const destination = path.join(root, "destination");
++    const packageDir = path.join(source, "node_modules/.pnpm/example@1/node_modules/example");
++    const relativePackageLink = path.join(source, "node_modules/example-relative");
++    const absolutePackageLink = path.join(source, "node_modules/example-absolute");
++
++    yield* fs.makeDirectory(packageDir, { recursive: true });
++    yield* fs.writeFileString(path.join(packageDir, "index.js"), "module.exports = true;\n");
++    yield* fs.symlink(
++      path.join(".pnpm", "example@1", "node_modules", "example"),
++      relativePackageLink,
++    );
++    yield* fs.symlink(packageDir, absolutePackageLink);
++
++    yield* copyDirectoryPreservingSymlinks(source, destination);
++
++    const copiedPackage = path.join(
++      destination,
++      "node_modules/.pnpm/example@1/node_modules/example",
++    );
++    const resolvedCopiedPackage = yield* fs.realPath(copiedPackage);
++    assert.equal(
++      yield* fs.readLink(path.join(destination, "node_modules/example-relative")),
++      copiedPackage,
++    );
++    assert.equal(
++      yield* fs.readLink(path.join(destination, "node_modules/example-absolute")),
++      copiedPackage,
++    );
++    assert.equal(
++      yield* fs.realPath(path.join(destination, "node_modules/example-relative")),
++      resolvedCopiedPackage,
++    );
++    assert.equal(
++      yield* fs.realPath(path.join(destination, "node_modules/example-absolute")),
++      resolvedCopiedPackage,
++    );
++  }).pipe(Effect.provide(NodeServices.layer)),
++);
++
++it.effect("preserves packaged app directories from the dir target", () =>
++  Effect.gen(function* () {
++    const fs = yield* FileSystem.FileSystem;
++    const path = yield* Path.Path;
++    const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-dir-artifact-" });
++    const stage = path.join(root, "stage");
++    const output = path.join(root, "output");
++    const app = path.join("mac-arm64", "T3 Code.app", "Contents");
++    yield* fs.makeDirectory(path.join(stage, app), { recursive: true });
++    yield* fs.writeFileString(path.join(stage, app, "Info.plist"), "built-app");
++    yield* fs.writeFileString(path.join(stage, "builder-debug.yml"), "debug");
++    const copied = yield* copyDesktopBuildArtifacts(stage, output, true);
++    assert.include(copied, path.join(output, "mac-arm64"));
++    assert.equal(yield* fs.readFileString(path.join(output, app, "Info.plist")), "built-app");
++    assert.equal(yield* fs.readFileString(path.join(stage, app, "Info.plist")), "built-app");
++    yield* fs.remove(path.join(stage, app, "Info.plist"));
++    yield* fs.writeFileString(path.join(stage, app, "New.plist"), "rebuilt-app");
++    yield* copyDesktopBuildArtifacts(stage, output, true);
++    assert.isFalse(yield* fs.exists(path.join(output, app, "Info.plist")));
++    assert.equal(yield* fs.readFileString(path.join(output, app, "New.plist")), "rebuilt-app");
++    const filesOnly = yield* copyDesktopBuildArtifacts(stage, path.join(root, "files-only"));
++    assert.deepEqual(filesOnly, [path.join(root, "files-only", "builder-debug.yml")]);
++    assert.isFalse(yield* fs.exists(path.join(root, "files-only", "mac-arm64")));
++    yield* fs.remove(path.join(stage, "mac-arm64"), { recursive: true });
++    yield* fs.writeFileString(path.join(stage, "mac-arm64"), "flattened");
++    yield* copyDesktopBuildArtifacts(stage, output, true);
++    assert.equal(yield* fs.readFileString(path.join(output, "mac-arm64")), "flattened");
 +    const movedOutput = path.join(root, "moved-output");
 +    yield* copyDesktopBuildArtifacts(stage, movedOutput, true, true);
 +    assert.equal(yield* fs.readFileString(path.join(movedOutput, "mac-arm64")), "flattened");
 +    assert.isFalse(yield* fs.exists(path.join(stage, "mac-arm64")));
-   }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
- );
- 
++  }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
++);
++
++it.effect.skipIf(!symlinksSupported)("preserves relative links when replacing dir artifacts", () =>
++  Effect.gen(function* () {
++    const fs = yield* FileSystem.FileSystem;
++    const path = yield* Path.Path;
++    const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-dir-artifact-links-" });
++    const stage = path.join(root, "stage");
++    const output = path.join(root, "output");
++    const app = path.join("mac-arm64", "T3 Code.app", "Contents");
++    yield* fs.makeDirectory(path.join(stage, app), { recursive: true });
++    yield* fs.writeFileString(path.join(stage, app, "Info.plist"), "built-app");
++    yield* fs.symlink("Info.plist", path.join(stage, app, "Current"));
++    yield* copyDesktopBuildArtifacts(stage, output, true);
++    assert.equal(yield* fs.readLink(path.join(output, app, "Current")), "Info.plist");
++    assert.equal(yield* fs.readFileString(path.join(output, app, "Current")), "built-app");
++
++    yield* fs.remove(path.join(stage, app, "Current"));
++    yield* fs.writeFileString(path.join(stage, app, "New.plist"), "rebuilt-app");
++    yield* fs.symlink("New.plist", path.join(stage, app, "Current"));
++    yield* copyDesktopBuildArtifacts(stage, output, true);
++    assert.equal(yield* fs.readLink(path.join(output, app, "Current")), "New.plist");
++    assert.equal(yield* fs.readFileString(path.join(output, app, "Current")), "rebuilt-app");
++  }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
++);
 diff --git a/scripts/build-desktop-artifact.ts b/scripts/build-desktop-artifact.ts
-index b6bb677fb41b2c5bcc6d1527e970df8a3fdfe224..1d83053e1840218d7f1e62fc386c8344af7c48c7 100644
+index a8ddf5bf4e71b440f0efbaaf21033b1c8ab3a606..8e4063c4460d0df196ba75c7ea00491a4f81bda1 100644
 --- a/scripts/build-desktop-artifact.ts
 +++ b/scripts/build-desktop-artifact.ts
 @@ -183,6 +183,7 @@ interface BuildCliInput {
@@ -1179,7 +1317,7 @@ index b6bb677fb41b2c5bcc6d1527e970df8a3fdfe224..1d83053e1840218d7f1e62fc386c8344
    readonly keepStage: boolean;
    readonly signed: boolean;
    readonly verbose: boolean;
-@@ -1655,6 +1657,7 @@ const BuildEnvConfig = Config.all({
+@@ -1660,6 +1662,7 @@ const BuildEnvConfig = Config.all({
    version: Config.String("T3CODE_DESKTOP_VERSION").pipe(Config.option),
    outputDir: Config.String("T3CODE_DESKTOP_OUTPUT_DIR").pipe(Config.option),
    skipBuild: Config.Boolean("T3CODE_DESKTOP_SKIP_BUILD").pipe(Config.withDefault(false)),
@@ -1187,7 +1325,7 @@ index b6bb677fb41b2c5bcc6d1527e970df8a3fdfe224..1d83053e1840218d7f1e62fc386c8344
    keepStage: Config.Boolean("T3CODE_DESKTOP_KEEP_STAGE").pipe(Config.withDefault(false)),
    signed: Config.Boolean("T3CODE_DESKTOP_SIGNED").pipe(Config.withDefault(false)),
    verbose: Config.Boolean("T3CODE_DESKTOP_VERBOSE").pipe(Config.withDefault(false)),
-@@ -1735,6 +1738,7 @@ export const resolveBuildOptions = Effect.fn("resolveBuildOptions")(function* (
+@@ -1740,6 +1743,7 @@ export const resolveBuildOptions = Effect.fn("resolveBuildOptions")(function* (
    );
  
    const skipBuild = resolveBooleanFlag(input.skipBuild, env.skipBuild);
@@ -1195,7 +1333,7 @@ index b6bb677fb41b2c5bcc6d1527e970df8a3fdfe224..1d83053e1840218d7f1e62fc386c8344
    const keepStage = resolveBooleanFlag(input.keepStage, env.keepStage);
    const signed = resolveBooleanFlag(input.signed, env.signed);
    const verbose = resolveBooleanFlag(input.verbose, env.verbose);
-@@ -1761,6 +1765,7 @@ export const resolveBuildOptions = Effect.fn("resolveBuildOptions")(function* (
+@@ -1766,6 +1770,7 @@ export const resolveBuildOptions = Effect.fn("resolveBuildOptions")(function* (
      version,
      outputDir,
      skipBuild,
@@ -1203,7 +1341,7 @@ index b6bb677fb41b2c5bcc6d1527e970df8a3fdfe224..1d83053e1840218d7f1e62fc386c8344
      keepStage,
      signed,
      verbose,
-@@ -2232,17 +2237,62 @@ export const verifyPackagedBundleIsSelfContained = Effect.fn("verifyPackagedBund
+@@ -2237,17 +2242,62 @@ export const verifyPackagedBundleIsSelfContained = Effect.fn("verifyPackagedBund
      const probeRoot = yield* fs.makeTempDirectoryScoped({
        prefix: "t3code-bundle-selfcheck-",
      });
@@ -1269,7 +1407,7 @@ index b6bb677fb41b2c5bcc6d1527e970df8a3fdfe224..1d83053e1840218d7f1e62fc386c8344
  
      // Ancestor node_modules could satisfy missing packaged dependencies and hide a broken stage.
      for (const candidate of ancestorNodeModulesPaths(probeApp, path.sep)) {
-@@ -2483,7 +2533,14 @@ export const stageAppleSpeech = Effect.fn("stageAppleSpeech")(function* (input:
+@@ -2488,7 +2538,14 @@ export const stageAppleSpeech = Effect.fn("stageAppleSpeech")(function* (input:
    readonly verbose: boolean;
  }) {
    if (input.platform !== "mac") return;
@@ -1284,7 +1422,7 @@ index b6bb677fb41b2c5bcc6d1527e970df8a3fdfe224..1d83053e1840218d7f1e62fc386c8344
    yield* runCommand(
      ChildProcess.make(
        "node",
-@@ -2491,13 +2548,15 @@ export const stageAppleSpeech = Effect.fn("stageAppleSpeech")(function* (input:
+@@ -2496,13 +2553,15 @@ export const stageAppleSpeech = Effect.fn("stageAppleSpeech")(function* (input:
          path.join(input.repoRoot, "apps/desktop/scripts/build-apple-speech.mjs"),
          "--arch",
          input.arch,
@@ -1302,7 +1440,7 @@ index b6bb677fb41b2c5bcc6d1527e970df8a3fdfe224..1d83053e1840218d7f1e62fc386c8344
  });
  
  const generateMacIconSet = Effect.fn("build-desktop-artifact.generateMacIconSet")(function* (
-@@ -2512,22 +2571,30 @@ const generateMacIconSet = Effect.fn("build-desktop-artifact.generateMacIconSet"
+@@ -2517,22 +2576,30 @@ const generateMacIconSet = Effect.fn("build-desktop-artifact.generateMacIconSet"
    yield* fs.makeDirectory(iconsetDir, { recursive: true });
  
    const iconSizes = [16, 32, 128, 256, 512] as const;
@@ -1349,7 +1487,7 @@ index b6bb677fb41b2c5bcc6d1527e970df8a3fdfe224..1d83053e1840218d7f1e62fc386c8344
  
    yield* runCommand(ChildProcess.make({})`iconutil -c icns ${iconsetDir} -o ${targetIcns}`, {
      label: "iconutil icns",
-@@ -2542,6 +2609,7 @@ const stageMacIcons = Effect.fn("build-desktop-artifact.stageMacIcons")(function
+@@ -2547,6 +2614,7 @@ const stageMacIcons = Effect.fn("build-desktop-artifact.stageMacIcons")(function
  ) {
    const fs = yield* FileSystem.FileSystem;
    const path = yield* Path.Path;
@@ -1357,7 +1495,7 @@ index b6bb677fb41b2c5bcc6d1527e970df8a3fdfe224..1d83053e1840218d7f1e62fc386c8344
    if (!(yield* fs.exists(sourcePng))) {
      return yield* new DesktopIconSourceMissingError({
        platform: "mac",
-@@ -2549,19 +2617,35 @@ const stageMacIcons = Effect.fn("build-desktop-artifact.stageMacIcons")(function
+@@ -2554,19 +2622,35 @@ const stageMacIcons = Effect.fn("build-desktop-artifact.stageMacIcons")(function
      });
    }
  
@@ -1396,7 +1534,7 @@ index b6bb677fb41b2c5bcc6d1527e970df8a3fdfe224..1d83053e1840218d7f1e62fc386c8344
  });
  
  export const stageDesktopDmgBackground = Effect.fn("stageDesktopDmgBackground")(function* (
-@@ -3756,157 +3840,11 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
+@@ -3879,157 +3963,11 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
    };
    const bundledClientEntry = path.join(distDirs.serverDist, "client/index.html");
  
@@ -1554,7 +1692,7 @@ index b6bb677fb41b2c5bcc6d1527e970df8a3fdfe224..1d83053e1840218d7f1e62fc386c8344
    const configuredMacPasskeySigning =
      options.platform === "mac" && options.signed
        ? yield* Effect.try({
-@@ -4000,9 +3938,6 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
+@@ -4123,9 +4061,6 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
        electron: electronVersion,
      },
    };
@@ -1564,7 +1702,7 @@ index b6bb677fb41b2c5bcc6d1527e970df8a3fdfe224..1d83053e1840218d7f1e62fc386c8344
    const stageWorkspaceConfig = createStageWorkspaceConfig({
      platform: options.platform,
      arch: options.arch,
-@@ -4010,27 +3945,221 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
+@@ -4133,27 +4068,221 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
      patchedDependencies: stagePatchedDependencies,
      overrides: resolvedOverrides,
    });
@@ -1803,7 +1941,7 @@ index b6bb677fb41b2c5bcc6d1527e970df8a3fdfe224..1d83053e1840218d7f1e62fc386c8344
  
    if (options.platform === "win" && windowsServerAsarPath) {
      yield* stageWindowsServerSidecar({
-@@ -4114,6 +4243,35 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
+@@ -4237,6 +4366,35 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
      buildEnv.DEBUG = [buildEnv.DEBUG, ...debugNamespaces].filter(Boolean).join(",");
    }
  
@@ -1839,7 +1977,7 @@ index b6bb677fb41b2c5bcc6d1527e970df8a3fdfe224..1d83053e1840218d7f1e62fc386c8344
    yield* Effect.log(
      `[desktop-artifact] Building ${options.platform}/${options.target} (arch=${options.arch}, version=${appVersion})...`,
    );
-@@ -4129,6 +4287,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
+@@ -4252,6 +4410,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
      `--${options.arch}`,
      "--publish",
      "never",
@@ -1847,7 +1985,7 @@ index b6bb677fb41b2c5bcc6d1527e970df8a3fdfe224..1d83053e1840218d7f1e62fc386c8344
    ];
    const builderCommand = yield* resolveSpawnCommand("vp", builderArgs, { env: buildEnv });
    yield* runCommand(
-@@ -4182,6 +4341,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
+@@ -4300,6 +4459,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
      stageDistDir,
      options.outputDir,
      options.target === "dir",
@@ -1855,7 +1993,7 @@ index b6bb677fb41b2c5bcc6d1527e970df8a3fdfe224..1d83053e1840218d7f1e62fc386c8344
    );
  
    if (copiedArtifacts.length === 0) {
-@@ -4201,6 +4361,15 @@ const buildDesktopArtifact = Effect.fn("buildDesktopArtifact")(function* (
+@@ -4319,6 +4479,15 @@ const buildDesktopArtifact = Effect.fn("buildDesktopArtifact")(function* (
    options: ResolvedBuildOptions,
  ) {
    const repoRoot = yield* RepoRoot;
@@ -1871,7 +2009,7 @@ index b6bb677fb41b2c5bcc6d1527e970df8a3fdfe224..1d83053e1840218d7f1e62fc386c8344
    return yield* withDesktopBuildLock(repoRoot, buildDesktopArtifactUnlocked(options));
  });
  
-@@ -4208,6 +4377,7 @@ export const copyDesktopBuildArtifacts = Effect.fn("copyDesktopBuildArtifacts")(
+@@ -4326,6 +4495,7 @@ export const copyDesktopBuildArtifacts = Effect.fn("copyDesktopBuildArtifacts")(
    stageDistDir: string,
    outputDir: string,
    includeDirectories = false,
@@ -1879,7 +2017,7 @@ index b6bb677fb41b2c5bcc6d1527e970df8a3fdfe224..1d83053e1840218d7f1e62fc386c8344
  ) {
    const fs = yield* FileSystem.FileSystem;
    const path = yield* Path.Path;
-@@ -4226,7 +4396,7 @@ export const copyDesktopBuildArtifacts = Effect.fn("copyDesktopBuildArtifacts")(
+@@ -4344,7 +4514,7 @@ export const copyDesktopBuildArtifacts = Effect.fn("copyDesktopBuildArtifacts")(
      // overwrite a directory with a file or a file with a directory, and only merges into
      // an existing directory, so a stale entry of either type must go first.
      yield* fs.remove(to, { recursive: true, force: true });
@@ -1888,7 +2026,7 @@ index b6bb677fb41b2c5bcc6d1527e970df8a3fdfe224..1d83053e1840218d7f1e62fc386c8344
        try: () =>
          NodeFSP.cp(from, to, {
            recursive: true,
-@@ -4235,6 +4405,7 @@ export const copyDesktopBuildArtifacts = Effect.fn("copyDesktopBuildArtifacts")(
+@@ -4353,6 +4523,7 @@ export const copyDesktopBuildArtifacts = Effect.fn("copyDesktopBuildArtifacts")(
          }),
        catch: (cause) => new DesktopBuildArtifactCopyError({ from, to, cause }),
      });
@@ -1896,7 +2034,7 @@ index b6bb677fb41b2c5bcc6d1527e970df8a3fdfe224..1d83053e1840218d7f1e62fc386c8344
      copiedArtifacts.push(to);
    }
  
-@@ -4272,6 +4443,12 @@ const buildDesktopArtifactCli = Command.make("build-desktop-artifact", {
+@@ -4390,6 +4561,12 @@ const buildDesktopArtifactCli = Command.make("build-desktop-artifact", {
      ),
      Flag.optional,
    ),
@@ -2110,21 +2248,21 @@ index ba9960127c28a4486b3b7b2abd2a88b2af7da73e..aa0e66b1067da5f8bb89be227dd8ee6e
 +  return [...passed].sort();
 +}
 diff --git a/scripts/check-changed.test.ts b/scripts/check-changed.test.ts
-index 5874eef8de5159e88a263f2faef14f49d31f6a86..be8b11132b9f9725a5823666558a0d4312a71acf 100644
+index e44f70d755ffa5a32574ff765a9400182410bf17..ccfef25797fb7f52fd6909ca3d0c953b2021491e 100644
 --- a/scripts/check-changed.test.ts
 +++ b/scripts/check-changed.test.ts
-@@ -25,6 +25,10 @@ import {
-   splitTests,
-   type Step,
- } from "./check-changed.ts";
+@@ -11,6 +11,10 @@ import * as Fiber from "effect/Fiber";
+ import * as TestClock from "effect/testing/TestClock";
+ 
+ import { runSteps, type Step } from "./check-changed.ts";
 +import {
 +  computePatcherVerificationDigest,
 +  readPassedVitestFiles,
 +} from "./check-changed-command.ts";
  import { decide, readWorkspace } from "../.github/scripts/ci-changes.cjs";
  
- const GiB = 1024 ** 3;
-@@ -529,3 +533,117 @@ it.each(["install", "lint"])("reports a failing %s step with its output", (step)
+ describe("check:changed", () => {
+@@ -267,3 +271,117 @@ it.each(["lint"])("reports a failing %s step with its output", (step) => {
      NodeFS.existsSync(NodePath.join(project.root, "node_modules/.cache/check-changed.json")),
    ).toBe(false);
  });
@@ -2207,7 +2345,7 @@ index 5874eef8de5159e88a263f2faef14f49d31f6a86..be8b11132b9f9725a5823666558a0d43
 +});
 +
 +it("invalidates the patcher verification digest when ignored check inputs, CI, or pnpm lock state change, but not build outputs", () => {
-+  using project = fixture({});
++  using project = launcherFixture();
 +  const write = (file: string, content: string) => {
 +    const full = NodePath.join(project.root, file);
 +    NodeFS.mkdirSync(NodePath.dirname(full), { recursive: true });
@@ -2243,7 +2381,7 @@ index 5874eef8de5159e88a263f2faef14f49d31f6a86..be8b11132b9f9725a5823666558a0d43
 +  expect(computePatcherVerificationDigest(project.root, env)).not.toBe(lockDigest);
 +});
 diff --git a/scripts/check-changed.ts b/scripts/check-changed.ts
-index d5881661f4cdc0d0a7f5d8002a5ac6b95eed0899..f193a8330f2e04098740cc770c58465cff640677 100644
+index e12d54047a654257f496cb6d550bae660ccad2ea..b2119b0c90bd1a7775a83b371c59e9a5cb852c5b 100644
 --- a/scripts/check-changed.ts
 +++ b/scripts/check-changed.ts
 @@ -39,7 +39,11 @@ import { Argument, Command, Flag } from "effect/cli";
@@ -2282,16 +2420,19 @@ index d5881661f4cdc0d0a7f5d8002a5ac6b95eed0899..f193a8330f2e04098740cc770c58465c
 +const encodePatcherI18nReceipt = Schema.encodeEffect(PatcherI18nReceipt);
  const decodeCacheEntry = Schema.decodeEffect(CacheEntry);
  const encodeCacheEntry = Schema.encodeEffect(CacheEntry);
- const decodeRootPackageJson = Schema.decodeEffect(
-@@ -336,11 +354,51 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
+ 
+@@ -326,11 +344,54 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
    });
    const key = yield* inputKey;
    const cachePath = inRoot("node_modules/.cache/check-changed.json");
 +  const patcherReceiptPath = inRoot("node_modules/.cache/patcher-check-changed.json");
 +  const patcherI18nReceiptPath = inRoot("node_modules/.cache/patcher-i18n.json");
-+  const runI18n =
-+    files.some((file) => /^apps\/(?:web|mobile|desktop)\//.test(file)) &&
-+    (yield* fs.exists(inRoot("scripts/i18n-check.ts")));
++  const packages = readWorkspace();
++  const { affected, outputs } = decide(files, packages, false);
++  // Catalog sources include these apps' dependencies too.
++  const runI18n = ["@t3tools/desktop", "@t3tools/mobile", "@t3tools/web"].some((app) =>
++    affected.includes(app),
++  );
 +  const computePatcherDigest = Effect.try({
 +    try: () => computePatcherVerificationDigest(root),
 +    catch: (cause) => String(cause),
@@ -2336,7 +2477,17 @@ index d5881661f4cdc0d0a7f5d8002a5ac6b95eed0899..f193a8330f2e04098740cc770c58465c
      yield* Console.log("Nothing changed since the last passing run.\n");
      for (const line of cached.value.summary) yield* Console.log(line);
      return true;
-@@ -366,6 +424,15 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
+@@ -338,9 +399,6 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
+ 
+   const present = yield* Effect.filter(files, (file) => fs.exists(inRoot(file)));
+   const code = present.filter((file) => CODE.test(file));
+-  const packages = readWorkspace();
+-  const { affected, outputs } = decide(files, packages, false);
+-
+   // Changed test files, and the test files beside a changed source file
+   // (foo.ts -> foo.test.ts, foo.browser.test.tsx). Vitest's import-graph
+   // `related` reaches most of a package: one leaf server file pulled in 252 of
+@@ -358,6 +416,15 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
    for (const test of docReaderTests(files)) tests.add(test);
    // It reads files other than the ones beside it, so no changed file selects it.
    if (affected.includes("t3")) tests.add("apps/server/src/provider/AgentContextBudget.test.ts");
@@ -2352,7 +2503,7 @@ index d5881661f4cdc0d0a7f5d8002a5ac6b95eed0899..f193a8330f2e04098740cc770c58465c
    const { vitestTests, nodeTests } = splitTests(tests);
  
    // React Compiler coverage compiles every client source file, so run only the
-@@ -439,14 +506,18 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
+@@ -416,14 +483,18 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
  
    // Output is piped, so keep the colors a terminal would get.
    const env = process.stdout.isTTY ? { FORCE_COLOR: "1" } : {};
@@ -2373,7 +2524,16 @@ index d5881661f4cdc0d0a7f5d8002a5ac6b95eed0899..f193a8330f2e04098740cc770c58465c
              extendEnv: true,
              forceKillAfter: "5 seconds",
            }),
-@@ -506,18 +577,15 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
+@@ -479,18 +550,13 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
+     "packages/issue-tracker-linear",
+     "packages/source-control-github",
+   ].filter((dir) => files.some((file) => file.startsWith(`${dir}/`)));
+-  // CI's Lint job checks the GT catalogs, which gt generates from these apps and the
+-  // packages they depend on.
+-  const runI18n = ["@t3tools/desktop", "@t3tools/mobile", "@t3tools/web"].some((app) =>
+-    affected.includes(app),
+-  );
+   const filters = (names: ReadonlyArray<string>) => names.flatMap((name) => ["--filter", name]);
    const typecheckWorkers = Math.min(concurrency, affected.length);
    const command = (name: string, args: ReadonlyArray<string>) => ({ name, run: vp(args) });
    const compilerFiles = compilerApps.reduce((count, app) => count + app.names.length, 0);
@@ -2385,24 +2545,11 @@ index d5881661f4cdc0d0a7f5d8002a5ac6b95eed0899..f193a8330f2e04098740cc770c58465c
      ...(present.length > 0
        ? [command("format", ["fmt", "--check", "--no-error-on-unmatched-pattern", ...present])]
        : []),
-     ...(code.length > 0
-       ? [command("lint", ["lint", "--no-error-on-unmatched-pattern", ...code])]
-       : []),
--    ...(runKnip
--      ? knipPasses.map((args, index) => command(`knip ${index + 1}/${knipPasses.length}`, args))
--      : []),
-     ...graphql.map((dir) =>
-       command(`graphql (${dir})`, ["run", "--filter", `./${dir}`, "generate", "--check"]),
-     ),
-@@ -539,16 +607,53 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
+@@ -520,16 +586,49 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
            },
          ]
        : []),
 +    ...(runPatchCheck ? [{ name: "unused patches", run: checkPatches }] : []),
-+    ...(runKnip
-+      ? knipPasses.map((args, index) => command(`knip ${index + 1}/${knipPasses.length}`, args))
-+      : []),
-+    ...(runI18n ? [command("i18n", ["exec", "node", "scripts/i18n-check.ts"])] : []),
 +    ...(compilerApps.length > 0
 +      ? [
 +          command(`react compiler (${compilerFiles} files)`, [
@@ -2454,7 +2601,7 @@ index d5881661f4cdc0d0a7f5d8002a5ac6b95eed0899..f193a8330f2e04098740cc770c58465c
              serial: true,
            },
          ]
-@@ -563,20 +668,6 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
+@@ -544,20 +643,6 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
            ]),
          ]
        : []),
@@ -2475,7 +2622,7 @@ index d5881661f4cdc0d0a7f5d8002a5ac6b95eed0899..f193a8330f2e04098740cc770c58465c
    ];
  
    const results = yield* runSteps(steps, { concurrency, timeoutSeconds });
-@@ -612,9 +703,27 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
+@@ -593,9 +678,27 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
    const temp = `${cachePath}.${process.pid}`;
    yield* Effect.gen(function* () {
      yield* fs.makeDirectory(path.dirname(cachePath), { recursive: true });
@@ -2505,158 +2652,75 @@ index d5881661f4cdc0d0a7f5d8002a5ac6b95eed0899..f193a8330f2e04098740cc770c58465c
  });
  
 diff --git a/scripts/i18n-check.ts b/scripts/i18n-check.ts
-index 82ae0e6d237c9236c9a259cc354b9ef382d327d2..48c8eea98cf88c51c525e4e458e9b9e3a6c26f29 100644
+index 73a1c2a18b328f4cd2db65cf561f83f72dff0c05..42bdbeca77b708dcbcd7238b1e2a86758f59a635 100644
 --- a/scripts/i18n-check.ts
 +++ b/scripts/i18n-check.ts
 @@ -1,5 +1,5 @@
  #!/usr/bin/env node
 -// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - A one-shot CI check; synchronous Node APIs keep it small.
 +// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - A one-shot CI check; Node APIs keep it small.
- // Fails when a committed GT catalog drifts from the source: `gt generate` would write a different
- // en.json, or a locale catalog's keys differ from en.json. Needs no GT credentials or network.
+ // Fails when a committed GT catalog drifts from the source: `gt generate --check` would write a
+ // different en.json, or a locale catalog's keys differ from en.json. Needs no GT credentials or network.
  import * as NodeChildProcess from "node:child_process";
-@@ -22,58 +22,91 @@ const readJson = (file: string) => JSON.parse(NodeFS.readFileSync(file, "utf8"))
- const missingFrom = (from: Catalog, catalog: Catalog) =>
-   Object.keys(from).filter((key) => !Object.hasOwn(catalog, key));
+@@ -7,22 +7,38 @@ import * as NodePath from "node:path";
  
-+function spawnAsync(
-+  command: string,
-+  args: ReadonlyArray<string>,
-+  cwd: string,
-+): Promise<{ readonly status: number | null; readonly stdout: string; readonly stderr: string }> {
-+  return new Promise((resolve, reject) => {
-+    const child = NodeChildProcess.spawn(command, [...args], {
-+      cwd,
-+      stdio: ["ignore", "pipe", "pipe"],
-+    });
-+    let stdout = "";
-+    let stderr = "";
-+    child.stdout.setEncoding("utf8");
-+    child.stderr.setEncoding("utf8");
-+    child.stdout.on("data", (chunk: string) => {
-+      stdout += chunk;
-+    });
-+    child.stderr.on("data", (chunk: string) => {
-+      stderr += chunk;
-+    });
-+    child.once("error", reject);
-+    child.once("close", (status) => {
-+      resolve({ status, stdout, stderr });
-+    });
-+  });
-+}
-+
+ const APPS = ["apps/web", "apps/mobile", "apps/desktop"];
  const root = NodePath.resolve(import.meta.dirname, "..");
--const problems: string[] = [];
+-let failed = false;
++const results = await Promise.all(
++  APPS.map(
++    (app) =>
++      new Promise<boolean>((resolve, reject) => {
++        // The gt CLI runs through Node because the `.bin/gt` shim is a shell script Windows cannot spawn.
++        const gt = NodeChildProcess.spawn(
++          process.execPath,
++          ["node_modules/gt/bin/main.js", "generate", "--check"],
++          { cwd: NodePath.join(root, app), stdio: ["ignore", "pipe", "pipe"] },
++        );
++        let stdout = "";
++        let stderr = "";
++        gt.stdout.setEncoding("utf8");
++        gt.stderr.setEncoding("utf8");
++        gt.stdout.on("data", (chunk: string) => {
++          stdout += chunk;
++        });
++        gt.stderr.on("data", (chunk: string) => {
++          stderr += chunk;
++        });
++        gt.once("error", reject);
++        gt.once("close", (status) => {
++          if (status !== 0) {
++            console.error(`${app}: catalogs are out of date\n${stdout}${stderr}`);
++          }
++          resolve(status === 0);
++        });
++      }),
++  ),
++);
  
--for (const [app, [command, ...args]] of Object.entries(GENERATE)) {
--  const appDir = NodePath.join(root, app);
--  const config = readJson(NodePath.join(appDir, "gt.config.json"));
--  const catalogDir = NodePath.join(appDir, NodePath.dirname(config.files.gt.output));
--  const source: Catalog = readJson(NodePath.join(catalogDir, `${config.defaultLocale}.json`));
-+const perAppProblems = await Promise.all(
-+  Object.entries(GENERATE).map(async ([app, [command, ...args]]) => {
-+    const appProblems: string[] = [];
-+    const appDir = NodePath.join(root, app);
-+    const config = readJson(NodePath.join(appDir, "gt.config.json"));
-+    const catalogDir = NodePath.join(appDir, NodePath.dirname(config.files.gt.output));
-+    const source: Catalog = readJson(NodePath.join(catalogDir, `${config.defaultLocale}.json`));
- 
--  // Same scan as `vp run i18n:generate`, but it writes only the source catalog, to a temp dir.
--  const tmp = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "i18n-check-"));
--  try {
--    const tmpConfig = NodePath.join(tmp, "gt.config.json");
--    NodeFS.writeFileSync(
--      tmpConfig,
--      JSON.stringify({ ...config, locales: [], files: { gt: { output: `${tmp}/[locale].json` } } }),
--    );
--    const gt = NodeChildProcess.spawnSync(command, [...args, "--config", tmpConfig], {
--      cwd: appDir,
--      encoding: "utf8",
--    });
--    if (gt.status !== 0) {
--      problems.push(`${app}: gt generate failed\n${gt.stdout}${gt.stderr}`);
--      continue;
--    }
--    const generated: Catalog = readJson(NodePath.join(tmp, `${config.defaultLocale}.json`));
--    for (const [key, text] of Object.entries(generated)) {
--      if (!Object.hasOwn(source, key)) {
--        problems.push(`${app}: ${key} ${JSON.stringify(text)} is missing from en.json`);
--      } else if (JSON.stringify(source[key]) !== JSON.stringify(text)) {
--        problems.push(
--          `${app}: en.json has ${key} ${JSON.stringify(source[key])}, source says ${JSON.stringify(text)}`,
--        );
-+    // Same scan as `vp run i18n:generate`, but it writes only the source catalog, to a temp dir.
-+    const tmp = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "i18n-check-"));
-+    try {
-+      const tmpConfig = NodePath.join(tmp, "gt.config.json");
-+      NodeFS.writeFileSync(
-+        tmpConfig,
-+        JSON.stringify({
-+          ...config,
-+          locales: [],
-+          files: { gt: { output: `${tmp}/[locale].json` } },
-+        }),
-+      );
-+      const gt = await spawnAsync(command, [...args, "--config", tmpConfig], appDir);
-+      if (gt.status !== 0) {
-+        appProblems.push(`${app}: gt generate failed\n${gt.stdout}${gt.stderr}`);
-+        return appProblems;
-       }
-+      const generated: Catalog = readJson(NodePath.join(tmp, `${config.defaultLocale}.json`));
-+      for (const [key, text] of Object.entries(generated)) {
-+        if (!Object.hasOwn(source, key)) {
-+          appProblems.push(`${app}: ${key} ${JSON.stringify(text)} is missing from en.json`);
-+        } else if (JSON.stringify(source[key]) !== JSON.stringify(text)) {
-+          appProblems.push(
-+            `${app}: en.json has ${key} ${JSON.stringify(source[key])}, source says ${JSON.stringify(text)}`,
-+          );
-+        }
-+      }
-+      for (const key of missingFrom(source, generated)) {
-+        appProblems.push(`${app}: ${key} ${JSON.stringify(source[key])} in en.json is stale`);
-+      }
-+    } finally {
-+      NodeFS.rmSync(tmp, { recursive: true, force: true });
-     }
--    for (const key of missingFrom(source, generated)) {
--      problems.push(`${app}: ${key} ${JSON.stringify(source[key])} in en.json is stale`);
--    }
--  } finally {
--    NodeFS.rmSync(tmp, { recursive: true, force: true });
--  }
- 
--  for (const locale of config.locales) {
--    const catalog: Catalog = readJson(NodePath.join(catalogDir, `${locale}.json`));
--    for (const key of missingFrom(source, catalog)) {
--      problems.push(`${app}: ${locale}.json is missing ${key} ${JSON.stringify(source[key])}`);
--    }
--    for (const key of missingFrom(catalog, source)) {
--      problems.push(`${app}: ${locale}.json has ${key}, which en.json lacks`);
-+    for (const locale of config.locales) {
-+      const catalog: Catalog = readJson(NodePath.join(catalogDir, `${locale}.json`));
-+      for (const key of missingFrom(source, catalog)) {
-+        appProblems.push(`${app}: ${locale}.json is missing ${key} ${JSON.stringify(source[key])}`);
-+      }
-+      for (const key of missingFrom(catalog, source)) {
-+        appProblems.push(`${app}: ${locale}.json has ${key}, which en.json lacks`);
-+      }
-     }
+-for (const app of APPS) {
+-  // The gt CLI runs through Node because the `.bin/gt` shim is a shell script Windows cannot spawn.
+-  const gt = NodeChildProcess.spawnSync(
+-    process.execPath,
+-    ["node_modules/gt/bin/main.js", "generate", "--check"],
+-    { cwd: NodePath.join(root, app), encoding: "utf8" },
+-  );
+-  if (gt.status !== 0) {
+-    failed = true;
+-    console.error(`${app}: catalogs are out of date\n${gt.stdout}${gt.stderr}`);
 -  }
 -}
-+    return appProblems;
-+  }),
-+);
-+
-+const problems = perAppProblems.flat();
- 
- if (problems.length > 0) {
-   console.error(problems.join("\n"));
+-
+-if (failed) {
++if (results.some((passed) => !passed)) {
+   console.error(
+     "\nRun `vp run i18n:generate` in the app, then translate any new keys in every locale catalog.",
+   );
 diff --git a/vite.config.ts b/vite.config.ts
-index c8f6ca58b1194e2bf04783d4a36858764ad14541..287dec5de2a4ff1cab18629d06bcb652e03bd9fd 100644
+index 0d34259d8cade6343bc34c2618b2a311fdcddb61..6d633accb13f792daf21062111f26478b2e241ce 100644
 --- a/vite.config.ts
 +++ b/vite.config.ts
-@@ -27,6 +27,11 @@ const TEST_CONFIG_PACKAGES = [
+@@ -29,6 +29,11 @@ const TEST_CONFIG_PACKAGES = [
  // config. Packages that borrow this config (`--config ../../vite.config.ts`) run
  // from their own directory, as CI does, so they keep one plain project.
  const isRepoRootTestRun = process.cwd() === import.meta.dirname;
@@ -2666,9 +2730,9 @@ index c8f6ca58b1194e2bf04783d4a36858764ad14541..287dec5de2a4ff1cab18629d06bcb652
 +    1,
 +);
  
- const RESTRICTED_IMPORT_PATHS = [
-   {
-@@ -118,6 +123,8 @@ export default defineConfig({
+ // Setting up every package's project costs 5-20 s; a run that names test files
+ // only needs the projects that own them.
+@@ -126,6 +131,8 @@ export default defineConfig({
    },
    test: {
      environment: "node",

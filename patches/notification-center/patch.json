@@ -2,10 +2,10 @@
   "id": "notification-center",
   "title": "Notification center",
   "summary": "Adds a persistent notification bell on desktop (top-right of the sidebar titlebar, moving beside the sidebar toggle when collapsed) and on mobile (Material Design 3 badged bell in the compact TopAppBar opening a Modal Bottom Sheet, and in the unfolded/tablet Navigation Rail footer opening a docked trailing M3 Side Sheet) with a live unread count badge, M3 filter chips (All, Unread, Needs action), Today/Earlier grouping, dismiss with Undo snackbar, and alerts for background thread completions, failures, input or approval requests, subagent/side-chat prompts, PR review guides, and Picks batches. Tapping any notification marks it read and deep-links to the exact target.",
-  "version": 2,
+  "version": 3,
   "base": {
-    "version": "0.1.13",
-    "commit": "bc0f04da94f64b5e487c598761a43b4cf06b2ac9"
+    "version": "0.1.14",
+    "commit": "c0eed7328db2609e5a535be704e90638aef1c111"
   },
   "checks": [
     {

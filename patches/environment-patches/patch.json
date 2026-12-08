@@ -2,10 +2,10 @@
   "id": "environment-patches",
   "title": "Environment patches",
   "summary": "Settings → Environments shows every environment's version (even when matching the client) and its installed patches in both Map and List views. Map cards display '<version> · <N> patches', and each environment row adds a 'Patches' disclosure beside Routes and Permissions that lists every patch's title, version badge, slug, summary, and an expandable 'What’s included' feature breakdown, preserving open state across Map ↔ List switches. Servers publish their patches on ExecutionEnvironmentDescriptor (and t3_environment_read) from T3_PATCHER_PATCHES baked at build time or <stateDir>/patcher/installed.json.",
-  "version": 3,
+  "version": 4,
   "base": {
-    "version": "0.1.13",
-    "commit": "bc0f04da94f64b5e487c598761a43b4cf06b2ac9"
+    "version": "0.1.14",
+    "commit": "c0eed7328db2609e5a535be704e90638aef1c111"
   },
   "checks": [
     {

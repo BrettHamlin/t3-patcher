@@ -1,16 +1,16 @@
 diff --git a/apps/web/src/components/chat/MessagesTimeline.browser.test.tsx b/apps/web/src/components/chat/MessagesTimeline.browser.test.tsx
-index 5ebe6aaae180c6c84aa59b69410a12b40cb1afc8..4c3be16a5f6aa8bbf9da8bea7b8194a78d957d62 100644
+index 12043fc12ef73b03db926ad6efa55b1b58ef67e8..f8410f552121a07c1d646432d3af5e89ed69027e 100644
 --- a/apps/web/src/components/chat/MessagesTimeline.browser.test.tsx
 +++ b/apps/web/src/components/chat/MessagesTimeline.browser.test.tsx
-@@ -59,6 +59,7 @@ import { __setClientSettingsForTests } from "../../hooks/useSettings";
- import type { CitedHistory } from "./citationProcedure";
- import type { TimelineNavigation } from "./timelineViewport";
+@@ -47,6 +47,7 @@ import { TimelineRowCtx } from "./timelineRowContext";
+ import { collectThreadFindRanges } from "./threadFindHighlights";
+ import { __setClientSettingsForTests } from "../../hooks/useSettings";
  import { rememberTimelinePosition } from "./timelineScrollAnchoring";
 +import { useWorkEndTimeFormat } from "./useTimelineRows";
- import {
-   COMPOSER_CONTEXT_CLIPBOARD_MIME,
-   decodeComposerContextFragment,
-@@ -124,6 +125,14 @@ vi.mock(import("~/state/session"), async (original) => {
+ import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
+ 
+ const environmentQuery = vi.hoisted(() => ({
+@@ -142,6 +143,14 @@ vi.mock(import("~/state/session"), async (original) => {
  
  const ENVIRONMENT_ID = EnvironmentId.make("environment-local");
  const CREATED_AT = "2026-03-17T19:12:28.000Z";
@@ -25,51 +25,7 @@ index 5ebe6aaae180c6c84aa59b69410a12b40cb1afc8..4c3be16a5f6aa8bbf9da8bea7b8194a7
  
  type TimelineProps = ComponentProps<typeof MessagesTimeline>;
  type Entry = TimelineProps["timelineEntries"][number];
-@@ -307,12 +316,34 @@ describe("MessagesTimeline work rows", () => {
-     );
-     const viewport = props.listRef.current!.getScrollableNode()!;
-     const frame = screen.getByTitle("Tall preview").element() as HTMLIFrameElement;
-+    // The list places rows by their last measured size; the reply sits flush once it catches up.
-+    const gapAboveReply = () => {
-+      const [preview, reply] = ["preview", "entry-preview-done"].map((id) =>
-+        viewport.querySelector(`[data-timeline-row-id="${id}"]`)?.getBoundingClientRect(),
-+      );
-+      return preview && reply ? Math.round(reply.top - preview.bottom) : null;
-+    };
-+    await expect.element(frame).toHaveStyle({ pointerEvents: "auto" });
-     await vi.waitFor(() => {
-       expect(frame.clientHeight).toBe(1437);
-+      expect(gapAboveReply()).toBe(0);
-       expect(viewport.scrollTop).toBeGreaterThan(0);
-       expect(viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop).toBeLessThan(2);
-     });
-     await listening;
-+    // Under load the list can still be finishing its initial end-follow; toggle once two polls see the same layout.
-+    const layout = () =>
-+      `${viewport.scrollTop}:${viewport.scrollHeight}:${frame.getBoundingClientRect().top}`;
-+    let polled = "";
-+    await vi.waitFor(() => {
-+      const [was, now] = [polled, layout()];
-+      polled = now;
-+      expect(now).toBe(was);
-+      expect(frame.clientHeight).toBe(1437);
-+      expect(gapAboveReply()).toBe(0);
-+      expect(viewport.scrollTop).toBeGreaterThan(0);
-+      expect(viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop).toBeLessThan(2);
-+    });
-     const top = frame.getBoundingClientRect().top;
-     frame.focus();
-     frame.contentWindow!.postMessage("toggle", "*");
-@@ -347,7 +378,7 @@ describe("MessagesTimeline work rows", () => {
-       />,
-       { container },
-     );
--    const heading = screen.getByRole("button", { name: /^Worked for/ });
-+    const heading = screen.getByRole("button", { name: WORKED_AT_CREATED_AT, exact: true });
-     // LegendList keeps rows click-through until its initial scroll settles on animation
-     // frames, which the fake clock below would freeze.
-     await expect.element(heading).toHaveStyle({ pointerEvents: "auto" });
-@@ -388,7 +419,7 @@ describe("MessagesTimeline work rows", () => {
+@@ -357,7 +366,7 @@ describe("MessagesTimeline work rows", () => {
      await using screen = await render(<MessagesTimeline {...props} timelineEntries={entries} />, {
        container,
      });
@@ -78,8 +34,8 @@ index 5ebe6aaae180c6c84aa59b69410a12b40cb1afc8..4c3be16a5f6aa8bbf9da8bea7b8194a7
      await expect.element(heading).toHaveStyle({ pointerEvents: "auto" });
      const viewport = props.listRef.current!.getScrollableNode()!;
      const distanceFromEnd = () =>
-@@ -542,6 +573,70 @@ describe("MessagesTimeline work rows", () => {
-   });
+@@ -630,6 +639,70 @@ describe("MessagesTimeline work rows", () => {
+   );
  });
  
 +describe("useWorkEndTimeFormat", () => {
@@ -149,32 +105,17 @@ index 5ebe6aaae180c6c84aa59b69410a12b40cb1afc8..4c3be16a5f6aa8bbf9da8bea7b8194a7
  describe("MessagesTimeline messages", () => {
    it("settles when equally long messages have very different rendered heights", async () => {
      const props = baseProps();
-@@ -706,7 +801,10 @@ describe("MessagesTimeline messages", () => {
-     screen.container.style.width = "900px";
-     const viewport = props.listRef.current!.getScrollableNode()!;
-     const target = page.getByText(paragraphs[15]!.trim(), { exact: true }).element();
-+    // LegendList keeps rows click-through until its initial scroll and ResizeObserver settle.
-+    await expect.element(target).toHaveStyle({ pointerEvents: "auto" });
-     await vi.waitFor(() => {
-+      expect(viewport.offsetWidth).toBe(900);
-       expect(viewport.scrollHeight).toBeGreaterThan(1000);
-       expect(viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop).toBeLessThan(2);
-     });
 diff --git a/apps/web/src/components/chat/MessagesTimeline.logic.test.ts b/apps/web/src/components/chat/MessagesTimeline.logic.test.ts
-index fc7a5e07e3a747f650c93dd27c83a59d565d3c1b..478090c6140aa5a4464bf44af4c4835710888b67 100644
+index 4878a1f5bc3126bda9711e9cb9677468add3b362..754f803a421315c2a2cf07c2fe8897098d02c567 100644
 --- a/apps/web/src/components/chat/MessagesTimeline.logic.test.ts
 +++ b/apps/web/src/components/chat/MessagesTimeline.logic.test.ts
-@@ -36,6 +36,7 @@ import {
-   resolveAssistantMessageCopyState,
-   resolveTimelineMinimapHitStrip,
+@@ -32,10 +32,100 @@ import {
+   liveAnswerPreview,
+   deriveMessagesTimelineRowsWithState,
    type MessagesTimelineRow,
 +  workEndTimeFormat,
    workEntryDisplayLabel,
-   workEntryReadOutput,
  } from "./MessagesTimeline.logic";
-@@ -55,6 +56,27 @@ describe("resolveTimelineMinimapHitStrip", () => {
-   });
- });
  
 +// Shows the instant a fold label was given, so a test can tell which end it used.
 +const endInstant = (endIso: string) => endIso;
@@ -197,104 +138,44 @@ index fc7a5e07e3a747f650c93dd27c83a59d565d3c1b..478090c6140aa5a4464bf44af4c48357
 +  });
 +});
 +
- describe("resolveAssistantMessageCopyState", () => {
-   it("copies the rendered representation of Codex directives", () => {
-     expect(
-@@ -1214,13 +1236,18 @@ describe("deriveMessagesTimelineRows", () => {
-       },
-     ];
- 
--    const collapsedRows = deriveMessagesTimelineRows({
--      timelineEntries,
--      isWorking: false,
--      activeTurnStartedAt: null,
--      turnDiffSummaries: [],
--      supportsConversationRollback: false,
--    });
-+    const rowsWith = (formatWorkEndTime: (endIso: string) => string | null) =>
-+      deriveMessagesTimelineRows({
-+        timelineEntries,
-+        isWorking: false,
-+        activeTurnStartedAt: null,
-+        turnDiffSummaries: [],
-+        supportsConversationRollback: false,
-+        formatWorkEndTime,
-+      });
-+    const foldLabel = (rows: ReadonlyArray<MessagesTimelineRow>) =>
-+      rows.find((row) => row.kind === "turn-fold")?.label;
-+    const collapsedRows = rowsWith(endInstant);
- 
-     const foldRow = collapsedRows.find(
-       (row): row is Extract<(typeof collapsedRows)[number], { kind: "turn-fold" }> =>
-@@ -1228,7 +1255,29 @@ describe("deriveMessagesTimelineRows", () => {
-     );
-     expect(foldRow?.runId).toBe("turn-1");
-     expect(foldRow?.expanded).toBe(false);
--    expect(foldRow?.label).toBe("Worked for 22s");
-+    expect(foldRow?.label).toBe("Worked for 22s · 2026-01-01T00:00:22Z");
-+    expect(
-+      foldLabel(
-+        rowsWith(
-+          workEndTimeFormat({
-+            now: new Date("2026-01-01T12:00:00Z"),
-+            locale: "en-US",
-+            timeZone: "America/New_York",
-+          }),
-+        ),
-+      ),
-+    ).toBe("Worked for 22s · Dec 31, 7:00 PM EST");
-+    expect(
-+      foldLabel(
-+        rowsWith(
-+          workEndTimeFormat({
-+            now: new Date("2026-01-01T12:00:00Z"),
-+            locale: "en-GB",
-+            timeZone: "UTC",
-+          }),
-+        ),
-+      ),
-+    ).toBe("Worked for 22s · 00:00 UTC");
-     expect(collapsedRows.map((row) => row.id)).toEqual([
-       "user-entry",
-       "turn-fold:turn-1",
-@@ -1450,14 +1499,13 @@ describe("deriveMessagesTimelineRows", () => {
-       activeTurnStartedAt: "2026-01-01T00:00:14Z",
-       turnDiffSummaries: [],
-       supportsConversationRollback: false,
+ describe("deriveMessagesTimelineRows", () => {
++  it("uses latest-turn timings and the stopped label for an interrupted latest turn", () => {
++    const rows = deriveMessagesTimelineRows({
++      timelineEntries: [
++        {
++          id: "work-entry-1",
++          kind: "work",
++          createdAt: "2026-01-01T00:00:05Z",
++          entry: {
++            id: "work-1",
++            createdAt: "2026-01-01T00:00:05Z",
++            runId: "turn-1" as never,
++            label: "Ran command",
++            tone: "tool" as const,
++          },
++        },
++      ],
++      latestRun: {
++        runId: "turn-1" as never,
++        status: "interrupted",
++        startedAt: "2026-01-01T00:00:00Z",
++        completedAt: "2026-01-01T00:00:47Z",
++      },
++      isWorking: false,
++      activeTurnStartedAt: null,
++      turnDiffSummaries: [],
++      supportsConversationRollback: false,
 +      formatWorkEndTime: endInstant,
-     });
- 
--    const foldRow = rows.find(
--      (row): row is Extract<(typeof rows)[number], { kind: "turn-fold" }> =>
--        row.kind === "turn-fold",
--    );
--    expect(foldRow?.runId).toBe("turn-1");
--    expect(foldRow?.label).toBe("Worked for 12s");
-+    const foldRows = rows.filter((row) => row.kind === "turn-fold");
-+    expect(foldRows.map((row) => [row.runId, row.label])).toEqual([
-+      ["turn-1", "Worked for 12s · 2026-01-01T00:00:12Z"],
-+    ]);
-   });
- 
-   it("uses latest-turn timings and the stopped label for an interrupted latest turn", () => {
-@@ -1486,15 +1534,45 @@ describe("deriveMessagesTimelineRows", () => {
-       activeTurnStartedAt: null,
-       turnDiffSummaries: [],
-       supportsConversationRollback: false,
-+      formatWorkEndTime: endInstant,
-     });
- 
-     expect(rows).toEqual([
--      expect.objectContaining({
++    });
++
++    expect(rows).toEqual([
 +      {
-         kind: "turn-fold",
++        kind: "turn-fold",
 +        id: "turn-fold:turn-1",
 +        createdAt: "2026-01-01T00:00:05Z",
-         runId: "turn-1",
--        label: "You stopped after 47s",
++        runId: "turn-1",
 +        label: "You stopped after 47s · 2026-01-01T00:00:47Z",
-         expanded: false,
--      }),
++        expanded: false,
 +      },
 +    ]);
 +  });
@@ -323,32 +204,13 @@ index fc7a5e07e3a747f650c93dd27c83a59d565d3c1b..478090c6140aa5a4464bf44af4c48357
 +
 +    expect(rows.map((row) => (row.kind === "turn-fold" ? row.label : row.kind))).toEqual([
 +      "Worked",
-     ]);
-   });
- 
-@@ -1560,6 +1638,7 @@ describe("deriveMessagesTimelineRows", () => {
-             expandedRunIds: expanded ? new Set([runId]) : new Set(),
-             turnDiffSummaries: [],
-             supportsConversationRollback: false,
-+            formatWorkEndTime: endInstant,
-           });
-           expect(rows.slice(0, 3).map((row) => row.id)).toEqual([
-             "initial-prompt",
-@@ -1567,7 +1646,12 @@ describe("deriveMessagesTimelineRows", () => {
-             "steer",
-           ]);
-           expect(rows[1]?.createdAt).toBe(time(0));
--          if (!isWorking) expect(rows[1]).toMatchObject({ label: "Worked for 20s", expanded });
-+          if (!isWorking) {
-+            expect(rows[1]).toMatchObject({
-+              label: `Worked for 20s · ${time(20)}`,
-+              expanded,
-+            });
-+          }
-           expect(rows.some((row) => row.id === "final")).toBe(true);
-           expect(rows.some((row) => row.id === "work")).toBe(isWorking || expanded);
-         }
-@@ -1630,6 +1714,7 @@ describe("deriveMessagesTimelineRows", () => {
++    ]);
++  });
++
+   it.each(["waiting"] as const)(
+     "groups approval and user-input requests with commands without expanding them when %s",
+     (status) => {
+@@ -538,6 +628,7 @@ describe("deriveMessagesTimelineRows", () => {
          expandedRunIds,
          turnDiffSummaries: [],
          supportsConversationRollback: false,
@@ -356,7 +218,7 @@ index fc7a5e07e3a747f650c93dd27c83a59d565d3c1b..478090c6140aa5a4464bf44af4c48357
        });
  
      const segmentKey = RunId.make(`${runId}:steer:steer`);
-@@ -1642,8 +1727,11 @@ describe("deriveMessagesTimelineRows", () => {
+@@ -550,8 +641,11 @@ describe("deriveMessagesTimelineRows", () => {
        "final",
        "late-subagent",
      ]);
@@ -370,11 +232,28 @@ index fc7a5e07e3a747f650c93dd27c83a59d565d3c1b..478090c6140aa5a4464bf44af4c48357
  
      expect(rows(new Set([segmentKey])).map((row) => row.id)).toEqual([
        "prompt",
+@@ -1311,6 +1405,7 @@ describe("v2 run and attempt history", () => {
+ 
+     const collapsedRows = deriveMessagesTimelineRows({
+       timelineEntries,
++      formatWorkEndTime: endInstant,
+       isWorking: false,
+       turnDiffSummaries: [],
+       supportsConversationRollback: false,
+@@ -1322,7 +1417,7 @@ describe("v2 run and attempt history", () => {
+     );
+     expect(foldRow?.runId).toBe("turn-1");
+     expect(foldRow?.expanded).toBe(false);
+-    expect(foldRow?.label).toBe("Worked for 22s");
++    expect(foldRow?.label).toBe("Worked for 22s · 2026-01-01T00:00:22Z");
+     expect(collapsedRows.map((row) => row.id)).toEqual([
+       "user-entry",
+       "turn-fold:turn-1",
 diff --git a/apps/web/src/components/chat/MessagesTimeline.logic.ts b/apps/web/src/components/chat/MessagesTimeline.logic.ts
-index 90b324598ba72817969302d328af49cd4a87a496..4c565738dfebbacc7cf8661df541f56ababef882 100644
+index c2e3853e68ab5a13a9de750192bd00694e4ffc44..d01ded62197f60ed80cc284272102ffd65db6860 100644
 --- a/apps/web/src/components/chat/MessagesTimeline.logic.ts
 +++ b/apps/web/src/components/chat/MessagesTimeline.logic.ts
-@@ -501,6 +501,36 @@ function computeElapsedMs(startIso: string, endIso: string): number | null {
+@@ -513,6 +513,36 @@ function computeElapsedMs(startIso: string, endIso: string): number | null {
    return Math.max(0, end - start);
  }
  
@@ -411,15 +290,15 @@ index 90b324598ba72817969302d328af49cd4a87a496..4c565738dfebbacc7cf8661df541f56a
  function maxIsoTimestamp(a: string | null, b: string | null): string | null {
    if (a === null) return b;
    if (b === null) return a;
-@@ -1070,6 +1100,7 @@ function deriveTurnFolds(input: {
+@@ -1286,6 +1316,7 @@ function deriveTurnFolds(input: {
    liveSubagentEntryIds: ReadonlySet<string>;
    retainedAssistantReplyEntryIds: ReadonlySet<string>;
    resolve: MessageResolver;
 +  formatWorkEndTime: WorkEndTimeFormat | null;
  }): ReadonlyMap<string, TurnFold> {
    const interruptedRunIds = new Set<RunId>();
-   const promptIndexByRunId = new Map<RunId, number>();
-@@ -1242,22 +1273,29 @@ function deriveTurnFolds(input: {
+   for (const entry of input.timelineEntries) {
+@@ -1382,21 +1413,28 @@ function deriveTurnFolds(input: {
      const lastTurnEntry =
        group.entries.findLast((entry) => !lateSubagentIds.has(entry.id)) ?? lastEntry;
      const lastEntryEnd = timelineEntryEnd(lastTurnEntry);
@@ -431,8 +310,7 @@ index 90b324598ba72817969302d328af49cd4a87a496..4c565738dfebbacc7cf8661df541f56a
 +        ? [input.latestRun.startedAt, input.latestRun.completedAt]
 +        : [
              group.startBoundary ?? firstEntry.createdAt,
-             maxIsoTimestamp(group.terminalEntry?.message.updatedAt ?? null, lastEntryEnd) ??
-               lastEntryEnd,
+             maxIsoTimestamp(terminalEntry?.message.updatedAt ?? null, lastEntryEnd) ?? lastEntryEnd,
 -          );
 +          ];
 +    const elapsedMs = computeElapsedMs(startedAt, endedAt);
@@ -440,22 +318,22 @@ index 90b324598ba72817969302d328af49cd4a87a496..4c565738dfebbacc7cf8661df541f56a
 +    const endTime = (endIso: string) => input.formatWorkEndTime?.(endIso) ?? null;
      const duration = elapsedMs !== null ? formatDuration(elapsedMs, resolve) : null;
 +    const time = duration === null ? null : endTime(endedAt);
-     const label = isLatestInterruptedTurn
+     const label = isStoppedTurn
        ? duration
--        ? resolve(msg("You stopped after {duration}", { duration }))
+-        ? resolve(msg`You stopped after ${{ duration }}`)
 +        ? time
-+          ? resolve(msg("You stopped after {duration} · {time}", { duration, time }))
-+          : resolve(msg("You stopped after {duration}", { duration }))
++          ? resolve(msg`You stopped after ${{ duration }} · ${{ time }}`)
++          : resolve(msg`You stopped after ${{ duration }}`)
          : resolve(msg("You stopped this response"))
        : duration
--        ? resolve(msg("Worked for {duration}", { duration }))
+-        ? resolve(msg`Worked for ${{ duration }}`)
 +        ? time
-+          ? resolve(msg("Worked for {duration} · {time}", { duration, time }))
-+          : resolve(msg("Worked for {duration}", { duration }))
++          ? resolve(msg`Worked for ${{ duration }} · ${{ time }}`)
++          : resolve(msg`Worked for ${{ duration }}`)
          : resolve(msg("Worked"));
  
      // The top row keeps the whole turn's time, steers included. Work after a
-@@ -1278,13 +1316,13 @@ function deriveTurnFolds(input: {
+@@ -1417,13 +1455,13 @@ function deriveTurnFolds(input: {
        const entries = group.entries.slice(startIndex, group.steerSegments[index + 1]?.startIndex);
        const anchorEntry = entries[0];
        if (anchorEntry === undefined || !hidesNonCompactionWork(entries)) continue;
@@ -473,39 +351,28 @@ index 90b324598ba72817969302d328af49cd4a87a496..4c565738dfebbacc7cf8661df541f56a
        foldsByAnchorEntryId.set(anchorEntry.id, {
          runId: RunId.make(`${runId}:steer:${steer.id}`),
          anchorEntryId: anchorEntry.id,
-@@ -1292,11 +1330,18 @@ function deriveTurnFolds(input: {
-         hiddenEntryIds: segmentHiddenIds(entries),
+@@ -1432,7 +1470,11 @@ function deriveTurnFolds(input: {
          entryIds: new Set(entries.map((entry) => entry.id)),
          label:
--          segmentMs !== null
--            ? resolve(
--                msg("Continued for {duration}", { duration: formatDuration(segmentMs, resolve) }),
--              )
--            : resolve(msg("Continued")),
-+          segmentMs === null
-+            ? resolve(msg("Continued"))
-+            : segmentTime
+           segmentMs !== null
+-            ? resolve(msg`Continued for ${{ duration: formatDuration(segmentMs, resolve) }}`)
++            ? segmentTime
 +              ? resolve(
-+                  msg("Continued for {duration} · {time}", {
-+                    duration: formatDuration(segmentMs, resolve),
-+                    time: segmentTime,
-+                  }),
++                  msg`Continued for ${{ duration: formatDuration(segmentMs, resolve) }} · ${{ time: segmentTime }}`,
 +                )
-+              : resolve(
-+                  msg("Continued for {duration}", { duration: formatDuration(segmentMs, resolve) }),
-+                ),
++              : resolve(msg`Continued for ${{ duration: formatDuration(segmentMs, resolve) }}`)
+             : resolve(msg("Continued")),
        });
      }
-   }
-@@ -1604,6 +1649,7 @@ function deriveTimelineTurnFolds(
-     liveSubagentEntryIds: liveSubagentCardEntryIds(timelineEntries),
-     retainedAssistantReplyEntryIds: retainedAssistantReplyEntryIds(timelineEntries),
+@@ -1745,6 +1787,7 @@ function deriveTimelineTurnFolds(
+       ...deriveFoldRetainedAssistantEntryIds(input.timelineEntries),
+     ]),
      resolve: m,
 +    formatWorkEndTime: null,
    });
  }
  
-@@ -1629,6 +1675,8 @@ export function deriveMessagesTimelineRows(
+@@ -1771,6 +1814,8 @@ export function deriveMessagesTimelineRows(
      worktreeSetup?: WorktreeSetupSnapshot | null;
      toolCallVisibility?: ToolCallVisibility;
      revealedMessageId?: MessageId | null;
@@ -514,19 +381,19 @@ index 90b324598ba72817969302d328af49cd4a87a496..4c565738dfebbacc7cf8661df541f56a
    },
    resolve: MessageResolver = m,
  ): MessagesTimelineRow[] {
-@@ -1693,6 +1741,7 @@ export function deriveMessagesTimelineRows(
-           liveSubagentEntryIds,
-           retainedAssistantReplyEntryIds: retainedAssistantReplyIds,
+@@ -1839,6 +1884,7 @@ export function deriveMessagesTimelineRows(
+             ...deriveFoldRetainedAssistantEntryIds(input.timelineEntries),
+           ]),
            resolve,
 +          formatWorkEndTime: input.formatWorkEndTime ?? null,
          });
    const timelineEntryById = new Map(timelineEntries.map((entry) => [entry.id, entry]));
    const collapsedEntryIds = new Set<string>();
 diff --git a/apps/web/src/components/chat/MessagesTimeline.tsx b/apps/web/src/components/chat/MessagesTimeline.tsx
-index 07e42d0a6542e480a996fcc21b277ea871c1f356..3b50c6368181119ae32bc6a66780c84c78e8957b 100644
+index 0b6b6f1a23791b7a7ec84b77b61dab37fc089534..96b3707df73b932af3a5156f8f2503ef7905d9d5 100644
 --- a/apps/web/src/components/chat/MessagesTimeline.tsx
 +++ b/apps/web/src/components/chat/MessagesTimeline.tsx
-@@ -144,7 +144,12 @@ import {
+@@ -159,7 +159,12 @@ import {
  } from "./timelineViewport";
  import { useThreadFindPositionReader } from "./useThreadFindPositionReader";
  import { ThreadActivityAnnouncer } from "./ThreadActivityAnnouncer";
@@ -540,7 +407,7 @@ index 07e42d0a6542e480a996fcc21b277ea871c1f356..3b50c6368181119ae32bc6a66780c84c
  import { useClientSettings } from "../../hooks/useSettings";
  
  function timelineListStateFor(identity: string): {
-@@ -761,6 +766,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
+@@ -715,6 +720,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
    const pendingApprovalRequestIds = new Set(
      pendingApprovals.filter(isVisiblePendingApproval).map((approval) => approval.requestId),
    );
@@ -548,7 +415,7 @@ index 07e42d0a6542e480a996fcc21b277ea871c1f356..3b50c6368181119ae32bc6a66780c84c
    const rawRows = useIncrementalTimelineRows(`${listIdentityKey}\0${workspaceRoot ?? ""}`, {
      timelineEntries,
      pendingApprovalRequestIds,
-@@ -780,6 +786,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
+@@ -735,6 +741,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
      worktreeSetup,
      toolCallVisibility,
      revealedMessageId,
@@ -611,185 +478,159 @@ index 3ea5c9f55681daf1b57e5692f90ef67573f13757..8ae5c6f72c1f426f9a4e11d5ee241f1f
   * Rows derived from the previous projection of the same list, so a streamed
   * text update patches its message rows instead of deriving every row again.
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index 98d1893d61f4a7f97604d248bf60c33727b8459c..ae73fa39e07d3e0bf8ee479cee33ce907795d7a1 100644
+index 23ffd9ee0edc357dbad6a96b4d917eabb13eaeeb..c90f5b41fa197d3a94ec3f685b15dd35db437e25 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
-@@ -3893,10 +3893,13 @@
-   "f2661cb679537d7c": "{program} gestoppt",
-   "a265d829e76c30fb": "{program} ausgeführt",
-   "3b8635b46a63c2f0": "Von dir nach {duration} gestoppt",
-+  "4739b1330b51514c": "Von dir nach {duration} gestoppt · {time}",
-   "abebe26bc3e613e8": "Du hast diese Antwort gestoppt",
-   "cf180966ebd1c307": "{duration} gearbeitet",
-+  "ac8f261e7425b349": "{duration} gearbeitet · {time}",
-   "ea45064fb0582c38": "Gearbeitet",
-   "cbf71f6bf85f65e4": "{duration} weitergearbeitet",
-+  "9947b919f75fa805": "{duration} weitergearbeitet · {time}",
-   "8571e67ea1596019": "Weitergearbeitet",
-   "d956ea9d4e3f0ade": "Kontext nach {age} Inaktivität komprimiert",
-   "9996f59c86ed715e": "Ersetzter Versuch",
+@@ -10152,6 +10152,9 @@
+       }
+     ]
+   ],
++  "7492f887eef9f219": ["Von dir nach ", ["duration"], " gestoppt · ", ["time"]],
++  "8c04dca53da3db24": [["duration"], " gearbeitet · ", ["time"]],
++  "d498c5f4f2ce78dc": [["duration"], " weitergearbeitet · ", ["time"]],
+   "42b5d2e261922d73": "Ersetzter Versuch",
+   "c2cd1abeed1da46d": "Kontextkomprimierung",
+   "b155a9a21242207e": "Kontext aus",
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index 0dd4d260f279e4df815711b4d1b89168ae5265f6..7f45c4c2318fc775af3381a2787cb5dffd27f8ab 100644
+index 023ee90b0fa66bd18e02230952558d14f77d7115..ba1ec8a8133705ec6348becdb27a1ad5c79b9420 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
-@@ -3892,10 +3892,13 @@
-   "f2661cb679537d7c": "Stopped {program}",
-   "a265d829e76c30fb": "Ran {program}",
-   "3b8635b46a63c2f0": "You stopped after {duration}",
-+  "4739b1330b51514c": "You stopped after {duration} · {time}",
-   "abebe26bc3e613e8": "You stopped this response",
-   "cf180966ebd1c307": "Worked for {duration}",
-+  "ac8f261e7425b349": "Worked for {duration} · {time}",
-   "ea45064fb0582c38": "Worked",
-   "cbf71f6bf85f65e4": "Continued for {duration}",
-+  "9947b919f75fa805": "Continued for {duration} · {time}",
-   "8571e67ea1596019": "Continued",
-   "d956ea9d4e3f0ade": "Context compacted after {age} idle",
-   "9996f59c86ed715e": "Superseded attempt",
+@@ -9902,6 +9902,9 @@
+       }
+     ]
+   ],
++  "7492f887eef9f219": ["You stopped after ", ["duration"], " · ", ["time"]],
++  "8c04dca53da3db24": ["Worked for ", ["duration"], " · ", ["time"]],
++  "d498c5f4f2ce78dc": ["Continued for ", ["duration"], " · ", ["time"]],
+   "42b5d2e261922d73": "Superseded attempt",
+   "c2cd1abeed1da46d": "Context compaction",
+   "b155a9a21242207e": "Context from",
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index db95531cd3feafe57a22f198ca8e00da27c25204..b412dd8019ca581eb920e5a416ef6f55351f3cd3 100644
+index 9b3d8ac8dacc4e73882a47926a702b5d1a256778..7ec2d0a2a06c884e157c69a2ad63c5bff4bc7a9b 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
-@@ -3890,10 +3890,13 @@
-   "f2661cb679537d7c": "Se detuvo {program}",
-   "a265d829e76c30fb": "Se ejecutó {program}",
-   "3b8635b46a63c2f0": "Lo detuviste tras {duration}",
-+  "4739b1330b51514c": "Lo detuviste tras {duration} · {time}",
-   "abebe26bc3e613e8": "Detuviste esta respuesta",
-   "cf180966ebd1c307": "Trabajó durante {duration}",
-+  "ac8f261e7425b349": "Trabajó durante {duration} · {time}",
-   "ea45064fb0582c38": "Trabajó",
-   "cbf71f6bf85f65e4": "Continuó durante {duration}",
-+  "9947b919f75fa805": "Continuó durante {duration} · {time}",
-   "8571e67ea1596019": "Continuó",
-   "d956ea9d4e3f0ade": "Contexto compactado tras {age} de inactividad",
-   "9996f59c86ed715e": "Intento reemplazado",
+@@ -10055,6 +10055,9 @@
+       }
+     ]
+   ],
++  "7492f887eef9f219": ["Lo detuviste tras ", ["duration"], " · ", ["time"]],
++  "8c04dca53da3db24": ["Trabajó durante ", ["duration"], " · ", ["time"]],
++  "d498c5f4f2ce78dc": ["Continuó durante ", ["duration"], " · ", ["time"]],
+   "42b5d2e261922d73": "Intento reemplazado",
+   "c2cd1abeed1da46d": "Compactación del contexto",
+   "b155a9a21242207e": "Contexto de",
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index 5bf5d25daa0315ce2a38b6bf94c87207e696814b..79a195da392d7891374a7d139b2a0ed946798016 100644
+index 6177cecd5b575b54e892bebc767e6ae3f97128f1..9b1d20a8cfd3e02d2ff830e7a5f1846fae055c76 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
-@@ -3891,10 +3891,13 @@
-   "f2661cb679537d7c": "{program} arrêté",
-   "a265d829e76c30fb": "{program} exécuté",
-   "3b8635b46a63c2f0": "Vous avez arrêté après {duration}",
-+  "4739b1330b51514c": "Vous avez arrêté après {duration} · {time}",
-   "abebe26bc3e613e8": "Vous avez arrêté cette réponse",
-   "cf180966ebd1c307": "A travaillé pendant {duration}",
-+  "ac8f261e7425b349": "A travaillé pendant {duration} · {time}",
-   "ea45064fb0582c38": "A travaillé",
-   "cbf71f6bf85f65e4": "A continué pendant {duration}",
-+  "9947b919f75fa805": "A continué pendant {duration} · {time}",
-   "8571e67ea1596019": "A continué",
-   "d956ea9d4e3f0ade": "Contexte compacté après {age} d’inactivité",
-   "9996f59c86ed715e": "Tentative remplacée",
+@@ -10126,6 +10126,9 @@
+       }
+     ]
+   ],
++  "7492f887eef9f219": ["Vous avez arrêté après ", ["duration"], " · ", ["time"]],
++  "8c04dca53da3db24": ["A travaillé pendant ", ["duration"], " · ", ["time"]],
++  "d498c5f4f2ce78dc": ["A continué pendant ", ["duration"], " · ", ["time"]],
+   "42b5d2e261922d73": "Tentative remplacée",
+   "c2cd1abeed1da46d": "Compactage du contexte",
+   "b155a9a21242207e": "Contexte de",
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index 0e6b4eb6823bd1835e538a7138ce0febaffb9445..6bbe3d0ddcf0aadad812f3f1845ebccf35e57007 100644
+index 00c8e0315ddc58cd3c95dd945e7184596cd55b4c..21e4fe391f7f3f377049bc413d2cba953699a600 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
-@@ -3883,10 +3883,13 @@
-   "f2661cb679537d7c": "{program} を停止しました",
-   "a265d829e76c30fb": "{program} を実行しました",
-   "3b8635b46a63c2f0": "{duration} 後に停止しました",
-+  "4739b1330b51514c": "{duration} 後に停止しました · {time}",
-   "abebe26bc3e613e8": "この応答を停止しました",
-   "cf180966ebd1c307": "{duration}作業しました",
-+  "ac8f261e7425b349": "{duration}作業しました · {time}",
-   "ea45064fb0582c38": "作業しました",
-   "cbf71f6bf85f65e4": "{duration} 続行しました",
-+  "9947b919f75fa805": "{duration} 続行しました · {time}",
-   "8571e67ea1596019": "続行しました",
-   "d956ea9d4e3f0ade": "{age} アイドル後にコンテキストを圧縮しました",
-   "9996f59c86ed715e": "置き換えられた試行",
+@@ -9559,6 +9559,9 @@
+       }
+     ]
+   ],
++  "7492f887eef9f219": [["duration"], " 後に停止しました · ", ["time"]],
++  "8c04dca53da3db24": [["duration"], "作業しました · ", ["time"]],
++  "d498c5f4f2ce78dc": [["duration"], " 続行しました · ", ["time"]],
+   "42b5d2e261922d73": "置き換えられた試行",
+   "c2cd1abeed1da46d": "コンテキストの圧縮",
+   "b155a9a21242207e": "コンテキストの引用元",
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index 7b998d4e028d0f4e2315457bf5376aec3883452c..ba50a84746350ee381b4441274127323fbdb2308 100644
+index b77affdb785d45741ab1aa82ac98959aa0a0a9f1..482d6e71c76a3dc5533632134166a8b4a1549c02 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
-@@ -3883,10 +3883,13 @@
-   "f2661cb679537d7c": "{program} 중지됨",
-   "a265d829e76c30fb": "{program} 실행함",
-   "3b8635b46a63c2f0": "{duration} 후 중지함",
-+  "4739b1330b51514c": "{duration} 후 중지함 · {time}",
-   "abebe26bc3e613e8": "이 응답을 중지함",
-   "cf180966ebd1c307": "{duration} 동안 작업함",
-+  "ac8f261e7425b349": "{duration} 동안 작업함 · {time}",
-   "ea45064fb0582c38": "작업함",
-   "cbf71f6bf85f65e4": "{duration} 동안 계속함",
-+  "9947b919f75fa805": "{duration} 동안 계속함 · {time}",
-   "8571e67ea1596019": "계속함",
-   "d956ea9d4e3f0ade": "{age} 유휴 후 컨텍스트 압축됨",
-   "9996f59c86ed715e": "대체된 시도",
+@@ -9446,6 +9446,9 @@
+       }
+     ]
+   ],
++  "7492f887eef9f219": [["duration"], " 후 중지함 · ", ["time"]],
++  "8c04dca53da3db24": [["duration"], " 동안 작업함 · ", ["time"]],
++  "d498c5f4f2ce78dc": [["duration"], " 동안 계속함 · ", ["time"]],
+   "42b5d2e261922d73": "대체된 시도",
+   "c2cd1abeed1da46d": "컨텍스트 압축",
+   "b155a9a21242207e": "컨텍스트 출처",
+diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
+index 1a7a5275262a8fb387a048c3b6cd71c099d7cbf8..00365c5914b00ef437f802f8de6dd3548167aef0 100644
+--- a/apps/web/src/i18n/translations/pl.json
++++ b/apps/web/src/i18n/translations/pl.json
+@@ -11040,6 +11040,9 @@
+       }
+     ]
+   ],
++  "7492f887eef9f219": ["Zatrzymano po ", ["duration"], " · ", ["time"]],
++  "8c04dca53da3db24": ["Pracowano przez ", ["duration"], " · ", ["time"]],
++  "d498c5f4f2ce78dc": ["Kontynuowano przez ", ["duration"], " · ", ["time"]],
+   "42b5d2e261922d73": "Zastąpiona próba",
+   "c2cd1abeed1da46d": "Kompaktowanie kontekstu",
+   "b155a9a21242207e": "Kontekst z",
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index f3cd6abf70ca922e5ed4165955c10e1aea6c6fb0..fa5021aed42fecc2d74bb49bc6590aa3a54c7298 100644
+index 05fc34194ae9223f63575be79aeedfa2e49380fc..cf6bcc2f82c5ab049175b6ba7ebbc29507b52858 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
-@@ -3891,10 +3891,13 @@
-   "f2661cb679537d7c": "{program} interrompido",
-   "a265d829e76c30fb": "Executou {program}",
-   "3b8635b46a63c2f0": "Você parou após {duration}",
-+  "4739b1330b51514c": "Você parou após {duration} · {time}",
-   "abebe26bc3e613e8": "Você parou esta resposta",
-   "cf180966ebd1c307": "Trabalhou por {duration}",
-+  "ac8f261e7425b349": "Trabalhou por {duration} · {time}",
-   "ea45064fb0582c38": "Trabalhou",
-   "cbf71f6bf85f65e4": "Continuou por {duration}",
-+  "9947b919f75fa805": "Continuou por {duration} · {time}",
-   "8571e67ea1596019": "Continuou",
-   "d956ea9d4e3f0ade": "Contexto compactado após {age} ocioso",
-   "9996f59c86ed715e": "Tentativa substituída",
+@@ -10096,6 +10096,9 @@
+       }
+     ]
+   ],
++  "7492f887eef9f219": ["Você parou após ", ["duration"], " · ", ["time"]],
++  "8c04dca53da3db24": ["Trabalhou por ", ["duration"], " · ", ["time"]],
++  "d498c5f4f2ce78dc": ["Continuou por ", ["duration"], " · ", ["time"]],
+   "42b5d2e261922d73": "Tentativa substituída",
+   "c2cd1abeed1da46d": "Compactação do contexto",
+   "b155a9a21242207e": "Contexto de",
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index 00ea8a64836f27cc5ca422c1214df0f8c56f1e12..e5e30b0b05456e56ae098024d9b155fc6b4cd73a 100644
+index 3937030f7ba669466664079701ba0e2024e4ca3e..90a263551c2d5df1638b00419d144f057f160e21 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
-@@ -3891,10 +3891,13 @@
-   "f2661cb679537d7c": "Остановлено: {program}",
-   "a265d829e76c30fb": "Выполнено: {program}",
-   "3b8635b46a63c2f0": "Вы остановили через {duration}",
-+  "4739b1330b51514c": "Вы остановили через {duration} · {time}",
-   "abebe26bc3e613e8": "Вы остановили этот ответ",
-   "cf180966ebd1c307": "Работал {duration}",
-+  "ac8f261e7425b349": "Работал {duration} · {time}",
-   "ea45064fb0582c38": "Работал",
-   "cbf71f6bf85f65e4": "Продолжал {duration}",
-+  "9947b919f75fa805": "Продолжал {duration} · {time}",
-   "8571e67ea1596019": "Продолжал",
-   "d956ea9d4e3f0ade": "Контекст сжат после простоя {age}",
-   "9996f59c86ed715e": "Заменённая попытка",
+@@ -10968,6 +10968,9 @@
+       }
+     ]
+   ],
++  "7492f887eef9f219": ["Вы остановили через ", ["duration"], " · ", ["time"]],
++  "8c04dca53da3db24": ["Работал ", ["duration"], " · ", ["time"]],
++  "d498c5f4f2ce78dc": ["Продолжал ", ["duration"], " · ", ["time"]],
+   "42b5d2e261922d73": "Заменённая попытка",
+   "c2cd1abeed1da46d": "Сжатие контекста",
+   "b155a9a21242207e": "Контекст из",
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index bddb4664b13d7552184f590701238424edad24c6..de2909f749581c3c8f95a154e8b1dd37539ec0ee 100644
+index bc3f44ff84927ced24680fad514d468e5f618d9a..d2ad923d27fb0c0c7ca028ad47da324e885e8ba4 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
-@@ -3891,10 +3891,13 @@
-   "f2661cb679537d7c": "Stoppade {program}",
-   "a265d829e76c30fb": "Körde {program}",
-   "3b8635b46a63c2f0": "Du stoppade efter {duration}",
-+  "4739b1330b51514c": "Du stoppade efter {duration} · {time}",
-   "abebe26bc3e613e8": "Du stoppade det här svaret",
-   "cf180966ebd1c307": "Arbetade i {duration}",
-+  "ac8f261e7425b349": "Arbetade i {duration} · {time}",
-   "ea45064fb0582c38": "Arbetade",
-   "cbf71f6bf85f65e4": "Fortsatte i {duration}",
-+  "9947b919f75fa805": "Fortsatte i {duration} · {time}",
-   "8571e67ea1596019": "Fortsatte",
-   "d956ea9d4e3f0ade": "Kontexten komprimerades efter {age} inaktivitet",
-   "9996f59c86ed715e": "Ersatt försök",
+@@ -10016,6 +10016,9 @@
+       }
+     ]
+   ],
++  "7492f887eef9f219": ["Du stoppade efter ", ["duration"], " · ", ["time"]],
++  "8c04dca53da3db24": ["Arbetade i ", ["duration"], " · ", ["time"]],
++  "d498c5f4f2ce78dc": ["Fortsatte i ", ["duration"], " · ", ["time"]],
+   "42b5d2e261922d73": "Ersatt försök",
+   "c2cd1abeed1da46d": "Kontextkomprimering",
+   "b155a9a21242207e": "Kontext från",
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index a2a556c21b7e936cb160204cf729145fb1800a01..0ce1cd3da985c34cd3125040108d2f5ed5121d9f 100644
+index d4dd515595f245db6be440173cf41db77ddaa67b..0aa31fb87e8941a223d2730f14ae492ba2bcf865 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
-@@ -3894,10 +3894,13 @@
-   "f2661cb679537d7c": "已停止 {program}",
-   "a265d829e76c30fb": "已运行 {program}",
-   "3b8635b46a63c2f0": "你在 {duration} 后停止了",
-+  "4739b1330b51514c": "你在 {duration} 后停止了 · {time}",
-   "abebe26bc3e613e8": "你停止了这次回复",
-   "cf180966ebd1c307": "工作了 {duration}",
-+  "ac8f261e7425b349": "工作了 {duration} · {time}",
-   "ea45064fb0582c38": "已工作",
-   "cbf71f6bf85f65e4": "继续工作了 {duration}",
-+  "9947b919f75fa805": "继续工作了 {duration} · {time}",
-   "8571e67ea1596019": "继续工作",
-   "d956ea9d4e3f0ade": "闲置 {age} 后已压缩上下文",
-   "9996f59c86ed715e": "已被替代的尝试",
+@@ -9228,6 +9228,9 @@
+       }
+     ]
+   ],
++  "7492f887eef9f219": ["你在 ", ["duration"], " 后停止了 · ", ["time"]],
++  "8c04dca53da3db24": ["工作了 ", ["duration"], " · ", ["time"]],
++  "d498c5f4f2ce78dc": ["继续工作了 ", ["duration"], " · ", ["time"]],
+   "42b5d2e261922d73": "已被替代的尝试",
+   "c2cd1abeed1da46d": "上下文压缩",
+   "b155a9a21242207e": "上下文来自",
 diff --git a/patcher/journeys/fixtures/work-timestamps-agent.mjs b/patcher/journeys/fixtures/work-timestamps-agent.mjs
 new file mode 100644
 index 0000000000000000000000000000000000000000..a3511622457bae9a5f8c0b6c3814d6040aad2bc9

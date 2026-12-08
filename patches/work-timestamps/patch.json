@@ -2,10 +2,10 @@
   "id": "work-timestamps",
   "title": "Work timestamps",
   "summary": "Each finished turn's fold row in the thread timeline names when the work ended, next to how long it took: \"Worked for 3m 30s · 9:42 PM EST\", \"You stopped after 12s · 9:42 PM EST\", and \"Continued for …\" on the rows below a steer. The time is the instant the duration is measured to, in the system's locale (12- or 24-hour) and time zone, without seconds, with the month and day added when the turn ended before today; the label gains its date at local midnight. Rows still working, and rows without a duration, show no time. The label strings take the time as a placeholder, translated in every web catalog.",
-  "version": 3,
+  "version": 4,
   "base": {
-    "version": "0.1.13",
-    "commit": "bc0f04da94f64b5e487c598761a43b4cf06b2ac9"
+    "version": "0.1.14",
+    "commit": "c0eed7328db2609e5a535be704e90638aef1c111"
   },
   "checks": [
     {
