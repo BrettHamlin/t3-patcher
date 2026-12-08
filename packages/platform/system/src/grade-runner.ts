@@ -1,159 +1,462 @@
+import * as NodeOs from "node:os";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
-import type * as PlatformError from "effect/PlatformError";
+import * as ChildProcess from "effect/process/ChildProcess";
+import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 import * as Schema from "effect/Schema";
 import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
-import * as ChildProcess from "effect/process/ChildProcess";
-import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-
-const ADAPTER_SOURCE: string =
-  '// Grading adapter over the applied model-routing patch: dispatches every op to the patch\'s real\n// catalog, profile, options, eval, record, digest, and ledger-service code.\nimport * as NodeChildProcess from "node:child_process";\nimport * as NodeFS from "node:fs";\nimport * as NodeModule from "node:module";\nimport * as NodeOS from "node:os";\nimport * as NodePath from "node:path";\nimport * as NodeURL from "node:url";\n\nconst repoRoot = import.meta.dirname;\nconst serverRequire = NodeModule.createRequire(NodePath.join(repoRoot, "apps/server/package.json"));\nconst loadServerPkg = (spec) => import(NodeURL.pathToFileURL(serverRequire.resolve(spec)).href);\n\nconst NodeServices = await loadServerPkg("@effect/platform-node/NodeServices");\nconst Context = await loadServerPkg("effect/Context");\nconst Duration = await loadServerPkg("effect/Duration");\nconst Effect = await loadServerPkg("effect/Effect");\nconst Exit = await loadServerPkg("effect/Exit");\nconst Layer = await loadServerPkg("effect/Layer");\nconst Option = await loadServerPkg("effect/Option");\nconst Scope = await loadServerPkg("effect/Scope");\nconst TestClock = await loadServerPkg("effect/testing/TestClock");\n\nimport * as ServerConfig from "./apps/server/src/config.ts";\nimport { BUNDLED_MODEL_MANIFEST } from "./apps/server/src/provider/ModelManifest.ts";\nimport {\n  BUILTIN_CANONICAL_CATALOG_ENTRIES,\n  ModelRoutingLedgerService,\n  canonicalJson,\n  computeEvalDigest,\n  computePolicyDigestFromDir,\n  createCanonicalCatalog,\n  encodeRecordPath,\n  layerModelRoutingLedgerService,\n  lookupHarnessProfile,\n  normalizeOptions,\n  resolveRecordConflict,\n  validateCatalogAdditionsFile,\n  validateEvalsFile,\n  validateOverridesFile,\n  validateRecordAtPath,\n} from "./apps/server/src/modelRouting/index.ts";\n\nconst GIT_AUTHOR = [\n  "-c",\n  "user.name=Adapter Peer",\n  "-c",\n  "user.email=peer@t3.local",\n  "-c",\n  "commit.gpgsign=false",\n];\n\nfunction git(args, cwd) {\n  const res = NodeChildProcess.spawnSync("git", args, {\n    cwd,\n    encoding: "utf8",\n    env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "" },\n  });\n  return {\n    code: res.status ?? 1,\n    stdout: (res.stdout ?? "").trim(),\n    stderr: (res.stderr ?? "").trim(),\n  };\n}\n\nfunction gitOk(args, cwd) {\n  const res = git(args, cwd);\n  if (res.code !== 0) {\n    throw new Error(`git ${args.join(" ")} failed: ${res.stderr || res.stdout}`);\n  }\n  return res.stdout;\n}\n\nfunction readCommittedPolicyForCompare(cloneDir) {\n  const head = git(["rev-parse", "--verify", "HEAD"], cloneDir);\n  if (head.code !== 0) return null;\n  const evalsRaw = git(["show", "HEAD:evals.json"], cloneDir);\n  const overridesRaw = git(["show", "HEAD:overrides.json"], cloneDir);\n  if (evalsRaw.code !== 0 || overridesRaw.code !== 0) return null;\n  const evals = JSON.parse(evalsRaw.stdout);\n  const overrides = JSON.parse(overridesRaw.stdout);\n  const lsRes = git(["ls-tree", "-r", "--name-only", "-z", "HEAD"], cloneDir);\n  const records = {};\n  if (lsRes.code === 0) {\n    for (const rel of lsRes.stdout\n      .split("\\0")\n      .filter((p) => p.startsWith("records/") && p.endsWith(".json"))) {\n      const recRes = git(["show", `HEAD:${rel}`], cloneDir);\n      if (recRes.code !== 0) return null;\n      records[rel] = JSON.parse(recRes.stdout);\n    }\n  }\n  return { evals, bans: overrides.bans, records };\n}\n\nfunction checkBootstrappedOriginValid(originDir) {\n  const evalsRes = git(["--git-dir", originDir, "show", "HEAD:evals.json"]);\n  const overridesRes = git(["--git-dir", originDir, "show", "HEAD:overrides.json"]);\n  const additionsRes = git(["--git-dir", originDir, "show", "HEAD:catalog-additions.json"]);\n  const lsRes = git(["--git-dir", originDir, "ls-tree", "-r", "--name-only", "-z", "HEAD"]);\n  if (\n    evalsRes.code !== 0 ||\n    overridesRes.code !== 0 ||\n    additionsRes.code !== 0 ||\n    lsRes.code !== 0\n  ) {\n    return false;\n  }\n  try {\n    const evals = JSON.parse(evalsRes.stdout);\n    const overrides = JSON.parse(overridesRes.stdout);\n    const additions = JSON.parse(additionsRes.stdout);\n    const evalsOk = canonicalJson(evals) === canonicalJson({ defaultOptionTargets: [], evals: [] });\n    const overridesOk = canonicalJson(overrides) === canonicalJson({ bans: [] });\n    const parsedAdditions = validateCatalogAdditionsFile(additions);\n    const additionsOk =\n      Option.isSome(parsedAdditions) && parsedAdditions.value.additions.length === 0;\n    const recordFiles = lsRes.stdout\n      .split("\\0")\n      .filter((entry) => entry.startsWith("records/") && entry.endsWith(".json"));\n    return evalsOk && overridesOk && additionsOk && recordFiles.length === 0;\n  } catch {\n    return false;\n  }\n}\n\nfunction seedOrigin(sandbox, sampleRecord) {\n  const originDir = NodePath.join(sandbox, "origin.git");\n  const peerDir = NodePath.join(sandbox, "peer");\n  NodeFS.mkdirSync(originDir, { recursive: true });\n  gitOk(["init", "--bare", "-b", "main"], originDir);\n  gitOk(["clone", originDir, peerDir], sandbox);\n\n  const evalId = sampleRecord?.evalId ?? "coding_eval";\n  const evalVersion = sampleRecord?.evalVersion ?? 1;\n\n  NodeFS.mkdirSync(NodePath.join(peerDir, "evals"), { recursive: true });\n  NodeFS.mkdirSync(NodePath.join(peerDir, "records"), { recursive: true });\n  NodeFS.writeFileSync(\n    NodePath.join(peerDir, "evals", "run.mjs"),\n    \'console.log(JSON.stringify({ score: 1, passed: true, sampleCount: 1, runIds: [], summary: "ok" }));\\n\',\n  );\n  NodeFS.writeFileSync(\n    NodePath.join(peerDir, "evals.json"),\n    `${canonicalJson({\n      defaultOptionTargets: [],\n      evals: [\n        {\n          evalId,\n          evalVersion,\n          name: "Seeded Eval",\n          command: ["node", "evals/run.mjs"],\n          inputs: ["evals/run.mjs"],\n          passBar: 0.8,\n          harnessAccess: "read_only",\n          requiresStructuredOutput: false,\n        },\n      ],\n    })}\\n`,\n  );\n  NodeFS.writeFileSync(\n    NodePath.join(peerDir, "catalog-additions.json"),\n    `${canonicalJson({ additions: [] })}\\n`,\n  );\n  NodeFS.writeFileSync(\n    NodePath.join(peerDir, "overrides.json"),\n    `${canonicalJson({ bans: [] })}\\n`,\n  );\n  NodeFS.writeFileSync(NodePath.join(peerDir, "records", ".gitkeep"), "");\n\n  gitOk(["add", "."], peerDir);\n  gitOk([...GIT_AUTHOR, "commit", "-m", "Seed ledger"], peerDir);\n  gitOk(["push", "-u", "origin", "HEAD:main"], peerDir);\n\n  return { originDir, peerDir };\n}\n\nfunction writeConfig(homeDir, config) {\n  const rootDir = NodePath.join(homeDir, "userdata", "patches", "model-routing");\n  NodeFS.mkdirSync(rootDir, { recursive: true });\n  NodeFS.writeFileSync(NodePath.join(rootDir, "config.json"), `${JSON.stringify(config)}\\n`);\n}\n\nfunction peerCommitBan(peerDir, ban, message) {\n  gitOk(["pull", "--ff-only", "origin", "main"], peerDir);\n  NodeFS.writeFileSync(\n    NodePath.join(peerDir, "overrides.json"),\n    `${canonicalJson({ bans: [ban] })}\\n`,\n  );\n  gitOk(["add", "--", "overrides.json"], peerDir);\n  gitOk([...GIT_AUTHOR, "commit", "-m", message], peerDir);\n  gitOk(["push", "origin", "HEAD:main"], peerDir);\n}\n\nfunction peerCommitRecord(peerDir, record) {\n  gitOk(["pull", "--ff-only", "origin", "main"], peerDir);\n  const recPath = encodeRecordPath(record);\n  const fullPath = NodePath.join(peerDir, ...recPath.split("/"));\n  NodeFS.mkdirSync(NodePath.dirname(fullPath), { recursive: true });\n  NodeFS.writeFileSync(fullPath, `${canonicalJson(record)}\\n`);\n  gitOk(["add", "--", recPath], peerDir);\n  gitOk([...GIT_AUTHOR, "commit", "-m", `Peer record ${recPath}`], peerDir);\n  gitOk(["push", "origin", "HEAD:main"], peerDir);\n  return recPath;\n}\n\nfunction setPushBlocked(originDir, blocked) {\n  const hookPath = NodePath.join(originDir, "hooks", "pre-receive");\n  if (blocked) {\n    NodeFS.mkdirSync(NodePath.dirname(hookPath), { recursive: true });\n    NodeFS.writeFileSync(hookPath, "#!/bin/sh\\nexit 1\\n", { mode: 0o755 });\n  } else {\n    NodeFS.rmSync(hookPath, { force: true });\n  }\n}\n\nasync function runLedgerScenario(input) {\n  const sandbox = NodeFS.mkdtempSync(NodePath.join((process.env.T3_PATCHER_TMP || process.env.TMPDIR || NodeOS.tmpdir()), "t3-mr-grade-"));\n  const homeDir = NodePath.join(sandbox, "t3-home");\n  NodeFS.mkdirSync(homeDir, { recursive: true });\n\n  try {\n    return await Effect.runPromise(\n      Effect.gen(function* () {\n        yield* TestClock.setTime(1_794_000_000_000);\n\n        const startService = Effect.fn("gradeAdapter.startService")(function* () {\n          const scope = yield* Scope.make();\n          const layer = layerModelRoutingLedgerService.pipe(\n            Layer.provide(ServerConfig.layerTest(sandbox, homeDir)),\n          );\n          const ctx = yield* Layer.buildWithScope(layer, scope);\n          const service = Context.get(ctx, ModelRoutingLedgerService);\n          yield* service.start;\n          return {\n            service,\n            close: Scope.close(scope, Exit.void),\n          };\n        });\n\n        const withRealEvalDigest = Effect.fn("gradeAdapter.withRealEvalDigest")(\n          function* (peerDir, record) {\n            if (!record) return undefined;\n            const digest = yield* computeEvalDigest(peerDir, {\n              command: ["node", "evals/run.mjs"],\n              inputs: ["evals/run.mjs"],\n            });\n            return { ...record, evalDigest: digest };\n          },\n        );\n\n        const observe = Effect.fn("gradeAdapter.observe")(function* (opts) {\n          const { service, originDir, targetRecordPath, skipAborted, mask } = opts;\n          const status = yield* service.getStatus;\n          const activeSnap = yield* service.getActiveSnapshot;\n          const cloneExists = NodeFS.existsSync(service.ledgerDir);\n\n          let headMatchesOrigin = null;\n          if (mask.headMatchesOrigin && originDir && cloneExists) {\n            const cloneHead = git(["rev-parse", "--verify", "HEAD"], service.ledgerDir);\n            const originHead = git(["--git-dir", originDir, "rev-parse", "--verify", "HEAD"]);\n            headMatchesOrigin =\n              cloneHead.code === 0 &&\n              originHead.code === 0 &&\n              cloneHead.stdout === originHead.stdout;\n          }\n\n          let autocrlfIsFalse = null;\n          if (mask.autocrlfIsFalse && cloneExists) {\n            const res = git(["config", "core.autocrlf"], service.ledgerDir);\n            autocrlfIsFalse = res.code === 0 && res.stdout === "false";\n          }\n\n          let targetRecordStatus = null;\n          if (mask.targetRecordStatus && targetRecordPath && cloneExists) {\n            const show = git(["show", `HEAD:${targetRecordPath}`], service.ledgerDir);\n            if (show.code === 0) {\n              try {\n                targetRecordStatus = JSON.parse(show.stdout).status ?? null;\n              } catch {\n                targetRecordStatus = null;\n              }\n            }\n          }\n\n          let activeSnapshotMatchesCommittedHead = null;\n          if (mask.activeSnapshotMatchesCommittedHead && cloneExists) {\n            const committed = readCommittedPolicyForCompare(service.ledgerDir);\n            if (committed && activeSnap) {\n              activeSnapshotMatchesCommittedHead =\n                canonicalJson(committed) ===\n                canonicalJson({\n                  evals: activeSnap.evals,\n                  bans: activeSnap.overrides.bans,\n                  records: activeSnap.records,\n                });\n            } else {\n              activeSnapshotMatchesCommittedHead = false;\n            }\n          }\n\n          let bootstrappedEmptyFilesValid = null;\n          if (mask.bootstrappedEmptyFilesValid && originDir) {\n            bootstrappedEmptyFilesValid = checkBootstrappedOriginValid(originDir);\n          }\n\n          return {\n            ok: true,\n            ledgerNotConfigured: status.setupStatus === "ledger_not_configured",\n            ledgerDirExists: mask.ledgerDirExists ? cloneExists : null,\n            policyAvailable: status.policyAvailable,\n            headMatchesOrigin,\n            autocrlfIsFalse,\n            unpushedCount: mask.unpushedCount ? status.unpushedCount : null,\n            hasLastSyncError: status.lastSyncError !== null,\n            policyStale: mask.policyStale ? status.policyStale : null,\n            hasLastPulledAt: mask.hasLastPulledAt ? status.lastPulledAt !== null : null,\n            skipAborted: mask.skipAborted ? skipAborted : null,\n            targetRecordStatus,\n            activeSnapshotMatchesCommittedHead,\n            bootstrappedEmptyFilesValid,\n          };\n        });\n\n        const scenario = input.scenario;\n\n        if (scenario === "not_configured") {\n          const inst = yield* startService();\n          yield* inst.service.sync;\n          const out = yield* observe({\n            service: inst.service,\n            mask: {\n              ledgerDirExists: true,\n              hasLastPulledAt: true,\n            },\n          });\n          yield* inst.close;\n          return out;\n        }\n\n        if (scenario === "unreachable_remote_before_first_pull") {\n          writeConfig(homeDir, { ledgerRemoteUrl: NodePath.join(sandbox, "missing-origin.git") });\n          const inst = yield* startService();\n          const out = yield* observe({\n            service: inst.service,\n            mask: {\n              hasLastPulledAt: true,\n            },\n          });\n          yield* inst.close;\n          return out;\n        }\n\n        if (scenario === "bootstrap_empty_remote") {\n          const originDir = NodePath.join(sandbox, "empty-origin.git");\n          NodeFS.mkdirSync(originDir, { recursive: true });\n          gitOk(["init", "--bare", "-b", "main"], originDir);\n          writeConfig(homeDir, { ledgerRemoteUrl: originDir });\n          const inst = yield* startService();\n          const out = yield* observe({\n            service: inst.service,\n            originDir,\n            mask: {\n              ledgerDirExists: true,\n              headMatchesOrigin: true,\n              autocrlfIsFalse: true,\n              unpushedCount: true,\n              activeSnapshotMatchesCommittedHead: true,\n              bootstrappedEmptyFilesValid: true,\n            },\n          });\n          yield* inst.close;\n          return out;\n        }\n\n        if (scenario === "existing_clone_origin_fallback") {\n          const { originDir, peerDir } = seedOrigin(sandbox);\n          const rootDir = NodePath.join(homeDir, "userdata", "patches", "model-routing");\n          NodeFS.mkdirSync(rootDir, { recursive: true });\n          gitOk(["clone", originDir, NodePath.join(rootDir, "ledger")], sandbox);\n          peerCommitBan(\n            peerDir,\n            {\n              canonicalModel: "claude-opus-5-5",\n              reason: "fallback-ban",\n              since: "2026-11-10T00:00:00.000Z",\n            },\n            "Add fallback ban",\n          );\n          const inst = yield* startService();\n          const out = yield* observe({\n            service: inst.service,\n            originDir,\n            mask: {\n              ledgerDirExists: true,\n              headMatchesOrigin: true,\n              unpushedCount: true,\n              policyStale: true,\n              hasLastPulledAt: true,\n              activeSnapshotMatchesCommittedHead: true,\n            },\n          });\n          yield* inst.close;\n          return out;\n        }\n\n        if (scenario === "divergent_record_merge") {\n          const { originDir, peerDir } = seedOrigin(\n            sandbox,\n            input.localRecord ?? input.remoteRecord,\n          );\n          const localRecord = yield* withRealEvalDigest(peerDir, input.localRecord);\n          const remoteRecord = yield* withRealEvalDigest(peerDir, input.remoteRecord);\n          const recPath = encodeRecordPath(localRecord);\n          writeConfig(homeDir, { ledgerRemoteUrl: originDir });\n          const inst = yield* startService();\n          setPushBlocked(originDir, true);\n          let skipAborted = null;\n          if (localRecord.status === "skipped") {\n            const res = yield* inst.service.skipRecord(localRecord);\n            skipAborted = res.status === "aborted";\n          } else {\n            yield* inst.service.writeRecord(localRecord);\n          }\n          setPushBlocked(originDir, false);\n          peerCommitRecord(peerDir, remoteRecord);\n          yield* inst.service.sync;\n          const out = yield* observe({\n            service: inst.service,\n            originDir,\n            targetRecordPath: recPath,\n            skipAborted,\n            mask: {\n              ledgerDirExists: true,\n              headMatchesOrigin: true,\n              autocrlfIsFalse: true,\n              unpushedCount: true,\n              policyStale: true,\n              hasLastPulledAt: true,\n              skipAborted: localRecord.status === "skipped",\n              targetRecordStatus: true,\n              activeSnapshotMatchesCommittedHead: true,\n            },\n          });\n          yield* inst.close;\n          return out;\n        }\n\n        if (scenario === "offline_retry_queue") {\n          const { originDir, peerDir } = seedOrigin(sandbox, input.localRecord);\n          const localRecord = yield* withRealEvalDigest(peerDir, input.localRecord);\n          const recPath = encodeRecordPath(localRecord);\n          writeConfig(homeDir, { ledgerRemoteUrl: originDir });\n          let inst = yield* startService();\n          const parkedOrigin = NodePath.join(sandbox, "origin-parked.git");\n          NodeFS.renameSync(originDir, parkedOrigin);\n          yield* inst.service.writeRecord(localRecord);\n\n          if (input.observeAt === "while_offline") {\n            const out = yield* observe({\n              service: inst.service,\n              originDir: parkedOrigin,\n              targetRecordPath: recPath,\n              mask: {\n                ledgerDirExists: true,\n                headMatchesOrigin: true,\n                autocrlfIsFalse: true,\n                unpushedCount: true,\n                policyStale: true,\n                hasLastPulledAt: true,\n                targetRecordStatus: true,\n                activeSnapshotMatchesCommittedHead: true,\n              },\n            });\n            yield* inst.close;\n            return out;\n          }\n\n          yield* inst.close;\n          NodeFS.renameSync(parkedOrigin, originDir);\n          inst = yield* startService();\n          const out = yield* observe({\n            service: inst.service,\n            originDir,\n            targetRecordPath: recPath,\n            mask: {\n              ledgerDirExists: true,\n              headMatchesOrigin: true,\n              autocrlfIsFalse: true,\n              unpushedCount: true,\n              policyStale: true,\n              hasLastPulledAt: true,\n              targetRecordStatus: true,\n              activeSnapshotMatchesCommittedHead: true,\n            },\n          });\n          yield* inst.close;\n          return out;\n        }\n\n        if (scenario === "pre_skip_abort") {\n          const { originDir, peerDir } = seedOrigin(\n            sandbox,\n            input.localRecord ?? input.remoteRecord,\n          );\n          const localRecord = yield* withRealEvalDigest(peerDir, input.localRecord);\n          const remoteRecord = yield* withRealEvalDigest(peerDir, input.remoteRecord);\n          const recPath = encodeRecordPath(localRecord);\n          writeConfig(homeDir, { ledgerRemoteUrl: originDir });\n          const inst = yield* startService();\n          peerCommitRecord(peerDir, remoteRecord);\n          const skipRes = yield* inst.service.skipRecord(localRecord);\n          const out = yield* observe({\n            service: inst.service,\n            originDir,\n            targetRecordPath: recPath,\n            skipAborted: skipRes.status === "aborted",\n            mask: {\n              ledgerDirExists: true,\n              headMatchesOrigin: true,\n              autocrlfIsFalse: true,\n              unpushedCount: true,\n              policyStale: true,\n              hasLastPulledAt: true,\n              skipAborted: true,\n              targetRecordStatus: true,\n              activeSnapshotMatchesCommittedHead: true,\n            },\n          });\n          yield* inst.close;\n          return out;\n        }\n\n        if (scenario === "skip_without_outcome") {\n          const { originDir, peerDir } = seedOrigin(sandbox, input.localRecord);\n          const localRecord = yield* withRealEvalDigest(peerDir, input.localRecord);\n          const recPath = encodeRecordPath(localRecord);\n          writeConfig(homeDir, { ledgerRemoteUrl: originDir });\n          const inst = yield* startService();\n          const skipRes = yield* inst.service.skipRecord(localRecord);\n          const out = yield* observe({\n            service: inst.service,\n            originDir,\n            targetRecordPath: recPath,\n            skipAborted: skipRes.status === "aborted",\n            mask: {\n              ledgerDirExists: true,\n              headMatchesOrigin: true,\n              autocrlfIsFalse: true,\n              unpushedCount: true,\n              policyStale: true,\n              hasLastPulledAt: true,\n              skipAborted: true,\n              targetRecordStatus: true,\n              activeSnapshotMatchesCommittedHead: true,\n            },\n          });\n          yield* inst.close;\n          return out;\n        }\n\n        if (scenario === "staleness_reported_only") {\n          const { originDir } = seedOrigin(sandbox);\n          writeConfig(homeDir, {\n            ledgerRemoteUrl: originDir,\n            maxOfflinePolicyAgeMs: input.maxOfflinePolicyAgeMs,\n          });\n          const inst = yield* startService();\n          const parkedOrigin = NodePath.join(sandbox, "origin-parked.git");\n          NodeFS.renameSync(originDir, parkedOrigin);\n          yield* TestClock.adjust(Duration.millis(input.elapsedMsSincePull));\n          yield* inst.service.sync;\n          const out = yield* observe({\n            service: inst.service,\n            originDir: parkedOrigin,\n            mask: {\n              ledgerDirExists: true,\n              autocrlfIsFalse: true,\n              unpushedCount: true,\n              policyStale: true,\n              hasLastPulledAt: true,\n              activeSnapshotMatchesCommittedHead: true,\n            },\n          });\n          yield* inst.close;\n          return out;\n        }\n\n        if (scenario === "uncommitted_policy_edit_ignored") {\n          const { originDir } = seedOrigin(sandbox);\n          writeConfig(homeDir, { ledgerRemoteUrl: originDir });\n          const inst = yield* startService();\n          NodeFS.writeFileSync(\n            NodePath.join(inst.service.ledgerDir, "overrides.json"),\n            `${canonicalJson({\n              bans: [\n                {\n                  canonicalModel: "claude-opus-5-5",\n                  reason: "uncommitted-ban",\n                  since: "2026-11-12T00:00:00.000Z",\n                },\n              ],\n            })}\\n`,\n          );\n          yield* inst.service.sync;\n          const out = yield* observe({\n            service: inst.service,\n            originDir,\n            mask: {\n              ledgerDirExists: true,\n              headMatchesOrigin: true,\n              autocrlfIsFalse: true,\n              unpushedCount: true,\n              policyStale: true,\n              hasLastPulledAt: true,\n              activeSnapshotMatchesCommittedHead: true,\n            },\n          });\n          yield* inst.close;\n          return out;\n        }\n\n        if (scenario === "unresolvable_policy_conflict") {\n          const { originDir, peerDir } = seedOrigin(sandbox);\n          writeConfig(homeDir, { ledgerRemoteUrl: originDir });\n          const inst = yield* startService();\n          NodeFS.writeFileSync(\n            NodePath.join(inst.service.ledgerDir, "overrides.json"),\n            `${canonicalJson({\n              bans: [\n                {\n                  canonicalModel: "model-x",\n                  reason: "local-ban-x",\n                  since: "2026-11-12T00:00:00.000Z",\n                },\n              ],\n            })}\\n`,\n          );\n          gitOk(["add", "--", "overrides.json"], inst.service.ledgerDir);\n          gitOk([...GIT_AUTHOR, "commit", "-m", "User local ban X"], inst.service.ledgerDir);\n          peerCommitBan(\n            peerDir,\n            {\n              canonicalModel: "model-y",\n              reason: "remote-ban-y",\n              since: "2026-11-12T00:00:01.000Z",\n            },\n            "Peer ban Y",\n          );\n          yield* inst.service.sync;\n          const out = yield* observe({\n            service: inst.service,\n            originDir,\n            mask: {\n              ledgerDirExists: true,\n              headMatchesOrigin: true,\n              autocrlfIsFalse: true,\n              policyStale: true,\n              hasLastPulledAt: true,\n            },\n          });\n          yield* inst.close;\n          return out;\n        }\n\n        if (scenario === "periodic_pull") {\n          const { originDir, peerDir } = seedOrigin(sandbox);\n          writeConfig(homeDir, { ledgerRemoteUrl: originDir });\n          const inst = yield* startService();\n          peerCommitBan(\n            peerDir,\n            {\n              canonicalModel: "claude-opus-5-5",\n              reason: "periodic-ban",\n              since: "2026-11-15T00:00:00.000Z",\n            },\n            "Peer periodic ban",\n          );\n          yield* TestClock.adjust(Duration.millis(input.advanceMs));\n          yield* inst.service.awaitIdle;\n          const out = yield* observe({\n            service: inst.service,\n            originDir,\n            mask: {\n              ledgerDirExists: true,\n              headMatchesOrigin: true,\n              autocrlfIsFalse: true,\n              unpushedCount: true,\n              policyStale: true,\n              hasLastPulledAt: true,\n              activeSnapshotMatchesCommittedHead: true,\n            },\n          });\n          yield* inst.close;\n          return out;\n        }\n\n        throw new Error(`Unknown ledger_sync_scenario: ${String(scenario)}`);\n      }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, TestClock.layer()))),\n    );\n  } finally {\n    NodeFS.rmSync(sandbox, { recursive: true, force: true, maxRetries: 5 });\n  }\n}\n\nexport async function modelRoutingPolicyAndLedger(input) {\n  switch (input.op) {\n    case "catalog_builtin_coverage": {\n      const catalog = createCanonicalCatalog();\n      const coversDrivers = {};\n      for (const driver of ["claudeAgent", "codex", "antigravity"]) {\n        const offered = new Set([\n          ...(BUNDLED_MODEL_MANIFEST.providers?.[driver]?.models.map((m) => m.slug) ?? []),\n          ...(BUNDLED_MODEL_MANIFEST.currentModels[driver] ?? []),\n        ]);\n        coversDrivers[driver] =\n          offered.size > 0 &&\n          [...offered].every((slug) => {\n            const res = catalog.resolveProviderModel(driver, slug);\n            return (\n              res.mapped &&\n              res.canonicalModel.length > 0 &&\n              res.family.length > 0 &&\n              res.family !== "unknown"\n            );\n          });\n      }\n      const allExplicitFamilies = BUILTIN_CANONICAL_CATALOG_ENTRIES.every(\n        (entry) => entry.family.length > 0 && entry.family !== "unknown",\n      );\n      const validAccess = new Set(["read_only", "worktree_write"]);\n      const allAccessModesValid = BUILTIN_CANONICAL_CATALOG_ENTRIES.every(\n        (entry) =>\n          typeof entry.harnessCapabilities.structuredOutput === "boolean" &&\n          Array.isArray(entry.harnessCapabilities.access) &&\n          new Set(entry.harnessCapabilities.access).size ===\n            entry.harnessCapabilities.access.length &&\n          entry.harnessCapabilities.access.every((mode) => validAccess.has(mode)),\n      );\n      return {\n        ok: true,\n        coversDrivers,\n        allExplicitFamilies,\n        allAccessModesValid,\n      };\n    }\n\n    case "catalog_resolve_provider_model": {\n      let queryProviderModelId = input.providerModelId;\n      let additions = input.additions ?? [];\n      if (input.overrideFirstBuiltinForDriver) {\n        const firstBuiltin = BUILTIN_CANONICAL_CATALOG_ENTRIES.find(\n          (entry) => entry.driverKind === input.driverKind,\n        );\n        if (!firstBuiltin) {\n          throw new Error(`No built-in entry for driver ${input.driverKind}`);\n        }\n        queryProviderModelId = firstBuiltin.providerModelId;\n        additions = additions.map((entry) =>\n          entry.driverKind === input.driverKind && entry.providerModelId === "__first_builtin__"\n            ? { ...entry, providerModelId: firstBuiltin.providerModelId }\n            : entry,\n        );\n      }\n      const catalog = createCanonicalCatalog(additions);\n      const resolved = catalog.resolveProviderModel(input.driverKind, queryProviderModelId);\n      if (!resolved.mapped) {\n        return {\n          ok: true,\n          mapped: false,\n          canonicalModel: resolved.canonicalModel,\n          family: resolved.family,\n        };\n      }\n      return {\n        ok: true,\n        mapped: true,\n        canonicalModel: resolved.canonicalModel,\n        family: resolved.family,\n        harnessCapabilities: resolved.harnessCapabilities,\n      };\n    }\n\n    case "catalog_resolve_served_model": {\n      const catalog = createCanonicalCatalog(input.additions ?? []);\n      const resolved = catalog.resolveServedModel(input.rawModelId);\n      return {\n        ok: true,\n        mapped: resolved.mapped,\n        canonicalModel: resolved.canonicalModel,\n        family: resolved.family,\n      };\n    }\n\n    case "harness_profile_lookup": {\n      const profile = lookupHarnessProfile(input.harnessProfileVersion);\n      if (!profile) {\n        return { ok: true, found: false };\n      }\n      return {\n        ok: true,\n        found: true,\n        harnessProfileVersion: profile.harnessProfileVersion,\n        evidenceComplete: profile.evidenceComplete,\n        hasToolset: Array.isArray(profile.toolset) && profile.toolset.length > 0,\n        hasStructuredOutputContract:\n          typeof profile.structuredOutputContract.supported === "boolean" &&\n          profile.structuredOutputContract.mechanism.length > 0,\n        hasSubagentPinningContract:\n          typeof profile.subagentPinningContract.supported === "boolean" &&\n          profile.subagentPinningContract.rule.length > 0,\n        supportsSubagentPinning: profile.subagentPinningContract.supported,\n        hasAuxiliaryAllowlist: Array.isArray(profile.auxiliaryAllowlist),\n      };\n    }\n\n    case "options_normalize": {\n      const descriptors = Object.entries(input.schemaDefaults).map(([key, defaultVal]) => {\n        if (typeof defaultVal === "boolean") {\n          return {\n            id: key,\n            label: key,\n            type: "boolean",\n            currentValue: defaultVal,\n          };\n        }\n        const suppliedVal = input.options?.[key];\n        const choices = new Set([defaultVal]);\n        if (typeof suppliedVal === "string") choices.add(suppliedVal);\n        return {\n          id: key,\n          label: key,\n          type: "select",\n          options: [...choices].map((choice) => ({\n            id: choice,\n            label: choice,\n            ...(choice === defaultVal ? { isDefault: true } : {}),\n          })),\n        };\n      });\n      const result = normalizeOptions(descriptors, input.options);\n      return {\n        ok: true,\n        normalizedOptions: result.normalizedOptions,\n        canonicalJson: result.canonicalJson,\n        optionsHash: result.optionsHash,\n      };\n    }\n\n    case "config_schema_validate": {\n      const valid =\n        input.kind === "evals"\n          ? Option.isSome(validateEvalsFile(input.payload))\n          : Option.isSome(validateOverridesFile(input.payload));\n      return { ok: true, valid };\n    }\n\n    case "eval_digest": {\n      const parent = NodeFS.mkdtempSync(NodePath.join((process.env.T3_PATCHER_TMP || process.env.TMPDIR || NodeOS.tmpdir()), "t3-mr-eval-digest-"));\n      const ledgerDir = NodePath.join(parent, "ledger");\n      NodeFS.mkdirSync(ledgerDir, { recursive: true });\n      try {\n        for (const [relPath, text] of Object.entries(input.ledgerFiles ?? {})) {\n          const target = NodePath.join(ledgerDir, ...relPath.split("/"));\n          NodeFS.mkdirSync(NodePath.dirname(target), { recursive: true });\n          NodeFS.writeFileSync(target, Buffer.from(text, "utf8"));\n        }\n        for (const [relPath, text] of Object.entries(input.outsideFiles ?? {})) {\n          const target = NodePath.join(parent, ...relPath.split("/"));\n          NodeFS.mkdirSync(NodePath.dirname(target), { recursive: true });\n          NodeFS.writeFileSync(target, Buffer.from(text, "utf8"));\n        }\n        for (const [relPath, linkTarget] of Object.entries(input.symlinks ?? {})) {\n          const target = NodePath.join(ledgerDir, ...relPath.split("/"));\n          NodeFS.mkdirSync(NodePath.dirname(target), { recursive: true });\n          NodeFS.symlinkSync(linkTarget, target);\n        }\n        const exit = await Effect.runPromiseExit(\n          computeEvalDigest(ledgerDir, {\n            command: input.command,\n            inputs: input.inputs,\n          }).pipe(Effect.provide(NodeServices.layer)),\n        );\n        if (Exit.isFailure(exit)) {\n          return { ok: false };\n        }\n        return { ok: true, evalDigest: exit.value };\n      } finally {\n        NodeFS.rmSync(parent, { recursive: true, force: true, maxRetries: 5 });\n      }\n    }\n\n    case "record_path_encode": {\n      return {\n        ok: true,\n        path: encodeRecordPath({\n          driverKind: input.driverKind,\n          harnessProfileVersion: input.harnessProfileVersion,\n          canonicalModel: input.canonicalModel,\n          optionsHash: input.optionsHash,\n          evalId: input.evalId,\n          evalVersion: input.evalVersion,\n        }),\n      };\n    }\n\n    case "record_validate": {\n      return {\n        ok: true,\n        valid: Option.isSome(validateRecordAtPath(input.path, input.record)),\n      };\n    }\n\n    case "record_resolve_conflict": {\n      return {\n        ok: true,\n        winner: resolveRecordConflict(input.left, input.right),\n      };\n    }\n\n    case "policy_digest_compare": {\n      const parent = NodeFS.mkdtempSync(NodePath.join((process.env.T3_PATCHER_TMP || process.env.TMPDIR || NodeOS.tmpdir()), "t3-mr-policy-digest-"));\n      const materialize = (name, state) => {\n        const dir = NodePath.join(parent, name);\n        NodeFS.mkdirSync(NodePath.join(dir, "records"), { recursive: true });\n        NodeFS.writeFileSync(NodePath.join(dir, "evals.json"), JSON.stringify(state.evals));\n        NodeFS.writeFileSync(\n          NodePath.join(dir, "catalog-additions.json"),\n          JSON.stringify({ additions: state.catalogAdditions }),\n        );\n        NodeFS.writeFileSync(NodePath.join(dir, "overrides.json"), JSON.stringify(state.overrides));\n        for (const [recPath, record] of Object.entries(state.records ?? {})) {\n          const target = NodePath.join(dir, ...recPath.split("/"));\n          NodeFS.mkdirSync(NodePath.dirname(target), { recursive: true });\n          NodeFS.writeFileSync(target, JSON.stringify(record));\n        }\n        for (const [otherPath, text] of Object.entries(state.otherFiles ?? {})) {\n          const target = NodePath.join(dir, ...otherPath.split("/"));\n          NodeFS.mkdirSync(NodePath.dirname(target), { recursive: true });\n          NodeFS.writeFileSync(target, Buffer.from(text, "utf8"));\n        }\n        return dir;\n      };\n      try {\n        const dirA = materialize("a", input.stateA);\n        const dirB = materialize("b", input.stateB);\n        const digestA = await Effect.runPromise(\n          computePolicyDigestFromDir(dirA).pipe(Effect.provide(NodeServices.layer)),\n        );\n        const digestB = await Effect.runPromise(\n          computePolicyDigestFromDir(dirB).pipe(Effect.provide(NodeServices.layer)),\n        );\n        const hexRe = /^[0-9a-f]{64}$/;\n        return {\n          ok: true,\n          digestAValidSha256: hexRe.test(digestA),\n          digestBValidSha256: hexRe.test(digestB),\n          equal: digestA === digestB,\n        };\n      } finally {\n        NodeFS.rmSync(parent, { recursive: true, force: true, maxRetries: 5 });\n      }\n    }\n\n    case "ledger_sync_scenario": {\n      return await runLedgerScenario(input);\n    }\n\n    default:\n      throw new Error(`Unsupported op: ${String(input.op)}`);\n  }\n}\n\nif (import.meta.main) {\n  const payload = JSON.parse(NodeFS.readFileSync(0, "utf8"));\n  const results = [];\n  for (const entry of payload.cases) {\n    const value = await modelRoutingPolicyAndLedger(entry.input);\n    results.push({ ok: true, value });\n  }\n  process.stdout.write(`${JSON.stringify({ status: "ok", results })}\\n`);\n}\n';
-
-const UPSTREAM_BASE_COMMIT = "bc0f04da94f64b5e487c598761a43b4cf06b2ac9";
 
 class GradeRunnerError extends Schema.TaggedError<GradeRunnerError>()("GradeRunnerError", {
-  detail: Schema.String,
-}) {
-  override get message(): string {
-    return this.detail;
-  }
-}
+  message: Schema.String,
+}) {}
 
-const PatcherSettingsWork = Schema.Struct({
-  work: Schema.String,
+const PatchManifestSchema = Schema.Struct({
+  base: Schema.Struct({
+    version: Schema.String,
+  }),
 });
-const decodeSettingsWork = Schema.decodeUnknownEffect(Schema.fromJsonString(PatcherSettingsWork));
 
-const SingleCaseEnvelope = Schema.Struct({
-  cases: Schema.Array(
-    Schema.Struct({
-      layer: Schema.String,
-      input: Schema.Unknown,
+const SettingsSchema = Schema.Struct({
+  work: Schema.optional(Schema.String),
+});
+
+const InputCaseSchema = Schema.Struct({
+  layer: Schema.String,
+  input: Schema.Unknown,
+});
+
+const PayloadSchema = Schema.Struct({
+  cases: Schema.Array(InputCaseSchema),
+});
+
+const decodeManifestJson = Schema.decodeUnknownEffect(Schema.fromJsonString(PatchManifestSchema));
+const decodeSettingsJson = Schema.decodeUnknownEffect(Schema.fromJsonString(SettingsSchema));
+const decodePayloadJson = Schema.decodeUnknownEffect(Schema.fromJsonString(PayloadSchema));
+const encodePayloadJson = Schema.encodeEffect(Schema.fromJsonString(PayloadSchema));
+
+const HARNESS_SOURCE = `
+import * as NodeFs from "node:fs";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import {
+  CommandId,
+  EnvironmentId,
+  EventId,
+  MessageId,
+  ProjectId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  ThreadId,
+} from "@t3tools/contracts";
+import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import { McpSchema, McpServer } from "effect/ai";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
+
+import * as CheckpointStore from "./src/checkpointing/CheckpointStore.ts";
+import * as ServerConfig from "./src/config.ts";
+import * as GitWorkflow from "./src/git/GitWorkflowService.ts";
+import * as McpHttpServer from "./src/mcp/McpHttpServer.ts";
+import * as McpInvocationContext from "./src/mcp/McpInvocationContext.ts";
+import * as McpSessionRegistryTestkit from "./src/mcp/McpSessionRegistry.testkit.ts";
+import { CodexProviderCapabilitiesV2 } from "./src/orchestration-v2/Adapters/CodexAdapterV2.ts";
+import * as EventSink from "./src/orchestration-v2/EventSink.ts";
+import * as Orchestrator from "./src/orchestration-v2/Orchestrator.ts";
+import * as ProjectionStore from "./src/orchestration-v2/ProjectionStore.ts";
+import * as ProjectStore from "./src/orchestration-v2/ProjectStore.ts";
+import { layerNoTaskFolders } from "./src/orchestration-v2/ProviderTurnStartService.testkit.ts";
+import * as RuntimeLayer from "./src/orchestration-v2/runtimeLayer.ts";
+import * as ThreadManagementService from "./src/orchestration-v2/ThreadManagementService.ts";
+import * as ThreadSearch from "./src/orchestration-v2/ThreadSearch.ts";
+import * as PeerForwarding from "./src/peer/PeerForwarding.ts";
+import * as PeerLinkRequests from "./src/peer/PeerLinkRequests.ts";
+import * as PeerLinks from "./src/peer/PeerLinks.ts";
+import * as SqlitePersistence from "./src/persistence/Sqlite.ts";
+import * as ProjectEnrichmentService from "./src/project/ProjectEnrichmentService.ts";
+import * as ProjectService from "./src/project/ProjectService.ts";
+import * as ProjectSetupScriptRunner from "./src/project/ProjectSetupScriptRunner.ts";
+import * as ModelManifest from "./src/provider/ModelManifest.ts";
+import * as ProviderInstanceRegistry from "./src/provider/ProviderInstanceRegistry.ts";
+import * as ProviderRegistry from "./src/provider/ProviderRegistry.ts";
+import * as ScheduledTaskService from "./src/scheduledTasks/ScheduledTaskService.ts";
+import * as ServerSettings from "./src/serverSettings.ts";
+import * as SourceControlProviderRegistry from "./src/sourceControl/SourceControlProviderRegistry.ts";
+import * as VcsDriverRegistry from "./src/vcs/VcsDriverRegistry.ts";
+import * as VcsProcess from "./src/vcs/VcsProcess.ts";
+import * as WorkspacePaths from "./src/workspace/WorkspacePaths.ts";
+
+const modelSelection = {
+  instanceId: ProviderInstanceId.make("codex"),
+  model: "gpt-5.4",
+};
+
+const driver = ProviderDriverKind.make("codex");
+const orchestrationAdapter = {
+  instanceId: modelSelection.instanceId,
+  driver,
+  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
+  openSession: () => Effect.die("unused"),
+};
+
+const providerInstance = {
+  instanceId: modelSelection.instanceId,
+  driverKind: driver,
+  continuationIdentity: { driverKind: driver, continuationKey: "codex:grade" },
+  displayName: "Codex grade",
+  enabled: true,
+  snapshot: { getSnapshot: Effect.succeed({}) },
+  orchestrationAdapter,
+  textGeneration: {},
+};
+
+const client = McpSchema.McpServerClient.of({
+  clientId: 1,
+  protocolVersion: "2025-06-18",
+  clientCapabilities: {},
+  clientInfo: { name: "grade-runner", version: "1.0.0" },
+  initializePayload: {
+    protocolVersion: "2025-06-18",
+    capabilities: {},
+    clientInfo: { name: "grade-runner", version: "1.0.0" },
+  },
+  getClient: Effect.die("unused"),
+});
+
+const clientScope = {
+  environmentId: EnvironmentId.make("env:grade"),
+  requestNamespace: "grade-session",
+  thread: undefined,
+  client: {
+    sessionId: "client:grade",
+    label: "Grade Client",
+    access: "full-access",
+    linked: false,
+  },
+  issuedAt: 0,
+  capabilities: new Set(["orchestration"]),
+};
+
+function makeCaseLayer() {
+  const layerPlatform = Layer.mergeAll(
+    Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
+      runForThread: () => Effect.succeed({ status: "no-script" }),
     }),
-  ),
-});
-const encodeSingleCaseEnvelope = Schema.encodeEffect(Schema.fromJsonString(SingleCaseEnvelope));
-
-const AdapterResponse = Schema.Struct({
-  status: Schema.Literal("ok"),
-  results: Schema.Array(
-    Schema.Struct({
-      ok: Schema.Boolean,
-      value: Schema.Unknown,
-    }),
-  ),
-});
-const decodeAdapterResponse = Schema.decodeUnknownEffect(Schema.fromJsonString(AdapterResponse));
-
-const collectUtf8 = (
-  stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>,
-): Effect.Effect<string, PlatformError.PlatformError> =>
-  Stream.runCollect(stream).pipe(
-    Effect.map((chunks) => {
-      const decoder = new TextDecoder();
-      let text = "";
-      for (const chunk of chunks) {
-        text += decoder.decode(chunk, { stream: true });
-      }
-      return text + decoder.decode();
+    NodeServices.layer,
+    NodeCrypto.layer,
+    Layer.mock(SourceControlProviderRegistry.SourceControlProviderRegistry)({
+      resolveLink: () => Effect.die("unused"),
     }),
   );
-
-const runCommand = Effect.fn("gradeRunner.runCommand")(function* (input: {
-  readonly command: string;
-  readonly args: ReadonlyArray<string>;
-  readonly cwd?: string;
-  readonly env?: Readonly<Record<string, string>>;
-  readonly stdinText?: string;
-}) {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  return yield* Effect.scoped(
-    Effect.gen(function* () {
-      const proc = ChildProcess.make(input.command, [...input.args], {
-        ...(input.cwd !== undefined ? { cwd: input.cwd } : {}),
-        ...(input.env !== undefined ? { env: input.env, extendEnv: true } : {}),
-        stdin:
-          input.stdinText !== undefined
-            ? Stream.succeed(new TextEncoder().encode(input.stdinText))
-            : "ignore",
-        stdout: "pipe",
-        stderr: "pipe",
-      });
-      const handle = yield* spawner.spawn(proc);
-      const [stdout, stderr, exitCode] = yield* Effect.all(
-        [collectUtf8(handle.stdout), collectUtf8(handle.stderr), handle.exitCode],
-        { concurrency: "unbounded" },
-      );
-      return {
-        code: Number(exitCode),
-        stdout,
-        stderr,
-      };
+  const layerServerConfig = ServerConfig.layerTest(process.cwd(), {
+    prefix: "t3-thread-move-grade-",
+  });
+  const layerVcs = VcsDriverRegistry.layer.pipe(
+    Layer.provide(VcsProcess.layer),
+    Layer.provide(layerServerConfig),
+    Layer.provide(layerPlatform),
+  );
+  const layerProviders = Layer.merge(
+    ModelManifest.layerTest,
+    Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
+      getInstance: (instanceId) =>
+        Effect.succeed(instanceId === providerInstance.instanceId ? providerInstance : undefined),
+      listInstances: Effect.succeed([providerInstance]),
+      listUnavailable: Effect.succeed([]),
+      streamChanges: Stream.empty,
+      subscribeChanges: Effect.never,
     }),
+  );
+  const layerRuntime = Layer.mergeAll(
+    RuntimeLayer.layer.pipe(Layer.provide(RuntimeLayer.layerProjectService)),
+    RuntimeLayer.layerProjectService,
+    RuntimeLayer.layerEventSink,
+    ProjectStore.layer,
+    ProjectionStore.layer,
   ).pipe(
-    Effect.mapError(
-      (cause) =>
-        new GradeRunnerError({
-          detail: `${input.command} failed to run: ${String(cause)}`,
+    Layer.provide(McpSessionRegistryTestkit.layer),
+    Layer.provide(McpProviderSessions.layer),
+    Layer.provide(SqlitePersistence.layerMemory),
+    Layer.provide(CheckpointStore.layer.pipe(Layer.provide(layerVcs))),
+    Layer.provide(layerServerConfig),
+    Layer.provide(ServerSettings.layerTest()),
+    Layer.provide(layerProviders),
+    Layer.provide(
+      Layer.merge(
+        Layer.mock(GitWorkflow.GitWorkflowService)({
+          pruneWorktrees: () => Effect.void,
+          createWorktree: () => Effect.succeed({}),
         }),
+        layerNoTaskFolders,
+      ),
+    ),
+    Layer.provide(
+      Layer.mock(ProjectEnrichmentService.ProjectEnrichmentService)({
+        peek: () =>
+          Effect.succeed({
+            repositoryIdentity: null,
+            faviconPath: null,
+            repositoryIdentityResolved: false,
+          }),
+        getAvailable: () =>
+          Effect.succeed({
+            repositoryIdentity: null,
+            faviconPath: null,
+            repositoryIdentityResolved: false,
+          }),
+        invalidate: () => Effect.void,
+      }),
+    ),
+    Layer.provide(
+      Layer.mock(WorkspacePaths.WorkspacePaths)({
+        normalizeWorkspaceRoot: (workspaceRoot) => Effect.succeed(workspaceRoot),
+      }),
+    ),
+    Layer.provide(layerPlatform),
+  );
+
+  return Layer.mergeAll(
+    layerRuntime,
+    McpHttpServer.layerThreadToolkit.pipe(
+      Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+      Layer.provide(layerRuntime),
+      Layer.provide(
+        Layer.mock(ScheduledTaskService.ScheduledTaskService)({
+          moveThreadTasks: () => Effect.void,
+          announceThreadMoves: Effect.void,
+        }),
+      ),
+      Layer.provide(Layer.mock(ThreadSearch.ThreadSearch)({})),
+      Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
+      Layer.provide(Layer.mock(PeerLinkRequests.PeerLinkRequests)({})),
+      Layer.provide(Layer.mock(PeerLinks.PeerLinks)({})),
+      Layer.provide(
+        Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
+      ),
+      Layer.provide(NodeCrypto.layer),
     ),
   );
+}
+
+const evaluateCase = (caseInput) =>
+  Effect.gen(function* () {
+    const projects = yield* ProjectService.ProjectService;
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const eventSink = yield* EventSink.EventSinkV2;
+    const threads = yield* ThreadManagementService.ThreadManagementService;
+    const mcp = yield* McpServer.McpServer;
+
+    for (const [index, project] of caseInput.projects.entries()) {
+      const projectId = ProjectId.make(project.projectId);
+      yield* projects.create({
+        commandId: CommandId.make("seed:project:" + index + ":" + project.projectId),
+        projectId,
+        title: project.projectId,
+        workspaceRoot: project.workspaceRoot,
+      });
+    }
+
+    for (const [tIndex, thread] of caseInput.threads.entries()) {
+      const threadId = ThreadId.make(thread.threadId);
+      const projectId = ProjectId.make(thread.projectId);
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: CommandId.make("seed:thread:" + tIndex + ":" + thread.threadId),
+        threadId,
+        projectId,
+        title: thread.title,
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+      });
+      for (const [mIndex, text] of thread.messages.entries()) {
+        const at = DateTime.makeUnsafe(1_760_000_000_000 + mIndex * 1_000);
+        const msgKey = String(mIndex).padStart(6, "0");
+        const commandId = CommandId.make("seed:msg:" + tIndex + ":" + msgKey);
+        yield* eventSink.commitCommand({
+          commandId,
+          threadId,
+          commandType: "seed.message",
+          acceptedAt: at,
+          effects: [],
+          events: [
+            {
+              id: EventId.make("seed:msg:" + tIndex + ":" + msgKey),
+              type: "message.updated",
+              threadId,
+              occurredAt: at,
+              payload: {
+                id: MessageId.make("msg:" + tIndex + ":" + msgKey),
+                threadId,
+                runId: null,
+                nodeId: null,
+                role: mIndex % 2 === 0 ? "user" : "assistant",
+                text,
+                attachments: [],
+                streaming: false,
+                createdAt: at,
+                updatedAt: at,
+                createdBy: mIndex % 2 === 0 ? "user" : "agent",
+                creationSource: "web",
+              },
+            },
+          ],
+        });
+      }
+    }
+
+    const callExit = yield* mcp
+      .callTool({
+        name: "t3_thread_move",
+        arguments: {
+          threadId: caseInput.request.threadId,
+          projectId: caseInput.request.projectId,
+        },
+      })
+      .pipe(
+        Effect.provideService(McpInvocationContext.McpInvocationContext, clientScope),
+        Effect.provideService(McpSchema.McpServerClient, client),
+        Effect.exit,
+      );
+
+    const ok = callExit._tag === "Success" && callExit.value.isError !== true;
+
+    const threadsAfter = [];
+    for (const inputThread of caseInput.threads) {
+      const threadId = ThreadId.make(inputThread.threadId);
+      const records = yield* threads.getThreadRecords(threadId, ["messages"]);
+      const projectOption = yield* projects.getById(records.thread.projectId);
+      const workspaceRoot =
+        records.thread.worktreePath ?? Option.getOrUndefined(projectOption)?.workspaceRoot ?? "";
+      threadsAfter.push({
+        threadId: records.thread.id,
+        projectId: records.thread.projectId,
+        title: records.thread.title,
+        messages: records.messages.map((message) => message.text),
+        workspaceRoot,
+      });
+    }
+
+    return { ok, threads: threadsAfter };
+  }).pipe(Effect.provide(makeCaseLayer()));
+
+const inputFile = process.argv[2];
+const outputFile = process.argv[3];
+const payload = JSON.parse(NodeFs.readFileSync(inputFile, "utf8"));
+const results = [];
+for (const entry of payload.cases) {
+  const value = await Effect.runPromise(evaluateCase(entry.input));
+  results.push({ ok: true, value });
+}
+NodeFs.writeFileSync(outputFile, JSON.stringify({ status: "ok", results }) + "\\n", "utf8");
+`;
+
+const sha256Hex = (chunks: ReadonlyArray<string>) =>
+  Effect.promise(async () => {
+    const encoded = new TextEncoder().encode(chunks.join("\0"));
+    const digest = await crypto.subtle.digest("SHA-256", encoded);
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  });
+
+const runCommand = Effect.fn("runCommand")(function* (
+  command: string,
+  args: ReadonlyArray<string>,
+  cwd: string,
+  extraEnv?: Readonly<Record<string, string>>,
+) {
+  const spawner = yield* ChildProcessSpawner;
+  const proc = ChildProcess.make(command, args, {
+    cwd,
+    ...(extraEnv === undefined ? {} : { env: extraEnv, extendEnv: true }),
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  return yield* Effect.scoped(
+    Effect.gen(function* () {
+      const handle = yield* spawner.spawn(proc);
+      const [stdout, stderr, exitCode] = yield* Effect.all(
+        [
+          Stream.mkString(Stream.decodeText(handle.stdout)),
+          Stream.mkString(Stream.decodeText(handle.stderr)),
+          handle.exitCode,
+        ],
+        { concurrency: "unbounded" },
+      );
+      if (exitCode !== 0) {
+        return yield* new GradeRunnerError({
+          message: `Command failed (${command} ${args.join(" ")}): ${stdout}\n${stderr}`,
+        });
+      }
+      return stdout;
+    }),
+  );
 });
 
-const resolveWorkDir = Effect.fn("gradeRunner.resolveWorkDir")(function* () {
+const resolveWorkDir = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const home = yield* Config.option(Config.String("HOME")).pipe(
-    Effect.orElseSucceed(() => Option.none<string>()),
-  );
-  if (Option.isSome(home) && home.value.length > 0) {
-    const settingsPath = path.join(home.value, ".t3", "userdata", "patcher", "settings.json");
-    if (yield* fs.exists(settingsPath).pipe(Effect.orElseSucceed(() => false))) {
-      const raw = yield* fs.readFileString(settingsPath).pipe(Effect.option);
-      if (Option.isSome(raw)) {
-        const parsed = yield* decodeSettingsWork(raw.value).pipe(Effect.option);
-        if (Option.isSome(parsed) && parsed.value.work.length > 0) {
-          return parsed.value.work;
-        }
-      }
+  const home = NodeOs.homedir();
+  const settingsPath = path.join(home, ".t3", "userdata", "patcher", "settings.json");
+  if (yield* fs.exists(settingsPath)) {
+    const parsed = yield* decodeSettingsJson(yield* fs.readFileString(settingsPath));
+    if (parsed.work !== undefined && parsed.work.length > 0) {
+      return parsed.work;
     }
   }
-  const cacheDir = yield* Config.option(Config.String("BSTACK_CACHE_DIR")).pipe(
+  const envCache = yield* Config.option(Config.String("BSTACK_CACHE_DIR")).pipe(
     Effect.orElseSucceed(() => Option.none<string>()),
   );
-  if (Option.isSome(cacheDir) && cacheDir.value.length > 0) {
-    return path.join(cacheDir.value, "t3-patcher");
+  if (Option.isSome(envCache) && envCache.value.length > 0) {
+    return path.join(envCache.value, "t3-patcher");
   }
-  if (Option.isSome(home) && home.value.length > 0) {
-    const configPath = path.join(home.value, ".config", "b-stack", "config.toml");
-    if (yield* fs.exists(configPath).pipe(Effect.orElseSucceed(() => false))) {
-      const raw = yield* fs.readFileString(configPath).pipe(Effect.option);
-      if (Option.isSome(raw)) {
-        const match = /^\s*cache_dir\s*=\s*"([^"]+)"/m.exec(raw.value);
-        if (match?.[1] !== undefined && match[1].length > 0) {
-          return path.join(match[1], "t3-patcher");
-        }
-      }
+  const bstackConfig = path.join(home, ".config", "b-stack", "config.toml");
+  if (yield* fs.exists(bstackConfig)) {
+    const match = /^\s*cache_dir\s*=\s*"([^"]+)"/m.exec(yield* fs.readFileString(bstackConfig));
+    const cacheDir = match?.[1];
+    if (cacheDir !== undefined && cacheDir.length > 0) {
+      return path.join(cacheDir, "t3-patcher");
     }
   }
-  return yield* new GradeRunnerError({
-    detail:
-      "Could not resolve t3-patcher work directory from settings.json, BSTACK_CACHE_DIR, or ~/.config/b-stack/config.toml.",
-  });
+  return path.join(NodeOs.tmpdir(), "t3-patcher-grade");
 });
 
-const withCheckoutLock = Effect.fn("gradeRunner.withCheckoutLock")(function* <A, E, R>(
-  lockDir: string,
-  effect: Effect.Effect<A, E, R>,
-) {
+const readBuildEnv = Effect.fn("readBuildEnv")(function* (workDir: string) {
   const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const envScript = path.join(workDir, "build-env", "env.sh");
+  if (!(yield* fs.exists(envScript))) return undefined;
+  const output = yield* runCommand("/bin/sh", ["-c", `. "${envScript}" && env -0`], workDir).pipe(
+    Effect.orElseSucceed(() => ""),
+  );
+  if (output === "") return undefined;
+  const parsed: Record<string, string> = {};
+  for (const entry of output.split("\0")) {
+    const eq = entry.indexOf("=");
+    if (eq > 0) {
+      parsed[entry.slice(0, eq)] = entry.slice(eq + 1);
+    }
+  }
+  return parsed;
+});
+
+const withLock = Effect.fn("withLock")(function* <A, E, R>(lockDir: string, body: Effect.Effect<A, E, R>) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  yield* fs.makeDirectory(path.dirname(lockDir), { recursive: true });
   let acquired = false;
   for (let attempt = 0; attempt < 600; attempt += 1) {
     const created = yield* fs.makeDirectory(lockDir, { recursive: false }).pipe(
@@ -164,338 +467,132 @@ const withCheckoutLock = Effect.fn("gradeRunner.withCheckoutLock")(function* <A,
       acquired = true;
       break;
     }
-    const stat = yield* fs.stat(lockDir).pipe(Effect.option);
-    if (Option.isSome(stat) && Option.isSome(stat.value.mtime)) {
-      const nowMs = yield* Clock.currentTimeMillis;
-      if (nowMs - stat.value.mtime.value.getTime() > 300_000) {
-        yield* fs.remove(lockDir, { recursive: true, force: true }).pipe(Effect.ignore);
-        continue;
-      }
-    }
-    yield* Effect.sleep(Duration.millis(100));
+    yield* Effect.sleep("100 millis");
   }
   if (!acquired) {
-    return yield* new GradeRunnerError({
-      detail: `Timed out waiting for grade checkout lock at ${lockDir}`,
-    });
+    return yield* new GradeRunnerError({ message: `Timed out waiting for grade runner lock: ${lockDir}` });
   }
-  return yield* effect.pipe(
-    Effect.ensuring(fs.remove(lockDir, { recursive: true, force: true }).pipe(Effect.ignore)),
-  );
+  return yield* Effect.ensuring(body, fs.remove(lockDir, { recursive: true, force: true }).pipe(Effect.ignore));
 });
 
-const readTrimmedFile = Effect.fn("gradeRunner.readTrimmedFile")(function* (filePath: string) {
-  const fs = yield* FileSystem.FileSystem;
-  const content = yield* fs.readFileString(filePath).pipe(Effect.option);
-  return Option.isSome(content) ? content.value.trim() : null;
-});
-
-const ensureAppliedCheckout = Effect.fn("gradeRunner.ensureAppliedCheckout")(function* (
-  tmpDir: string,
-) {
+const prepareCheckout = Effect.fn("prepareCheckout")(function* (repoRoot: string, workDir: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const repoRoot = path.resolve(import.meta.dirname, "../../../..");
-  const patchPath = path.join(repoRoot, "patches", "model-routing", "changes.patch");
-  const workDir = yield* resolveWorkDir();
-  const upstreamGit = path.join(workDir, "upstream.git");
-  const buildEnvSh = path.join(workDir, "build-env", "env.sh");
+  const patchesDir = path.join(repoRoot, "patches");
+  const manifest = yield* decodeManifestJson(yield* fs.readFileString(path.join(patchesDir, "thread-move", "patch.json")));
+  const baseTag = `v${manifest.base.version}`;
 
-  const [patchHashRes, adapterHashRes] = yield* Effect.all([
-    runCommand({
-      command: "git",
-      args: ["hash-object", patchPath],
-    }),
-    runCommand({
-      command: "git",
-      args: ["hash-object", "--stdin"],
-      stdinText: ADAPTER_SOURCE,
-    }),
-  ]);
-  if (patchHashRes.code !== 0 || patchHashRes.stdout.trim().length === 0) {
-    return yield* new GradeRunnerError({
-      detail: `Failed to hash ${patchPath}: ${patchHashRes.stderr}`,
-    });
+  const names = (yield* fs.readDirectory(patchesDir)).toSorted();
+  const patchIds: Array<string> = [];
+  for (const name of names) {
+    const info = yield* fs.stat(path.join(patchesDir, name)).pipe(Effect.orElseSucceed(() => undefined));
+    if (info?.type === "Directory" && (yield* fs.exists(path.join(patchesDir, name, "patch.json")))) {
+      patchIds.push(name);
+    }
   }
-  if (adapterHashRes.code !== 0 || adapterHashRes.stdout.trim().length === 0) {
-    return yield* new GradeRunnerError({
-      detail: `Failed to hash embedded grade adapter: ${adapterHashRes.stderr}`,
-    });
-  }
-  const desiredStamp = `${patchHashRes.stdout.trim()}:${adapterHashRes.stdout.trim()}`;
-
-  const cacheBase = path.join(workDir, "grade-runner");
-  const checkoutDir = path.join(cacheBase, "model-routing-checkout");
-  const baseReadyFile = path.join(checkoutDir, ".base-ready");
-  const patchStampFile = path.join(checkoutDir, ".patch-hash");
-  const adapterPath = path.join(checkoutDir, ".grade-adapter.mjs");
-
-  const isUpToDate = Effect.gen(function* () {
-    const [baseReady, currentStamp, adapterExists] = yield* Effect.all([
-      readTrimmedFile(baseReadyFile),
-      readTrimmedFile(patchStampFile),
-      fs.exists(adapterPath).pipe(Effect.orElseSucceed(() => false)),
-    ]);
-    return baseReady === UPSTREAM_BASE_COMMIT && currentStamp === desiredStamp && adapterExists;
-  });
-
-  if (yield* isUpToDate) {
-    return { checkoutDir, adapterPath };
+  const kitIndex = patchIds.indexOf("journey-kit");
+  if (kitIndex > 0) {
+    patchIds.splice(kitIndex, 1);
+    patchIds.unshift("journey-kit");
   }
 
-  yield* fs
-    .makeDirectory(cacheBase, { recursive: true })
-    .pipe(Effect.mapError((cause) => new GradeRunnerError({ detail: String(cause) })));
+  const hashChunks: Array<string> = [manifest.base.version];
+  for (const id of patchIds) {
+    hashChunks.push(id, yield* fs.readFileString(path.join(patchesDir, id, "changes.patch")));
+  }
+  const desiredHash = yield* sha256Hex(hashChunks);
 
-  const lockDir = path.join(cacheBase, ".model-routing-checkout.lock");
-  yield* withCheckoutLock(
+  const gradeRoot = path.join(workDir, "grade-runner");
+  const checkoutDir = path.join(gradeRoot, "t3code");
+  const lockDir = path.join(gradeRoot, ".lock");
+  const stampFile = path.join(checkoutDir, ".grade-runner-hash");
+  const upstreamMirror = path.join(workDir, "upstream.git");
+
+  return yield* withLock(
     lockDir,
     Effect.gen(function* () {
-      if (yield* isUpToDate) {
-        return;
+      yield* fs.makeDirectory(gradeRoot, { recursive: true });
+      if (!(yield* fs.exists(path.join(checkoutDir, ".git")))) {
+        yield* fs.remove(checkoutDir, { recursive: true, force: true }).pipe(Effect.ignore);
+        const sourceRepo = (yield* fs.exists(upstreamMirror))
+          ? upstreamMirror
+          : "https://github.com/pingdotgg/t3code.git";
+        yield* runCommand("git", ["clone", "--no-checkout", sourceRepo, checkoutDir], gradeRoot);
       }
 
-      const initGitWithAlternates = Effect.fn("gradeRunner.initGitWithAlternates")(function* (
-        dir: string,
-      ) {
-        yield* fs
-          .remove(path.join(dir, ".git"), { recursive: true, force: true })
-          .pipe(Effect.ignore);
-        const initRes = yield* runCommand({
-          command: "git",
-          args: ["init", "-q"],
-          cwd: dir,
-        });
-        if (initRes.code !== 0) {
-          return yield* new GradeRunnerError({ detail: `git init failed: ${initRes.stderr}` });
-        }
-        const alternatesPath = path.join(dir, ".git", "objects", "info", "alternates");
-        yield* fs
-          .makeDirectory(path.dirname(alternatesPath), { recursive: true })
-          .pipe(Effect.mapError((cause) => new GradeRunnerError({ detail: String(cause) })));
-        yield* fs
-          .writeFileString(alternatesPath, `${path.join(upstreamGit, "objects")}\n`)
-          .pipe(Effect.mapError((cause) => new GradeRunnerError({ detail: String(cause) })));
+      const currentStamp = (yield* fs.exists(stampFile))
+        ? (yield* fs.readFileString(stampFile)).trim()
+        : "";
+      const hasModules = yield* fs.exists(path.join(checkoutDir, "apps", "server", "node_modules"));
 
-        const checkoutRes = yield* runCommand({
-          command: "git",
-          args: ["checkout", "-f", "-B", "base", UPSTREAM_BASE_COMMIT],
-          cwd: dir,
-        });
-        if (checkoutRes.code !== 0) {
-          return yield* new GradeRunnerError({
-            detail: `git checkout upstream base failed: ${checkoutRes.stderr}`,
-          });
-        }
-      });
-
-      const runPnpmInstall = Effect.fn("gradeRunner.runPnpmInstall")(function* (dir: string) {
-        const installCmd = `. "${buildEnvSh}" && pnpm install --frozen-lockfile --offline`;
-        const installRes = yield* runCommand({
-          command: "sh",
-          args: ["-c", installCmd],
-          cwd: dir,
-          env: { TMPDIR: tmpDir, T3_PATCHER_TMP: tmpDir },
-        });
-        if (installRes.code !== 0) {
-          return yield* new GradeRunnerError({
-            detail: `pnpm install in grade checkout failed: ${installRes.stderr || installRes.stdout}`,
-          });
-        }
-      });
-
-      const currentBaseReady = yield* readTrimmedFile(baseReadyFile);
-      const hasNodeModules = yield* fs
-        .exists(path.join(checkoutDir, "node_modules"))
-        .pipe(Effect.orElseSucceed(() => false));
-
-      if (currentBaseReady !== UPSTREAM_BASE_COMMIT || !hasNodeModules) {
-        const nowMs = yield* Clock.currentTimeMillis;
-        const stagingDir = path.join(cacheBase, `.staging-model-routing-${String(nowMs)}`);
-        yield* fs.remove(stagingDir, { recursive: true, force: true }).pipe(Effect.ignore);
-
-        let adoptedExistingNodeModules = false;
-        const emptyEntries: ReadonlyArray<string> = [];
-        const entries = yield* fs
-          .readDirectory(cacheBase)
-          .pipe(Effect.orElseSucceed(() => emptyEntries));
-        for (const entry of entries) {
-          if (!/^model-routing-[0-9a-f]{16}$/.test(entry)) continue;
-          const candidateDir = path.join(cacheBase, entry);
-          const [hasReady, hasMods] = yield* Effect.all([
-            fs.exists(path.join(candidateDir, ".ready")).pipe(Effect.orElseSucceed(() => false)),
-            fs
-              .exists(path.join(candidateDir, "node_modules"))
-              .pipe(Effect.orElseSucceed(() => false)),
-          ]);
-          if (!hasReady || !hasMods) continue;
-          const moved = yield* fs.rename(candidateDir, stagingDir).pipe(
-            Effect.as(true),
-            Effect.orElseSucceed(() => false),
-          );
-          if (moved) {
-            adoptedExistingNodeModules = true;
-            break;
-          }
-        }
-
-        if (!adoptedExistingNodeModules) {
-          yield* fs
-            .makeDirectory(stagingDir, { recursive: true })
-            .pipe(Effect.mapError((cause) => new GradeRunnerError({ detail: String(cause) })));
-        }
-
-        yield* Effect.gen(function* () {
-          yield* initGitWithAlternates(stagingDir);
-          const cleanRes = yield* runCommand({
-            command: "git",
-            args: ["clean", "-fd"],
-            cwd: stagingDir,
-          });
-          if (cleanRes.code !== 0) {
-            return yield* new GradeRunnerError({ detail: `git clean failed: ${cleanRes.stderr}` });
-          }
-          if (!adoptedExistingNodeModules) {
-            yield* runPnpmInstall(stagingDir);
-          }
-          yield* fs
-            .writeFileString(path.join(stagingDir, ".base-ready"), `${UPSTREAM_BASE_COMMIT}\n`)
-            .pipe(Effect.mapError((cause) => new GradeRunnerError({ detail: String(cause) })));
-          yield* fs.remove(checkoutDir, { recursive: true, force: true }).pipe(Effect.ignore);
-          yield* fs
-            .rename(stagingDir, checkoutDir)
-            .pipe(Effect.mapError((cause) => new GradeRunnerError({ detail: String(cause) })));
-        }).pipe(
-          Effect.onError(() =>
-            fs.remove(stagingDir, { recursive: true, force: true }).pipe(Effect.ignore),
-          ),
+      if (currentStamp !== desiredHash) {
+        yield* runCommand("git", ["checkout", "--force", baseTag], checkoutDir);
+        yield* runCommand("git", ["reset", "--hard", baseTag], checkoutDir);
+        yield* runCommand(
+          "git",
+          ["clean", "-fdx", "-e", "node_modules", "-e", "apps/*/node_modules", "-e", "packages/*/node_modules"],
+          checkoutDir,
         );
+        yield* runCommand("git", ["config", "user.name", "t3-patcher-grade"], checkoutDir);
+        yield* runCommand("git", ["config", "user.email", "grade@t3-patcher.local"], checkoutDir);
+        for (const id of patchIds) {
+          const patchPath = path.join(patchesDir, id, "changes.patch");
+          yield* runCommand("git", ["apply", "--3way", "--whitespace=nowarn", patchPath], checkoutDir);
+          yield* runCommand("git", ["add", "-A"], checkoutDir);
+          yield* runCommand("git", ["commit", "-q", "--no-verify", "-m", `patch: ${id}`], checkoutDir);
+        }
+        yield* fs.writeFileString(stampFile, `${desiredHash}\n`);
       }
 
-      yield* fs.remove(patchStampFile, { force: true }).pipe(Effect.ignore);
-      const resetRes = yield* runCommand({
-        command: "git",
-        args: ["reset", "--hard", UPSTREAM_BASE_COMMIT],
-        cwd: checkoutDir,
-      });
-      if (resetRes.code !== 0) {
-        return yield* new GradeRunnerError({ detail: `git reset failed: ${resetRes.stderr}` });
-      }
-      const cleanRes = yield* runCommand({
-        command: "git",
-        args: ["clean", "-fd", "-e", ".base-ready"],
-        cwd: checkoutDir,
-      });
-      if (cleanRes.code !== 0) {
-        return yield* new GradeRunnerError({ detail: `git clean failed: ${cleanRes.stderr}` });
+      if (!hasModules) {
+        const buildEnv = yield* readBuildEnv(workDir);
+        yield* runCommand("pnpm", ["install", "--frozen-lockfile", "--offline", "--ignore-scripts"], checkoutDir, buildEnv);
       }
 
-      const applyRes = yield* runCommand({
-        command: "git",
-        args: ["apply", patchPath],
-        cwd: checkoutDir,
-      });
-      if (applyRes.code !== 0) {
-        return yield* new GradeRunnerError({
-          detail: `git apply model-routing patch failed: ${applyRes.stderr}`,
-        });
-      }
-
-      const statusRes = yield* runCommand({
-        command: "git",
-        args: ["status", "--porcelain"],
-        cwd: checkoutDir,
-      });
-      const needsInstall = statusRes.stdout
-        .split("\n")
-        .some((line) => /(?:^|\/)(?:package\.json|pnpm-lock\.yaml)$/.test(line.trim()));
-      if (needsInstall) {
-        yield* runPnpmInstall(checkoutDir);
-      }
-
-      yield* fs
-        .writeFileString(adapterPath, ADAPTER_SOURCE)
-        .pipe(Effect.mapError((cause) => new GradeRunnerError({ detail: String(cause) })));
-      yield* fs
-        .writeFileString(patchStampFile, `${desiredStamp}\n`)
-        .pipe(Effect.mapError((cause) => new GradeRunnerError({ detail: String(cause) })));
+      return checkoutDir;
     }),
   );
-
-  return { checkoutDir, adapterPath };
 });
 
-const runAdapterBatch = Effect.fn("gradeRunner.runAdapterBatch")(function* (stdinJson: string) {
+const program = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const workDir = yield* resolveWorkDir();
-  const tmpDir = path.join(workDir, "tmp");
-  yield* fs
-    .makeDirectory(tmpDir, { recursive: true })
-    .pipe(Effect.mapError((cause) => new GradeRunnerError({ detail: String(cause) })));
-  const { checkoutDir, adapterPath } = yield* ensureAppliedCheckout(tmpDir);
-  const res = yield* runCommand({
-    command: process.execPath,
-    args: [adapterPath],
-    cwd: checkoutDir,
-    env: { TMPDIR: tmpDir, T3_PATCHER_TMP: tmpDir },
-    stdinText: stdinJson,
-  });
-  if (res.code !== 0) {
-    return yield* new GradeRunnerError({
-      detail: `model-routing adapter exited ${String(res.code)}: ${res.stderr || res.stdout}`,
-    });
-  }
-  return res.stdout;
-});
-
-export const modelRoutingPolicyAndLedger = async (input: unknown): Promise<unknown> =>
-  Effect.runPromise(
-    Effect.gen(function* () {
-      const requestJson = yield* encodeSingleCaseEnvelope({
-        cases: [{ layer: "direct", input }],
-      }).pipe(Effect.mapError((cause) => new GradeRunnerError({ detail: String(cause) })));
-      const responseJson = yield* runAdapterBatch(requestJson);
-      const parsed = yield* decodeAdapterResponse(responseJson).pipe(
-        Effect.mapError((cause) => new GradeRunnerError({ detail: String(cause) })),
-      );
-      const first = parsed.results[0];
-      if (first === undefined) {
-        return yield* new GradeRunnerError({ detail: "Adapter returned no result." });
-      }
-      return first.value;
-    }).pipe(Effect.provide(NodeServices.layer)),
-  );
-
-const main = Effect.gen(function* () {
   const stdio = yield* Stdio.Stdio;
-  const stdinText = yield* collectUtf8(stdio.stdin).pipe(
-    Effect.mapError((cause) => new GradeRunnerError({ detail: String(cause) })),
+  const rawInput = yield* Stream.mkString(Stream.decodeText(stdio.stdin));
+  const payload = yield* decodePayloadJson(rawInput);
+  const encodedPayload = yield* encodePayloadJson(payload);
+  const repoRoot = path.resolve(import.meta.dirname, "../../../..");
+  const workDir = yield* resolveWorkDir;
+  const checkoutDir = yield* prepareCheckout(repoRoot, workDir);
+  const serverDir = path.join(checkoutDir, "apps", "server");
+  const stamp = `${String(process.pid)}-${String(yield* Clock.currentTimeMillis)}`;
+  const tempHarness = path.join(serverDir, `.grade-harness-${stamp}.ts`);
+  const tempInput = path.join(serverDir, `.grade-input-${stamp}.json`);
+  const tempOutput = path.join(serverDir, `.grade-output-${stamp}.json`);
+  yield* fs.writeFileString(tempHarness, HARNESS_SOURCE);
+  yield* fs.writeFileString(tempInput, encodedPayload);
+  const output = yield* Effect.ensuring(
+    runCommand(process.execPath, [tempHarness, tempInput, tempOutput], serverDir).pipe(
+      Effect.andThen(fs.readFileString(tempOutput)),
+    ),
+    Effect.all(
+      [
+        fs.remove(tempHarness, { force: true }).pipe(Effect.ignore),
+        fs.remove(tempInput, { force: true }).pipe(Effect.ignore),
+        fs.remove(tempOutput, { force: true }).pipe(Effect.ignore),
+      ],
+      { discard: true },
+    ),
   );
-  const stdoutText = yield* runAdapterBatch(stdinText);
-  const output = stdoutText.endsWith("\n") ? stdoutText : `${stdoutText}\n`;
-  yield* Stream.run(Stream.succeed(output), stdio.stdout()).pipe(
-    Effect.mapError((cause) => new GradeRunnerError({ detail: String(cause) })),
-  );
-  return 0;
-}).pipe(
-  Effect.catch((error) =>
-    Effect.gen(function* () {
-      const stdio = yield* Stdio.Stdio;
-      yield* Stream.run(Stream.succeed(`${error.message}\n`), stdio.stderr()).pipe(Effect.ignore);
-      return 1;
-    }),
-  ),
-  Effect.provide(NodeServices.layer),
-);
+  process.stdout.write(output);
+}).pipe(Effect.provide(NodeServices.layer));
 
-if (import.meta.main) {
-  Effect.runPromise(main).then(
-    (code) => {
-      process.exitCode = code;
-    },
-    () => {
-      process.exitCode = 1;
-    },
-  );
-}
+Effect.runPromise(program).then(
+  () => {
+    process.exitCode = 0;
+  },
+  (error: unknown) => {
+    process.stderr.write(`${error instanceof Error ? error.stack ?? error.message : String(error)}\n`);
+    process.exitCode = 1;
+  },
+);

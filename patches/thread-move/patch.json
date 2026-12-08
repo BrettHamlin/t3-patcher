@@ -1,0 +1,23 @@
+{
+  "id": "thread-move",
+  "title": "Move thread to project",
+  "summary": "Adds the t3_thread_move MCP tool and thread.project.move orchestration command so agents and MCP clients can move an existing thread into another project. Moving preserves the thread's id, title, and message history, points its workspace at the destination project's root (clearing any prior worktree or branch binding), detaches idle provider sessions immediately while allowing active-turn self-moves to finish and detach once the turn and any background agents or commands it left running end (a follow-up turn never reuses a session still draining in the previous workspace), moves bound scheduled tasks in the same commit as the move while rejecting stale clientRequestId replays, keeps local workflow waits following an agent that moves its own thread, allows moves only when every run is terminal or running with an open provider session (rejecting preparing, starting, queued, waiting, or other non-terminal runs) and keeps a preparation that finishes after a move from binding the previous project's worktree, treats moving to the current project as an idempotent no-op, and rejects unknown threads or projects without modifying state.",
+  "version": 1,
+  "base": {
+    "version": "0.1.13",
+    "commit": "bc0f04da94f64b5e487c598761a43b4cf06b2ac9"
+  },
+  "checks": [
+    {
+      "name": "thread move MCP and orchestrator tests",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest apps/server/src/mcp/toolkits/thread/move.test.ts apps/server/src/mcp/toolkits/core.test.ts apps/server/src/provider/AgentContextBudget.test.ts apps/server/src/orchestration-v2/ThreadManagementService.test.ts"
+    }
+  ],
+  "journeys": [
+    {
+      "name": "thread_move",
+      "proves": "Agents call t3_thread_move over the real /mcp endpoint both externally and via self-move (omitting threadId mid-turn) to move threads from Project Alpha to Project Beta; threads keep their id, title, and message history, finish and report self-moves without aborting the turn or breaking waiters, handle same-project no-ops cleanly, reject unknown thread or project ids, run their next turn in Project Beta's workspace root, and display pre-move and post-move turns in the built app.",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/journeys/thread-move.mjs"
+    }
+  ]
+}
