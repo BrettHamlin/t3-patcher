@@ -284,6 +284,97 @@ index 0000000000000000000000000000000000000000..c8c72d192f591c5312599de4990323e2
 +  ValidateAssignmentTool,
 +  ReportRouteHealthTool,
 +);
+diff --git a/apps/server/src/mcp/toolkits/orchestrator/handlers.ts b/apps/server/src/mcp/toolkits/orchestrator/handlers.ts
+index 57932ac21a619b5338c8c1526e91bc384d461b5f..fffa100e833cc3a41002ed7fcae644879db97cd0 100644
+--- a/apps/server/src/mcp/toolkits/orchestrator/handlers.ts
++++ b/apps/server/src/mcp/toolkits/orchestrator/handlers.ts
+@@ -1,6 +1,8 @@
+ import { OrchestratorMcpFailure } from "@t3tools/contracts";
+ import { OrchestratorToolkit } from "./tools.ts";
+ import * as Effect from "effect/Effect";
++import * as Option from "effect/Option";
++import { ModelRoutingService } from "../../../modelRouting/service.ts";
+ 
+ import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
+ import * as PeerLinkRequests from "../../../peer/PeerLinkRequests.ts";
+@@ -180,6 +182,22 @@ const handlers = {
+       (input) =>
+         Effect.gen(function* () {
+           const scope = yield* McpInvocationContext.McpInvocationContext;
++          if (input.resolvedRoute !== undefined) {
++            const routing = yield* Effect.serviceOption(ModelRoutingService);
++            if (Option.isNone(routing)) {
++              return yield* new OrchestratorMcpFailure({
++                code: "invalid_request",
++                message: "Model routing admission service is unavailable.",
++              });
++            }
++            const admission = yield* routing.value.admit(input.resolvedRoute);
++            if (!admission.admitted) {
++              return yield* new OrchestratorMcpFailure({
++                code: "invalid_request",
++                message: `Resolved route admission refused: ${admission.reasons.join("; ")}`,
++              });
++            }
++          }
+           const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+           return yield* service.sendToThread(scope, input);
+         }),
+diff --git a/apps/server/src/mcp/toolkits/project/handlers.ts b/apps/server/src/mcp/toolkits/project/handlers.ts
+index 75d11f46d066bfc07134ad60a7229cccc0dfaf0c..aa6dfea95066218ff07678a56af17169f0d0454e 100644
+--- a/apps/server/src/mcp/toolkits/project/handlers.ts
++++ b/apps/server/src/mcp/toolkits/project/handlers.ts
+@@ -30,6 +30,7 @@ import * as Repositories from "../../../sourceControl/SourceControlRepositorySer
+ import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
+ import * as ServerSettings from "../../../serverSettings.ts";
+ import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
++import { ModelRoutingService } from "../../../modelRouting/service.ts";
+ import * as DateTime from "effect/DateTime";
+ import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
+ import {
+@@ -227,6 +228,22 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
+     (input, { runtimeMode, interactionMode, linkOrigin }) =>
+       Effect.gen(function* () {
+         const scope = yield* McpInvocationContext.McpInvocationContext;
++        if (input.resolvedRoute !== undefined) {
++          const routing = yield* Effect.serviceOption(ModelRoutingService);
++          if (Option.isNone(routing)) {
++            return yield* new OrchestratorMcpFailure({
++              code: "invalid_request",
++              message: "Model routing admission service is unavailable.",
++            });
++          }
++          const admission = yield* routing.value.admit(input.resolvedRoute);
++          if (!admission.admitted) {
++            return yield* new OrchestratorMcpFailure({
++              code: "invalid_request",
++              message: `Resolved route admission refused: ${admission.reasons.join("; ")}`,
++            });
++          }
++        }
+         const context = yield* readCaller();
+         const { caller } = context;
+         // A retry with the same key replays the first launch: the ids derive
+diff --git a/apps/server/src/mcp/toolkits/project/tools.ts b/apps/server/src/mcp/toolkits/project/tools.ts
+index 4aff1e4385c8d45fee62745dae8e660bd97c40e8..ea5bf7c2dfb7a2387b63dcfad5786d66929cf2bd 100644
+--- a/apps/server/src/mcp/toolkits/project/tools.ts
++++ b/apps/server/src/mcp/toolkits/project/tools.ts
+@@ -3,6 +3,7 @@ import {
+   clampedPositiveInt,
+   NonNegativeInt,
+   ModelSelection,
++  ModelRoutingResolvedRouteAdmissionInput,
+   TrimmedNonEmptyString,
+   ThreadId,
+   RunId,
+@@ -168,6 +169,7 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
+     delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
+     /** Set by a linked environment whose workflow run this thread is a step of; ignored otherwise. */
+     workflowRun: Schema.optional(OrchestrationV2WorkflowOrigin),
++    resolvedRoute: Schema.optional(ModelRoutingResolvedRouteAdmissionInput),
+   }),
+   success: Schema.Struct({
+     threadId: ThreadId,
 diff --git a/apps/server/src/modelRouting/admission.ts b/apps/server/src/modelRouting/admission.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..4a2899c4e9d8c678105e037d8f8572c962d4dfbd
@@ -1467,10 +1558,10 @@ index 0000000000000000000000000000000000000000..819530afaf57318d7d425583978319af
 +}
 diff --git a/apps/server/src/modelRouting/health.ts b/apps/server/src/modelRouting/health.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..899949685e608b26da727f20af8fec4ad90cd02f
+index 0000000000000000000000000000000000000000..cadc3ae9ef54c2aaa7a5b34ea8d6da196b54aef7
 --- /dev/null
 +++ b/apps/server/src/modelRouting/health.ts
-@@ -0,0 +1,205 @@
+@@ -0,0 +1,212 @@
 +import {
 +  MODEL_ROUTING_DEGRADED_BELOW_PERCENT,
 +  MODEL_ROUTING_EXHAUSTED_BELOW_PERCENT,
@@ -1653,6 +1744,13 @@ index 0000000000000000000000000000000000000000..899949685e608b26da727f20af8fec4a
 +        canonicalModel,
 +        accountPoolId: route.accountPoolId,
 +      });
++      const previous = entries.get(key);
++      if (report.state === "unknown" && previous !== undefined) {
++        const current = effectiveHealth(previous, now, catalog);
++        if (current.exhausted) {
++          return { key, canonicalModel };
++        }
++      }
 +      const stored: StoredHealth =
 +        report.state === "measured"
 +          ? {
@@ -7607,10 +7705,10 @@ index 0000000000000000000000000000000000000000..4b686963e49cd865d165983210e2dc03
 +}
 diff --git a/apps/server/src/modelRouting/solver.ts b/apps/server/src/modelRouting/solver.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..7215eaf7c5d40419264f05c9cfb398b3779dcdb5
+index 0000000000000000000000000000000000000000..cedf59d88332e7208b941c9aff9e1f68259f0b86
 --- /dev/null
 +++ b/apps/server/src/modelRouting/solver.ts
-@@ -0,0 +1,491 @@
+@@ -0,0 +1,493 @@
 +import {
 +  MODEL_ROUTING_FAILOVER_SCORE_DROP_WARNING,
 +  MODEL_ROUTING_LOW_POOL_BELOW_PERCENT,
@@ -7946,10 +8044,12 @@ index 0000000000000000000000000000000000000000..7215eaf7c5d40419264f05c9cfb398b3
 +      active.push({ slot, domain: fixed === undefined ? [] : [fixed], fixed: true });
 +      continue;
 +    }
-+    const domain = candidates.filter(
-+      (candidate) =>
-+        qualifies(slot, candidate) && (!graphSlots.has(slot.slot) || graphEligible(candidate)),
-+    );
++    const domain = candidates
++      .filter(
++        (candidate) =>
++          qualifies(slot, candidate) && (!graphSlots.has(slot.slot) || graphEligible(candidate)),
++      )
++      .sort((left, right) => compareCodeUnits(candidateKey(left.ref), candidateKey(right.ref)));
 +    active.push({ slot, domain, fixed: false });
 +  }
 +  return active;
@@ -8021,7 +8121,7 @@ index 0000000000000000000000000000000000000000..7215eaf7c5d40419264f05c9cfb398b3
 +  const historicalFamilies = historicalFamiliesOf(input);
 +  const active = buildActive(input.slots, constraints, context.candidates);
 +  const outcome = search(active, constraints, historicalFamilies);
-+  if (outcome.best === undefined) {
++  if (outcome.best === undefined || outcome.truncated) {
 +    const empty = active
 +      .filter((entry) => entry.domain.length === 0)
 +      .map((entry) => entry.slot.slot);
@@ -8279,7 +8379,7 @@ index a46cd5b8facdd9910913f52405d57200ce9171d3..635d3c793570df08661f3d63b5f5c846
    Layer.mock(PreviewAutomationBroker)({}),
    Layer.mock(PreviewBrowser)({}),
 diff --git a/apps/server/src/provider/agentContextBudget.json b/apps/server/src/provider/agentContextBudget.json
-index 9d6a7b521fe18895db60095926040f5ac52098ad..7806cc9d803b8bb18d3d14d2e926d5f62ed9997f 100644
+index 9d6a7b521fe18895db60095926040f5ac52098ad..a9026ec55bb476ab8433ec0a83a8a358c58242da 100644
 --- a/apps/server/src/provider/agentContextBudget.json
 +++ b/apps/server/src/provider/agentContextBudget.json
 @@ -1,5 +1,5 @@
@@ -8287,7 +8387,7 @@ index 9d6a7b521fe18895db60095926040f5ac52098ad..7806cc9d803b8bb18d3d14d2e926d5f6
    "claudeSystemAppendBytes": 6245,
    "codexAdditionalContextBytes": 7814,
 -  "mcpToolListJsonBytes": 63800
-+  "mcpToolListJsonBytes": 70176
++  "mcpToolListJsonBytes": 72786
  }
 diff --git a/apps/server/src/server.ts b/apps/server/src/server.ts
 index 624e0db7d9c0bb04ceadf67336f1eabdd75ac406..3378052b1deab01eb9c6b36511f12b42282f9fff 100644
@@ -9409,10 +9509,10 @@ index b96b6ed8d164e651fc41fa4447414c936ba221d0..0361c80eb36be7c9a9a81c4f67fe1618
  export * from "./settings.ts";
 diff --git a/packages/contracts/src/modelRouting.ts b/packages/contracts/src/modelRouting.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d6b179d63880fa92d0c1dbd0e9066154032a46b0
+index 0000000000000000000000000000000000000000..56a9ec25d73e9902b7a729f02c5322b36c68f830
 --- /dev/null
 +++ b/packages/contracts/src/modelRouting.ts
-@@ -0,0 +1,734 @@
+@@ -0,0 +1,745 @@
 +import * as Schema from "effect/Schema";
 +import { NonNegativeInt, PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
 +
@@ -10147,6 +10247,37 @@ index 0000000000000000000000000000000000000000..d6b179d63880fa92d0c1dbd0e9066154
 +  ),
 +});
 +export type ModelRoutingSkipResponse = typeof ModelRoutingSkipResponse.Type;
++
++export const ModelRoutingResolvedRouteAdmissionInput = Schema.Struct({
++  grant: ModelRoutingEvalGrant,
++  route: ModelRoutingRoute,
++  options: ModelRoutingOptions,
++  requestedAccess: ModelRoutingAccessMode,
++  requiresEvals: Schema.Array(NonEmptyString),
++  policyDigest: Schema.optional(NonEmptyString),
++});
++export type ModelRoutingResolvedRouteAdmissionInput =
++  typeof ModelRoutingResolvedRouteAdmissionInput.Type;
+diff --git a/packages/contracts/src/orchestratorMcp.ts b/packages/contracts/src/orchestratorMcp.ts
+index 49595364ad78677fe9d15f26e2314c692ec4a2cd..280184496a380a847cb349f4cdafa9a746bed44b 100644
+--- a/packages/contracts/src/orchestratorMcp.ts
++++ b/packages/contracts/src/orchestratorMcp.ts
+@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
+ import * as SchemaTransformation from "effect/SchemaTransformation";
+ 
+ import { AuthMcpClientAccess } from "./auth.ts";
++import { ModelRoutingResolvedRouteAdmissionInput } from "./modelRouting.ts";
+ import {
+   ContextTransferId,
+   EnvironmentId,
+@@ -568,6 +569,7 @@ export const OrchestratorMcpThreadSendInput = Schema.Struct({
+     }),
+   ),
+   clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
++  resolvedRoute: Schema.optional(ModelRoutingResolvedRouteAdmissionInput),
+ });
+ export type OrchestratorMcpThreadSendInput = typeof OrchestratorMcpThreadSendInput.Type;
+ 
 diff --git a/patcher/journeys/model-routing.mjs b/patcher/journeys/model-routing.mjs
 new file mode 100644
 index 0000000000000000000000000000000000000000..37c7f94316219154c8ab6f130893ac37aba0ca6f
