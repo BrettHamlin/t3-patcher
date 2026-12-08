@@ -119,6 +119,34 @@ const appliedPatchesJson = (patches: ReadonlyArray<Patch>): string =>
     })),
   );
 
+const verifiedCacheKey = (input: {
+  readonly version: string;
+  readonly platform: BuildPlatform;
+  readonly device: string;
+  readonly built: string;
+  readonly env: Readonly<Record<string, string>>;
+  readonly setup: ReadonlyArray<Command>;
+  readonly checks: ReadonlyArray<Command>;
+  readonly build: ReadonlyArray<Command>;
+  readonly patches: ReadonlyArray<Patch>;
+}): string =>
+  JSON.stringify({
+    version: input.version,
+    platform: input.platform,
+    device: input.device,
+    built: input.built,
+    env: input.env,
+    setup: input.setup,
+    checks: input.checks,
+    build: input.build,
+    patches: input.patches.map(({ manifest }) => ({
+      id: manifest.id,
+      version: manifest.version,
+      checks: manifest.checks,
+      journeys: manifest.journeys,
+    })),
+  });
+
 const commandEnv = (
   target: Target,
   opened: Opened,
@@ -226,15 +254,19 @@ interface Stage {
 
 /** Lanes that run side by side, each its stages in turn. */
 interface Phase {
+  readonly kind?: "verify";
   readonly lanes: ReadonlyArray<ReadonlyArray<Stage>>;
 }
 
-const inTurn = (actions: ReadonlyArray<Action>): Phase => ({ lanes: [[{ atOnce: 1, actions }]] });
+const inTurn = (actions: ReadonlyArray<Action>, kind?: "verify"): Phase => ({
+  ...(kind === undefined ? {} : { kind }),
+  lanes: [[{ atOnce: 1, actions }]],
+});
 
 /** Patch checks mostly find their tests already passed in the target's checks, so they're cheap side by side. */
 const CHECKS_AT_ONCE = 8;
-/** Each journey drives its own app; five at once fit in 16 GB beside the checks. */
-const JOURNEYS_AT_ONCE = 5;
+/** Each journey drives its own app; up to eight at once finishes an 8-patch stack in a single wave. */
+const JOURNEYS_AT_ONCE = 8;
 
 const phaseActions = (phase: Phase): ReadonlyArray<Action> =>
   phase.lanes.flatMap((lane) => lane.flatMap((stage) => stage.actions));
@@ -324,8 +356,11 @@ const phases = (
       : target.setup.filter((cmd) => cmd.name !== "test browser" && cmd.name !== "bundles");
   const verified: ReadonlyArray<Phase> =
     setupCommands.length === 0
-      ? [inTurn([checks, patchChecks, build, journeys].flatMap((stage) => stage.actions))]
-      : [inTurn(setupCommands.map(shell("setup"))), { lanes: [[checks, patchChecks], [build, journeys]] }];
+      ? [inTurn([checks, patchChecks, build, journeys].flatMap((stage) => stage.actions), "verify")]
+      : [
+          inTurn(setupCommands.map(shell("setup")), "verify"),
+          { kind: "verify", lanes: [[checks, patchChecks], [build, journeys]] },
+        ];
   const installActions: ReadonlyArray<Action> =
     !install
       ? []
@@ -557,6 +592,21 @@ export const run: (
         workspace: source.workspace,
         saves: yield* Ref.make<ReadonlyArray<Patch>>([]),
       };
+      const verifiedKey = verifiedCacheKey({
+        version: opened.version,
+        platform,
+        device: options.device ?? "",
+        built: target.built,
+        env: commandEnv(target, opened, patches, platform, mobileTarget, options.device),
+        setup: target.setup,
+        checks: target.checks,
+        build: target.build,
+        patches,
+      });
+      const verifiedPhases = planPhases.filter((phase) => phase.kind === "verify");
+      let verifiedCacheHit: string | undefined;
+      let checkedVerifiedCache = false;
+      let verifiedRemaining = verifiedPhases.length;
       let nextIndex = 1;
       for (const phase of planPhases) {
         const lanes = phase.lanes.map((lane) =>
@@ -566,6 +616,24 @@ export const run: (
             return { atOnce: stage.atOnce, items };
           }),
         );
+        if (phase.kind === "verify") {
+          if (!checkedVerifiedCache) {
+            checkedVerifiedCache = true;
+            if (platform === "desktop" && opened.workspace.restoreVerified !== undefined) {
+              verifiedCacheHit = yield* opened.workspace.restoreVerified(verifiedKey, builtApp(opened.workspace, target));
+            }
+          }
+          if (verifiedCacheHit !== undefined) {
+            const note = `cached (${verifiedCacheHit})`;
+            const indices = new Set(lanes.flatMap((lane) => lane.flatMap((stage) => stage.items.map((item) => item.index))));
+            yield* update((current) => ({
+              ...current,
+              steps: current.steps.map((step, position) => (indices.has(position) ? { ...step, status: "passed", note } : step)),
+            }));
+            verifiedRemaining -= 1;
+            continue;
+          }
+        }
         const only = lanes.length === 1 && lanes[0]?.length === 1 ? lanes[0][0] : undefined;
         if (only !== undefined && (only.atOnce === 1 || only.items.length <= 1)) {
           yield* Effect.forEach(only.items, ({ index, action }) => perform(index, action.perform(opened), (note) => note), {
@@ -573,6 +641,12 @@ export const run: (
           });
         } else {
           yield* performConcurrent(lanes, opened);
+        }
+        if (phase.kind === "verify") {
+          verifiedRemaining -= 1;
+          if (verifiedRemaining === 0 && platform === "desktop" && opened.workspace.saveVerified !== undefined) {
+            yield* opened.workspace.saveVerified(verifiedKey, builtApp(opened.workspace, target));
+          }
         }
       }
     }).pipe(Effect.catchTag("StepFailed", () => Effect.void));

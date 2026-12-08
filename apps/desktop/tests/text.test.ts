@@ -256,16 +256,17 @@ describe("build environment", () => {
     ]);
   });
 
-  it("sizes default verify workers from cores and memory between 1 and 4 and honors fallback", () => {
+  it("sizes default verify workers from cores and memory between 1 and 8 and honors fallback", () => {
     const gib = 1024 ** 3;
     expect([
       defaultVerifyWorkers(2, 8 * gib),
       defaultVerifyWorkers(8, 8 * gib),
       defaultVerifyWorkers(10, 16 * gib),
+      defaultVerifyWorkers(12, 24 * gib),
       defaultVerifyWorkers(24, 64 * gib),
       parseVerifyWorkers('cache_dir = "/cache"\n', 4),
       parseVerifyWorkers("verify_workers = 1\n", 4),
-    ]).toEqual([1, 2, 4, 4, 4, 1]);
+    ]).toEqual([1, 2, 5, 6, 8, 4, 1]);
   });
 
   it("quotes folders so the shell takes them literally", () => {

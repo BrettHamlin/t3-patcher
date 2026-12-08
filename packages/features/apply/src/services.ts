@@ -41,6 +41,10 @@ export interface Workspace {
   readonly pending: Effect.Effect<string, StepFailed>;
   /** Record that this checkout is ready for authoring, made for installed `version`, at the current HEAD. */
   readonly markReady: (version: string) => Effect.Effect<void, StepFailed>;
+  /** Restores a previously verified built artifact for the current HEAD + `key` into `dest`, returning its short digest on hit. */
+  readonly restoreVerified?: (key: string, dest: string) => Effect.Effect<string | undefined>;
+  /** Saves a verified built artifact at `built` for the current HEAD + `key` so identical runs can reuse it. */
+  readonly saveVerified?: (key: string, built: string) => Effect.Effect<void>;
 }
 
 export interface SourceShape {

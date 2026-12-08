@@ -318,4 +318,95 @@ describe("gitSource", () => {
         new StepFailed({ reason: `no tag v9.9.9 in ${repo.folder}` }),
       );
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+
+  it.live("auto-merges non-overlapping JSON object conflicts deterministically and keeps true key conflicts", () =>
+    Effect.gen(function* () {
+      const { repo, source, join } = yield* setup;
+      const catalog = join(repo.folder, "en.json");
+      const baseJson = `${JSON.stringify({ a: "one", b: "two" }, null, 2)}\n`;
+      yield* write(catalog, baseJson);
+      yield* git(repo.folder, "add", "en.json");
+      yield* git(repo.folder, "commit", "--quiet", "-m", "v3.0.0");
+      yield* git(repo.folder, "tag", "v3.0.0");
+
+      // Patch adds key "c" at the end (adjacent to upstream's new key "d", causing a git textual conflict).
+      yield* write(catalog, `${JSON.stringify({ a: "one", b: "two", c: "patch" }, null, 2)}\n`);
+      const patchAddC = yield* git(repo.folder, "diff", "--binary", "--full-index", "HEAD");
+      // Patch also modifies key "b" (will truly conflict with upstream modifying "b").
+      yield* write(catalog, `${JSON.stringify({ a: "one", b: "two-patch", c: "patch" }, null, 2)}\n`);
+      const patchConflictB = yield* git(repo.folder, "diff", "--binary", "--full-index", "HEAD");
+      yield* git(repo.folder, "reset", "--quiet", "--hard");
+
+      // Upstream adds key "d" and modifies "b".
+      yield* write(catalog, `${JSON.stringify({ a: "one", b: "two-upstream", d: "upstream" }, null, 2)}\n`);
+      yield* git(repo.folder, "add", "en.json");
+      yield* git(repo.folder, "commit", "--quiet", "-m", "v3.1.0");
+      yield* git(repo.folder, "tag", "v3.1.0");
+
+      const workspace = yield* source.open("v3.1.0", "json-clean");
+      const cleanConflicts = yield* workspace.apply(patchAddC);
+      const mergedText = yield* read(join(workspace.path, "en.json"));
+      const expectedMerged = `${JSON.stringify({ a: "one", b: "two-upstream", c: "patch", d: "upstream" }, null, 2)}\n`;
+
+      const conflictingWs = yield* source.open("v3.1.0", "json-conflict");
+      const trueConflicts = yield* conflictingWs.apply(patchConflictB);
+
+      expect({ cleanConflicts, mergedText, trueConflicts }).toEqual({
+        cleanConflicts: [],
+        mergedText: expectedMerged,
+        trueConflicts: ["en.json"],
+      });
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+
+  it.live("caches resolved rebases by HEAD and diff so re-applying the same conflict skips resolution", () =>
+    Effect.gen(function* () {
+      const { repo, source, join } = yield* setup;
+      const first = yield* source.open("v1.1.0", "cached");
+      const firstConflicts = yield* first.apply(repo.conflicting);
+      yield* write(join(first.path, "a.txt"), "one\ntwo cached\nthree\n");
+      const firstDiff = yield* first.commit("resolved");
+
+      const second = yield* source.open("v1.1.0", "cached");
+      const secondConflicts = yield* second.apply(repo.conflicting);
+      const secondDiff = yield* second.commit("replayed");
+      const content = yield* read(join(second.path, "a.txt"));
+
+      expect({ firstConflicts, secondConflicts, sameDiff: secondDiff === firstDiff, content }).toEqual({
+        firstConflicts: ["a.txt"],
+        secondConflicts: [],
+        sameDiff: true,
+        content: "one\ntwo cached\nthree\n",
+      });
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+
+  it.live("saves and restores a verified built artifact keyed by HEAD and verification key", () =>
+    Effect.gen(function* () {
+      const { repo, source, join } = yield* setup;
+      const ws = yield* source.open("v1.1.0", "verified");
+      yield* ws.apply(repo.clean);
+      yield* ws.commit("other");
+      const built = join(ws.path, "release", "Demo.app");
+      const payload = join(built, "Contents", "Info.plist");
+      yield* write(payload, "<plist>v1.1.0</plist>\n");
+
+      const beforeSave = yield* ws.restoreVerified?.("k1", built) ?? Effect.undefined;
+      yield* ws.saveVerified?.("k1", built) ?? Effect.void;
+      yield* sh(ws.path, "rm", ["-rf", built]);
+
+      const missOtherKey = yield* ws.restoreVerified?.("k2", built) ?? Effect.undefined;
+      const hitSameKey = yield* ws.restoreVerified?.("k1", built) ?? Effect.undefined;
+      const restored = yield* read(payload);
+
+      expect({
+        beforeSave,
+        missOtherKey,
+        hit: hitSameKey !== undefined && hitSameKey.length === 12,
+        restored,
+      }).toEqual({
+        beforeSave: undefined,
+        missOtherKey: undefined,
+        hit: true,
+        restored: "<plist>v1.1.0</plist>\n",
+      });
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 });

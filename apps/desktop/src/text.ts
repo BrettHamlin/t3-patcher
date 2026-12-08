@@ -234,9 +234,9 @@ const parseTomlPositiveInt = (raw: string): number | undefined => {
 
 const GIB = 1024 ** 3;
 
-/** Default verify workers for a machine: one per two cores and per 4 GiB of memory, from 1 to 4. */
+/** Default verify workers for a machine: one per two cores and per 3 GiB of memory, from 1 to 8. */
 export const defaultVerifyWorkers = (cores: number, memoryBytes: number): number =>
-  Math.max(1, Math.min(4, Math.floor(cores / 2), Math.floor(memoryBytes / (4 * GIB))));
+  Math.max(1, Math.min(8, Math.floor(cores / 2), Math.floor(memoryBytes / (3 * GIB))));
 
 /** Reads top-level `verify_workers` from `~/.config/b-stack/config.toml` text: defaults to `fallback`, undefined when invalid. */
 export const parseVerifyWorkers = (configToml: string, fallback = 1): number | undefined => {

@@ -243,7 +243,7 @@ export const servicesFor = (userdata: string, settings: Settings): Layer.Layer<S
         filePatchWriter(settings.patches),
         gitSource({ work: settings.work, repository: settings.target.repository }),
         commandShell(logs, shellDefaults),
-        commandResolver({ command: settings.resolver, logs }),
+        commandResolver({ command: settings.resolver, logs, defaults: { ...shellDefaults, ...settings.target.env } }),
         macInstallation({ installed: settings.target.installed, backups: path.join(settings.work, "backups") }),
         gitPublishedPatches({ root: path.join(settings.work, "repos") }),
       );
