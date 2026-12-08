@@ -61,6 +61,7 @@ const prompt = (patch: PatchManifest, files: ReadonlyArray<string>): string =>
     "- Resolve each file so that upstream's changes are kept AND the patch's intent is preserved.",
     "- If a conflicted file was deleted or moved upstream, check git history to see where its logic moved and apply the patch's intent there (or drop the change if the code it touched was removed).",
     "- Remove every conflict marker, and delete the `.rej` files once their changes are in.",
+    "- Don't run package installs, codegen, builds, typechecks, linters, or test suites: the patcher runs setup, checks, build, and journeys automatically once all patches are applied.",
     "- Don't change unrelated files, and don't commit.",
     "",
   ].join("\n");
@@ -69,6 +70,7 @@ const prompt = (patch: PatchManifest, files: ReadonlyArray<string>): string =>
 export const commandResolver = (input: {
   readonly command: string;
   readonly logs: string;
+  readonly defaults?: Readonly<Record<string, string>>;
 }): Layer.Layer<Resolver, never, ChildProcessSpawner | FileSystem.FileSystem | Path.Path> =>
   Layer.effect(Resolver)(
     Effect.gen(function* () {
@@ -85,6 +87,7 @@ export const commandResolver = (input: {
             folder: workspace,
             script: input.command,
             env: { T3_PATCHER_PROMPT: file },
+            ...(input.defaults === undefined ? {} : { defaults: input.defaults }),
             log,
           });
           if (result.code !== 0) {

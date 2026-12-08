@@ -9,8 +9,9 @@
 //
 // A published world (`publishedWorld`) also has, as `update` expects:
 // <data>/published.git  the published repository (a bare stand-in for GitHub), branch main, with patches/ in it
-// <data>/repo/          a clone of it, on main; settings' patches folder is <data>/repo/patches
-import { Commit, type Patch, PatchManifest, type Settings, StorageFailed } from "@app/contracts";
+// <data>/repo/          a clone of it, on main; settings' patches folder is <data>/repo/patches, and their one patch
+//                        repository is <data>/published.git
+import { Commit, DEFAULT_PATCH_REPO, type Patch, PatchManifest, type Settings, StorageFailed } from "@app/contracts";
 import { loadSettings, saveSettings } from "@app/files";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
@@ -214,6 +215,7 @@ const build = Effect.fn("build")(function* (data: string, world: World) {
     patches,
     work: path.join(data, "work"),
     resolver: `'${resolver}'`,
+    repos: [DEFAULT_PATCH_REPO],
     target: {
       name: "Fixture",
       repository: upstream,
@@ -296,7 +298,11 @@ const buildPublished = Effect.fn("buildPublished")(function* (data: string, worl
   yield* git(repo, ["fetch", "--quiet", "origin"]);
   yield* git(repo, ["branch", "--quiet", "--set-upstream-to=origin/main", "main"]);
   const settings = yield* loadSettings(data);
-  yield* saveSettings(data, { ...settings, patches: path.join(repo, "patches") });
+  yield* saveSettings(data, {
+    ...settings,
+    patches: path.join(repo, "patches"),
+    repos: [{ url: published, branch: "main", enabled: true }],
+  });
 });
 
 /** A change published to <data>/published.git: a patch's version raised, a fixture patch added, or one removed. */

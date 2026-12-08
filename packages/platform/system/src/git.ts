@@ -1,5 +1,6 @@
 import { Commit, StepFailed } from "@app/contracts";
 import { PublishedPatches, Source, type Workspace } from "@app/apply";
+import { isBranchName } from "@app/repos";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -142,6 +143,102 @@ interface DiffSection {
   readonly isBinary: boolean;
 }
 
+const JsonObjectSchema = Schema.Record(Schema.String, Schema.Unknown);
+type JsonObject = typeof JsonObjectSchema.Type;
+
+const isJsonObject = Schema.is(JsonObjectSchema);
+const parseJsonObject = Schema.decodeUnknownOption(Schema.fromJsonString(JsonObjectSchema));
+
+const canonicalJson = (value: unknown): string => {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (isJsonObject(value)) {
+    const keys = Object.keys(value).toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${keys.map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+};
+
+const jsonEqual = (a: unknown, b: unknown): boolean => canonicalJson(a) === canonicalJson(b);
+
+const isLexSorted = (keys: ReadonlyArray<string>): boolean =>
+  keys.every((key, index) => index === 0 || (keys[index - 1] ?? "") <= key);
+
+/** Key-level 3-way merge for JSON objects; returns none if both sides changed the same key incompatibly. */
+const mergeJsonObjects = (base: JsonObject, ours: JsonObject, theirs: JsonObject): Option.Option<Record<string, unknown>> => {
+  const merged = new Map<string, unknown>(Object.entries(ours));
+  const changedKeys = new Set([...Object.keys(base), ...Object.keys(theirs)]);
+  for (const key of changedKeys) {
+    const inBase = Object.hasOwn(base, key);
+    const inOurs = Object.hasOwn(ours, key);
+    const inTheirs = Object.hasOwn(theirs, key);
+    const baseVal = base[key];
+    const oursVal = ours[key];
+    const theirsVal = theirs[key];
+    if (inBase && inTheirs && jsonEqual(baseVal, theirsVal)) continue;
+    if (!inBase && inTheirs) {
+      if (!inOurs) {
+        merged.set(key, theirsVal);
+      } else if (jsonEqual(oursVal, theirsVal)) {
+        continue;
+      } else if (isJsonObject(oursVal) && isJsonObject(theirsVal)) {
+        const sub = mergeJsonObjects({}, oursVal, theirsVal);
+        if (Option.isNone(sub)) return Option.none();
+        merged.set(key, sub.value);
+      } else {
+        return Option.none();
+      }
+    } else if (inBase && !inTheirs) {
+      if (!inOurs) continue;
+      if (jsonEqual(oursVal, baseVal)) {
+        merged.delete(key);
+      } else {
+        return Option.none();
+      }
+    } else if (inBase && inTheirs) {
+      if (inOurs && jsonEqual(oursVal, baseVal)) {
+        merged.set(key, theirsVal);
+      } else if (inOurs && jsonEqual(oursVal, theirsVal)) {
+        continue;
+      } else if (isJsonObject(baseVal) && isJsonObject(oursVal) && isJsonObject(theirsVal)) {
+        const sub = mergeJsonObjects(baseVal, oursVal, theirsVal);
+        if (Option.isNone(sub)) return Option.none();
+        merged.set(key, sub.value);
+      } else {
+        return Option.none();
+      }
+    }
+  }
+  const oursKeys = Object.keys(ours);
+  const orderedKeys = isLexSorted(oursKeys)
+    ? [...merged.keys()].toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+    : [...merged.keys()];
+  const result: Record<string, unknown> = {};
+  for (const key of orderedKeys) {
+    result[key] = merged.get(key);
+  }
+  return Option.some(result);
+};
+
+const formatMergedJson = (oursText: string, merged: Record<string, unknown>): string => {
+  const indent = /^\n?([ \t]+)"/m.exec(oursText)?.[1] ?? "  ";
+  const trailing = oursText.endsWith("\n") ? "\n" : "";
+  return `${JSON.stringify(merged, null, indent)}${trailing}`;
+};
+
+const extractBaseBlobSha = (sectionText: string): string | undefined => {
+  const match = /^index ([0-9a-f]{7,40})\.\.([0-9a-f]{7,40})(?:\s|$)/m.exec(sectionText);
+  const sha = match?.[1];
+  return sha !== undefined && !/^0+$/.test(sha) ? sha : undefined;
+};
+
+const sha256Hex = (text: string): Effect.Effect<string> =>
+  Effect.promise(async () => {
+    const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  });
+
+const rebaseCacheKey = (headSha: string, diff: string): Effect.Effect<string> => sha256Hex(`${headSha}\0${diff}`);
+
 const isSafeRelativePath = (name: string): boolean =>
   name !== "" && !name.startsWith("/") && !name.split("/").includes("..");
 
@@ -219,6 +316,8 @@ export const gitSource = (input: {
       const path = yield* Path.Path;
       const mirror = path.join(input.work, "upstream.git");
       const slots = path.join(input.work, "slots");
+      const rebaseCache = path.join(input.work, "rebase-cache");
+      const verifiedCache = path.join(input.work, "verified-cache");
       // One open at a time: they share the mirror.
       const opening = yield* Semaphore.make(1);
 
@@ -243,8 +342,10 @@ export const gitSource = (input: {
 
       const readyFile = (slot: string): string => path.join(slots, `${slot}.ready`);
       const head = (folder: string) => commitOf(folder, "HEAD");
+      const tree = (folder: string) => commitOf(folder, "HEAD^{tree}");
 
       const workspace = (folder: string, base: Commit, ready: string): Workspace => {
+        let pendingRebaseKey: string | undefined;
         const untracked = git(folder, ["ls-files", "--others", "--exclude-standard", "-z"]).pipe(Effect.map(paths));
         const unmerged = git(folder, ["diff", "--name-only", "--diff-filter=U", "-z"]).pipe(Effect.map(paths));
         const rejected = untracked.pipe(
@@ -270,13 +371,76 @@ export const gitSource = (input: {
             .pipe(Effect.mapError(couldnt(`make ${path.dirname(reject)}`)));
           yield* fs.writeFileString(reject, content).pipe(Effect.mapError(couldnt(`write ${reject}`)));
         });
+        const tryMergeJsonConflict = Effect.fn("Workspace.tryMergeJsonConflict")(function* (
+          section: DiffSection,
+          temporary: string,
+        ) {
+          if (section.isBinary || !section.path.endsWith(".json")) return false;
+          const baseSha = extractBaseBlobSha(section.text);
+          if (baseSha === undefined) return false;
+          const baseOut = yield* attempt(folder, ["cat-file", "blob", baseSha]);
+          if (baseOut.code !== 0) return false;
+          const oursOut = yield* attempt(folder, ["show", `HEAD:${section.path}`]);
+          if (oursOut.code !== 0) return false;
+          const baseObj = parseJsonObject(baseOut.stdout);
+          const oursObj = parseJsonObject(oursOut.stdout);
+          if (Option.isNone(baseObj) || Option.isNone(oursObj)) return false;
+          const scratchHash = yield* sha256Hex(section.path);
+          const scratch = path.join(temporary, `json-${scratchHash.slice(0, 12)}`);
+          const scratchFile = path.join(scratch, section.path);
+          const scratchPatch = path.join(scratch, ".section.patch");
+          yield* fs
+            .makeDirectory(path.dirname(scratchFile), { recursive: true })
+            .pipe(Effect.mapError(couldnt(`make ${path.dirname(scratchFile)}`)));
+          yield* fs.writeFileString(scratchFile, baseOut.stdout).pipe(Effect.mapError(couldnt(`write ${scratchFile}`)));
+          yield* fs.writeFileString(scratchPatch, section.text).pipe(Effect.mapError(couldnt(`write ${scratchPatch}`)));
+          const applied = yield* attempt(scratch, ["apply", "--whitespace=nowarn", scratchPatch]);
+          if (applied.code !== 0) return false;
+          const theirsText = yield* fs.readFileString(scratchFile).pipe(Effect.orElseSucceed(() => ""));
+          const theirsObj = parseJsonObject(theirsText);
+          if (Option.isNone(theirsObj)) return false;
+          const merged = mergeJsonObjects(baseObj.value, oursObj.value, theirsObj.value);
+          if (Option.isNone(merged)) return false;
+          const target = path.join(folder, section.path);
+          yield* fs
+            .writeFileString(target, formatMergedJson(oursOut.stdout, merged.value))
+            .pipe(Effect.mapError(couldnt(`write ${target}`)));
+          yield* fs.remove(path.join(folder, `${section.path}.rej`), { force: true }).pipe(Effect.ignore);
+          return true;
+        });
+        const resolveJsonConflicts = Effect.fn("Workspace.resolveJsonConflicts")(function* (
+          conflicts: ReadonlyArray<string>,
+          sections: ReadonlyArray<DiffSection>,
+          temporary: string,
+        ) {
+          if (conflicts.length === 0 || sections.length === 0) return sortedUnique(conflicts);
+          const byPath = new Map(sections.map((section) => [section.path, section]));
+          const remaining: Array<string> = [];
+          for (const name of sortedUnique(conflicts)) {
+            const section = byPath.get(name);
+            if (section !== undefined && (yield* tryMergeJsonConflict(section, temporary))) continue;
+            remaining.push(name);
+          }
+          return remaining;
+        });
         return {
           path: folder,
           base,
           apply: Effect.fn("Workspace.apply")(function* (diff: string) {
+            pendingRebaseKey = undefined;
             if (diff.trim() === "") return [];
             return yield* Effect.scoped(
               Effect.gen(function* () {
+                const currentTree = yield* tree(folder);
+                const cacheKey = yield* rebaseCacheKey(currentTree, diff);
+                const cachedFile = path.join(rebaseCache, `${cacheKey}.patch`);
+                if (yield* fs.exists(cachedFile).pipe(Effect.orElseSucceed(() => false))) {
+                  const checked = yield* attempt(folder, ["apply", "--check", "--whitespace=nowarn", cachedFile]);
+                  if (checked.code === 0) {
+                    const applied = yield* attempt(folder, ["apply", "--whitespace=nowarn", cachedFile]);
+                    if (applied.code === 0) return [];
+                  }
+                }
                 const temporary = yield* fs
                   .makeTempDirectoryScoped({ prefix: "t3-patcher-" })
                   .pipe(Effect.mapError(couldnt("make a temporary folder")));
@@ -306,11 +470,15 @@ export const gitSource = (input: {
                       const section = byPath.get(name);
                       if (section !== undefined) yield* writeReject(name, section.text);
                     }
-                    return sortedUnique(conflicted);
+                    const remaining = yield* resolveJsonConflicts(conflicted, sections, temporary);
+                    if (remaining.length > 0) pendingRebaseKey = cacheKey;
+                    return remaining;
                   }
                   // Keep the conflict markers in the files, but leave the index as at HEAD, with nothing unmerged.
                   yield* git(folder, ["reset", "-q"]);
-                  return sortedUnique(conflicted);
+                  const remaining = yield* resolveJsonConflicts(conflicted, sections, temporary);
+                  if (remaining.length > 0) pendingRebaseKey = cacheKey;
+                  return remaining;
                 }
                 // Whole-patch --3way failed with nothing unmerged (e.g. a file was deleted/moved/added upstream, or
                 // base blobs are absent). Apply file-by-file so every other file still gets 3-way merged, and turn
@@ -367,7 +535,9 @@ export const gitSource = (input: {
                   }
                   // Leave the index as at HEAD so all applied changes, conflict markers and .rej files live in the working tree.
                   yield* git(folder, ["reset", "-q"]);
-                  return sortedUnique(conflicts);
+                  const remaining = yield* resolveJsonConflicts(conflicts, sections, temporary);
+                  if (remaining.length > 0) pendingRebaseKey = cacheKey;
+                  return remaining;
                 }
                 // Fallback for non-git diffs that don't split into `diff --git` sections.
                 const partial = yield* attempt(folder, ["apply", "--reject", "--whitespace=nowarn", patch]);
@@ -379,7 +549,9 @@ export const gitSource = (input: {
                 if (skipped.length > 0) {
                   return yield* stepFailed(`the diff doesn't apply: ${skipped.join("; ")}`);
                 }
-                return sortedUnique(rejects);
+                const remaining = sortedUnique(rejects);
+                if (remaining.length > 0) pendingRebaseKey = cacheKey;
+                return remaining;
               }),
             );
           }),
@@ -405,7 +577,21 @@ export const gitSource = (input: {
             ]);
             const sha = yield* commitOf(folder, "HEAD");
             yield* git(folder, ["update-ref", `refs/t3-patcher/kept/${sha}`, sha]);
-            return yield* git(folder, ["diff", ...DIFF, "HEAD~1", "HEAD"]);
+            const committedDiff = yield* git(folder, ["diff", ...DIFF, "HEAD~1", "HEAD"]);
+            if (pendingRebaseKey !== undefined) {
+              const key = pendingRebaseKey;
+              pendingRebaseKey = undefined;
+              const target = path.join(rebaseCache, `${key}.patch`);
+              const temp = `${target}.${process.pid}.tmp`;
+              yield* fs
+                .makeDirectory(rebaseCache, { recursive: true })
+                .pipe(
+                  Effect.andThen(fs.writeFileString(temp, committedDiff)),
+                  Effect.andThen(fs.rename(temp, target)),
+                  Effect.ignore,
+                );
+            }
+            return committedDiff;
           }),
           pending: Effect.gen(function* () {
             yield* addAll;
@@ -414,6 +600,78 @@ export const gitSource = (input: {
           markReady: Effect.fn("Workspace.markReady")(function* (version: string) {
             const sha = yield* head(folder);
             yield* fs.writeFileString(ready, `${version}\n${sha}\n`).pipe(Effect.mapError(couldnt(`write ${ready}`)));
+          }),
+          restoreVerified: Effect.fn("Workspace.restoreVerified")(function* (key: string, dest: string) {
+            const currentTree = yield* tree(folder).pipe(Effect.option);
+            if (Option.isNone(currentTree)) return undefined;
+            const digest = yield* sha256Hex(`${currentTree.value}\0${key}`);
+            const entryDir = path.join(verifiedCache, digest);
+            const marker = path.join(entryDir, "ready.json");
+            const artifact = path.join(entryDir, "artifact");
+            const hasMarker = yield* fs.exists(marker).pipe(Effect.orElseSucceed(() => false));
+            const hasArtifact = yield* fs.exists(artifact).pipe(Effect.orElseSucceed(() => false));
+            if (!hasMarker || !hasArtifact) return undefined;
+            const destDir = path.dirname(dest);
+            const prepared = yield* fs
+              .makeDirectory(destDir, { recursive: true })
+              .pipe(Effect.andThen(fs.remove(dest, { recursive: true, force: true })), Effect.as(true), Effect.orElseSucceed(() => false));
+            if (!prepared) return undefined;
+            const cloned = yield* run(spawner, "cp", ["-cR", artifact, dest]).pipe(
+              Effect.map((out) => out.code === 0),
+              Effect.orElseSucceed(() => false),
+            );
+            if (!cloned) {
+              const copied = yield* run(spawner, "ditto", [artifact, dest]).pipe(
+                Effect.map((out) => out.code === 0),
+                Effect.orElseSucceed(() => false),
+              );
+              if (!copied) return undefined;
+            }
+            return digest.slice(0, 12);
+          }),
+          saveVerified: Effect.fn("Workspace.saveVerified")(function* (key: string, built: string) {
+            const currentTree = yield* tree(folder).pipe(Effect.option);
+            if (Option.isNone(currentTree)) return;
+            if (!(yield* fs.exists(built).pipe(Effect.orElseSucceed(() => false)))) return;
+            const digest = yield* sha256Hex(`${currentTree.value}\0${key}`);
+            const entryDir = path.join(verifiedCache, digest);
+            const tmpDir = `${entryDir}.${process.pid}.tmp`;
+            const tmpArtifact = path.join(tmpDir, "artifact");
+            yield* Effect.gen(function* () {
+              yield* fs.remove(tmpDir, { recursive: true, force: true });
+              yield* fs.makeDirectory(tmpDir, { recursive: true });
+              const cloned = yield* run(spawner, "cp", ["-cR", built, tmpArtifact]).pipe(
+                Effect.map((out) => out.code === 0),
+                Effect.orElseSucceed(() => false),
+              );
+              if (!cloned) {
+                const copied = yield* run(spawner, "ditto", [built, tmpArtifact]).pipe(
+                  Effect.map((out) => out.code === 0),
+                  Effect.orElseSucceed(() => false),
+                );
+                if (!copied) {
+                  yield* fs.remove(tmpDir, { recursive: true, force: true });
+                  return;
+                }
+              }
+              yield* fs.writeFileString(path.join(tmpDir, "ready.json"), `{"tree":"${currentTree.value}"}\n`);
+              yield* fs.remove(entryDir, { recursive: true, force: true });
+              yield* fs.rename(tmpDir, entryDir);
+              // Keep the 3 most recent verified artifacts so cache size stays bounded.
+              const entries = yield* fs.readDirectory(verifiedCache).pipe(Effect.orElseSucceed(() => []));
+              const stamped: Array<{ readonly name: string; readonly mtime: number }> = [];
+              for (const name of entries) {
+                if (name.endsWith(".tmp")) continue;
+                const info = yield* fs.stat(path.join(verifiedCache, name)).pipe(Effect.option);
+                if (Option.isSome(info) && Option.isSome(info.value.mtime)) {
+                  stamped.push({ name, mtime: info.value.mtime.value.getTime() });
+                }
+              }
+              stamped.sort((a, b) => b.mtime - a.mtime);
+              for (const old of stamped.slice(3)) {
+                yield* fs.remove(path.join(verifiedCache, old.name), { recursive: true, force: true }).pipe(Effect.ignore);
+              }
+            }).pipe(Effect.ignore);
           }),
         };
       };
@@ -495,20 +753,38 @@ export const gitSource = (input: {
     }),
   );
 
-/**
- * The published patches in `clone`: a clone of the `origin` of the repository `source` (a patches folder) is in, at
- * the same place in it as `source`.
- */
+/** The folder a repository's clone gets under the root: readable, and distinct for each URL. */
+export const cloneName = (url: string): string => {
+  let hash = 2166136261;
+  for (let i = 0; i < url.length; i += 1) {
+    hash ^= url.charCodeAt(i);
+    hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  const stem = url
+    .replace(/\.git\/?$/i, "")
+    .replace(/^[a-z]+:\/\//i, "")
+    .replace(/^git@/, "")
+    .replace(/[^A-Za-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .toLowerCase()
+    .slice(-40)
+    .replace(/^-+/, "");
+  const hex = hash.toString(16).padStart(8, "0");
+  return stem === "" ? hex : `${stem}-${hex}`;
+};
+
+/** The published patches: each patch repository cloned to `<root>/<cloneName(url)>`, with its patches in `patches/`. */
 export const gitPublishedPatches = (input: {
-  readonly source: string;
-  readonly clone: string;
+  readonly root: string;
 }): Layer.Layer<PublishedPatches, never, ChildProcessSpawner | FileSystem.FileSystem | Path.Path> =>
   Layer.effect(PublishedPatches)(
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner;
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const attempt = (cwd: string, args: ReadonlyArray<string>) => run(spawner, "git", args, { cwd, env: ENV });
+      // Patch repositories are reached over these alone: never a remote helper a URL names.
+      const env = { ...ENV, GIT_ALLOW_PROTOCOL: "https:ssh:file" };
+      const attempt = (cwd: string, args: ReadonlyArray<string>) => run(spawner, "git", args, { cwd, env });
       const git = (cwd: string, args: ReadonlyArray<string>): Effect.Effect<string, StepFailed> =>
         attempt(cwd, args).pipe(
           Effect.flatMap((output) =>
@@ -521,39 +797,54 @@ export const gitPublishedPatches = (input: {
                 ),
           ),
         );
-      const folder = git(input.source, ["rev-parse", "--show-prefix"]).pipe(
-        Effect.map((prefix) => path.join(input.clone, prefix)),
-        Effect.mapError(() => stepFailed(`${input.source} isn't in a git repository: updates come from its origin`)),
-      );
+      const cloneOf = (url: string) => path.join(input.root, cloneName(url));
+      // Fetch the branch, and make sure what came is that branch: git can resolve refs/heads/<name> to a tag called
+      // "refs/heads/<name>" when there's no such branch, so the fetched commit must be the remote's exact branch ref.
+      const fetchBranch = Effect.fn("fetchBranch")(function* (clone: string, branch: string) {
+        const ref = `refs/heads/${branch}`;
+        yield* git(clone, ["fetch", "--quiet", "origin", ref]);
+        const fetched = yield* git(clone, ["rev-parse", "FETCH_HEAD"]);
+        const listed = (yield* git(clone, ["ls-remote", "origin", ref]))
+          .split("\n")
+          .map((line) => line.split("\t"))
+          .find(([, name]) => name === ref);
+        if (listed?.[0] !== fetched) return yield* stepFailed(`the repository has no branch ${branch}`);
+      });
       return {
-        folder,
-        sync: Effect.fn("PublishedPatches.sync")(function* (branch: string) {
-          const origin = yield* attempt(input.source, ["remote", "get-url", "origin"]);
-          if (origin.code !== 0) {
-            return yield* stepFailed(`the patches repository at ${input.source} has no origin: updates come from its origin's ${branch}`);
-          }
-          const url = origin.stdout.trim();
-          const cloned = yield* fs.exists(path.join(input.clone, ".git")).pipe(Effect.mapError(couldnt(`read ${input.clone}`)));
+        folder: (repo) => path.join(cloneOf(repo.url), "patches"),
+        sync: Effect.fn("PublishedPatches.sync")(function* (repo) {
+          const { url, branch } = repo;
+          if (!isBranchName(branch)) return yield* stepFailed(`not a branch name: ${branch}`);
+          if (url.startsWith("-")) return yield* stepFailed(`not a repository URL: ${url}`);
+          const clone = cloneOf(url);
+          const cloned = yield* fs.exists(path.join(clone, ".git")).pipe(Effect.mapError(couldnt(`read ${clone}`)));
           if (!cloned) {
-            yield* fs.remove(input.clone, { recursive: true, force: true }).pipe(Effect.mapError(couldnt(`remove ${input.clone}`)));
-            yield* fs.makeDirectory(path.dirname(input.clone), { recursive: true }).pipe(Effect.mapError(couldnt(`make ${input.clone}`)));
-            yield* git(path.dirname(input.clone), ["clone", "--quiet", "--branch", branch, url, input.clone]);
-            return { url, from: null, to: yield* git(input.clone, ["rev-parse", "HEAD"]), reset: false };
+            // A new clone takes exactly the branch (refs/heads/<branch>), as every later fetch does: never a tag.
+            yield* fs.remove(clone, { recursive: true, force: true }).pipe(Effect.mapError(couldnt(`remove ${clone}`)));
+            yield* fs.makeDirectory(clone, { recursive: true }).pipe(Effect.mapError(couldnt(`make ${clone}`)));
+            const made = yield* Effect.gen(function* () {
+              yield* git(clone, ["init", "--quiet"]);
+              yield* git(clone, ["remote", "add", "origin", url]);
+              yield* fetchBranch(clone, branch);
+              yield* git(clone, ["checkout", "--quiet", "-B", "published", "FETCH_HEAD"]);
+              return yield* git(clone, ["rev-parse", "HEAD"]);
+            }).pipe(Effect.tapError(() => fs.remove(clone, { recursive: true, force: true }).pipe(Effect.ignore)));
+            return { url, from: null, to: made, reset: false };
           }
-          yield* git(input.clone, ["remote", "set-url", "origin", url]);
-          yield* git(input.clone, ["fetch", "--quiet", "origin", branch]);
-          const from = (yield* attempt(input.clone, ["rev-parse", "--verify", "--quiet", "HEAD"])).stdout.trim();
-          const forward = yield* attempt(input.clone, ["merge", "--ff-only", "--quiet", "FETCH_HEAD"]);
+          yield* git(clone, ["remote", "set-url", "origin", url]);
+          yield* fetchBranch(clone, branch);
+          const from = (yield* attempt(clone, ["rev-parse", "--verify", "--quiet", "HEAD"])).stdout.trim();
+          const forward = yield* attempt(clone, ["merge", "--ff-only", "--quiet", "FETCH_HEAD"]);
           // It's a cache: when it can't fast-forward, is ahead of the published branch (a fast-forward "succeeds"
           // then), or has changes, it becomes the published branch again.
-          const dirty = (yield* git(input.clone, ["status", "--porcelain"])) !== "";
-          const ahead = (yield* git(input.clone, ["rev-parse", "HEAD"])) !== (yield* git(input.clone, ["rev-parse", "FETCH_HEAD"]));
+          const dirty = (yield* git(clone, ["status", "--porcelain"])) !== "";
+          const ahead = (yield* git(clone, ["rev-parse", "HEAD"])) !== (yield* git(clone, ["rev-parse", "FETCH_HEAD"]));
           const reset = forward.code !== 0 || dirty || ahead;
           if (reset) {
-            yield* git(input.clone, ["reset", "--quiet", "--hard", "FETCH_HEAD"]);
-            yield* git(input.clone, ["clean", "-ffdxq"]);
+            yield* git(clone, ["reset", "--quiet", "--hard", "FETCH_HEAD"]);
+            yield* git(clone, ["clean", "-ffdxq"]);
           }
-          return { url, from: from === "" ? null : from, to: yield* git(input.clone, ["rev-parse", "HEAD"]), reset };
+          return { url, from: from === "" ? null : from, to: yield* git(clone, ["rev-parse", "HEAD"]), reset };
         }),
       };
     }),

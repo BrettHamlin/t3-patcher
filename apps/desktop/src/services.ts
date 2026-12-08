@@ -16,7 +16,7 @@ import {
   type Source,
 } from "@app/apply";
 import {
-  FEED_BRANCH,
+  DEFAULT_REPO_URL,
   PatchManifest,
   StepFailed,
   type BuildPlatform,
@@ -35,9 +35,12 @@ import {
   loadInstalled,
   loadReport,
   loadSettings,
+  loadFeeds,
+  saveFeeds,
   saveInstalled,
   saveReport,
 } from "@app/files";
+import { checkedRepos, enabledRepos, mergePatches, recordedFeeds, repoName, sameSource } from "@app/repos";
 import {
   appended,
   arranged,
@@ -49,7 +52,7 @@ import {
   selected,
   StackStore,
 } from "@app/stack";
-import { commandResolver, commandShell, gitPublishedPatches, gitSource, macInstallation } from "@app/system";
+import { cloneName, commandResolver, commandShell, gitPublishedPatches, gitSource, macInstallation } from "@app/system";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Config from "effect/Config";
 import * as DateTime from "effect/DateTime";
@@ -162,9 +165,28 @@ export const settingsIn = Effect.fn("settingsIn")(function* (userdata: string) {
   return yield* loadSettings(userdata);
 });
 
-/** The patches and the stack: all that listing and reordering patches needs. */
+const libraryIn = (folder: string) => fileLibrary(folder).pipe(Layer.provide(NodeServices.layer));
+
+/** The patches of `folders` as one library: where two have a patch of the same name, the first's is kept. */
+const mergedLibrary = (folders: ReadonlyArray<string>): Layer.Layer<Library> =>
+  Layer.succeed(Library)({
+    patches: Effect.forEach(folders, (folder) =>
+      Library.use((found) => found.patches).pipe(Effect.provide(libraryIn(folder))),
+    ).pipe(Effect.map(mergePatches)),
+  });
+
+/**
+ * The patches and the stack: all that listing and reordering patches needs. The patches are the patches folder's,
+ * then those last pulled from each repository that's on, so patches an update installed can be listed and turned off.
+ */
 export const stackServices = (userdata: string, settings: Settings): Layer.Layer<Library | StackStore> =>
-  Layer.merge(fileLibrary(settings.patches), fileStackStore(userdata)).pipe(Layer.provide(NodeServices.layer));
+  Layer.merge(
+    mergedLibrary([
+      settings.patches,
+      ...enabledRepos(settings.repos).map((repo) => `${settings.work}/repos/${cloneName(repo.url)}/patches`),
+    ]),
+    fileStackStore(userdata).pipe(Layer.provide(NodeServices.layer)),
+  );
 
 export type Services = Library | StackStore | PatchWriter | Source | Shell | Resolver | Installation | PublishedPatches;
 
@@ -221,9 +243,9 @@ export const servicesFor = (userdata: string, settings: Settings): Layer.Layer<S
         filePatchWriter(settings.patches),
         gitSource({ work: settings.work, repository: settings.target.repository }),
         commandShell(logs, shellDefaults),
-        commandResolver({ command: settings.resolver, logs }),
+        commandResolver({ command: settings.resolver, logs, defaults: { ...shellDefaults, ...settings.target.env } }),
         macInstallation({ installed: settings.target.installed, backups: path.join(settings.work, "backups") }),
-        gitPublishedPatches({ source: settings.patches, clone: path.join(settings.work, "published") }),
+        gitPublishedPatches({ root: path.join(settings.work, "repos") }),
       );
     }),
   ).pipe(Layer.provide(NodeServices.layer), Layer.merge(stackServices(userdata, settings)));
@@ -249,7 +271,7 @@ export const changeStack = Effect.fn("changeStack")(function* (work: string, sta
  * the patcher wasn't run from a checkout with scripts/patcher.py).
  */
 export interface RecordSource {
-  readonly feed: string;
+  readonly feeds: ReadonlyArray<string>;
   readonly update: InstalledRecord["update"];
 }
 
@@ -259,7 +281,13 @@ const recorder =
   (version: string, patches: ReadonlyArray<Patch>): Effect.Effect<void, StepFailed> =>
     Effect.gen(function* () {
       const now = DateTime.formatIso(yield* DateTime.now);
-      yield* saveInstalled(userdata, installedRecord(version, patches, now, source.feed, source.update));
+      yield* saveInstalled(userdata, installedRecord(version, patches, now, source.feeds, source.update));
+      // feeds.json is the window's to keep as the repositories change; an install only makes it when there's none (the
+      // first install), so it never writes back feeds the window has since changed.
+      if (Option.isNone(yield* loadFeeds(userdata).pipe(Effect.orElseSucceed(() => Option.none())))) {
+        const current = yield* settingsIn(userdata).pipe(Effect.option);
+        if (Option.isSome(current)) yield* saveFeeds(userdata, { feeds: recordedFeeds(current.value.repos) });
+      }
     }).pipe(
       Effect.provide(NodeServices.layer),
       Effect.mapError((failure) => new StepFailed({ reason: failure.message })),
@@ -294,23 +322,71 @@ export const applyStack = Effect.fn("applyStack")(function* (
   );
 });
 
-export const PrePulled = Schema.Struct({
-  folder: Schema.String,
+const SyncedRepo = Schema.Struct({
+  url: Schema.String,
+  from: Schema.NullOr(Schema.String),
+  to: Schema.String,
+  reset: Schema.Boolean,
+});
+
+/** What the pull did, handed to the published patcher: each repository's patches folder and sync, in order. */
+const PrePulled = Schema.Struct({
+  folders: Schema.Array(Schema.String),
   before: Schema.Array(PatchManifest),
-  synced: Schema.Struct({
-    url: Schema.String,
-    from: Schema.NullOr(Schema.String),
-    to: Schema.String,
-    reset: Schema.Boolean,
-  }),
+  synced: Schema.Array(SyncedRepo),
   lockPid: Schema.optionalKey(Schema.Int),
 });
 export type PrePulled = typeof PrePulled.Type;
 
+/**
+ * What a parent patcher hands its own repository's patcher, in `T3_PATCHER_PREPULLED`. `folder` and `synced` are that
+ * repository's clone, which is all a patcher from before patch repositories were configurable reads (it ignores the
+ * rest, and applies that clone alone); `folders` and `syncedRepos` are every repository's, in order.
+ */
+const HandoffPayload = Schema.Struct({
+  folder: Schema.String,
+  before: Schema.Array(PatchManifest),
+  synced: SyncedRepo,
+  lockPid: Schema.optionalKey(Schema.Int),
+  folders: Schema.optionalKey(Schema.Array(Schema.String)),
+  syncedRepos: Schema.optionalKey(Schema.Array(SyncedRepo)),
+});
+const handoffJson = Schema.fromJsonString(HandoffPayload);
+
 export const PREPULLED_ENV = "T3_PATCHER_PREPULLED";
-const prepulledJson = Schema.fromJsonString(PrePulled);
-export const decodePrePulled = Schema.decodeUnknownEffect(prepulledJson);
-const encodePrePulled = Schema.encodeEffect(prepulledJson);
+
+/**
+ * What a parent patcher handed over: what it pulled, or, from a patcher that pulled only its one clone, just the lock
+ * it holds, so this process pulls the repositories that are on itself.
+ */
+export type Handoff = { readonly prePulled: PrePulled } | { readonly inheritedLock: number | undefined };
+
+export const decodeHandoff = (raw: string) =>
+  Schema.decodeEffect(handoffJson)(raw).pipe(
+    Effect.map((payload): Handoff =>
+      payload.folders !== undefined && payload.syncedRepos !== undefined
+        ? {
+            prePulled: {
+              folders: payload.folders,
+              synced: payload.syncedRepos,
+              before: payload.before,
+              ...(payload.lockPid === undefined ? {} : { lockPid: payload.lockPid }),
+            },
+          }
+        : { inheritedLock: payload.lockPid },
+    ),
+  );
+
+/** The payload for a handoff to the repository at `own` in `pulled`. */
+const encodeHandoff = (pulled: PrePulled, own: number, lockPid: number) =>
+  Schema.encodeEffect(handoffJson)({
+    folder: pulled.folders[own] ?? "",
+    before: pulled.before,
+    synced: pulled.synced[own] ?? { url: "", from: null, to: "", reset: false },
+    lockPid,
+    folders: pulled.folders,
+    syncedRepos: pulled.synced,
+  });
 
 /** Reads and removes `T3_PATCHER_PREPULLED` from `process.env` so no child process inherits stale handoff data. */
 export const consumePrePulledEnv = (): string | undefined => {
@@ -324,11 +400,13 @@ export interface UpdateRequest {
   readonly t3?: string;
   readonly relaunch?: number;
   readonly prePulled?: PrePulled;
+  /** The pid of a parent patcher holding the lock for this run, which pulls for itself. */
+  readonly inheritedLock?: number;
 }
 
 const short = (commit: string): string => commit.slice(0, 7);
 
-const pull = (status: Step["status"], note: string): Step => ({ kind: "pull", name: "patches", status, note });
+const pull = (name: string, status: Step["status"], note: string): Step => ({ kind: "pull", name, status, note });
 
 /** The pull step's note: what the sync of the published clone did. */
 export const syncedNote = (synced: Synced): string => {
@@ -337,7 +415,9 @@ export const syncedNote = (synced: Synced): string => {
   return `${short(synced.from)} → ${short(synced.to)}${synced.reset ? " (reset to the published branch)" : ""}`;
 };
 
-const libraryIn = (folder: string) => fileLibrary(folder).pipe(Layer.provide(NodeServices.layer));
+const NO_REPOS = "no patch repository is on: add one, or turn one on, under Repositories in T3 Patcher";
+
+const pullReport = (steps: ReadonlyArray<Step>): RunReport => ({ version: "", install: true, steps });
 
 /** The git checkout holding `patchesFolder`, when it has `scripts/patcher.py`. */
 const patcherCheckout = Effect.fn("patcherCheckout")(function* (patchesFolder: string) {
@@ -352,18 +432,6 @@ const patcherCheckout = Effect.fn("patcherCheckout")(function* (patchesFolder: s
   return (yield* exists(script)) ? { checkout: folder, script } : undefined;
 });
 
-const pullPublished = Effect.fn("pullPublished")(function* (settings: Settings) {
-  const fs = yield* FileSystem.FileSystem;
-  const published = yield* PublishedPatches;
-  const folder = yield* published.folder;
-  // Before the sync: the published patches last used, or, the first time, the patches folder.
-  const last = (yield* fs.exists(folder).pipe(Effect.orElseSucceed(() => false))) ? folder : settings.patches;
-  const was = yield* library.pipe(Effect.provide(libraryIn(last)));
-  const synced = yield* published.sync(FEED_BRANCH);
-  const pulled: PrePulled = { folder, before: [...was.patches], synced };
-  return pulled;
-});
-
 const applyPulled = Effect.fn("applyPulled")(function* (
   userdata: string,
   settings: Settings,
@@ -373,8 +441,8 @@ const applyPulled = Effect.fn("applyPulled")(function* (
   tell: (report: RunReport) => Effect.Effect<void>,
 ) {
   const evidence = (yield* Path.Path).join(settings.work, "evidence");
-  const pulledStep = pull("passed", syncedNote(pulled.synced));
-  const publishedLibrary = libraryIn(pulled.folder);
+  const pulledSteps = pulled.synced.map((synced) => pull(repoName(synced.url), "passed", syncedNote(synced)));
+  const publishedLibrary = mergedLibrary(pulled.folders);
   const storeLayer = fileStackStore(userdata).pipe(Layer.provide(NodeServices.layer));
   const patches = yield* Library.use((found) => found.patches).pipe(Effect.provide(publishedLibrary));
   const saved = yield* StackStore.use((store) => store.load).pipe(Effect.provide(storeLayer));
@@ -388,7 +456,7 @@ const applyPulled = Effect.fn("applyPulled")(function* (
     before: pulled.before,
     patches: chosen,
   });
-  const withPull = (report: RunReport): RunReport => ({ ...report, steps: [pulledStep, ...report.steps] });
+  const withPull = (report: RunReport): RunReport => ({ ...report, steps: [...pulledSteps, ...report.steps] });
   const prefixed = Layer.succeed(Progress)({ report: Effect.fn("Progress.report")((report) => tell(withPull(report))) });
   const options: RunOptions = {
     updating,
@@ -416,27 +484,68 @@ const reporter = Effect.fn("reporter")(function* (userdata: string) {
   });
 });
 
+/**
+ * Sync each patch repository that's on, in order, telling each step as it goes; the first that fails stops the pull,
+ * and the rest are skipped. Returns what was pulled, or the failed report.
+ */
 const pullAndReport = Effect.fn("pullAndReport")(function* (
   settings: Settings,
   tell: (report: RunReport) => Effect.Effect<void>,
 ) {
-  yield* tell({ version: "", install: true, steps: [pull("running", "")] });
-  const pulled = yield* pullPublished(settings).pipe(Effect.result);
-  if (Result.isFailure(pulled)) {
-    const reason = pulled.failure._tag === "StepFailed" ? pulled.failure.reason : pulled.failure.message;
-    const failed: RunReport = { version: "", install: true, steps: [pull("failed", reason)] };
+  const checked = yield* checkedRepos(enabledRepos(settings.repos)).pipe(Effect.result);
+  if (Result.isFailure(checked)) {
+    const failed = pullReport([pull("patches", "failed", `the repositories in settings: ${checked.failure.message}`)]);
     yield* tell(failed);
     return Result.fail(failed);
   }
-  return Result.succeed(pulled.success);
+  const repos = checked.success;
+  if (repos.length === 0) {
+    const failed = pullReport([pull("patches", "failed", NO_REPOS)]);
+    yield* tell(failed);
+    return Result.fail(failed);
+  }
+  const names = repos.map((repo) => repoName(repo.url));
+  const shown = (done: ReadonlyArray<Step>, current: Step, rest: Step["status"]) =>
+    pullReport([...done, current, ...names.slice(done.length + 1).map((name) => pull(name, rest, ""))]);
+  yield* tell(shown([], pull(names[0] ?? "patches", "running", ""), "pending"));
+  const fs = yield* FileSystem.FileSystem;
+  const published = yield* PublishedPatches;
+  const folders = repos.map((repo) => published.folder(repo));
+  // Before the sync: the published patches last pulled, or, the first time, the patches folder.
+  const pulledBefore: Array<string> = [];
+  for (const folder of folders) {
+    if (yield* fs.exists(folder).pipe(Effect.orElseSucceed(() => false))) pulledBefore.push(folder);
+  }
+  // Only for saying what's updated: a cached clone it can't read (one the sync will fix) never stops the pull.
+  const was = yield* library.pipe(
+    Effect.provide(pulledBefore.length === 0 ? libraryIn(settings.patches) : mergedLibrary(pulledBefore)),
+    Effect.map((found) => found.patches),
+    Effect.orElseSucceed((): ReadonlyArray<PatchManifest> => []),
+  );
+  const done: Array<Step> = [];
+  const synced: Array<Synced> = [];
+  for (const [index, repo] of repos.entries()) {
+    const name = names[index] ?? repo.url;
+    if (index > 0) yield* tell(shown(done, pull(name, "running", ""), "pending"));
+    const result = yield* published.sync(repo).pipe(Effect.result);
+    if (Result.isFailure(result)) {
+      const failed = shown(done, pull(name, "failed", result.failure.reason), "skipped");
+      yield* tell(failed);
+      return Result.fail(failed);
+    }
+    synced.push(result.success);
+    done.push(pull(name, "passed", syncedNote(result.success)));
+  }
+  const pulled: PrePulled = { folders, before: [...was], synced };
+  return Result.succeed(pulled);
 });
 
 /**
- * Update: sync the published patches (a clone of the patches repository's origin, under the work folder, which
- * nothing else edits) to their published branch; patches that are new there join the stack on. Then apply the
- * stack, with the published patches, and install it, building `request.t3` if given, else the installed version.
+ * Update: sync the published patches (a clone of each patch repository that's on, under the work folder, which
+ * nothing else edits) to each repository's branch; patches that are new there join the stack on. Then apply the
+ * stack, with the published patches of every repository that's on, and install it, building `request.t3` if given, else the installed version.
  * Patches rebased onto that version aren't saved: the clone stays as published. Each report is saved as the last run
- * as it changes, so the app can follow it; the first step is the pull. Nothing is installed unless every step
+ * as it changes, so the app can follow it; the first steps are the pulls. Nothing is installed unless every step
  * passes; the install saves the installed record right after replacing the app. Holds the lock throughout.
  */
 export const updateStack = Effect.fn("updateStack")(function* (
@@ -457,7 +566,7 @@ export const updateStack = Effect.fn("updateStack")(function* (
         ? pulled.failure
         : yield* applyPulled(userdata, settings, request, source, pulled.success, tell);
     }),
-    request.prePulled?.lockPid,
+    request.prePulled?.lockPid ?? request.inheritedLock,
   );
 });
 
@@ -481,15 +590,50 @@ export type PublishedUpdateOutcome =
   | { readonly kind: "failed-before-cli"; readonly report: RunReport; readonly code: number };
 
 /**
- * Syncs `<work>/published` to the published branch first while holding `<work>/patcher.lock`; when that clone holds its
- * own `scripts/patcher.py` (and this process wasn't already handed `prePulled`), invalidates any stale CLI bundle if
- * the commit changed and runs `scripts/patcher.py` from `<work>/published` under the same lock so changes to
- * `t3-patcher` itself always build and run automatically.
+ * Syncs each patch repository that's on to its branch first while holding `<work>/patcher.lock`; when the patcher's
+ * own repository (the origin of the checkout it runs from) is among them and its clone holds `scripts/patcher.py`
+ * (and this process wasn't handed a pull), invalidates any stale CLI bundle if the commit changed and runs that
+ * `scripts/patcher.py` under the same lock, so changes to `t3-patcher` itself always build and run automatically.
  */
+/** The URL of the git origin of the checkout holding `folder`; undefined when there's none. */
+const originOf = Effect.fn("originOf")(function* (folder: string) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const url = yield* Effect.scoped(
+    Effect.gen(function* () {
+      const handle = yield* spawner.spawn(
+        ChildProcess.make("git", ["-C", folder, "remote", "get-url", "origin"], { stdin: "ignore" }),
+      );
+      const [out, code] = yield* Effect.all([Stream.mkString(Stream.decodeText(handle.stdout)), handle.exitCode], {
+        concurrency: "unbounded",
+      });
+      return code === 0 ? out.trim() : "";
+    }),
+  ).pipe(Effect.orElseSucceed(() => ""));
+  return url === "" ? undefined : url;
+});
+
+/**
+ * How the app runs `update` from the clone of the patcher's own repository (the origin of `runningRepository`, else
+ * the default) under the work folder, when that repository is on: updates keep that clone current, so the command
+ * always runs a patcher that knows the repositories in settings. Undefined when that repository is off.
+ */
+export const ownCloneUpdate = Effect.fn("ownCloneUpdate")(function* (
+  settings: Settings,
+  userdata: string,
+  searchPath: string,
+  runningRepository: string,
+) {
+  const ownUrl = (yield* originOf(runningRepository)) ?? DEFAULT_REPO_URL;
+  const own = enabledRepos(settings.repos).find((repo) => sameSource(repo.url, ownUrl));
+  if (own === undefined) return undefined;
+  const clone = (yield* Path.Path).join(settings.work, "repos", cloneName(own.url));
+  return yield* updateCommand(clone, userdata, searchPath);
+});
+
 export const runPublishedUpdate = Effect.fn("runPublishedUpdate")(function* (input: PublishedUpdateInput) {
   const path = yield* Path.Path;
   const resolvedUserdata = path.resolve(input.userdata);
-  if (input.request.prePulled !== undefined) {
+  if (input.request.prePulled !== undefined || input.request.inheritedLock !== undefined) {
     const report = yield* updateStack(resolvedUserdata, input.settings, input.request, input.source);
     const inProcess: PublishedUpdateOutcome = { kind: "in-process", report };
     return inProcess;
@@ -504,7 +648,25 @@ export const runPublishedUpdate = Effect.fn("runPublishedUpdate")(function* (inp
         const done: PublishedUpdateOutcome = { kind: "in-process", report: pulled.failure };
         return done;
       }
-      const targetPatcher = yield* patcherCheckout(pulled.success.folder);
+      // The patcher itself updates only from its own repository (the one it runs from, else the default), when that's
+      // on: never from another patch repository.
+      const ownUrl = (yield* originOf(input.runningRepository)) ?? DEFAULT_REPO_URL;
+      const own = pulled.success.synced.findIndex((synced) => sameSource(synced.url, ownUrl));
+      const ownSynced = pulled.success.synced[own];
+      const ownFolder = pulled.success.folders[own];
+      const found = ownFolder === undefined ? undefined : yield* patcherCheckout(ownFolder);
+      // A patcher from before patch repositories were configurable would apply its own clone alone: with others
+      // pulled too, it isn't handed the run, which goes on here with every repository's patches.
+      const multiRepo =
+        found === undefined
+          ? false
+          : yield* fs
+              .readFileString(path.join(found.checkout, "apps", "desktop", "src", "services.ts"))
+              .pipe(
+                Effect.map((text) => text.includes("syncedRepos")),
+                Effect.orElseSucceed(() => false),
+              );
+      const targetPatcher = multiRepo || pulled.success.synced.length === 1 ? found : undefined;
       if (targetPatcher === undefined) {
         const report = yield* applyPulled(
           resolvedUserdata,
@@ -517,7 +679,7 @@ export const runPublishedUpdate = Effect.fn("runPublishedUpdate")(function* (inp
         const done: PublishedUpdateOutcome = { kind: "in-process", report };
         return done;
       }
-      if (pulled.success.synced.from !== pulled.success.synced.to) {
+      if (ownSynced !== undefined && ownSynced.from !== ownSynced.to) {
         yield* fs
           .remove(path.join(targetPatcher.checkout, "apps", "desktop", "dist", "cli.cjs"), { force: true })
           .pipe(Effect.ignore);
@@ -528,7 +690,7 @@ export const runPublishedUpdate = Effect.fn("runPublishedUpdate")(function* (inp
         .filter((entry) => entry !== runningBin)
         .join(":");
       const python = input.pythonCommand ?? (yield* onPath("python3", cleanedPath)) ?? "/usr/bin/python3";
-      const encodedPrePulled = yield* encodePrePulled({ ...pulled.success, lockPid: process.pid });
+      const encodedPrePulled = yield* encodeHandoff(pulled.success, own, process.pid);
       const childArgs = [
         targetPatcher.script,
         "update",
@@ -576,7 +738,8 @@ export const runPublishedUpdate = Effect.fn("runPublishedUpdate")(function* (inp
         if (Option.isNone(saved) || !saved.value.steps.some((step) => step.status === "failed")) {
           const lines = outcome.output.trimEnd().split("\n").slice(-20).join("\n");
           const reason = lines === "" ? `published patcher exited with code ${outcome.code}` : lines;
-          const failed: RunReport = { version: "", install: true, steps: [pull("failed", reason)] };
+          const name = ownSynced === undefined ? "patches" : repoName(ownSynced.url);
+          const failed: RunReport = { version: "", install: true, steps: [pull(name, "failed", reason)] };
           yield* tell(failed);
           const beforeCli: PublishedUpdateOutcome = { kind: "failed-before-cli", report: failed, code: outcome.code };
           return beforeCli;

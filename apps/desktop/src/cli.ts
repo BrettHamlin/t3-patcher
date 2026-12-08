@@ -3,7 +3,6 @@ import { Progress } from "@app/apply";
 import {
   BuildPlatform,
   CaptureRequest,
-  FEED_URL,
   type PatchId,
   type RunReport,
   type Settings,
@@ -11,7 +10,8 @@ import {
   type Step,
   type UpdateItem,
 } from "@app/contracts";
-import { defaultSettings, fileLibrary, loadReport, saveFeed, saveSettings } from "@app/files";
+import { defaultSettings, fileLibrary, loadReport, saveFeed, saveFeeds, saveSettings } from "@app/files";
+import { recordedFeeds } from "@app/repos";
 import { feedIndex, Library, library, moved, parsePatchId, toggled } from "@app/stack";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Config from "effect/Config";
@@ -29,10 +29,11 @@ import {
   capturePatch,
   changeStack,
   consumePrePulledEnv,
-  decodePrePulled,
+  decodeHandoff,
   defaultUserdata,
   installedVersion,
   linkElectronCache,
+  ownCloneUpdate,
   PREPULLED_ENV,
   resolvedVerifyWorkers,
   runPublishedUpdate,
@@ -40,8 +41,9 @@ import {
   settingsFile,
   settingsIn,
   stackServices,
+  updateCommand,
   updateSource,
-  type PrePulled,
+  type Handoff,
   type UpdateRequest,
   userdataFolder,
   workspaceFor,
@@ -138,7 +140,9 @@ const init = Effect.fn("init")(function* (userdata: string, home: string, line: 
   const given = line.options.get("work");
   const work = given === undefined ? yield* cacheWork(home) : path.resolve(given);
   const verifyWorkers = yield* configuredVerifyWorkers(home);
-  yield* saveSettings(userdata, defaultSettings({ patches, work }));
+  const settings = defaultSettings({ patches, work });
+  yield* saveSettings(userdata, settings);
+  yield* saveFeeds(userdata, { feeds: recordedFeeds(settings.repos) });
   yield* Console.log(`saved ${file}\npatches: ${patches}\nwork: ${work}`);
   const folder = path.join(work, "build-env");
   const env = path.join(folder, "env.sh");
@@ -180,17 +184,36 @@ const repository = Effect.gen(function* () {
   return (yield* Path.Path).resolve(import.meta.dirname, "../../..");
 });
 
-/** What an install records besides what it installed: the feed, and how the app runs `update` with `userdata`. */
-const recordSource = Effect.fn("recordSource")(function* (settings: Settings, userdata: string) {
+/**
+ * What an install records besides what it installed: the feeds, and how the app runs `update` with `userdata`. Run
+ * from a clone the patcher keeps under the work folder, it records that clone; handed a run by a patcher from before
+ * patch repositories were configurable, it records this patcher's own repository's clone (or, with that repository
+ * off, the clone it runs from); so later updates never go through that older patcher again. Otherwise, the checkout
+ * holding the patches folder.
+ */
+const recordSource = Effect.fn("recordSource")(function* (settings: Settings, userdata: string, fromOlder = false) {
   const repo = yield* repository;
-  const update = yield* updateSource(settings, userdata, yield* Config.String("PATH"));
-  if (update === undefined || update.cwd === repo) return { feed: FEED_URL, update };
+  const searchPath = yield* Config.String("PATH");
+  const path = yield* Path.Path;
+  // Run from a clone the patcher keeps under the work folder (where the app's command points once it has moved there),
+  // it stays there: its patcher knows the repositories in settings. Handed a run by an older patcher, it moves to the
+  // own repository's clone, or, with that repository off, stays in the clone it runs from: never back to the older one.
+  const inWork = repo.startsWith(`${path.resolve(settings.work)}${path.sep}`);
+  const ownClone =
+    inWork && !fromOlder
+      ? yield* updateCommand(repo, userdata, searchPath)
+      : fromOlder
+        ? ((yield* ownCloneUpdate(settings, userdata, searchPath, repo)) ?? (yield* updateCommand(repo, userdata, searchPath)))
+        : undefined;
+  const update = ownClone ?? (yield* updateSource(settings, userdata, searchPath));
+  const feeds = recordedFeeds(settings.repos);
+  if (update === undefined || update.cwd === repo) return { feeds, update };
   const localBin = `${repo}/node_modules/.bin`;
   const keptPath = update.path
     .split(":")
     .filter((entry) => entry !== localBin)
     .join(":");
-  return { feed: FEED_URL, update: { ...update, path: keptPath } };
+  return { feeds, update: { ...update, path: keptPath } };
 });
 
 /** Write patches/index.json (the feed) from the patches folder: this repository's, or --patches. */
@@ -203,7 +226,7 @@ const index = Effect.fn("index")(function* (line: Line) {
   yield* Console.log(`wrote ${file}: ${patches.map(({ manifest }) => `${manifest.id} ${manifest.version}`).join(", ") || "no patches"}`);
 });
 
-const updateRequest = (line: Line, prePulled?: PrePulled): Effect.Effect<UpdateRequest, Usage> => {
+const updateRequest = (line: Line, handoff?: Handoff): Effect.Effect<UpdateRequest, Usage> => {
   const t3 = line.options.get("t3");
   const relaunch = line.options.get("relaunch");
   if (t3 !== undefined && !/^\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?$/.test(t3)) {
@@ -216,7 +239,10 @@ const updateRequest = (line: Line, prePulled?: PrePulled): Effect.Effect<UpdateR
   return Effect.succeed({
     ...(t3 === undefined ? {} : { t3 }),
     ...(pid === undefined ? {} : { relaunch: pid }),
-    ...(prePulled === undefined ? {} : { prePulled }),
+    ...(handoff === undefined ? {} : "prePulled" in handoff ? { prePulled: handoff.prePulled } : {}),
+    ...(handoff !== undefined && "inheritedLock" in handoff && handoff.inheritedLock !== undefined
+      ? { inheritedLock: handoff.inheritedLock }
+      : {}),
   });
 };
 
@@ -294,18 +320,18 @@ const command = Effect.fn("command")(function* (argv: ReadonlyArray<string>) {
     }
     case "update": {
       const rawPrePulled = yield* Effect.sync(consumePrePulledEnv);
-      const prePulled =
+      const handoff =
         rawPrePulled !== undefined
-          ? yield* decodePrePulled(rawPrePulled).pipe(
+          ? yield* decodeHandoff(rawPrePulled).pipe(
               Effect.mapError(() => new Usage({ what: `invalid ${PREPULLED_ENV}` })),
             )
           : undefined;
-      const request = yield* updateRequest(line, prePulled);
+      const request = yield* updateRequest(line, handoff);
       const result = yield* runPublishedUpdate({
         userdata,
         settings,
         request,
-        source: yield* recordSource(settings, userdata),
+        source: yield* recordSource(settings, userdata, request.inheritedLock !== undefined),
         runningRepository: yield* repository,
         searchPath: yield* Config.String("PATH"),
       }).pipe(Effect.provide(Layer.merge(services, printer)));

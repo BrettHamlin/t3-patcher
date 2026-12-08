@@ -4,43 +4,49 @@
       "id": "environment-patches",
       "title": "Environment patches",
       "summary": "Settings → Environments shows every environment's version (even when matching the client) and its installed patches in both Map and List views. Map cards display '<version> · <N> patches', and each environment row adds a 'Patches' disclosure beside Routes and Permissions that lists every patch's title, version badge, slug, summary, and an expandable 'What’s included' feature breakdown, preserving open state across Map ↔ List switches. Servers publish their patches on ExecutionEnvironmentDescriptor (and t3_environment_read) from T3_PATCHER_PATCHES baked at build time or <stateDir>/patcher/installed.json.",
-      "version": 3
+      "version": 4
     },
     {
       "id": "journey-kit",
       "title": "Journey kit",
       "summary": "patcher/journeys/support.mjs launches the built app for patch journeys without Node inspector flags (which packaged Electron fuses disable): a throwaway HOME and T3CODE_HOME seeded with the release launch fixture, Chromium's mock keychain, --background hooks installed in boot.cjs before app ready so no Dock icon or window is ever shown or focused (verified over a fixed stdio IPC channel on close), Playwright connected over --remote-debugging-port=0, telemetry and auto-update off, logs and screenshots into $T3_PATCHER_EVIDENCE, tearing down Electron's process group under bounded deadlines. patcher/check.mjs deduplicates patch Vitest and parallelized i18n checks against check:changed receipts for the exact git tree digest, and T3's Vitest suites cap worker concurrency from BSTACK_VERIFY_WORKERS.",
-      "version": 6
+      "version": 7
     },
     {
       "id": "model-routing",
       "title": "Model routing",
       "summary": "Adds dynamic, eval-driven, quota-aware per-stage model routing and the full Settings -> Model Routing UI (/settings/model-routing) to T3 Code under <T3 home>/userdata/patches/model-routing/: canonical model catalog + catalog-additions.json, v1 harness profiles, git-backed cross-machine eval ledger with append-only runs/<evalSessionId>.json history and Skip-vs-Pass conflict rules, route inventory with opaque ECPA pools and fail-closed 3-checkbox proxy attestation, tri-state health with TTL-independent exhaustion holds and trip clearing, per-request requestEvidence turn verification gate, server-owned eval runner with target/grader tokens and server-computed evalDigest, 7-tier deterministic CSP solver with quota-only earliestResetAt, MCP tools (t3_resolve_models, t3_validate_assignment, t3_report_route_health), split route-vs-qualification admission, sidebar Model Evals pill/popover with Open Settings link and defensive Notification Center hook, and the 4-tab Settings -> Model Routing view (Rankings with SVG score trend + driver-scoped bans, Benchmarks with auto-version-bumping form, Evals with New Eval Run + Eval History, and Setup with unmapped catalog mapping, route/proxy trust, and git ledger sync).",
-      "version": 4
+      "version": 5
+    },
+    {
+      "id": "music-visualizer",
+      "title": "Music visualizer",
+      "summary": "Adds 4 multi-color live-animated music visualizer backgrounds (Prismatic Spectrum Bars, Silk Ribbon Waves, Aurora Beat Horizon, and bottom-up Chromatic LED Matrix) plus an Off state behind T3 Code's chat composer. Streams true real-time 32-band logarithmic FFT audio levels at 30 Hz via a native macOS CoreAudio Process Tap + Accelerate/vDSP Swift helper (t3-audio-tap) over GET /api/music-visualizer/fft-stream (SSE), with automatic fallback to GET /api/music-visualizer/now-playing (Spotify and Apple Music playback on macOS, or T3CODE_MUSIC_VISUALIZER_MOCK in tests). Includes a toolbar cycle button with persisted mode selection, interruptible 320ms cubic-eased crossfades, dynamic multi-line prompt text-safe masking, Light and Dark jewel palettes, prefers-reduced-motion static mode, and idle rAF sleep.",
+      "version": 1
     },
     {
       "id": "notification-center",
       "title": "Notification center",
       "summary": "Adds a persistent notification bell on desktop (top-right of the sidebar titlebar, moving beside the sidebar toggle when collapsed) and on mobile (Material Design 3 badged bell in the compact TopAppBar opening a Modal Bottom Sheet, and in the unfolded/tablet Navigation Rail footer opening a docked trailing M3 Side Sheet) with a live unread count badge, M3 filter chips (All, Unread, Needs action), Today/Earlier grouping, dismiss with Undo snackbar, and alerts for background thread completions, failures, input or approval requests, subagent/side-chat prompts, PR review guides, and Picks batches. Tapping any notification marks it read and deep-links to the exact target.",
-      "version": 3
+      "version": 4
     },
     {
       "id": "patch-updates",
       "title": "Patch updates",
-      "summary": "On a desktop build made by T3 Patcher (with <T3 home>/userdata/patcher/installed.json), the sidebar's update pill offers newer versions of installed patches, brand-new published patches (enabled by default unless turned off in stack.json), and new T3 Code versions; Update runs the patcher's update command (rebuild with every enabled patch, check, install, relaunch) instead of electron-updater, showing its steps live. On Android builds, checks the published android-release.json manifest on launch, on foreground resume, and from Settings → About, streams and SHA-256 verifies the APK natively via T3ApkUpdater, and launches Android's system package installer for in-place upgrades. T3CODE_PATCH_UPDATE_FEED overrides the desktop feed, T3CODE_UPDATE_STARTUP_DELAY_MS overrides the startup poll delay in tests and journeys, T3CODE_ANDROID_VERSION_CODE sets Android versionCode, and T3CODE_ANDROID_UPDATE_MANIFEST_URL overrides the Android release manifest URL.",
-      "version": 4
+      "summary": "On a desktop build made by T3 Patcher (with <T3 home>/userdata/patcher/installed.json), the sidebar's update pill reads the feed of every patch repository that's on (the patcher's feeds.json, else the record's feeds, else its feed), in order: the first's version wins a patch two list, and a feed it can't read (or a repository with none) leaves out the later ones too, failing the check when it is the first; with no feed to check, earlier offers are cleared and offers newer versions of installed patches, brand-new published patches (enabled by default unless turned off in stack.json), and new T3 Code versions; Update runs the patcher's update command (rebuild with every enabled patch, check, install, relaunch) instead of electron-updater, showing its steps live. On Android builds, checks the published android-release.json manifest on launch, on foreground resume, and from Settings → About, streams and SHA-256 verifies the APK natively via T3ApkUpdater, and launches Android's system package installer for in-place upgrades. T3CODE_PATCH_UPDATE_FEED replaces the desktop feeds with one, T3CODE_UPDATE_STARTUP_DELAY_MS overrides the startup poll delay in tests and journeys, T3CODE_ANDROID_VERSION_CODE sets Android versionCode, and T3CODE_ANDROID_UPDATE_MANIFEST_URL overrides the Android release manifest URL.",
+      "version": 6
     },
     {
       "id": "picks",
       "title": "Picks",
       "summary": "Agents ask the owner for blind RLHF, reference-selection, and pairwise/multi-way media or text judgments in T3 Code itself. A new MCP tool, request_picks, takes a batch of 1-200 questions, each with 2-4 image/video options (absolute paths) or 2-4 UTF-8 text options (inline text or .md/.txt/source paths up to 64 KB, rendered as GFM Markdown or monospace plain text via optional format, never mixing text and visual media in the same question) and an optional exact display box, plus an optional required flag for batches the agent can't go on without; it returns pending at once, while refusing delegated child threads so the parent thread asks instead. The server shuffles each question's options, deduplicates and stores files and text payloads under bounded per-file timeouts, and the Picks inbox (a sidebar item with the open count, and a /picks page across connected environments whose cards open a batch and show its first prompt, progress bar, CTA and Not sent once every answer is in) shows them by place only, one question at a time, with the thread sidebar hidden. Inside a calibrated #181b20 neutral darkroom viewport, options sit on unified #2a2e36 stages over #21252c plinths as pure radio choices: visual media shrink-wraps to natural size within stated caps (480, 320 or 240 px for 2, 3 or 4 options, never upscaled) or frames unclipped inside a stepped neutral mat at the agent's exact box, with a synchronized multi-candidate detail loupe (Z, 2.5x or 4x pixelated), while text options sit on fluid reading plates (2 side by side, 3-4 in a 2x2 grid, or single-plate blink when narrow) with per-option word/line counts, unbiased off-by-default word-level diff highlighting (D, pairwise LCS or multi-way shared tokens), rendered Markdown vs raw source toggle (M), proportional scroll locking across options (Sync scroll), and normal drag-to-copy text selection that never triggers an accidental pick. Videos have no controls, start together and are driven by a unified dark-surface studio transport bar and Space, S (half speed), R (replay) and comma or period (one frame). Each question offers radio choices for its options (1-4) plus Can't tell (0) when allowed, without auto-advancing or auto-submitting on selection, and a single Send picks submit button (Cmd/Ctrl+Enter) enabled once all questions are answered; B toggles side-by-side vs blink; F/Shift+F cycles blink options; N opens a rationale note on the question on screen; Shift+N opens the note of the last one answered; U jumps to the next blank; ? opens the keyboard shortcuts popover; arrows and a high-contrast progress strip move between questions. Each answer is saved as it is made; Send picks records the batch answered and wakes the asking thread with one message listing every answer unblinded, plus the same as JSON, and the thread's card lists what was sent. Each inbox row (desktop) and card (mobile) has a Delete action that, after a confirmation naming what the agent will do, closes the batch as deleted and wakes the asking thread with one message saying so, plus JSON: an optional batch tells the agent to continue without it, a required one tells it to ask the owner what to do next; the thread's card then reads You deleted the picks. Batches are a pick_request turn item on the asking thread, held open across automatic settlement and closed without a wake when the thread is explicitly stopped, settled, archived or deleted. Server entrypoints default UV_THREADPOOL_SIZE to 16 so slow or blocked external-volume reads cannot starve the libuv worker pool, and the open-batch partial index is created idempotently at startup rather than as a numbered migration.",
-      "version": 10
+      "version": 11
     },
     {
       "id": "thread-move",
       "title": "Move thread to project",
       "summary": "Adds the t3_thread_move MCP tool and thread.project.move orchestration command so agents and MCP clients can move an existing thread into another project. Moving preserves the thread's id, title, and message history, remembers the worktree and branch the thread leaves behind in each project and restores them when it moves back while that folder is still a git worktree of the project's repository, otherwise points its workspace at the destination project's root, detaches idle provider sessions immediately while allowing active-turn self-moves to finish and detach once the turn and any background agents or commands it left running end (a follow-up turn never reuses a session still draining in the previous workspace), moves bound scheduled tasks in the same commit as the move while rejecting stale clientRequestId replays, keeps local workflow waits following an agent that moves its own thread, allows moves only when every run is terminal or running with an open provider session (rejecting preparing, starting, queued, waiting, or other non-terminal runs) and keeps a preparation that finishes after a move from binding the previous project's worktree, treats moving to the current project as an idempotent no-op, and rejects unknown threads or projects without modifying state.",
-      "version": 4
+      "version": 5
     },
     {
       "id": "thread-visibility",
@@ -52,7 +58,7 @@
       "id": "work-timestamps",
       "title": "Work timestamps",
       "summary": "Each finished turn's fold row in the thread timeline names when the work ended, next to how long it took: \"Worked for 3m 30s · 9:42 PM EST\", \"You stopped after 12s · 9:42 PM EST\", and \"Continued for …\" on the rows below a steer. The time is the instant the duration is measured to, in the system's locale (12- or 24-hour) and time zone, without seconds, with the month and day added when the turn ended before today; the label gains its date at local midnight. Rows still working, and rows without a duration, show no time. The label strings take the time as a placeholder, translated in every web catalog.",
-      "version": 3
+      "version": 4
     }
   ]
 }

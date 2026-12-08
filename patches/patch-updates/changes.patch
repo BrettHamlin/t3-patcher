@@ -1,8 +1,8 @@
 diff --git a/apps/desktop/src/app/DesktopApp.test.ts b/apps/desktop/src/app/DesktopApp.test.ts
-index 360ed62ce306b42d7736f1f7e16b0a05ef8bcad1..3fe4d8436513658915f252d566b94a9a35ff2769 100644
+index a045ffa6e8018f0a05741d39f255a230d3a398db..44f2d5f0b9a7f47abe4ef7d32daec7b4d19989c2 100644
 --- a/apps/desktop/src/app/DesktopApp.test.ts
 +++ b/apps/desktop/src/app/DesktopApp.test.ts
-@@ -47,6 +47,7 @@ import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
+@@ -50,6 +50,7 @@ import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
  import * as DesktopShellEnvironment from "../shell/DesktopShellEnvironment.ts";
  import * as DesktopSnapShot from "../snapShot/DesktopSnapShot.ts";
  import * as DesktopRendererHistory from "../telemetry/DesktopRendererHistory.ts";
@@ -10,7 +10,7 @@ index 360ed62ce306b42d7736f1f7e16b0a05ef8bcad1..3fe4d8436513658915f252d566b94a9a
  import * as DesktopUpdates from "../updates/DesktopUpdates.ts";
  import * as DesktopApplicationMenu from "../window/DesktopApplicationMenu.ts";
  import * as DesktopWindow from "../window/DesktopWindow.ts";
-@@ -152,6 +153,9 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
+@@ -156,6 +157,9 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
          Effect.provideService(DesktopUpdates.DesktopUpdates, {
            configure: Effect.void,
          } as unknown as DesktopUpdates.DesktopUpdates["Service"]),
@@ -39,10 +39,10 @@ index ef2909045bb4f68019e1572d38f78ffc6e7de8e5..2b3d9554ec2ca7dab4fbd9638f48334e
      Config.withDefault(3000),
    ),
 diff --git a/apps/desktop/src/ipc/DesktopIpcHandlers.ts b/apps/desktop/src/ipc/DesktopIpcHandlers.ts
-index 9ffc466d5a825183191b2371022b02f97f301e00..d817c92fea2f8e2a9a65f3f8d420fb02985beba3 100644
+index 5f663aa8ccbfc7930b1280c1d82b3a2955179840..f46f68c34451e1e9d1de6b64a62b97b32078ebbd 100644
 --- a/apps/desktop/src/ipc/DesktopIpcHandlers.ts
 +++ b/apps/desktop/src/ipc/DesktopIpcHandlers.ts
-@@ -39,6 +39,7 @@ import {
+@@ -40,6 +40,7 @@ import {
    installUpdate,
    setUpdateChannel,
  } from "./methods/updates.ts";
@@ -50,7 +50,7 @@ index 9ffc466d5a825183191b2371022b02f97f301e00..d817c92fea2f8e2a9a65f3f8d420fb02
  import {
    getAppBranding,
    getDatabaseMigrationProgress,
-@@ -180,6 +181,8 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
+@@ -184,6 +185,8 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
    yield* ipc.handle(downloadUpdate);
    yield* ipc.handle(installUpdate);
    yield* ipc.handle(checkForUpdate);
@@ -60,10 +60,10 @@ index 9ffc466d5a825183191b2371022b02f97f301e00..d817c92fea2f8e2a9a65f3f8d420fb02
    yield* ipc.handle(installCliCommand);
    yield* ipc.handle(uninstallCliCommand);
 diff --git a/apps/desktop/src/ipc/channels.ts b/apps/desktop/src/ipc/channels.ts
-index d590591f595f515bd2f0a655afd4f4342d8f813c..65e1471f789e7b9a474718502baed0668fd3ed85 100644
+index 2b72d1a80fe0987fe3bd259eb98eb3aa83c68543..b730f42714023bd2c38a184683bf3897c9c15fc9 100644
 --- a/apps/desktop/src/ipc/channels.ts
 +++ b/apps/desktop/src/ipc/channels.ts
-@@ -30,6 +30,9 @@ export const UPDATE_SET_CHANNEL_CHANNEL = "desktop:update-set-channel";
+@@ -31,6 +31,9 @@ export const UPDATE_SET_CHANNEL_CHANNEL = "desktop:update-set-channel";
  export const UPDATE_DOWNLOAD_CHANNEL = "desktop:update-download";
  export const UPDATE_INSTALL_CHANNEL = "desktop:update-install";
  export const UPDATE_CHECK_CHANNEL = "desktop:update-check";
@@ -162,10 +162,10 @@ index 8c32805a94463363b84f93291ad14e4581f0b036..77f4c020d1a02ee49a86fc1da32273dc
    ),
    // Updates closes the same tunnels the SSH IPC opens before quitAndInstall.
 diff --git a/apps/desktop/src/preload.ts b/apps/desktop/src/preload.ts
-index ab472baabe623f8da2eb9637e291092b4aceba32..a57c262da1262d89e74b36ad6fcfe7c09c63a5a1 100644
+index 6e1587038195e8925307d6daad57bf0307a68793..ff8e74dfd1fa4b31a2d608faa7f8b8766dd102ca 100644
 --- a/apps/desktop/src/preload.ts
 +++ b/apps/desktop/src/preload.ts
-@@ -340,6 +340,19 @@ contextBridge.exposeInMainWorld("desktopBridge", {
+@@ -355,6 +355,19 @@ contextBridge.exposeInMainWorld("desktopBridge", {
    downloadUpdate: () => ipcRenderer.invoke(IpcChannels.UPDATE_DOWNLOAD_CHANNEL),
    installUpdate: (expectedVersion) =>
      ipcRenderer.invoke(IpcChannels.UPDATE_INSTALL_CHANNEL, expectedVersion),
@@ -187,10 +187,10 @@ index ab472baabe623f8da2eb9637e291092b4aceba32..a57c262da1262d89e74b36ad6fcfe7c0
      install: () => ipcRenderer.invoke(IpcChannels.CLI_COMMAND_INSTALL_CHANNEL),
 diff --git a/apps/desktop/src/updates/DesktopPatchUpdates.test.ts b/apps/desktop/src/updates/DesktopPatchUpdates.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ba6b69454303460f215c3dc455f05bc11edf29e4
+index 0000000000000000000000000000000000000000..63714bc70cbc436d3292333fd1a1ab9f0a8f4c90
 --- /dev/null
 +++ b/apps/desktop/src/updates/DesktopPatchUpdates.test.ts
-@@ -0,0 +1,759 @@
+@@ -0,0 +1,918 @@
 +import * as NodeServices from "@effect/platform-node/NodeServices";
 +import { assert, describe, it } from "@effect/vitest";
 +import type { DesktopPatchUpdateState, DesktopPatchUpdateStep } from "@t3tools/contracts";
@@ -273,7 +273,10 @@ index 0000000000000000000000000000000000000000..ba6b69454303460f215c3dc455f05bc1
 +  readonly stack?: {
 +    readonly entries: ReadonlyArray<{ readonly id: string; readonly enabled: boolean }>;
 +  };
-+  readonly feed?: () => Response;
++  /** The patcher's feeds.json: the feeds of the patch repositories that are on now. */
++  readonly feeds?: ReadonlyArray<string>;
++  /** The response for each feed URL read. */
++  readonly feed?: (url: string) => Response;
 +  /** When given, reading the feed waits for it. */
 +  readonly feedGate?: Deferred.Deferred<void>;
 +  /** The patcher can't be started. */
@@ -288,6 +291,9 @@ index 0000000000000000000000000000000000000000..ba6b69454303460f215c3dc455f05bc1
 +  }
 +  if (options.stack !== undefined) {
 +    files.set(`${USERDATA}/stack.json`, JSON.stringify(options.stack));
++  }
++  if (options.feeds !== undefined) {
++    files.set(`${USERDATA}/feeds.json`, JSON.stringify({ feeds: options.feeds }));
 +  }
 +  const fetched: string[] = [];
 +  const launches: Launch[] = [];
@@ -323,7 +329,8 @@ index 0000000000000000000000000000000000000000..ba6b69454303460f215c3dc455f05bc1
 +                fetched.push(request.url);
 +                return HttpClientResponse.fromWeb(
 +                  request,
-+                  options.feed?.() ?? Response.json(feedOf({ "journey-kit": 1, picks: 1 })),
++                  options.feed?.(request.url) ??
++                    Response.json(feedOf({ "journey-kit": 1, picks: 1 })),
 +                );
 +              }),
 +            ),
@@ -484,6 +491,158 @@ index 0000000000000000000000000000000000000000..ba6b69454303460f215c3dc455f05bc1
 +            checked: { ...idle, status: "up-to-date" },
 +            fetched: ["http://127.0.0.1:9/index.json"],
 +          },
++        );
++      }),
++  );
++
++  it.effect(
++    "reads every patch repository's feed, from feeds.json before the record: the first's version wins a patch two list, and the env's feed replaces them all",
++    () =>
++      Effect.gen(function* () {
++        const OTHER = "https://raw.githubusercontent.com/alice/patches/dev/patches/index.json";
++        const feeds = (url: string) =>
++          Response.json(
++            url === FEED
++              ? feedOf({ "journey-kit": 1, picks: 2 })
++              : feedOf({ picks: 9, "alice-only": 3 }),
++          );
++        const both = yield* setup({
++          installed: { ...installedRecord, feeds: [FEED, OTHER] },
++          feed: feeds,
++        });
++        const overridden = yield* setup({
++          installed: { ...installedRecord, feeds: [FEED, OTHER] },
++          feed: feeds,
++          env: { T3CODE_PATCH_UPDATE_FEED: OTHER },
++        });
++        const current = yield* setup({
++          installed: { ...installedRecord, feeds: [FEED] },
++          feeds: [OTHER, FEED],
++          feed: feeds,
++        });
++        const none = yield* setup({ installed: { ...installedRecord, feed: "", feeds: [] } });
++        assert.deepStrictEqual(
++          {
++            both: withoutTime(yield* both.service.check("web-ui")),
++            bothFetched: both.fetched,
++            overridden: withoutTime(yield* overridden.service.check("web-ui")).updates,
++            overriddenFetched: overridden.fetched,
++            current: withoutTime(yield* current.service.check("web-ui")).updates,
++            currentFetched: current.fetched,
++            none: yield* none.service.check("web-ui"),
++            noneFetched: none.fetched,
++          },
++          {
++            both: {
++              ...idle,
++              status: "available",
++              updates: [
++                { id: "picks", title: "Title picks", installedVersion: 1, availableVersion: 2 },
++                {
++                  id: "alice-only",
++                  title: "Title alice-only",
++                  installedVersion: null,
++                  availableVersion: 3,
++                },
++              ],
++            },
++            bothFetched: [FEED, OTHER],
++            overridden: [
++              { id: "picks", title: "Title picks", installedVersion: 1, availableVersion: 9 },
++              {
++                id: "alice-only",
++                title: "Title alice-only",
++                installedVersion: null,
++                availableVersion: 3,
++              },
++            ],
++            overriddenFetched: [OTHER],
++            current: [
++              { id: "picks", title: "Title picks", installedVersion: 1, availableVersion: 9 },
++              {
++                id: "alice-only",
++                title: "Title alice-only",
++                installedVersion: null,
++                availableVersion: 3,
++              },
++            ],
++            currentFetched: [OTHER, FEED],
++            none: idle,
++            noneFetched: [],
++          },
++        );
++      }),
++  );
++
++  it.effect(
++    "leaves out a feed it can't read, or a repository's with no feed, and every later one, and fails the check when the first can't be read",
++    () =>
++      Effect.gen(function* () {
++        const OTHER = "https://raw.githubusercontent.com/alice/patches/dev/patches/index.json";
++        const LATER = "https://raw.githubusercontent.com/bob/patches/main/patches/index.json";
++        const oneDown = yield* setup({
++          installed: { ...installedRecord, feeds: [FEED, OTHER, LATER] },
++          feed: (url) =>
++            url === OTHER
++              ? new Response("nope", { status: 500 })
++              : url === FEED
++                ? Response.json(feedOf({ "journey-kit": 2, picks: 1 }))
++                : Response.json(feedOf({ picks: 7 })),
++        });
++        const feedless = yield* setup({
++          installed: { ...installedRecord, feeds: [FEED, "", LATER] },
++          feed: (url) =>
++            url === FEED
++              ? Response.json(feedOf({ "journey-kit": 2, picks: 1 }))
++              : Response.json(feedOf({ picks: 7 })),
++        });
++        const firstDown = yield* setup({
++          installed: { ...installedRecord, feeds: [FEED, OTHER] },
++          feed: (url) =>
++            url === FEED
++              ? new Response("nope", { status: 500 })
++              : Response.json(feedOf({ "journey-kit": 2, picks: 1 })),
++        });
++        assert.deepStrictEqual(
++          [
++            withoutTime(yield* oneDown.service.check("web-ui")),
++            withoutTime(yield* feedless.service.check("web-ui")),
++            feedless.fetched,
++            withoutTime(yield* firstDown.service.check("web-ui")),
++          ],
++          [
++            {
++              ...idle,
++              status: "available",
++              updates: [
++                {
++                  id: "journey-kit",
++                  title: "Title journey-kit",
++                  installedVersion: 1,
++                  availableVersion: 2,
++                },
++              ],
++            },
++            {
++              ...idle,
++              status: "available",
++              updates: [
++                {
++                  id: "journey-kit",
++                  title: "Title journey-kit",
++                  installedVersion: 1,
++                  availableVersion: 2,
++                },
++              ],
++            },
++            [FEED, LATER],
++            {
++              ...idle,
++              status: "error",
++              message: "Could not check for patch updates.",
++              errorContext: "check",
++            },
++          ],
 +        );
 +      }),
 +  );
@@ -952,10 +1111,10 @@ index 0000000000000000000000000000000000000000..ba6b69454303460f215c3dc455f05bc1
 +});
 diff --git a/apps/desktop/src/updates/DesktopPatchUpdates.ts b/apps/desktop/src/updates/DesktopPatchUpdates.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..e4396c715edb8d39e8f5fd28d86c87049e1cf6ec
+index 0000000000000000000000000000000000000000..3e5c311b98822a622f551b7cf8db9b39fad29493
 --- /dev/null
 +++ b/apps/desktop/src/updates/DesktopPatchUpdates.ts
-@@ -0,0 +1,500 @@
+@@ -0,0 +1,573 @@
 +// Patch updates on a build made by T3 Patcher, which writes <T3 home>/userdata/patcher/installed.json. Only then
 +// are the feed's newer versions of the installed patches offered; the patcher's update rebuilds and installs the
 +// app, quitting it first and opening it again after.
@@ -997,6 +1156,8 @@ index 0000000000000000000000000000000000000000..e4396c715edb8d39e8f5fd28d86c8704
 +  patches: Schema.Array(Schema.Struct({ id: Schema.String, version: Schema.Number })),
 +  installedAt: Schema.String,
 +  feed: Schema.String,
++  /** Every patch repository's feed, in the patcher's order; missing from older patchers, which have only `feed`. */
++  feeds: Schema.optionalKey(Schema.Array(Schema.String)),
 +  /** Missing when the patcher was installed without a command to update it: update from the command line. */
 +  update: Schema.optionalKey(
 +    Schema.Struct({
@@ -1036,6 +1197,9 @@ index 0000000000000000000000000000000000000000..e4396c715edb8d39e8f5fd28d86c8704
 +});
 +const decodeInstalledRecord = Schema.decodeUnknownEffect(Schema.fromJsonString(InstalledRecord));
 +const decodeSavedStack = Schema.decodeUnknownEffect(Schema.fromJsonString(SavedStack));
++/** <userdata>/feeds.json: the feeds of the patch repositories that are on now, saved by the patcher as they change. */
++const SavedFeeds = Schema.Struct({ feeds: Schema.Array(Schema.String) });
++const decodeSavedFeeds = Schema.decodeUnknownEffect(Schema.fromJsonString(SavedFeeds));
 +const decodeRunReport = Schema.decodeUnknownEffect(Schema.fromJsonString(RunReport));
 +
 +export class PatcherLaunchError extends Schema.TaggedError<PatcherLaunchError>()(
@@ -1147,6 +1311,37 @@ index 0000000000000000000000000000000000000000..e4396c715edb8d39e8f5fd28d86c8704
 +  checkedAt: null,
 +};
 +
++/** The feeds of several patch repositories as one: where two list a patch of the same id, the first's is kept. */
++function mergedFeed(feeds: ReadonlyArray<PatchFeed>): PatchFeed {
++  const seen = new Set<string>();
++  return {
++    patches: feeds.flatMap((feed) =>
++      feed.patches.filter((entry) => {
++        if (seen.has(entry.id)) return false;
++        seen.add(entry.id);
++        return true;
++      }),
++    ),
++  };
++}
++
++/**
++ * The feeds a check reads, in order: the one the env names, else the patcher's feeds.json (the repositories on now),
++ * else every feed the record lists (or its one `feed`, from older patchers). "" stands for a repository with no feed:
++ * it keeps its place, as a feed that can't be read. None when no repository has a feed.
++ */
++function feedUrlsOf(
++  record: InstalledRecord,
++  override: Option.Option<string>,
++  saved: Option.Option<ReadonlyArray<string>>,
++): ReadonlyArray<string> {
++  const urls = Option.match(override, {
++    onNone: () => Option.getOrElse(saved, () => record.feeds ?? [record.feed]),
++    onSome: (url) => [url],
++  });
++  return urls.some((url) => url !== "") ? urls : [];
++}
++
 +/**
 + * Newer versions of installed patches, plus newly published patches not yet installed, except any patch explicitly
 + * turned off in `stack.json`.
@@ -1224,9 +1419,6 @@ index 0000000000000000000000000000000000000000..e4396c715edb8d39e8f5fd28d86c8704
 +  const installed = yield* fileSystem
 +    .readFileString(path.join(userdata, "installed.json"))
 +    .pipe(Effect.flatMap(decodeInstalledRecord), Effect.option);
-+  const feedUrl = Option.map(installed, (record) =>
-+    Option.getOrElse(config.patchUpdateFeed, () => record.feed),
-+  );
 +  const reportPath = path.join(userdata, "last-run.json");
 +  const logPath = path.join(userdata, "update.log");
 +
@@ -1242,8 +1434,8 @@ index 0000000000000000000000000000000000000000..e4396c715edb8d39e8f5fd28d86c8704
 +          status: "idle",
 +          runnable: installed.value.update !== undefined,
 +        };
-+  // The state, and its generation: each update run starts a new one, and a check started in an earlier one is out of
-+  // date when it ends. One Ref, so a run's reservation and a check's start or result are each one atomic step.
++  // The state, and its generation: each update run and each check starts a new one, and a check started in an earlier
++  // one is out of date when it ends (only the latest check's result stands). One Ref, so a run's reservation and a check's start or result are each one atomic step.
 +  const core = yield* Ref.make({ state: initial, generation: 0 });
 +  const getState = Ref.get(core).pipe(Effect.map(({ state }) => state));
 +  const publish = (state: DesktopPatchUpdateState) =>
@@ -1253,31 +1445,70 @@ index 0000000000000000000000000000000000000000..e4396c715edb8d39e8f5fd28d86c8704
 +  const now = DateTime.now.pipe(Effect.map(DateTime.formatIso));
 +
 +  const check = Effect.fn("desktop.patchUpdates.check")(function* (reason: string) {
-+    if (Option.isNone(installed) || Option.isNone(feedUrl)) return yield* getState;
++    if (Option.isNone(installed)) return yield* getState;
++    const saved = yield* fileSystem.readFileString(path.join(userdata, "feeds.json")).pipe(
++      Effect.flatMap(decodeSavedFeeds),
++      Effect.map((file) => file.feeds),
++      Effect.option,
++    );
++    const feedUrls = feedUrlsOf(installed.value, config.patchUpdateFeed, saved);
++    if (feedUrls.length === 0) {
++      // No repository to check: offers from an earlier check no longer stand.
++      const cleared = yield* Ref.modify(core, (held) => {
++        if (held.state.status === "disabled" || held.state.status === "updating")
++          return [undefined, held];
++        const generation = held.generation + 1;
++        if (held.state.updates.length === 0) return [undefined, { ...held, generation }];
++        const state: DesktopPatchUpdateState = { ...held.state, status: "idle", updates: [] };
++        return [state, { state, generation }];
++      });
++      if (cleared !== undefined) yield* publish(cleared);
++      return yield* getState;
++    }
 +    // Not while a run is reserved or going; otherwise "checking", in this generation.
 +    const started = yield* Ref.modify(core, (held) => {
 +      if (held.state.status === "disabled" || held.state.status === "updating")
 +        return [undefined, held];
 +      const checking: DesktopPatchUpdateState = { ...held.state, status: "checking" };
++      const generation = held.generation + 1;
 +      return [
-+        { generation: held.generation, state: checking },
-+        { ...held, state: checking },
++        { generation, state: checking },
++        { state: checking, generation },
 +      ];
 +    });
 +    if (started === undefined) return yield* getState;
 +    yield* publish(started.state);
 +    yield* logInfo("checking for patch updates", { reason });
-+    const fetched = yield* httpClient
-+      .get(feedUrl.value)
-+      .pipe(
-+        Effect.flatMap(HttpClientResponse.filterStatusOk),
-+        Effect.flatMap(HttpClientResponse.schemaBodyJson(PatchFeed)),
-+        Effect.timeout(FEED_TIMEOUT),
-+        Effect.result,
-+      );
++    // Every repository's feed, in order. Once one can't be read, the later ones are left out too: a patch the unread
++    // one also lists would be installed from it, so a later feed's version of it can't be offered.
++    const results = yield* Effect.forEach(
++      feedUrls,
++      (url) =>
++        url === ""
++          ? Effect.succeed(Option.none<PatchFeed>())
++          : httpClient
++              .get(url)
++              .pipe(
++                Effect.flatMap(HttpClientResponse.filterStatusOk),
++                Effect.flatMap(HttpClientResponse.schemaBodyJson(PatchFeed)),
++                Effect.timeout(FEED_TIMEOUT),
++                Effect.option,
++              ),
++      { concurrency: "unbounded" },
++    );
++    const unread = results.findIndex(Option.isNone);
++    const read = (unread === -1 ? results : results.slice(0, unread)).flatMap((each) =>
++      Option.isSome(each) ? [each.value] : [],
++    );
 +    const checkedAt = yield* now;
-+    if (fetched._tag === "Failure")
-+      yield* logWarning("could not read the patch update feed", { reason });
++    for (const [index, each] of results.entries()) {
++      if (Option.isNone(each) && feedUrls[index] !== "")
++        yield* logWarning("could not read the patch update feed", {
++          reason,
++          feed: feedUrls[index],
++        });
++    }
++    const fetched = read.length === 0 ? undefined : mergedFeed(read);
 +    const disabled = yield* fileSystem.readFileString(path.join(userdata, "stack.json")).pipe(
 +      Effect.flatMap(decodeSavedStack),
 +      Effect.map(
@@ -1288,16 +1519,17 @@ index 0000000000000000000000000000000000000000..e4396c715edb8d39e8f5fd28d86c8704
 +    );
 +    const record = installed.value;
 +    const result = (current: DesktopPatchUpdateState): DesktopPatchUpdateState => {
-+      if (fetched._tag === "Failure") {
++      if (fetched === undefined) {
 +        return {
 +          ...current,
 +          status: "error",
++          updates: [],
 +          message: "Could not check for patch updates.",
 +          errorContext: "check",
 +          checkedAt,
 +        };
 +      }
-+      const updates = patchUpdatesFrom(record, fetched.success, disabled);
++      const updates = patchUpdatesFrom(record, fetched, disabled);
 +      return {
 +        ...current,
 +        status: updates.length > 0 ? "available" : "up-to-date",
@@ -1307,7 +1539,7 @@ index 0000000000000000000000000000000000000000..e4396c715edb8d39e8f5fd28d86c8704
 +        checkedAt,
 +      };
 +    };
-+    // Published only if no run started since this check did (reserved, going, failed or done): its state stands.
++    // Published only if no run or other check started since this check did: their state stands.
 +    const next = yield* Ref.modify(core, (held) => {
 +      if (held.generation !== started.generation) return [undefined, held];
 +      const checked = result(held.state);
@@ -1457,10 +1689,10 @@ index 0000000000000000000000000000000000000000..e4396c715edb8d39e8f5fd28d86c8704
 +
 +export const layer = Layer.effect(DesktopPatchUpdates, make);
 diff --git a/apps/desktop/src/updates/DesktopRemoteUpdates.test.ts b/apps/desktop/src/updates/DesktopRemoteUpdates.test.ts
-index 5cdf2ba1b56dc80adc27db2a027e5ec19a5e7dbc..9eff984222b1a6dbde2cefec956c9483a5680097 100644
+index 4d427cb3e59dd8125c2c5f5770a14cdc3ef3ca0a..24784538323c50eac5fa5a56e7c95510c21b4b49 100644
 --- a/apps/desktop/src/updates/DesktopRemoteUpdates.test.ts
 +++ b/apps/desktop/src/updates/DesktopRemoteUpdates.test.ts
-@@ -142,6 +142,53 @@ describe("DesktopRemoteUpdates", () => {
+@@ -153,6 +153,53 @@ describe("DesktopRemoteUpdates", () => {
      );
    });
  
@@ -1515,10 +1747,10 @@ index 5cdf2ba1b56dc80adc27db2a027e5ec19a5e7dbc..9eff984222b1a6dbde2cefec956c9483
      const harness = makeHarness();
  
 diff --git a/apps/desktop/src/updates/DesktopRemoteUpdates.ts b/apps/desktop/src/updates/DesktopRemoteUpdates.ts
-index ce2f23ab3e781e724be26ae1f9fec05770d72e94..dc3ac1993cded49266d7f5d9977f82c5d49e9a06 100644
+index 816e4db971ca51f95337ee5715e8740c73139b3e..d5eb1f2c002d8d5cafde41f23d0b822c594b31cd 100644
 --- a/apps/desktop/src/updates/DesktopRemoteUpdates.ts
 +++ b/apps/desktop/src/updates/DesktopRemoteUpdates.ts
-@@ -291,6 +291,15 @@ export const listen: Effect.Effect<
+@@ -300,6 +300,15 @@ export const listen: Effect.Effect<
                );
                return false;
              case "download":
@@ -1689,10 +1921,10 @@ index 0000000000000000000000000000000000000000..f37ffdc8741cbb8a4a98ba4cea8d75b4
 +  });
 +});
 diff --git a/apps/desktop/src/updates/DesktopUpdates.ts b/apps/desktop/src/updates/DesktopUpdates.ts
-index b6a9aa0ac64a2a9001eddf5ce6a902ba256321c5..150c4104e7b5e462afe64b0e3e730d41d70b7898 100644
+index 5482c2bbaccc6000ce88f0a4b8462911ae14917b..60aa8b9a4197cde1c5362bfa8f6d681901d57213 100644
 --- a/apps/desktop/src/updates/DesktopUpdates.ts
 +++ b/apps/desktop/src/updates/DesktopUpdates.ts
-@@ -38,6 +38,7 @@ import * as ElectronWindow from "../electron/ElectronWindow.ts";
+@@ -40,6 +40,7 @@ import * as ElectronWindow from "../electron/ElectronWindow.ts";
  import * as IpcChannels from "../ipc/channels.ts";
  import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
  import * as DesktopSshEnvironment from "../ssh/DesktopSshEnvironment.ts";
@@ -1700,9 +1932,9 @@ index b6a9aa0ac64a2a9001eddf5ce6a902ba256321c5..150c4104e7b5e462afe64b0e3e730d41
  import * as DesktopUpdatePolicy from "./DesktopUpdatePolicy.ts";
  import {
    normalizeDesktopUpdateReleaseNotes,
-@@ -65,6 +66,9 @@ const CHANNEL_CHANGE_RETRIES = 30;
- const AUTO_UPDATE_STARTUP_DELAY = "15 seconds";
- const AUTO_UPDATE_POLL_INTERVAL = "4 hours";
+@@ -68,6 +69,9 @@ const AUTO_UPDATE_STARTUP_DELAY = "15 seconds";
+ const AUTO_UPDATE_POLL_INTERVAL = "1 hour";
+ const AUTO_UPDATE_RETRY_DELAY = "2 minutes";
  const UPDATE_CHECK_WAIT = Duration.seconds(90);
 +/** What a download says on a build made by T3 Patcher, which installs new versions itself. */
 +export const PATCHED_BUILD_UPDATES =
@@ -1710,7 +1942,7 @@ index b6a9aa0ac64a2a9001eddf5ce6a902ba256321c5..150c4104e7b5e462afe64b0e3e730d41
  
  type UpdateAction = "check" | "download" | "install" | "install-recovery" | "channel";
  
-@@ -195,6 +199,8 @@ export class DesktopUpdates extends Context.Service<
+@@ -198,6 +202,8 @@ export class DesktopUpdates extends Context.Service<
    DesktopUpdates,
    {
      readonly getState: Effect.Effect<DesktopUpdateState>;
@@ -1719,7 +1951,7 @@ index b6a9aa0ac64a2a9001eddf5ce6a902ba256321c5..150c4104e7b5e462afe64b0e3e730d41
      readonly isActionActive: Effect.Effect<boolean>;
      readonly isInstallActive: Effect.Effect<boolean>;
      readonly subscribe: Effect.Effect<
-@@ -398,6 +404,10 @@ export const make = Effect.gen(function* () {
+@@ -402,6 +408,10 @@ export const make = Effect.gen(function* () {
    const policy = yield* DesktopUpdatePolicy.DesktopUpdatePolicy;
    // Any user can set the mock flag, so it never replaces an administrator's update source.
    const mockUpdates = config.mockUpdates && policy.message === null;
@@ -1730,7 +1962,7 @@ index b6a9aa0ac64a2a9001eddf5ce6a902ba256321c5..150c4104e7b5e462afe64b0e3e730d41
  
    const appUpdateYmlConfigRef = yield* Ref.make<Option.Option<AppUpdateYmlConfig>>(Option.none());
    const activeUpdateActionRef = yield* Ref.make<Option.Option<UpdateAction>>(Option.none());
-@@ -480,7 +490,7 @@ export const make = Effect.gen(function* () {
+@@ -485,7 +495,7 @@ export const make = Effect.gen(function* () {
    const hasUpdateFeedConfig = Ref.get(appUpdateYmlConfigRef).pipe(
      Effect.map(
        (appUpdateYmlConfig) =>
@@ -1739,9 +1971,9 @@ index b6a9aa0ac64a2a9001eddf5ce6a902ba256321c5..150c4104e7b5e462afe64b0e3e730d41
      ),
    );
  
-@@ -1090,8 +1100,13 @@ export const make = Effect.gen(function* () {
-     };
-   });
+@@ -1153,10 +1163,13 @@ export const make = Effect.gen(function* () {
+       Effect.forkScoped,
+     );
  
 +  const startupDelay: Duration.Input = Option.match(config.updateStartupDelayMs, {
 +    onNone: () => AUTO_UPDATE_STARTUP_DELAY,
@@ -1749,12 +1981,14 @@ index b6a9aa0ac64a2a9001eddf5ce6a902ba256321c5..150c4104e7b5e462afe64b0e3e730d41
 +  });
 +
    const startUpdatePollers: Effect.Effect<void, never, Scope.Scope> = Effect.gen(function* () {
--    yield* Effect.sleep(AUTO_UPDATE_STARTUP_DELAY).pipe(
-+    yield* Effect.sleep(startupDelay).pipe(
-       Effect.andThen(checkForUpdates("startup")),
-       Effect.catchCause((cause) => {
-         if (Cause.hasInterruptsOnly(cause)) {
-@@ -1303,8 +1318,17 @@ export const make = Effect.gen(function* () {
+-    yield* forkPoller("startup", (poll) =>
+-      Effect.sleep(AUTO_UPDATE_STARTUP_DELAY).pipe(Effect.andThen(poll)),
+-    );
++    yield* forkPoller("startup", (poll) => Effect.sleep(startupDelay).pipe(Effect.andThen(poll)));
+     yield* forkPoller("poll", (poll) =>
+       Effect.sleep(AUTO_UPDATE_POLL_INTERVAL).pipe(Effect.andThen(poll), Effect.forever),
+     );
+@@ -1354,8 +1367,17 @@ export const make = Effect.gen(function* () {
      );
    });
  
@@ -1772,7 +2006,7 @@ index b6a9aa0ac64a2a9001eddf5ce6a902ba256321c5..150c4104e7b5e462afe64b0e3e730d41
      isActionActive: activeUpdateAction.pipe(Effect.map(Option.isSome)),
      isInstallActive: activeUpdateAction.pipe(
        Effect.map((action) => Option.isSome(action) && action.value === "install"),
-@@ -1328,6 +1352,7 @@ export const make = Effect.gen(function* () {
+@@ -1379,6 +1401,7 @@ export const make = Effect.gen(function* () {
          void Effect.runPromiseWith(context)(effect);
        };
  
@@ -1780,7 +2014,7 @@ index b6a9aa0ac64a2a9001eddf5ce6a902ba256321c5..150c4104e7b5e462afe64b0e3e730d41
        const appUpdateYmlConfig = yield* readAppUpdateYml;
        yield* Ref.set(appUpdateYmlConfigRef, appUpdateYmlConfig);
  
-@@ -1351,6 +1376,13 @@ export const make = Effect.gen(function* () {
+@@ -1402,6 +1425,13 @@ export const make = Effect.gen(function* () {
            provider: "generic",
            url: policy.feedUrl,
          } as ElectronUpdater.ElectronUpdaterFeedUrl);
@@ -1794,7 +2028,7 @@ index b6a9aa0ac64a2a9001eddf5ce6a902ba256321c5..150c4104e7b5e462afe64b0e3e730d41
        }
  
        const settings = yield* desktopSettings.get;
-@@ -1491,6 +1523,15 @@ export const make = Effect.gen(function* () {
+@@ -1542,6 +1572,15 @@ export const make = Effect.gen(function* () {
        };
      }),
      download: Effect.gen(function* () {
@@ -1810,7 +2044,7 @@ index b6a9aa0ac64a2a9001eddf5ce6a902ba256321c5..150c4104e7b5e462afe64b0e3e730d41
        const result = yield* downloadAvailableUpdate(true);
        return {
          accepted: result.accepted,
-@@ -1498,11 +1539,15 @@ export const make = Effect.gen(function* () {
+@@ -1549,11 +1588,15 @@ export const make = Effect.gen(function* () {
          state: yield* Ref.get(updateStateRef),
        };
      }).pipe(Effect.withSpan("desktop.updates.download")),
@@ -1831,10 +2065,10 @@ index b6a9aa0ac64a2a9001eddf5ce6a902ba256321c5..150c4104e7b5e462afe64b0e3e730d41
    });
  });
 diff --git a/apps/desktop/src/updates/updatesTestHarness.ts b/apps/desktop/src/updates/updatesTestHarness.ts
-index 9b8f78e19000c03aa8c566fb154f712c2e1008d1..f4ed08f7b220ddd01b3e75463348bf462dd72827 100644
+index d1b560d8570fb9b8a0b10538a736a6c080e44e45..2f9f132341461d6c2f25915343c68a6ccf8dfb0e 100644
 --- a/apps/desktop/src/updates/updatesTestHarness.ts
 +++ b/apps/desktop/src/updates/updatesTestHarness.ts
-@@ -15,6 +15,7 @@ import * as ElectronWindow from "../electron/ElectronWindow.ts";
+@@ -16,6 +16,7 @@ import * as ElectronWindow from "../electron/ElectronWindow.ts";
  import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
  import * as DesktopSshEnvironment from "../ssh/DesktopSshEnvironment.ts";
  import * as DesktopState from "../app/DesktopState.ts";
@@ -1842,7 +2076,7 @@ index 9b8f78e19000c03aa8c566fb154f712c2e1008d1..f4ed08f7b220ddd01b3e75463348bf46
  import * as DesktopUpdatePolicy from "./DesktopUpdatePolicy.ts";
  import * as DesktopUpdates from "./DesktopUpdates.ts";
  
-@@ -44,6 +45,8 @@ export interface UpdatesHarnessOptions {
+@@ -45,6 +46,8 @@ export interface UpdatesHarnessOptions {
    readonly savedChannel?: DesktopAppSettings.DesktopSettings["updateChannel"];
    /** Adds a WSL backend beside the primary, as on a Windows host with WSL enabled. */
    readonly wslBackend?: boolean;
@@ -1851,7 +2085,7 @@ index 9b8f78e19000c03aa8c566fb154f712c2e1008d1..f4ed08f7b220ddd01b3e75463348bf46
  }
  
  export function makeHarness(options: UpdatesHarnessOptions = {}) {
-@@ -57,6 +60,7 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
+@@ -58,6 +61,7 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
    const listeners = new Map<string, Set<(...args: readonly unknown[]) => void>>();
    const sentStates: DesktopUpdateState[] = [];
    const installSteps: string[] = [];
@@ -1859,7 +2093,7 @@ index 9b8f78e19000c03aa8c566fb154f712c2e1008d1..f4ed08f7b220ddd01b3e75463348bf46
  
    const addListener = (eventName: string, listener: (...args: readonly unknown[]) => void) => {
      const eventListeners = listeners.get(eventName) ?? new Set();
-@@ -292,8 +296,34 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
+@@ -301,8 +305,34 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
        }),
    });
  
@@ -1893,8 +2127,8 @@ index 9b8f78e19000c03aa8c566fb154f712c2e1008d1..f4ed08f7b220ddd01b3e75463348bf46
 +    Layer.provide(layerPatchUpdates),
      Layer.provide(DesktopUpdatePolicy.layerTest(options.policy)),
      Layer.provideMerge(layerUpdater),
-     Layer.provideMerge(layerWindow),
-@@ -318,6 +348,8 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
+     Layer.provideMerge(layerPowerMonitor),
+@@ -328,6 +358,8 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
      checkCount: () => checkCount,
      quitAndInstalls: () => quitAndInstallCount,
      installSteps,
@@ -1904,7 +2138,7 @@ index 9b8f78e19000c03aa8c566fb154f712c2e1008d1..f4ed08f7b220ddd01b3e75463348bf46
      updateInProgressMarker: () =>
        [...updateMarkerContents].find(([path]) => path.endsWith("/desktop-update-in-progress"))?.[1],
 diff --git a/apps/desktop/src/window/DesktopApplicationMenu.test.ts b/apps/desktop/src/window/DesktopApplicationMenu.test.ts
-index 5b55b3638ed5a8fcc78c71e18fa282a17e7d2a81..a39a94deaceab2211eee2b096fc29a421bdb80a2 100644
+index e7ad1a67542736b99772ed4a43cd9083c2a4f71b..ef4bf29492ea11f3cfc8a111ba88dcf91631a2f0 100644
 --- a/apps/desktop/src/window/DesktopApplicationMenu.test.ts
 +++ b/apps/desktop/src/window/DesktopApplicationMenu.test.ts
 @@ -78,6 +78,7 @@ const layerElectronDialog = ({ shownMessageBox }: MenuServices) =>
@@ -1916,7 +2150,7 @@ index 5b55b3638ed5a8fcc78c71e18fa282a17e7d2a81..a39a94deaceab2211eee2b096fc29a42
      isActionActive: Effect.succeed(false),
      isInstallActive: Effect.succeed(false),
 diff --git a/apps/mobile/app.config.ts b/apps/mobile/app.config.ts
-index 2a9fcfe5d7be8b6c96f09262ab9403d2ff23dee4..2fd0a3df280d3c6829abeb518825454bd1b20dad 100644
+index 21768cc7bbe72c63d3f9a05bc7a4e714bf76685e..4c1ade358d72ff5162f2d4f2d6fe7e9f1d622efe 100644
 --- a/apps/mobile/app.config.ts
 +++ b/apps/mobile/app.config.ts
 @@ -301,6 +301,9 @@ const config: ExpoConfig = {
@@ -1929,7 +2163,7 @@ index 2a9fcfe5d7be8b6c96f09262ab9403d2ff23dee4..2fd0a3df280d3c6829abeb518825454b
      ...(repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE
        ? { googleServicesFile: repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE }
        : {}),
-@@ -495,6 +498,11 @@ const config: ExpoConfig = {
+@@ -501,6 +504,11 @@ const config: ExpoConfig = {
        projectId: "d763fcb8-d37c-41ea-a773-b54a0ab4a454",
        observe: { endpointUrl: observeEndpointUrl },
      },
@@ -1941,7 +2175,7 @@ index 2a9fcfe5d7be8b6c96f09262ab9403d2ff23dee4..2fd0a3df280d3c6829abeb518825454b
    },
    owner: "pingdotgg",
    experiments: {
-@@ -503,4 +511,12 @@ const config: ExpoConfig = {
+@@ -509,4 +517,12 @@ const config: ExpoConfig = {
    },
  };
  
@@ -2205,10 +2439,10 @@ index 0000000000000000000000000000000000000000..0e6f029b006037d92561fb17e4ddbf2e
 +  }
 +}
 diff --git a/apps/mobile/src/App.tsx b/apps/mobile/src/App.tsx
-index 7193fcb9b7af8312261575b1ec999b63fbef72b4..42877e1e5d66cd990e02cb1e1ddc15161c6c7e76 100644
+index 60f43932ae87b71d715de6c1b7ca8e42dfbe71b4..0909c13e76d11addb0f1280af40880b7bcd0e1b6 100644
 --- a/apps/mobile/src/App.tsx
 +++ b/apps/mobile/src/App.tsx
-@@ -109,6 +109,7 @@ import {
+@@ -117,6 +117,7 @@ import {
  import { pruneNewTaskFlowStates } from "./features/threads/new-task-flow-state";
  import { pruneNewTaskBranchCheckouts } from "./features/threads/NewTaskDraftRouteScreen";
  import { installAppUpdateChecks } from "./features/updates/app-updates";
@@ -2216,7 +2450,7 @@ index 7193fcb9b7af8312261575b1ec999b63fbef72b4..42877e1e5d66cd990e02cb1e1ddc1516
  import { perfProbe } from "./features/development/perf-probe-hooks";
  
  import "../global.css";
-@@ -217,6 +218,7 @@ const appServiceDisposers = [
+@@ -255,6 +256,7 @@ const appServiceDisposers = [
    installAgentNotificationNavigation(linkToAppPath),
    installAppShortcuts(linkToAppPath),
    installAppUpdateChecks(),
@@ -2225,7 +2459,7 @@ index 7193fcb9b7af8312261575b1ec999b63fbef72b4..42877e1e5d66cd990e02cb1e1ddc1516
  ];
  disposeOnFoundationReplace(typeof module === "undefined" ? undefined : module.hot, () => {
 diff --git a/apps/mobile/src/features/settings/SettingsAboutRouteScreen.tsx b/apps/mobile/src/features/settings/SettingsAboutRouteScreen.tsx
-index a830583b3742c3efccb54ee3a10a38913d82b1fa..3f691d1a8096f125a8d20a62edf96d994515faba 100644
+index 6cb99a79319a0d3a6a01b48eaabf9242a35b7974..882db6cd204c5fafd704d5fc5a7165a037e0593f 100644
 --- a/apps/mobile/src/features/settings/SettingsAboutRouteScreen.tsx
 +++ b/apps/mobile/src/features/settings/SettingsAboutRouteScreen.tsx
 @@ -17,6 +17,13 @@ import {
@@ -2264,28 +2498,28 @@ index a830583b3742c3efccb54ee3a10a38913d82b1fa..3f691d1a8096f125a8d20a62edf96d99
 +
 +  const apkRowLabel =
 +    apkUpdate.state === "available" && apkUpdate.available
-+      ? `${gt("Update ready")} · ${apkUpdate.available.versionName}`
-+      : gt("Update ready");
++      ? `${gt`Update ready`} · ${apkUpdate.available.versionName}`
++      : gt`Update ready`;
 +  const apkRowStatus =
 +    apkUpdate.state === "checking"
-+      ? gt("Checking…")
++      ? gt`Checking…`
 +      : apkUpdate.state === "downloading"
 +        ? formatDownloadProgress(apkUpdate.progress)
 +        : apkUpdate.state === "installing"
-+          ? gt("Install Now")
++          ? gt`Install Now`
 +          : apkUpdate.state === "available" && apkUpdate.available
 +            ? `#${apkUpdate.available.versionCode}`
 +            : apkUpdate.state === "current"
-+              ? gt("Up to date")
-+              : gt("Install Now");
++              ? gt`Up to date`
++              : gt`Install Now`;
 +
    return (
-     <SettingsSection title={gt("App", { $context: "settings section about this mobile app" })}>
-       <SettingsRow
-@@ -141,6 +181,25 @@ function AppSettingsSection() {
+     <SettingsSection title={gt({ context: "settings section about this mobile app" })`App`}>
+       <SettingsRow icon="internaldrive" label={gt`Client Storage`} target="SettingsClientStorage" />
+@@ -137,6 +177,25 @@ function AppSettingsSection() {
          target="SettingsOpenSourceLicenses"
        />
-       <SettingsRow icon="doc.text" label={gt("Legal")} fullScreenTarget="SettingsLegal" />
+       <SettingsRow icon="doc.text" label={gt`Legal`} fullScreenTarget="SettingsLegal" />
 +      {androidSelfUpdateSupported ? (
 +        <Pressable
 +          accessibilityRole="button"
@@ -2307,7 +2541,7 @@ index a830583b3742c3efccb54ee3a10a38913d82b1fa..3f691d1a8096f125a8d20a62edf96d99
 +      ) : null}
        {updateCheckAvailable ? (
          <Pressable
-           accessibilityLabel={gt("Version {version}", { version: versionLabel })}
+           accessibilityLabel={gt`Version ${{ version: versionLabel }}`}
 diff --git a/apps/mobile/src/features/updates/android-apk-updater.test.ts b/apps/mobile/src/features/updates/android-apk-updater.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..98446b5abe62bcec4663b2650f74f108c2edffe6
@@ -3175,10 +3409,10 @@ index 0000000000000000000000000000000000000000..eda0e71cfcb02b766ed9ddf984b3eada
 +});
 diff --git a/apps/web/src/components/sidebar/SidebarPatchUpdatePill.tsx b/apps/web/src/components/sidebar/SidebarPatchUpdatePill.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..9b4352833cb050ce81873699063149a8ab5013b7
+index 0000000000000000000000000000000000000000..40b6ed585ccb114a719aa627c862b44a78515a5a
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/SidebarPatchUpdatePill.tsx
-@@ -0,0 +1,200 @@
+@@ -0,0 +1,196 @@
 +import type {
 +  DesktopPatchUpdateState,
 +  DesktopPatchUpdateStep,
@@ -3212,25 +3446,21 @@ index 0000000000000000000000000000000000000000..9b4352833cb050ce81873699063149a8
 +  return (step: DesktopPatchUpdateStep): string => {
 +    switch (step.kind) {
 +      case "pull":
-+        return gt("Get patches");
++        return gt`Get patches`;
 +      case "source":
-+        return version === null
-+          ? gt("Get T3 Code source")
-+          : gt("Get T3 Code {version} source", { version });
++        return version === null ? gt`Get T3 Code source` : gt`Get T3 Code ${{ version }} source`;
 +      case "patch":
-+        return gt("Apply {name}", {
-+          name: patch.updates.find((update) => update.id === step.name)?.title ?? step.name,
-+        });
++        return gt`Apply ${{ name: patch.updates.find((update) => update.id === step.name)?.title ?? step.name }}`;
 +      case "check":
-+        return gt("Check {name}", { name: step.name });
++        return gt`Check ${{ name: step.name }}`;
 +      case "build":
-+        return gt("Build {name}", { name: step.name });
++        return gt`Build ${{ name: step.name }}`;
 +      case "journey":
-+        return gt("Run journey {name}", { name: step.name });
++        return gt`Run journey ${{ name: step.name }}`;
 +      case "save":
-+        return gt("Save rebased patches");
++        return gt`Save rebased patches`;
 +      case "install":
-+        return gt("Install");
++        return gt`Install`;
 +      default:
 +        return step.name;
 +    }
@@ -3255,7 +3485,7 @@ index 0000000000000000000000000000000000000000..9b4352833cb050ce81873699063149a8
 +  const failed = patch.errorContext === "update" && patch.status === "error";
 +  const progress = patchUpdateProgress(patch.steps);
 +  const stepLabel = useStepLabel(patch, app);
-+  const label = updating ? gt("Updating with T3 Patcher…") : gt("Updates available");
++  const label = updating ? gt`Updating with T3 Patcher…` : gt`Updates available`;
 +
 +  const update = async () => {
 +    const bridge = window.desktopBridge;
@@ -3270,8 +3500,8 @@ index 0000000000000000000000000000000000000000..9b4352833cb050ce81873699063149a8
 +    toastManager.add(
 +      stackedThreadToast({
 +        type: "error",
-+        title: gt("Could not start the update"),
-+        description: outcome.reason ?? gt("An unexpected error occurred."),
++        title: gt`Could not start the update`,
++        description: outcome.reason ?? gt`An unexpected error occurred.`,
 +      }),
 +    );
 +  };
@@ -3308,8 +3538,8 @@ index 0000000000000000000000000000000000000000..9b4352833cb050ce81873699063149a8
 +                    <span className="truncate">{row.name}</span>
 +                    <span className="shrink-0 text-muted-foreground tabular-nums">
 +                      {row.added
-+                        ? gt("added, version {version}", { version: row.to })
-+                        : `${row.from} → ${row.removed ? gt("removed") : row.to}`}
++                        ? gt`added, version ${{ version: row.to }}`
++                        : `${row.from} → ${row.removed ? gt`removed` : row.to}`}
 +                    </span>
 +                  </li>
 +                ))}
@@ -3380,7 +3610,7 @@ index 0000000000000000000000000000000000000000..9b4352833cb050ce81873699063149a8
 +  );
 +}
 diff --git a/apps/web/src/components/sidebar/SidebarUpdatePill.tsx b/apps/web/src/components/sidebar/SidebarUpdatePill.tsx
-index 396db469d308f37ebe03d81d99175fae4b5509a2..c3976dc801d8dbb5f0a79d8403c8140e87e0741a 100644
+index 2c410b6a15b30de4a609f0c6f2ed2ec869f15881..24d3d73a8d9d1071b2de8bfd90b048f8c4a9bf9b 100644
 --- a/apps/web/src/components/sidebar/SidebarUpdatePill.tsx
 +++ b/apps/web/src/components/sidebar/SidebarUpdatePill.tsx
 @@ -11,6 +11,7 @@ import { m } from "../../i18n/messages";
@@ -3698,15 +3928,15 @@ index 0000000000000000000000000000000000000000..b96dbccac489b96c43fd3737a85ce157
 +  };
 +}
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index ebebb8d288b1f801ca9db4addc7720f739052541..83c35db557a1d1afc0809e28fc9ba937a3f6dcc9 100644
+index a2e7a708ab87ce75bc01235a3205491560e45680..8130d6177edde135cdcf892d0bfc0ed688e42833 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
-@@ -13018,5 +13018,49 @@
-       "v": "v"
-     },
-     " weitere unter Verknüpfte Elemente"
--  ]
-+  ],
+@@ -23212,5 +23212,49 @@
+   "7f485d3cbfd284c9": "Alle löschen",
+   "43818b2cd4cc9e86": "Noch keine Benachrichtigungen",
+   "5d84e5d629a61e37": "Hinweise erscheinen hier, wenn ein anderer Thread fertig wird, fehlschlägt oder eine Eingabe benötigt.",
+-  "c6196d99000642b4": "Thread öffnen"
++  "c6196d99000642b4": "Thread öffnen",
 +  "6be71663e706d0f6": "Der anfängliche Status der Patch-Updates konnte nach {count} Versuchen nicht gelesen werden.",
 +  "b03aa2bf52a10a9d": "Wird mit T3 Patcher aktualisiert…",
 +  "7b3a5c5948fc9952": "Updates verfügbar",
@@ -3753,15 +3983,15 @@ index ebebb8d288b1f801ca9db4addc7720f739052541..83c35db557a1d1afc0809e28fc9ba937
 +  "9beaa3885c505fd1": "hinzugefügt, Version {version}"
  }
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index f07c9c1f0d6da89c18783f24078c82d9251f67a2..5d7c57d52291eacae287661da3b94350333034bc 100644
+index 435d80788033bf67721c66a7758469e3a1c16f22..436cd0bc54b78f3790237aa7f484b4cebb462dd9 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
-@@ -13027,5 +13027,49 @@
-       "v": "v"
-     },
-     " more in Linked items"
--  ]
-+  ],
+@@ -22851,5 +22851,49 @@
+   "7f485d3cbfd284c9": "Clear all",
+   "43818b2cd4cc9e86": "No notifications yet",
+   "5d84e5d629a61e37": "Alerts appear here when another thread finishes, fails, or needs input.",
+-  "c6196d99000642b4": "Open thread"
++  "c6196d99000642b4": "Open thread",
 +  "6be71663e706d0f6": "Failed to read the initial patch update state after {count} attempts.",
 +  "b03aa2bf52a10a9d": "Updating with T3 Patcher…",
 +  "7b3a5c5948fc9952": "Updates available",
@@ -3808,15 +4038,15 @@ index f07c9c1f0d6da89c18783f24078c82d9251f67a2..5d7c57d52291eacae287661da3b94350
 +  "9beaa3885c505fd1": "added, version {version}"
  }
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index 51ad556830c87183b8295e6b880869ba6069912f..0282e1b585d9cc46815716c72c8da99eb1a0b4e4 100644
+index 7dfce8d9497ae413f1d4989f43219c150dd2b0b3..0a447a52619229b2f42f511ec95a944418e415b5 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
-@@ -13013,5 +13013,49 @@
-       "v": "v"
-     },
-     " más en Elementos vinculados"
--  ]
-+  ],
+@@ -23137,5 +23137,49 @@
+   "7f485d3cbfd284c9": "Borrar todo",
+   "43818b2cd4cc9e86": "Aún no hay notificaciones",
+   "5d84e5d629a61e37": "Las alertas aparecen aquí cuando otro hilo termina, falla o necesita respuesta.",
+-  "c6196d99000642b4": "Abrir hilo"
++  "c6196d99000642b4": "Abrir hilo",
 +  "6be71663e706d0f6": "No se pudo leer el estado inicial de las actualizaciones de parches tras {count} intentos.",
 +  "b03aa2bf52a10a9d": "Actualizando con T3 Patcher…",
 +  "7b3a5c5948fc9952": "Actualizaciones disponibles",
@@ -3863,15 +4093,15 @@ index 51ad556830c87183b8295e6b880869ba6069912f..0282e1b585d9cc46815716c72c8da99e
 +  "9beaa3885c505fd1": "añadido, versión {version}"
  }
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index 7cb78bf164b121d4df7193840a118430fb73bddd..f3ac0450d680dd625b3e4ff3e3c54c255638e4b9 100644
+index a7596156d93d679be009ec63825a3a420549c774..5e500e904c3403a759e126575d2831aeb1dbe45d 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
-@@ -13018,5 +13018,49 @@
-       "v": "v"
-     },
-     " de plus dans Éléments associés"
--  ]
-+  ],
+@@ -23248,5 +23248,49 @@
+   "7f485d3cbfd284c9": "Tout effacer",
+   "43818b2cd4cc9e86": "Aucune notification pour le moment",
+   "5d84e5d629a61e37": "Les alertes s’affichent ici lorsqu’un autre fil se termine, échoue ou attend une réponse.",
+-  "c6196d99000642b4": "Ouvrir le fil"
++  "c6196d99000642b4": "Ouvrir le fil",
 +  "6be71663e706d0f6": "Impossible de lire l’état initial des mises à jour de correctifs après {count} tentatives.",
 +  "b03aa2bf52a10a9d": "Mise à jour avec T3 Patcher…",
 +  "7b3a5c5948fc9952": "Mises à jour disponibles",
@@ -3918,15 +4148,15 @@ index 7cb78bf164b121d4df7193840a118430fb73bddd..f3ac0450d680dd625b3e4ff3e3c54c25
 +  "9beaa3885c505fd1": "ajouté, version {version}"
  }
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index ba87bfdead1ad49bdd110f97af7cdd4fc039c4e4..6586bd8f663553b4eabe990feb00ca867a45575a 100644
+index 2d1875c98e2f1d3ac806a6764c5fa41516120d53..de49649652fcbb53e854cae92ca39407b193e8e7 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
-@@ -12954,5 +12954,49 @@
-       "v": "v"
-     },
-     " 件をリンクされた項目で表示"
--  ]
-+  ],
+@@ -22126,5 +22126,49 @@
+   "7f485d3cbfd284c9": "すべて消去",
+   "43818b2cd4cc9e86": "通知はまだありません",
+   "5d84e5d629a61e37": "別のスレッドが完了・失敗したときや入力が必要なときにここへ表示されます。",
+-  "c6196d99000642b4": "スレッドを開く"
++  "c6196d99000642b4": "スレッドを開く",
 +  "6be71663e706d0f6": "{count} 回試行しましたが、パッチ更新の初期状態を読み込めませんでした。",
 +  "b03aa2bf52a10a9d": "T3 Patcher で更新中…",
 +  "7b3a5c5948fc9952": "アップデートがあります",
@@ -3973,15 +4203,15 @@ index ba87bfdead1ad49bdd110f97af7cdd4fc039c4e4..6586bd8f663553b4eabe990feb00ca86
 +  "9beaa3885c505fd1": "追加、バージョン {version}"
  }
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index 99a605a50ae9239d8fec8435d6154b0521a681cb..e8b445c15dfb988908c8d0222d9b8a0228c4f858 100644
+index b8b166e2eae59fb0a566582fbb9459143d4fa23d..b357e2dff0e562f5b492e973f28fa14c470aa732 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
-@@ -12951,5 +12951,49 @@
-       "v": "v"
-     },
-     "개 더 보기"
--  ]
-+  ],
+@@ -21959,5 +21959,49 @@
+   "7f485d3cbfd284c9": "모두 지우기",
+   "43818b2cd4cc9e86": "아직 알림이 없습니다",
+   "5d84e5d629a61e37": "다른 스레드가 완료되거나 실패하거나 입력이 필요할 때 여기에 알림이 표시됩니다.",
+-  "c6196d99000642b4": "스레드 열기"
++  "c6196d99000642b4": "스레드 열기",
 +  "6be71663e706d0f6": "{count}번 시도했지만 패치 업데이트의 초기 상태를 읽지 못했습니다.",
 +  "b03aa2bf52a10a9d": "T3 Patcher로 업데이트하는 중…",
 +  "7b3a5c5948fc9952": "업데이트 가능",
@@ -4028,15 +4258,15 @@ index 99a605a50ae9239d8fec8435d6154b0521a681cb..e8b445c15dfb988908c8d0222d9b8a02
 +  "9beaa3885c505fd1": "추가됨, 버전 {version}"
  }
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index 4b25fae6328b0e0caf88ebd89f877df58eab288b..465b88eae2d4926975f8cfd2ac92ce3a983dc067 100644
+index 3809305da2a642407e0aa816836e51b47e4ab1b7..fb7bb472eff88d3ef1981836fe477733f9f05340 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
-@@ -13018,5 +13018,49 @@
-       "v": "v"
-     },
-     " mais em Itens vinculados"
--  ]
-+  ],
+@@ -23153,5 +23153,49 @@
+   "7f485d3cbfd284c9": "Limpar tudo",
+   "43818b2cd4cc9e86": "Nenhuma notificação ainda",
+   "5d84e5d629a61e37": "Os alertas aparecem aqui quando outra conversa termina, falha ou precisa de resposta.",
+-  "c6196d99000642b4": "Abrir thread"
++  "c6196d99000642b4": "Abrir thread",
 +  "6be71663e706d0f6": "Não foi possível ler o estado inicial das atualizações de patches após {count} tentativas.",
 +  "b03aa2bf52a10a9d": "Atualizando com o T3 Patcher…",
 +  "7b3a5c5948fc9952": "Atualizações disponíveis",
@@ -4083,15 +4313,15 @@ index 4b25fae6328b0e0caf88ebd89f877df58eab288b..465b88eae2d4926975f8cfd2ac92ce3a
 +  "9beaa3885c505fd1": "adicionado, versão {version}"
  }
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index 20cdd8617f61ba05b169155ca204d84fce36b5c6..037b68e24f9898f8fa2ff47208ba57e48f13df37 100644
+index a76e3242a0dce532423d646cd1c16ed7891ad81c..36e50b9b8e2cf2589d972ff8ee7ff8294491f8e1 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
-@@ -13017,5 +13017,49 @@
-       "v": "v"
-     },
-     " в разделе «Привязанные элементы»"
--  ]
-+  ],
+@@ -24618,5 +24618,49 @@
+   "7f485d3cbfd284c9": "Очистить все",
+   "43818b2cd4cc9e86": "Уведомлений пока нет",
+   "5d84e5d629a61e37": "Оповещения появляются здесь, когда другой тред завершается, завершается с ошибкой или ждёт ввода.",
+-  "c6196d99000642b4": "Открыть тред"
++  "c6196d99000642b4": "Открыть тред",
 +  "6be71663e706d0f6": "Не удалось прочитать начальное состояние обновлений патчей после {count} попыток.",
 +  "b03aa2bf52a10a9d": "Обновление через T3 Patcher…",
 +  "7b3a5c5948fc9952": "Доступны обновления",
@@ -4138,15 +4368,15 @@ index 20cdd8617f61ba05b169155ca204d84fce36b5c6..037b68e24f9898f8fa2ff47208ba57e4
 +  "9beaa3885c505fd1": "добавлен, версия {version}"
  }
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index dec8130de522acd420e5084593075c519002eec3..73647c33354ae383a76bd8199e11a1f7a278f860 100644
+index 639d645b0af73191119c0962fc3e431289eaa5ce..255cd3e034761c3a44fe2c7b1d0ee7bd1328b911 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
-@@ -13025,5 +13025,49 @@
-       "v": "v"
-     },
-     " till i Länkade objekt"
--  ]
-+  ],
+@@ -22986,5 +22986,49 @@
+   "7f485d3cbfd284c9": "Rensa alla",
+   "43818b2cd4cc9e86": "Inga aviseringar ännu",
+   "5d84e5d629a61e37": "Notiser visas här när en annan tråd blir klar, misslyckas eller behöver indata.",
+-  "c6196d99000642b4": "Öppna tråd"
++  "c6196d99000642b4": "Öppna tråd",
 +  "6be71663e706d0f6": "Det gick inte att läsa det ursprungliga läget för patchuppdateringar efter {count} försök.",
 +  "b03aa2bf52a10a9d": "Uppdaterar med T3 Patcher…",
 +  "7b3a5c5948fc9952": "Uppdateringar finns",
@@ -4193,15 +4423,15 @@ index dec8130de522acd420e5084593075c519002eec3..73647c33354ae383a76bd8199e11a1f7
 +  "9beaa3885c505fd1": "tillagd, version {version}"
  }
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index bb54babd6289397d32f2f9ded9805013049a8423..1eb934867d6871030a196b1784ce9da8b30827fb 100644
+index 04c1ced0ee33049d8db8aa3f5e70682c98ff0c66..fa56ad3ffd30006a9e4b582337fd61bfaf2d5891 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
-@@ -13032,5 +13032,50 @@
-       "v": "v"
-     },
-     " 项"
--  ]
-+  ],
+@@ -21578,5 +21578,50 @@
+   "7f485d3cbfd284c9": "全部清除",
+   "43818b2cd4cc9e86": "暂无通知",
+   "5d84e5d629a61e37": "当其他会话完成、失败或需要输入时，提醒会显示在这里。",
+-  "c6196d99000642b4": "打开会话"
++  "c6196d99000642b4": "打开会话",
 +  "6be71663e706d0f6": "尝试 {count} 次后仍无法读取补丁更新的初始状态。",
 +  "b03aa2bf52a10a9d": "正在通过 T3 Patcher 更新…",
 +  "7b3a5c5948fc9952": "有可用更新",
@@ -4311,10 +4541,10 @@ index 0000000000000000000000000000000000000000..968880281397c7d8b6ffc38abd3d3a54
 +});
 diff --git a/apps/web/src/state/desktopPatchUpdate.ts b/apps/web/src/state/desktopPatchUpdate.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..95b07c57cf156aa40dfb5287412735d8e6e54620
+index 0000000000000000000000000000000000000000..91d2ed3ef10e448c98e01de67526b381d3b58ce1
 --- /dev/null
 +++ b/apps/web/src/state/desktopPatchUpdate.ts
-@@ -0,0 +1,96 @@
+@@ -0,0 +1,94 @@
 +import { useAtomValue } from "@effect/atom-react";
 +import type { DesktopBridge, DesktopPatchUpdateState } from "@t3tools/contracts";
 +import * as Effect from "effect/Effect";
@@ -4340,9 +4570,7 @@ index 0000000000000000000000000000000000000000..95b07c57cf156aa40dfb5287412735d8
 +) {
 +  override get message(): string {
 +    return m(
-+      msg("Failed to read the initial patch update state after {count} attempts.", {
-+        count: this.attemptCount,
-+      }),
++      msg`Failed to read the initial patch update state after ${{ count: this.attemptCount }} attempts.`,
 +    );
 +  }
 +}
@@ -4412,7 +4640,7 @@ index 0000000000000000000000000000000000000000..95b07c57cf156aa40dfb5287412735d8
 +  return AsyncResult.getOrElse(useAtomValue(desktopPatchUpdateStateAtom), () => null);
 +}
 diff --git a/packages/contracts/src/ipc.ts b/packages/contracts/src/ipc.ts
-index adbb28bbf1202a85f950536b90e3a99f5fcb9846..b19a7558ee4bd619a4c828c3aeab7282ca24b1ba 100644
+index ea99e7f1d0cab25cd364dc1a36f2d1498e035fc0..29c697f7b7d60247a051eaca173d4a8ef4e657bd 100644
 --- a/packages/contracts/src/ipc.ts
 +++ b/packages/contracts/src/ipc.ts
 @@ -370,6 +370,76 @@ export const DesktopUpdateActionResultSchema = Schema.Struct({
@@ -4492,7 +4720,7 @@ index adbb28bbf1202a85f950536b90e3a99f5fcb9846..b19a7558ee4bd619a4c828c3aeab7282
  export interface DesktopUpdateCheckResult {
    checked: boolean;
    state: DesktopUpdateState;
-@@ -1231,6 +1301,10 @@ export interface DesktopBridge {
+@@ -1248,6 +1318,10 @@ export interface DesktopBridge {
    /** With a version, installs only that downloaded build. */
    installUpdate: (expectedVersion?: string) => Promise<DesktopUpdateActionResult>;
    onUpdateState: (listener: (state: DesktopUpdateState) => void) => () => void;

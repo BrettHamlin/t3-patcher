@@ -3,6 +3,7 @@ import {
   type CaptureRequest,
   LibraryView,
   PatchManifest,
+  PatchRepo,
   type PatcherBridge,
   RunReport,
   Stack,
@@ -22,6 +23,10 @@ export class Refused extends Schema.TaggedError<Refused>()("Refused", { reason: 
 export interface Patcher {
   readonly library: Effect.Effect<LibraryView, Refused>;
   readonly saveStack: (stack: Stack) => Effect.Effect<LibraryView, Refused>;
+  /** The patch repositories `update` pulls from, in order. */
+  readonly repos: Effect.Effect<ReadonlyArray<PatchRepo>, Refused>;
+  /** Save the patch repositories; answers with them as saved. */
+  readonly saveRepos: (repos: ReadonlyArray<PatchRepo>) => Effect.Effect<ReadonlyArray<PatchRepo>, Refused>;
   readonly apply: (install: boolean) => Effect.Effect<RunReport, Refused>;
   readonly lastReport: Effect.Effect<RunReport | null, Refused>;
   readonly workspace: (id: string) => Effect.Effect<string, Refused>;
@@ -41,6 +46,8 @@ const ask = <A, I>(schema: Schema.Codec<A, I>, call: () => Promise<unknown>): Ef
   );
 
 const encodeStack = Schema.encodeEffect(Stack);
+const Repos = Schema.Array(PatchRepo);
+const encodeRepos = Schema.encodeEffect(Repos);
 const decodeReport = Schema.decodeUnknownOption(RunReport);
 
 export const bridgePatcher = (bridge: PatcherBridge): Patcher => ({
@@ -49,6 +56,12 @@ export const bridgePatcher = (bridge: PatcherBridge): Patcher => ({
     encodeStack(stack).pipe(
       Effect.mapError(() => new Refused({ reason: "not a stack" })),
       Effect.flatMap((encoded) => ask(LibraryView, () => bridge.saveStack(encoded))),
+    ),
+  repos: ask(Repos, () => bridge.repos()),
+  saveRepos: (repos) =>
+    encodeRepos(repos).pipe(
+      Effect.mapError(() => new Refused({ reason: "not a list of repositories" })),
+      Effect.flatMap((encoded) => ask(Repos, () => bridge.saveRepos(encoded))),
     ),
   apply: (install) => ask(RunReport, () => bridge.apply(install)),
   lastReport: ask(Schema.NullOr(RunReport), () => bridge.lastReport()),

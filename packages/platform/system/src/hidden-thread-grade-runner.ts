@@ -93,8 +93,10 @@ import * as ProjectStore from "./src/orchestration-v2/ProjectStore.ts";
 import * as ProviderAdapterRegistry from "./src/orchestration-v2/ProviderAdapterRegistry.ts";
 import { layerNoTaskFolders } from "./src/orchestration-v2/ProviderTurnStartService.testkit.ts";
 import * as RuntimeLayer from "./src/orchestration-v2/runtimeLayer.ts";
+import * as ThreadImportService from "./src/orchestration-v2/ThreadImportService.ts";
 import * as ThreadLaunchService from "./src/orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadSearch from "./src/orchestration-v2/ThreadSearch.ts";
+import * as HandoffTestkit from "./src/peer/handoff/ThreadHandoff.testkit.ts";
 import * as PeerForwarding from "./src/peer/PeerForwarding.ts";
 import * as PeerLinkRequests from "./src/peer/PeerLinkRequests.ts";
 import * as PeerLinks from "./src/peer/PeerLinks.ts";
@@ -374,6 +376,8 @@ function makeCaseLayer(adapter, workspaceRoot) {
     Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
     Layer.mock(PeerLinks.PeerLinks)({}),
     Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+    Layer.mock(ThreadImportService.ThreadImportService)({}),
+    HandoffTestkit.layerUnused,
     Layer.mock(SecretRequests.SecretRequests)({}),
     Layer.mock(ServerSecretStore.ServerSecretStore)({}),
   ).pipe(Layer.provideMerge(layerPlatform));

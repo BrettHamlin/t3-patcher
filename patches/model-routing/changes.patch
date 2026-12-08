@@ -1,8 +1,8 @@
 diff --git a/apps/server/src/mcp/McpHttpServer.ts b/apps/server/src/mcp/McpHttpServer.ts
-index 92b8468b14edd3f6b7762128a38f426341e74c4e..777fc3d9f29e16349c368b94bc96abb7a962f2f8 100644
+index a82fcd2d4bc24d4a2d75e92bd6598ddabb7d5794..c534cf334912b1dfab8620f2347e8cc1d0098e8c 100644
 --- a/apps/server/src/mcp/McpHttpServer.ts
 +++ b/apps/server/src/mcp/McpHttpServer.ts
-@@ -107,6 +107,8 @@ import {
+@@ -120,6 +120,8 @@ import {
    DeviceStandardToolkit,
  } from "./toolkits/device/tools.ts";
  import * as HtmlHandlers from "./toolkits/html/handlers.ts";
@@ -11,7 +11,7 @@ index 92b8468b14edd3f6b7762128a38f426341e74c4e..777fc3d9f29e16349c368b94bc96abb7
  import { MessageToolkit } from "./toolkits/message/tools.ts";
  import * as MessageHandlers from "./toolkits/message/handlers.ts";
  import { HtmlPreviewTool, HtmlPreviewToolkit, HtmlRenderToolkit } from "./toolkits/html/tools.ts";
-@@ -1451,6 +1453,10 @@ export const layerOrchestratorToolkit = toolkitRegistration(
+@@ -1572,6 +1574,10 @@ export const layerOrchestratorToolkit = toolkitRegistration(
  ).pipe(Layer.provide(OrchestratorMcpService.layer), Layer.provide(ThreadMetadataMcpService.layer));
  
  export const layerThreadToolkit = toolkitRegistration(ThreadToolkit, ThreadHandlers.layer);
@@ -22,7 +22,7 @@ index 92b8468b14edd3f6b7762128a38f426341e74c4e..777fc3d9f29e16349c368b94bc96abb7
  const layerWorkflowToolkit = toolkitRegistration(WorkflowToolkit, WorkflowHandlers.layer);
  
  export const layerMessageToolkit = toolkitRegistration(MessageToolkit, MessageHandlers.layer);
-@@ -1559,6 +1565,7 @@ export const layerTools = Layer.mergeAll(
+@@ -1680,6 +1686,7 @@ export const layerTools = Layer.mergeAll(
    layerPullRequestsToolkit,
    layerIssuesToolkit,
    layerDeviceToolkit,
@@ -31,10 +31,10 @@ index 92b8468b14edd3f6b7762128a38f426341e74c4e..777fc3d9f29e16349c368b94bc96abb7
    layerMessageToolkit,
  );
 diff --git a/apps/server/src/mcp/OrchestratorMcpService.ts b/apps/server/src/mcp/OrchestratorMcpService.ts
-index 5c80c95805dea2ca0b72d942a7daf8e45cfd3a9b..b628cf7cf8ec016c4097ada6f807df5989fb512b 100644
+index 4b247e5b30a8df60a78dd27ab707f1283ae65490..78f838195ef35eaa13e319a2799cd85b466e2661 100644
 --- a/apps/server/src/mcp/OrchestratorMcpService.ts
 +++ b/apps/server/src/mcp/OrchestratorMcpService.ts
-@@ -4,7 +4,7 @@ import {
+@@ -5,7 +5,7 @@ import {
    idleCompactionOf,
    isProviderAvailable,
    MessageId,
@@ -43,7 +43,7 @@ index 5c80c95805dea2ca0b72d942a7daf8e45cfd3a9b..b628cf7cf8ec016c4097ada6f807df59
    NodeId,
    ORCHESTRATOR_MCP_RUNNING_TASK_NEXT,
    TurnItemId,
-@@ -88,6 +88,8 @@ import * as Layer from "effect/Layer";
+@@ -89,6 +89,8 @@ import * as Layer from "effect/Layer";
  import * as Option from "effect/Option";
  import * as Ref from "effect/Ref";
  import * as Schema from "effect/Schema";
@@ -52,8 +52,8 @@ index 5c80c95805dea2ca0b72d942a7daf8e45cfd3a9b..b628cf7cf8ec016c4097ada6f807df59
  import * as Stream from "effect/Stream";
  
  import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
-@@ -3767,6 +3769,26 @@ const make = Effect.gen(function* () {
-       yield* assertTargetWithinLimits(limits, target.thread);
+@@ -3960,6 +3962,26 @@ const make = Effect.gen(function* () {
+       yield* assertTargetWithinLimits(limits, target.thread, scope.client);
  
        const mode = input.mode ?? "auto";
 +      let admittedModelSelection: ModelSelection | undefined;
@@ -79,7 +79,7 @@ index 5c80c95805dea2ca0b72d942a7daf8e45cfd3a9b..b628cf7cf8ec016c4097ada6f807df59
        const key = yield* requestKey(input.clientRequestId);
        const messageId = stableOperationMessageId({
          scope,
-@@ -3790,6 +3812,9 @@ const make = Effect.gen(function* () {
+@@ -3983,6 +4005,9 @@ const make = Effect.gen(function* () {
            messageId,
            text: input.message,
            attachments: [],
@@ -343,10 +343,10 @@ index 0000000000000000000000000000000000000000..c8c72d192f591c5312599de4990323e2
 +  ReportRouteHealthTool,
 +);
 diff --git a/apps/server/src/mcp/toolkits/orchestrator/handlers.ts b/apps/server/src/mcp/toolkits/orchestrator/handlers.ts
-index 57932ac21a619b5338c8c1526e91bc384d461b5f..d54b6e2062df389238b420e73ceddb34ddc877d9 100644
+index c8d25c3dfd34ceb9ffd7c152c3a971ef2db81b25..346fdb402e55d68b8d69134ad65e4876f7231827 100644
 --- a/apps/server/src/mcp/toolkits/orchestrator/handlers.ts
 +++ b/apps/server/src/mcp/toolkits/orchestrator/handlers.ts
-@@ -1,12 +1,14 @@
+@@ -1,13 +1,15 @@
  import { OrchestratorMcpFailure } from "@t3tools/contracts";
  import { OrchestratorToolkit } from "./tools.ts";
  import * as Effect from "effect/Effect";
@@ -357,12 +357,13 @@ index 57932ac21a619b5338c8c1526e91bc384d461b5f..d54b6e2062df389238b420e73ceddb34
  import * as PeerLinkRequests from "../../../peer/PeerLinkRequests.ts";
  import * as PeerLinks from "../../../peer/PeerLinks.ts";
  import * as RemoteDelegation from "../../../peer/RemoteDelegation.ts";
+ import * as ThreadHandoff from "../../../peer/handoff/ThreadHandoff.ts";
 -import { readCaller } from "../../threadAccess.ts";
 +import { readCaller, unavailable } from "../../threadAccess.ts";
  import * as McpInvocationContext from "../../McpInvocationContext.ts";
  import * as McpToolAccess from "../../McpToolAccess.ts";
  import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
-@@ -180,6 +182,47 @@ const handlers = {
+@@ -183,6 +185,47 @@ const handlers = {
        (input) =>
          Effect.gen(function* () {
            const scope = yield* McpInvocationContext.McpInvocationContext;
@@ -411,19 +412,19 @@ index 57932ac21a619b5338c8c1526e91bc384d461b5f..d54b6e2062df389238b420e73ceddb34
            return yield* service.sendToThread(scope, input);
          }),
 diff --git a/apps/server/src/mcp/toolkits/project/handlers.ts b/apps/server/src/mcp/toolkits/project/handlers.ts
-index 75d11f46d066bfc07134ad60a7229cccc0dfaf0c..f98076be7a7b7bf828f580f79ece6bf874c90ca7 100644
+index 20b2da22cac4e1a0562452fd770f3cc734dfb882..626638dbf76f39d970bd96df8fd1328dd3ed6931 100644
 --- a/apps/server/src/mcp/toolkits/project/handlers.ts
 +++ b/apps/server/src/mcp/toolkits/project/handlers.ts
-@@ -1,7 +1,7 @@
- import {
+@@ -2,7 +2,7 @@ import {
    CommandId,
+   linkOriginIsFenced,
    MessageId,
 -  type ModelSelection,
 +  ModelSelection,
    ThreadId,
    OrchestratorMcpFailure,
    type OrchestrationV2ThreadLaunchWorkspaceStrategy,
-@@ -30,6 +30,7 @@ import * as Repositories from "../../../sourceControl/SourceControlRepositorySer
+@@ -33,6 +33,7 @@ import * as Repositories from "../../../sourceControl/SourceControlRepositorySer
  import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
  import * as ServerSettings from "../../../serverSettings.ts";
  import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
@@ -431,7 +432,7 @@ index 75d11f46d066bfc07134ad60a7229cccc0dfaf0c..f98076be7a7b7bf828f580f79ece6bf8
  import * as DateTime from "effect/DateTime";
  import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
  import {
-@@ -50,6 +51,36 @@ import { newCommandId, readCaller, resolveProjectId, unavailable } from "../../t
+@@ -54,6 +55,36 @@ import { newCommandId, readCaller, resolveProjectId, unavailable } from "../../t
  import { ProjectToolkit } from "./tools.ts";
  
  const isAboveCeilingError = Schema.is(OrchestratorRuntimeModeAboveCeilingError);
@@ -468,7 +469,7 @@ index 75d11f46d066bfc07134ad60a7229cccc0dfaf0c..f98076be7a7b7bf828f580f79ece6bf8
  
  function projectFailure(error: Project.ProjectServiceError) {
    if (error._tag === "ProjectOperationError") return unavailable();
-@@ -227,6 +258,22 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
+@@ -234,6 +265,22 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
      (input, { runtimeMode, interactionMode, linkOrigin }) =>
        Effect.gen(function* () {
          const scope = yield* McpInvocationContext.McpInvocationContext;
@@ -491,7 +492,7 @@ index 75d11f46d066bfc07134ad60a7229cccc0dfaf0c..f98076be7a7b7bf828f580f79ece6bf8
          const context = yield* readCaller();
          const { caller } = context;
          // A retry with the same key replays the first launch: the ids derive
-@@ -327,9 +374,47 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
+@@ -334,9 +381,47 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
                  ),
                }
              : input.workspaceStrategy;
@@ -542,7 +543,7 @@ index 75d11f46d066bfc07134ad60a7229cccc0dfaf0c..f98076be7a7b7bf828f580f79ece6bf8
            const { instanceId, model } = requestedSelection;
            const registry = yield* ProviderRegistry.ProviderRegistry;
            // The thread runs in this folder, whose own provider config can add models.
-@@ -380,6 +465,16 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
+@@ -395,6 +480,16 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
                      ),
                  ),
                );
@@ -560,7 +561,7 @@ index 75d11f46d066bfc07134ad60a7229cccc0dfaf0c..f98076be7a7b7bf828f580f79ece6bf8
          const projectSettings =
            replaying || project === undefined
 diff --git a/apps/server/src/mcp/toolkits/project/tools.ts b/apps/server/src/mcp/toolkits/project/tools.ts
-index 4aff1e4385c8d45fee62745dae8e660bd97c40e8..ea5bf7c2dfb7a2387b63dcfad5786d66929cf2bd 100644
+index 219241d8c53a04bc192628162973cd7760921ccc..21dd76c760a064897868cf8d1494084c3ffc86a5 100644
 --- a/apps/server/src/mcp/toolkits/project/tools.ts
 +++ b/apps/server/src/mcp/toolkits/project/tools.ts
 @@ -3,6 +3,7 @@ import {
@@ -571,7 +572,7 @@ index 4aff1e4385c8d45fee62745dae8e660bd97c40e8..ea5bf7c2dfb7a2387b63dcfad5786d66
    TrimmedNonEmptyString,
    ThreadId,
    RunId,
-@@ -168,6 +169,7 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
+@@ -172,6 +173,7 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
      delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
      /** Set by a linked environment whose workflow run this thread is a step of; ignored otherwise. */
      workflowRun: Schema.optional(OrchestrationV2WorkflowOrigin),
@@ -9624,10 +9625,10 @@ index 0000000000000000000000000000000000000000..ef4f4a69ecb9287e81fb21f4b92bd168
 +  return supported.includes(requested) ? requested : null;
 +}
 diff --git a/apps/server/src/orchestration-v2/Orchestrator.ts b/apps/server/src/orchestration-v2/Orchestrator.ts
-index a51c669af98ff1c6a0587c7c73ac41006bdbaf6f..a90cb064915606f3a7be0a78d121d9795d3664c5 100644
+index ad11f451718f456342f0eebdab30de413b8ba83f..7a0a67d360c838a19f52724f8e4d695bc5a58bdf 100644
 --- a/apps/server/src/orchestration-v2/Orchestrator.ts
 +++ b/apps/server/src/orchestration-v2/Orchestrator.ts
-@@ -8034,6 +8034,40 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -8552,6 +8552,40 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
          }
        }
      }
@@ -9669,10 +9670,10 @@ index a51c669af98ff1c6a0587c7c73ac41006bdbaf6f..a90cb064915606f3a7be0a78d121d979
        yield* ensureGoalCommandSupported(command, command, modelSelection.instanceId);
        yield* dispatchSteerIntoRun({
 diff --git a/apps/server/src/orchestration-v2/ThreadManagementService.ts b/apps/server/src/orchestration-v2/ThreadManagementService.ts
-index b3c7a1042b3879bdadacae3b3d3f57185d83b0a1..ebb276f30b3fb6cc133e67f0db5362f7143d3e1d 100644
+index 1c6eadbfda1d18b61c7706364a50757dd105e0d1..b304a34b3bf1a367360b7b7d5e298cd028b7be9c 100644
 --- a/apps/server/src/orchestration-v2/ThreadManagementService.ts
 +++ b/apps/server/src/orchestration-v2/ThreadManagementService.ts
-@@ -164,6 +164,8 @@ export interface ThreadManagementSendInput {
+@@ -166,6 +166,8 @@ export interface ThreadManagementSendInput {
    readonly text: string;
    readonly attachments: ReadonlyArray<ChatAttachment>;
    readonly modelSelection?: ModelSelection;
@@ -9681,7 +9682,7 @@ index b3c7a1042b3879bdadacae3b3d3f57185d83b0a1..ebb276f30b3fb6cc133e67f0db5362f7
    readonly mode: ThreadManagementSendMode;
    /** Start a new provider session; the orchestrator queues it instead of steering. */
    readonly freshContext?: boolean;
-@@ -982,6 +984,9 @@ const make = Effect.gen(function* () {
+@@ -977,6 +979,9 @@ const make = Effect.gen(function* () {
        text: input.text,
        attachments: input.attachments,
        ...(input.modelSelection === undefined ? {} : { modelSelection: input.modelSelection }),
@@ -9692,41 +9693,41 @@ index b3c7a1042b3879bdadacae3b3d3f57185d83b0a1..ebb276f30b3fb6cc133e67f0db5362f7
        ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
        dispatchMode,
 diff --git a/apps/server/src/provider/AgentContextBudget.test.ts b/apps/server/src/provider/AgentContextBudget.test.ts
-index ad8593c387528bb9fe22253fbd1d3cd1c2e693f3..0f443c43c3476e13af270d2adcbcd0725d237f78 100644
+index 6943a2be3f7550fe470bd30b97ee13438b8992a6..cce4b394d918539f00bfc74aea3978ef9b62a85d 100644
 --- a/apps/server/src/provider/AgentContextBudget.test.ts
 +++ b/apps/server/src/provider/AgentContextBudget.test.ts
-@@ -18,6 +18,7 @@ import { GitWorkflowService } from "../git/GitWorkflowService.ts";
- import { TaskFolders } from "../workspace/TaskFolders.ts";
+@@ -25,6 +25,7 @@ import { WorkspaceFolders } from "../workspace/WorkspaceFolders.ts";
  import * as McpHttpServer from "../mcp/McpHttpServer.ts";
+ import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
  import { PreviewAutomationBroker } from "../mcp/PreviewAutomationBroker.ts";
 +import { ModelRoutingService } from "../modelRouting/service.ts";
  import {
    CLAUDE_PROVIDER,
    makeClaudeQueryOptions,
-@@ -67,6 +68,7 @@ const toolHandlerServices = Layer.mergeAll(
-   Layer.mock(GitWorkflowService)({}),
+@@ -78,6 +79,7 @@ const toolHandlerServices = Layer.mergeAll(
    Layer.mock(TaskFolders)({}),
+   Layer.mock(WorkspaceFolders)({}),
    Layer.mock(IssueService)({}),
 +  Layer.mock(ModelRoutingService)({}),
    Layer.mock(ManagedProjectFolders)({ namedProjectsRoot: "" }),
    Layer.mock(McpProviderSessions)({}),
-   Layer.mock(OrchestratorV2)({}),
+   ThreadViewers.layer,
 diff --git a/apps/server/src/provider/agentContextBudget.json b/apps/server/src/provider/agentContextBudget.json
-index 129e0ce294babe43f1e502ac91dc10f0d409425c..3c1ade77507b5cdca43107d8aca300aabacaf4db 100644
+index eb9eb56cc728717340d15180dc6b232439b0f224..250e4a937ac701636f8d93a69aba7e9503e2719f 100644
 --- a/apps/server/src/provider/agentContextBudget.json
 +++ b/apps/server/src/provider/agentContextBudget.json
 @@ -1,5 +1,5 @@
  {
-   "claudeSystemAppendBytes": 6245,
-   "codexAdditionalContextBytes": 7814,
--  "mcpToolListJsonBytes": 62140
-+  "mcpToolListJsonBytes": 71126
+   "claudeSystemAppendBytes": 6348,
+   "codexAdditionalContextBytes": 7936,
+-  "mcpToolListJsonBytes": 63243
++  "mcpToolListJsonBytes": 72229
  }
 diff --git a/apps/server/src/server.ts b/apps/server/src/server.ts
-index 491669209f7bf5e4e149f378720a9ab2bb11c64b..9c2176ef083c88c3b776fc5247fa1e997d926b4a 100644
+index 9211cd7942ce1966cb7cbe259e4b6be5b16e51ff..bc2f13626147f88dedd13ff8307b7727902224ab 100644
 --- a/apps/server/src/server.ts
 +++ b/apps/server/src/server.ts
-@@ -128,6 +128,9 @@ import { hasCloudPublicConfig } from "./cloud/publicConfig.ts";
+@@ -143,6 +143,9 @@ import { hasCloudPublicConfig } from "./cloud/publicConfig.ts";
  import * as ServerSettings from "./serverSettings.ts";
  import * as ManagedLimits from "./policy/managedLimits.ts";
  import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
@@ -9736,7 +9737,7 @@ index 491669209f7bf5e4e149f378720a9ab2bb11c64b..9c2176ef083c88c3b776fc5247fa1e99
  import * as ProjectEnrichmentService from "./project/ProjectEnrichmentService.ts";
  import * as NativeAppIconResolver from "./assets/NativeAppIconResolver.ts";
  import * as AntigravityInstallation from "./provider/AntigravityInstallation.ts";
-@@ -919,6 +922,7 @@ const layerMakeRoutes = Layer.mergeAll(
+@@ -946,6 +949,7 @@ const layerMakeRoutes = Layer.mergeAll(
      ServerHttp.layerDesktopReadinessProofRoute,
      ServerHttp.layerAssetRoute,
      ServerHttp.layerAttachmentUploadRoute,
@@ -9744,7 +9745,7 @@ index 491669209f7bf5e4e149f378720a9ab2bb11c64b..9c2176ef083c88c3b776fc5247fa1e99
      GuestHttp.layer,
      LinkThreadHttp.layer,
      DeviceHubProxy.layer,
-@@ -1423,9 +1427,12 @@ const layerMakeServer = Layer.unwrap(
+@@ -1370,9 +1374,12 @@ const layerMakeServer = Layer.unwrap(
        layerTailscaleServe,
        layerCloudDesiredLinkReconcile,
        HeapSnapshot.layer,
@@ -9756,12 +9757,12 @@ index 491669209f7bf5e4e149f378720a9ab2bb11c64b..9c2176ef083c88c3b776fc5247fa1e99
 +      Layer.provide(ModelRoutingService.layerLive),
        Layer.provide(CloudLink.layer.pipe(Layer.provideMerge(ConnectReachability.layer))),
        Layer.provideMerge(layerRuntimeServices),
-       Layer.provideMerge(
+       // One gateway for the sessions that route through it and the /mcp/up route that serves them.
 diff --git a/apps/web/src/components/settings/SettingsSidebarNav.tsx b/apps/web/src/components/settings/SettingsSidebarNav.tsx
-index 088673194ed48690a9f14eec0c69615c94eb00fc..619f3bc5742173f00fb1b1b06be85a76dd004fb4 100644
+index 70c0d9eb062dfab1e975fe19fd70c56fb3028605..7dd8d9ff583a0df19720c47c13e4d080ce536d62 100644
 --- a/apps/web/src/components/settings/SettingsSidebarNav.tsx
 +++ b/apps/web/src/components/settings/SettingsSidebarNav.tsx
-@@ -25,6 +25,7 @@ import {
+@@ -26,6 +26,7 @@ import {
    KeyRoundIcon,
    MicIcon,
    PaletteIcon,
@@ -9769,10 +9770,10 @@ index 088673194ed48690a9f14eec0c69615c94eb00fc..619f3bc5742173f00fb1b1b06be85a76
    SearchIcon,
    ServerIcon,
    Settings2Icon,
-@@ -103,6 +104,7 @@ const SETTINGS_SECTION_ICONS: Readonly<
-   "/settings/keybindings": KeyboardIcon,
+@@ -107,6 +108,7 @@ const SETTINGS_SECTION_ICONS: Readonly<
    "/settings/snap-shot": SnapShotIcon,
    "/settings/providers": BotIcon,
+   "/settings/tools": PlugIcon,
 +  "/settings/model-routing": RouteIcon,
    "/settings/threads": MessagesSquareIcon,
    "/settings/browser": GlobeIcon,
@@ -9975,10 +9976,10 @@ index 0000000000000000000000000000000000000000..18523f7bba64ce7036e89a87fd173e64
 +});
 diff --git a/apps/web/src/components/settings/modelRouting/ModelRoutingSettingsPanel.tsx b/apps/web/src/components/settings/modelRouting/ModelRoutingSettingsPanel.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b6caafa51
+index 0000000000000000000000000000000000000000..7dc1e814490909633a964c0467888cb8eb174faa
 --- /dev/null
 +++ b/apps/web/src/components/settings/modelRouting/ModelRoutingSettingsPanel.tsx
-@@ -0,0 +1,2463 @@
+@@ -0,0 +1,2377 @@
 +import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 +import type {
 +  ModelRoutingAccessMode,
@@ -10121,7 +10122,7 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +      <div className="mb-2 flex items-start justify-between gap-2">
 +        <div>
 +          <h3 className="text-sm font-semibold">
-+            {gt("Score Trend: {name} v{version}", { name: evalDef.name, version: evalVersion })}
++            {gt`Score Trend: ${{ name: evalDef.name }} v${{ version: evalVersion }}`}
 +          </h3>
 +          <p className="text-xs text-muted-foreground">
 +            <T>Scores across recorded eval runs vs. pass bar (dashed) · hover points for details</T>
@@ -10133,7 +10134,7 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +        viewBox={`0 0 ${W} ${H}`}
 +        className="h-[176px] w-full overflow-visible"
 +        role="img"
-+        aria-label={gt("Model score trend over eval runs")}
++        aria-label={gt`Model score trend over eval runs`}
 +        data-testid="mr-trend-svg"
 +      >
 +        {yTicks.map((tick) => {
@@ -10201,7 +10202,7 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                    fontSize="9.5"
 +                    fill="var(--muted-foreground)"
 +                  >
-+                    {gt("files changed")}
++                    {gt`files changed`}
 +                  </text>
 +                </>
 +              ) : null}
@@ -10282,7 +10283,7 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                className="inline-block h-0.5 w-3 rounded-full"
 +                style={{ backgroundColor: s.colorVar, opacity: s.isStale ? 0.6 : 1 }}
 +              />
-+              {s.isStale ? gt("{label} (stale)", { label: s.label }) : s.label}
++              {s.isStale ? gt`${{ label: s.label }} (stale)` : s.label}
 +            </span>
 +          ))
 +        ) : data.hasAnyRuns ? (
@@ -10567,15 +10568,10 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +      if (res.status === "error") {
 +        setActionError(res.detail);
 +      } else if (res.status === "busy") {
-+        setActionNotice(
-+          gt("Eval already running for {targetLabel}.", { targetLabel: res.targetLabel }),
-+        );
++        setActionNotice(gt`Eval already running for ${{ targetLabel: res.targetLabel }}.`);
 +      } else {
 +        setActionNotice(
-+          gt("Started {name} for {targetLabel}.", {
-+            name: evalTabDef.name,
-+            targetLabel: res.targetLabel,
-+          }),
++          gt`Started ${{ name: evalTabDef.name }} for ${{ targetLabel: res.targetLabel }}.`,
 +        );
 +        setSelectedTargetKeys(null);
 +      }
@@ -10589,7 +10585,7 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +  const handleSkipUnevaluated = async () => {
 +    if (!evalTabDef || skippableRows.length === 0 || evalBusy) return;
 +    if (settings?.sync.lastSyncError) {
-+      setActionError(gt("Skip aborted: couldn’t reach shared ledger. Fix sync in Setup first."));
++      setActionError(gt`Skip aborted: couldn’t reach shared ledger. Fix sync in Setup first.`);
 +      return;
 +    }
 +    setEvalBusy(true);
@@ -10614,18 +10610,8 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +      setSelectedTargetKeys(null);
 +      setActionNotice(
 +        aborted > 0
-+          ? gt(
-+              "Checked shared ledger · Skipped {written} ({aborted} already evaluated elsewhere).",
-+              {
-+                written,
-+                aborted,
-+              },
-+            )
-+          : gt("Checked shared ledger · Skipped {written} for {name} v{version}.", {
-+              written,
-+              name: evalTabDef.name,
-+              version: evalTabDef.evalVersion,
-+            }),
++          ? gt`Checked shared ledger · Skipped ${{ written }} (${{ aborted }} already evaluated elsewhere).`
++          : gt`Checked shared ledger · Skipped ${{ written }} for ${{ name: evalTabDef.name }} v${{ version: evalTabDef.evalVersion }}.`,
 +      );
 +      await reload();
 +    } catch (err) {
@@ -10655,7 +10641,7 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +      await postUpdateConfig({ ledgerRemoteUrl: trimmed });
 +      await reload();
 +      setRemoteDirty(false);
-+      setActionNotice(gt("Saved ledger remote and synced."));
++      setActionNotice(gt`Saved ledger remote and synced.`);
 +    } catch (err) {
 +      setActionError(err instanceof Error ? err.message : String(err));
 +    }
@@ -10750,7 +10736,7 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +      <SettingsPageContainer>
 +        <div className="rounded-lg border border-border bg-card p-4 text-sm">
 +          <p className="font-medium text-destructive">
-+            {loadError ?? gt("Model Routing is unavailable on this server.")}
++            {loadError ?? gt`Model Routing is unavailable on this server.`}
 +          </p>
 +          <Button size="xs" variant="outline" className="mt-3" onClick={() => void reload()}>
 +            <T>Retry</T>
@@ -10768,14 +10754,14 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +      idKey: `snap:${s.rawModelId}`,
 +      rawModelId: s.rawModelId,
 +      driverKind: "claudeAgent",
-+      subtitle: gt("Uncataloged snapshot · requested as {model}", { model: s.canonicalModel }),
++      subtitle: gt`Uncataloged snapshot · requested as ${{ model: s.canonicalModel }}`,
 +    })),
 +    ...settings.discovery.uncatalogedModels.map((m) => ({
 +      idKey: `model:${m.driverKind}:${m.providerModelId}`,
 +      rawModelId: m.providerModelId,
 +      driverKind: m.driverKind,
 +      providerModelId: m.providerModelId,
-+      subtitle: gt("Uncataloged model on {driver}", { driver: m.driverKind }),
++      subtitle: gt`Uncataloged model on ${{ driver: m.driverKind }}`,
 +    })),
 +  ];
 +  const uniqueCanonicalModels = Array.from(
@@ -10889,14 +10875,14 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +        <div
 +          className="flex gap-1 border-b border-border"
 +          role="tablist"
-+          aria-label={gt("Model Routing sections")}
++          aria-label={gt`Model Routing sections`}
 +        >
 +          {(
 +            [
-+              ["rankings", gt("Rankings")],
-+              ["benchmarks", gt("Benchmarks")],
-+              ["evals", gt("Evals")],
-+              ["setup", gt("Setup")],
++              ["rankings", gt`Rankings`],
++              ["benchmarks", gt`Benchmarks`],
++              ["evals", gt`Evals`],
++              ["setup", gt`Setup`],
 +            ] as const
 +          ).map(([id, label]) => (
 +            <button
@@ -10937,7 +10923,7 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                    <div
 +                      className="inline-flex flex-wrap gap-0.5 rounded-lg border border-border bg-secondary p-0.5"
 +                      role="radiogroup"
-+                      aria-label={gt("Select benchmark")}
++                      aria-label={gt`Select benchmark`}
 +                    >
 +                      {settings.evals.map((bm) => (
 +                        <button
@@ -10964,7 +10950,7 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                    </div>
 +                    <select
 +                      className="rounded-md border border-border bg-background px-2 py-1 text-xs"
-+                      aria-label={gt("Benchmark version")}
++                      aria-label={gt`Benchmark version`}
 +                      value={displayedVersion}
 +                      onChange={(e) => {
 +                        setActiveVersion(Number.parseInt(e.target.value, 10));
@@ -10975,18 +10961,15 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                      {availableVersions.map((v) => (
 +                        <option key={v} value={v}>
 +                          {v === activeEval.evalVersion
-+                            ? gt("v{version} (active)", { version: v })
-+                            : gt("v{version} (archive)", { version: v })}
++                            ? gt`v${{ version: v }} (active)`
++                            : gt`v${{ version: v }} (archive)`}
 +                        </option>
 +                      ))}
 +                    </select>
 +                  </div>
 +                  <span className="text-xs text-muted-foreground" data-testid="mr-rank-summary">
 +                    {isArchivedView
-+                      ? gt("Archived v{version} · Pass bar: {passBar} · Read-only archive", {
-+                          version: displayedVersion,
-+                          passBar: activeEval.passBar.toFixed(2),
-+                        })
++                      ? gt`Archived v${{ version: displayedVersion }} · Pass bar: ${{ passBar: activeEval.passBar.toFixed(2) }} · Read-only archive`
 +                      : (() => {
 +                          const qualifiedCount = targets.filter((t) => {
 +                            if (findTargetBan(settings.bans, t.canonicalModel, t.driverKind)) {
@@ -11007,14 +10990,8 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                            );
 +                          }).length;
 +                          return settings.sync.policyStale
-+                            ? gt("Pass bar: {passBar} · {count} qualified · Ledger stale", {
-+                                passBar: activeEval.passBar.toFixed(2),
-+                                count: qualifiedCount,
-+                              })
-+                            : gt("Pass bar: {passBar} · {count} qualified", {
-+                                passBar: activeEval.passBar.toFixed(2),
-+                                count: qualifiedCount,
-+                              });
++                            ? gt`Pass bar: ${{ passBar: activeEval.passBar.toFixed(2) }} · ${{ count: qualifiedCount }} qualified · Ledger stale`
++                            : gt`Pass bar: ${{ passBar: activeEval.passBar.toFixed(2) }} · ${{ count: qualifiedCount }} qualified`;
 +                        })()}
 +                  </span>
 +                </div>
@@ -11142,8 +11119,8 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                                {ban ? (
 +                                  <span className="rounded-full bg-destructive/15 px-1.5 py-0.5 text-3xs font-medium text-destructive">
 +                                    {ban.driverKind
-+                                      ? gt("Banned · {driver}", { driver: ban.driverKind })
-+                                      : gt("Banned")}
++                                      ? gt`Banned · ${{ driver: ban.driverKind }}`
++                                      : gt`Banned`}
 +                                  </span>
 +                                ) : null}
 +                                {eff.score !== null && eff.lastRejectedNote ? (
@@ -11169,9 +11146,7 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                              </div>
 +                              <div className="truncate text-2xs text-muted-foreground">
 +                                {t.driverKind} · {formatOptionsLabel(t.options)}
-+                                {ban
-+                                  ? ` · ${gt('Banned: "{reason}"', { reason: ban.reason })}`
-+                                  : ""}
++                                {ban ? ` · ${gt`Banned: "${{ reason: ban.reason }}"`}` : ""}
 +                              </div>
 +                            </div>
 +
@@ -11252,8 +11227,8 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                                    onClick={() => jumpToEval(activeEval.evalId, [t.key])}
 +                                  >
 +                                    {eff.outcome === "stale" || eff.lastRejectedNote !== null
-+                                      ? gt("Re-run")
-+                                      : gt("Run eval")}
++                                      ? gt`Re-run`
++                                      : gt`Run eval`}
 +                                  </Button>
 +                                ) : eff.outcome === "fail" ||
 +                                  eff.outcome === "didnt_pass" ||
@@ -11263,7 +11238,7 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                                    variant="ghost"
 +                                    onClick={() => jumpToEval(activeEval.evalId, [t.key])}
 +                                  >
-+                                    {eff.outcome === "skipped" ? gt("Run eval") : gt("Re-run")}
++                                    {eff.outcome === "skipped" ? gt`Run eval` : gt`Re-run`}
 +                                  </Button>
 +                                ) : null
 +                              ) : null}
@@ -11278,8 +11253,8 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                                    data-testid={`mr-unban-${t.canonicalModel}`}
 +                                  >
 +                                    {ban.driverKind
-+                                      ? gt("Unban ({driver})", { driver: ban.driverKind })
-+                                      : gt("Unban")}
++                                      ? gt`Unban (${{ driver: ban.driverKind }})`
++                                      : gt`Unban`}
 +                                  </Button>
 +                                ) : (
 +                                  <Button
@@ -11315,29 +11290,15 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                  >
 +                    <h4 className="text-xs font-semibold">
 +                      {banScope === "driver"
-+                        ? gt("Ban {model} on {driver} only", {
-+                            model: banCandidate.canonicalModel,
-+                            driver: banCandidate.driverKind,
-+                          })
-+                        : gt("Ban {model} from all routing", {
-+                            model: banCandidate.canonicalModel,
-+                          })}
++                        ? gt`Ban ${{ model: banCandidate.canonicalModel }} on ${{ driver: banCandidate.driverKind }} only`
++                        : gt`Ban ${{ model: banCandidate.canonicalModel }} from all routing`}
 +                    </h4>
 +                    <p className="mt-1 text-xs text-muted-foreground">
 +                      {banScope === "driver"
-+                        ? gt(
-+                            "Bans {model} on {driver} across all benchmarks and options, and blocks evals on that driver.",
-+                            {
-+                              model: banCandidate.canonicalModel,
-+                              driver: banCandidate.driverKind,
-+                            },
-+                          )
-+                        : gt(
-+                            "Bans {model} across all drivers, benchmarks, and option profiles on every machine, and blocks evals until unbanned.",
-+                            { model: banCandidate.canonicalModel },
-+                          )}
++                        ? gt`Bans ${{ model: banCandidate.canonicalModel }} on ${{ driver: banCandidate.driverKind }} across all benchmarks and options, and blocks evals on that driver.`
++                        : gt`Bans ${{ model: banCandidate.canonicalModel }} across all drivers, benchmarks, and option profiles on every machine, and blocks evals until unbanned.`}
 +                      {settings.sync.lastSyncError
-+                        ? ` ${gt("Applies here now; other machines get it once sync is fixed.")}`
++                        ? ` ${gt`Applies here now; other machines get it once sync is fixed.`}`
 +                        : ""}
 +                    </p>
 +                    <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -11348,7 +11309,7 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                        <input
 +                          type="text"
 +                          className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
-+                          placeholder={gt("e.g. Hallucinates edits on TypeScript generics")}
++                          placeholder={gt`e.g. Hallucinates edits on TypeScript generics`}
 +                          value={banReason}
 +                          onChange={(e) => setBanReason(e.target.value)}
 +                          data-testid="mr-ban-reason-input"
@@ -11366,9 +11327,9 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                          }
 +                          data-testid="mr-ban-scope-select"
 +                        >
-+                          <option value="all">{gt("All drivers (global)")}</option>
++                          <option value="all">{gt`All drivers (global)`}</option>
 +                          <option value="driver">
-+                            {gt("This driver only ({driver})", { driver: banCandidate.driverKind })}
++                            {gt`This driver only (${{ driver: banCandidate.driverKind }})`}
 +                          </option>
 +                        </select>
 +                      </label>
@@ -11409,11 +11370,8 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                <div className="flex items-center justify-between">
 +                  <strong className="text-sm">
 +                    {editingDef
-+                      ? gt("Edit {name} (v{version})", {
-+                          name: editingDef.name,
-+                          version: editingDef.evalVersion,
-+                        })
-+                      : gt("Create Benchmark")}
++                      ? gt`Edit ${{ name: editingDef.name }} (v${{ version: editingDef.evalVersion }})`
++                      : gt`Create Benchmark`}
 +                  </strong>
 +                  <Button size="xs" variant="ghost" onClick={() => setBmFormOpen(false)}>
 +                    <T>Cancel</T>
@@ -11427,7 +11385,7 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                    <input
 +                      type="text"
 +                      className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
-+                      placeholder={gt("e.g. Repo Edit")}
++                      placeholder={gt`e.g. Repo Edit`}
 +                      value={bmName}
 +                      onChange={(e) => setBmName(e.target.value)}
 +                      data-testid="mr-bm-name-input"
@@ -11445,8 +11403,8 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                      }
 +                      data-testid="mr-bm-access-select"
 +                    >
-+                      <option value="worktree_write">{gt("Read + Write")}</option>
-+                      <option value="read_only">{gt("Read-only")}</option>
++                      <option value="worktree_write">{gt`Read + Write`}</option>
++                      <option value="read_only">{gt`Read-only`}</option>
 +                    </select>
 +                  </label>
 +                  <label className="flex flex-col gap-1 text-2xs text-muted-foreground">
@@ -11456,7 +11414,7 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                    <input
 +                      type="text"
 +                      className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground"
-+                      placeholder={gt("node evals/repo-edit/run.mjs")}
++                      placeholder={gt`node evals/repo-edit/run.mjs`}
 +                      value={bmCmd}
 +                      onChange={(e) => setBmCmd(e.target.value)}
 +                      data-testid="mr-bm-cmd-input"
@@ -11505,24 +11463,16 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
 +                  <span className="text-xs text-muted-foreground" data-testid="mr-bm-form-hint">
 +                    {!passBarValid
-+                      ? gt("Pass bar must be between 0.00 and 1.00.")
++                      ? gt`Pass bar must be between 0.00 and 1.00.`
 +                      : parsedCmd.length === 0
-+                        ? gt("Enter an explicit runner command inside the synced ledger folder.")
++                        ? gt`Enter an explicit runner command inside the synced ledger folder.`
 +                        : parsedInputs.length === 0
-+                          ? gt("Enter at least one ledger-relative input path.")
++                          ? gt`Enter at least one ledger-relative input path.`
 +                          : editingDef && willBump
-+                            ? gt(
-+                                "Creates v{nextVersion}. v{currentVersion} scores stay archived; routing pauses until models pass v{nextVersion}.",
-+                                {
-+                                  nextVersion: editingDef.evalVersion + 1,
-+                                  currentVersion: editingDef.evalVersion,
-+                                },
-+                              )
++                            ? gt`Creates v${{ nextVersion: editingDef.evalVersion + 1 }}. v${{ currentVersion: editingDef.evalVersion }} scores stay archived; routing pauses until models pass v${{ nextVersion: editingDef.evalVersion + 1 }}.`
 +                            : editingDef
-+                              ? gt("No scoring-contract changes yet.")
-+                              : gt(
-+                                  "Keep runner & test files inside the synced ledger folder so all machines run the same benchmark.",
-+                                )}
++                              ? gt`No scoring-contract changes yet.`
++                              : gt`Keep runner & test files inside the synced ledger folder so all machines run the same benchmark.`}
 +                  </span>
 +                  <div className="flex gap-2">
 +                    <Button
@@ -11532,10 +11482,10 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                      data-testid="mr-bm-save-btn"
 +                    >
 +                      {editingDef && willBump
-+                        ? gt("Save as v{version}", { version: editingDef.evalVersion + 1 })
++                        ? gt`Save as v${{ version: editingDef.evalVersion + 1 }}`
 +                        : editingDef
-+                          ? gt("Save Benchmark")
-+                          : gt("Create Benchmark")}
++                          ? gt`Save Benchmark`
++                          : gt`Create Benchmark`}
 +                    </Button>
 +                    {editingDef && willBump ? (
 +                      <Button
@@ -11544,9 +11494,7 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                        disabled={!canSaveBenchmark}
 +                        onClick={() => void handleSaveBenchmark(true)}
 +                      >
-+                        {gt("Save as v{version} & run evals", {
-+                          version: editingDef.evalVersion + 1,
-+                        })}
++                        {gt`Save as v${{ version: editingDef.evalVersion + 1 }} & run evals`}
 +                      </Button>
 +                    ) : null}
 +                  </div>
@@ -11601,10 +11549,10 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                    </div>
 +                    <div className="flex flex-wrap gap-1.5 text-2xs">
 +                      <span className="rounded-full bg-secondary px-2 py-0.5 text-muted-foreground">
-+                        {bm.harnessAccess === "read_only" ? gt("Read-only") : gt("Read + Write")}
++                        {bm.harnessAccess === "read_only" ? gt`Read-only` : gt`Read + Write`}
 +                      </span>
 +                      <span className="rounded-full bg-secondary px-2 py-0.5 text-muted-foreground">
-+                        {gt("Pass ≥ {passBar}", { passBar: bm.passBar.toFixed(2) })}
++                        {gt`Pass ≥ ${{ passBar: bm.passBar.toFixed(2) }}`}
 +                      </span>
 +                      {bm.requiresStructuredOutput ? (
 +                        <span className="rounded-full bg-secondary px-2 py-0.5 text-muted-foreground">
@@ -11623,13 +11571,10 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                        )}
 +                      >
 +                        {qualifiedCount === 0
-+                          ? gt("0 qualified · routing paused")
++                          ? gt`0 qualified · routing paused`
 +                          : staleCount > 0
-+                            ? gt("{qualified} qualified · {stale} stale", {
-+                                qualified: qualifiedCount,
-+                                stale: staleCount,
-+                              })
-+                            : gt("{qualified} qualified", { qualified: qualifiedCount })}
++                            ? gt`${{ qualified: qualifiedCount }} qualified · ${{ stale: staleCount }} stale`
++                            : gt`${{ qualified: qualifiedCount }} qualified`}
 +                      </span>
 +                      <div className="flex gap-1.5">
 +                        <Button
@@ -11696,17 +11641,15 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                        <div>
 +                          <strong className="text-foreground">
 +                            {evalTabDef.harnessAccess === "read_only"
-+                              ? gt("Read-only")
-+                              : gt("Read + Write")}
++                              ? gt`Read-only`
++                              : gt`Read + Write`}
 +                          </strong>{" "}
 +                          · <T>Pass ≥</T> <code>{evalTabDef.passBar.toFixed(2)}</code>
 +                        </div>
 +                        <div>
 +                          {evalTabDef.inputs.length} input
 +                          {evalTabDef.inputs.length === 1 ? "" : "s"} ·{" "}
-+                          {evalTabDef.requiresStructuredOutput
-+                            ? gt("Structured JSON")
-+                            : gt("Freeform")}
++                          {evalTabDef.requiresStructuredOutput ? gt`Structured JSON` : gt`Freeform`}
 +                        </div>
 +                        <div className="truncate font-mono text-3xs">
 +                          {evalTabDef.command.join(" ")}
@@ -11815,7 +11758,7 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                                )
 +                              ) : eff.outcome === "pass" ? (
 +                                <span className="rounded-full bg-success/15 px-2 py-0.5 text-3xs font-medium text-success">
-+                                  {gt("Pass · {score}", { score: eff.score?.toFixed(2) ?? "" })}
++                                  {gt`Pass · ${{ score: eff.score?.toFixed(2) ?? "" }}`}
 +                                </span>
 +                              ) : eff.outcome === "stale" ? (
 +                                <span className="rounded-full bg-warning/15 px-2 py-0.5 text-3xs font-medium text-warning">
@@ -11831,15 +11774,11 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                                </span>
 +                              ) : eff.outcome === "didnt_pass" ? (
 +                                <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-3xs font-medium text-destructive">
-+                                  {gt("Didn’t pass · {score}", {
-+                                    score: eff.score?.toFixed(2) ?? "",
-+                                  })}
++                                  {gt`Didn’t pass · ${{ score: eff.score?.toFixed(2) ?? "" }}`}
 +                                </span>
 +                              ) : eff.outcome === "fail" ? (
 +                                <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-3xs font-medium text-destructive">
-+                                  {gt("Below bar · {score}", {
-+                                    score: eff.score?.toFixed(2) ?? "",
-+                                  })}
++                                  {gt`Below bar · ${{ score: eff.score?.toFixed(2) ?? "" }}`}
 +                                </span>
 +                              ) : (
 +                                <span className="rounded-full bg-warning/15 px-2 py-0.5 text-3xs font-medium text-warning">
@@ -11858,22 +11797,12 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                      {checkedRows.length > 0
 +                        ? settings.sync.lastSyncError
 +                          ? checkedRows.length === 1
-+                            ? gt(
-+                                "1 runnable target selected · saved locally; shares once sync is fixed",
-+                              )
-+                            : gt(
-+                                "{count} runnable targets selected · saved locally; shares once sync is fixed",
-+                                { count: checkedRows.length },
-+                              )
++                            ? gt`1 runnable target selected · saved locally; shares once sync is fixed`
++                            : gt`${{ count: checkedRows.length }} runnable targets selected · saved locally; shares once sync is fixed`
 +                          : checkedRows.length === 1
-+                            ? gt(
-+                                "1 runnable target selected · results update Rankings across machines",
-+                              )
-+                            : gt(
-+                                "{count} runnable targets selected · results update Rankings across machines",
-+                                { count: checkedRows.length },
-+                              )
-+                        : gt("Select at least one runnable model to evaluate")}
++                            ? gt`1 runnable target selected · results update Rankings across machines`
++                            : gt`${{ count: checkedRows.length }} runnable targets selected · results update Rankings across machines`
++                        : gt`Select at least one runnable model to evaluate`}
 +                    </span>
 +                    <div className="flex gap-2">
 +                      <Button
@@ -11886,10 +11815,8 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                        data-testid="mr-eval-skip-btn"
 +                      >
 +                        {skippableRows.length > 0
-+                          ? gt("Skip {count} unevaluated (don't ask again)", {
-+                              count: skippableRows.length,
-+                            })
-+                          : gt("Skip unevaluated")}
++                          ? gt`Skip ${{ count: skippableRows.length }} unevaluated (don't ask again)`
++                          : gt`Skip unevaluated`}
 +                      </Button>
 +                      <Button
 +                        size="xs"
@@ -11899,7 +11826,7 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                        onClick={() => void handleRunSelectedEvals()}
 +                        data-testid="mr-eval-run-btn"
 +                      >
-+                        {gt("Run Eval ({count})", { count: checkedRows.length })}
++                        {gt`Run Eval (${{ count: checkedRows.length }})`}
 +                      </Button>
 +                    </div>
 +                  </div>
@@ -11919,9 +11846,7 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                data-testid="mr-live-run-bar"
 +              >
 +                <div className="font-medium">
-+                  {gt("Running eval for {target}…", {
-+                    target: settings.activeRun.targetLabel ?? gt("selected model"),
-+                  })}
++                  {gt`Running eval for ${{ target: settings.activeRun.targetLabel ?? gt`selected model` }}…`}
 +                </div>
 +                <div className="mt-1.5 flex flex-wrap gap-2">
 +                  {settings.activeRun.steps.map((step) => (
@@ -11967,27 +11892,21 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                    const statusBadge = run.rejected
 +                      ? {
 +                          cls: "bg-destructive/15 text-destructive",
-+                          text: gt("Rejected ({reason})", {
-+                            reason: run.note ?? gt("gate failed"),
-+                          }),
++                          text: gt`Rejected (${{ reason: run.note ?? gt`gate failed` }})`,
 +                        }
 +                      : run.passed && (run.score ?? 0) >= bar
 +                        ? {
 +                            cls: "bg-success/15 text-success",
-+                            text: gt("Passed · {score}", { score: (run.score ?? 0).toFixed(2) }),
++                            text: gt`Passed · ${{ score: (run.score ?? 0).toFixed(2) }}`,
 +                          }
 +                        : (run.score ?? 0) >= bar
 +                          ? {
 +                              cls: "bg-destructive/15 text-destructive",
-+                              text: gt("Didn’t pass · {score}", {
-+                                score: (run.score ?? 0).toFixed(2),
-+                              }),
++                              text: gt`Didn’t pass · ${{ score: (run.score ?? 0).toFixed(2) }}`,
 +                            }
 +                          : {
 +                              cls: "bg-destructive/15 text-destructive",
-+                              text: gt("Below bar · {score}", {
-+                                score: (run.score ?? 0).toFixed(2),
-+                              }),
++                              text: gt`Below bar · ${{ score: (run.score ?? 0).toFixed(2) }}`,
 +                            };
 +                    return (
 +                      <details
@@ -12002,7 +11921,7 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                            <span className="ml-2 text-muted-foreground">
 +                              {formatShortTimestamp(run.completedAt)} · {run.host} ·{" "}
 +                              {run.sampleCount} cases
-+                              {digestOutdated ? ` · ${gt("(files since changed)")}` : ""}
++                              {digestOutdated ? ` · ${gt`(files since changed)`}` : ""}
 +                            </span>
 +                          </div>
 +                          <span
@@ -12100,7 +12019,7 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                                  {c.canonicalModel} ({c.family})
 +                                </option>
 +                              ))}
-+                              <option value="__new__">{gt("+ New canonical model…")}</option>
++                              <option value="__new__">{gt`+ New canonical model…`}</option>
 +                            </select>
 +                            <Button
 +                              size="xs"
@@ -12116,7 +12035,7 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                            <input
 +                              type="text"
 +                              className="rounded-md border border-border bg-background px-2 py-1 font-mono text-xs"
-+                              placeholder={gt("Canonical model name (required)")}
++                              placeholder={gt`Canonical model name (required)`}
 +                              value={customName}
 +                              onChange={(e) =>
 +                                setNewCanonicalNames((prev) => ({
@@ -12172,11 +12091,11 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                >
 +                  {trippedRoutes.length > 0
 +                    ? trippedRoutes.length === 1
-+                      ? gt("1 active trip")
-+                      : gt("{count} active trips", { count: trippedRoutes.length })
++                      ? gt`1 active trip`
++                      : gt`${{ count: trippedRoutes.length }} active trips`
 +                    : customProxyRoutes.length === 1
-+                      ? gt("1 custom proxy")
-+                      : gt("{count} custom proxies", { count: customProxyRoutes.length })}
++                      ? gt`1 custom proxy`
++                      : gt`${{ count: customProxyRoutes.length }} custom proxies`}
 +                </span>
 +              </summary>
 +              <div className="mt-3 flex flex-col gap-3 border-t border-border pt-3 text-xs">
@@ -12191,10 +12110,10 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                    >
 +                      <div className="flex flex-wrap items-center justify-between gap-2">
 +                        <div>
-+                          <strong>{gt("Active trip: {model}", { model: r.canonicalModel })}</strong>{" "}
-+                          {gt("on")} <code>{r.accountPoolId}</code>
++                          <strong>{gt`Active trip: ${{ model: r.canonicalModel }}`}</strong>{" "}
++                          {gt`on`} <code>{r.accountPoolId}</code>
 +                          <div className="text-2xs text-muted-foreground">
-+                            {r.health.reason ?? gt("Served unexpected model")}
++                            {r.health.reason ?? gt`Served unexpected model`}
 +                          </div>
 +                        </div>
 +                        {!confirming ? (
@@ -12278,10 +12197,10 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                          )}
 +                        >
 +                          {!r.reportsRequestEvidence
-+                            ? gt("Needs request evidence")
++                            ? gt`Needs request evidence`
 +                            : trusted
-+                              ? gt("Ready (verified)")
-+                              : gt("Needs confirmation")}
++                              ? gt`Ready (verified)`
++                              : gt`Needs confirmation`}
 +                        </span>
 +                      </div>
 +                      <label className="flex items-center gap-2 text-2xs">
@@ -12376,23 +12295,19 @@ index 0000000000000000000000000000000000000000..d932dfca01ba1dfe3a3ecbaaeb5f275b
 +                  )}
 +                >
 +                  {settings.sync.lastSyncError
-+                    ? gt("Sync failed")
++                    ? gt`Sync failed`
 +                    : settings.sync.lastPulledAt
-+                      ? gt("Synced · {time}", {
-+                          time: formatShortTimestamp(settings.sync.lastPulledAt),
-+                        })
-+                      : gt("Not yet pulled")}
++                      ? gt`Synced · ${{ time: formatShortTimestamp(settings.sync.lastPulledAt) }}`
++                      : gt`Not yet pulled`}
 +                </span>
 +              </summary>
 +              <div className="mt-3 flex flex-col gap-3 border-t border-border pt-3 text-xs">
 +                <div className="flex flex-wrap items-center justify-between gap-2">
 +                  <span className="text-muted-foreground">
 +                    {settings.sync.lastPulledAt
-+                      ? gt("Last pulled {time}", {
-+                          time: formatShortTimestamp(settings.sync.lastPulledAt),
-+                        })
-+                      : gt("Never pulled")}{" "}
-+                    · {gt("{count} unpushed", { count: settings.sync.unpushedCount })}
++                      ? gt`Last pulled ${{ time: formatShortTimestamp(settings.sync.lastPulledAt) }}`
++                      : gt`Never pulled`}{" "}
++                    · {gt`${{ count: settings.sync.unpushedCount }} unpushed`}
 +                    {settings.sync.lastSyncError ? (
 +                      <span className="ml-1 text-destructive">· {settings.sync.lastSyncError}</span>
 +                    ) : null}
@@ -13485,18 +13400,18 @@ index 0000000000000000000000000000000000000000..cbd0a2538ad3d57b72195c653a3cfe14
 +  );
 +}
 diff --git a/apps/web/src/components/settings/settingsSearch.ts b/apps/web/src/components/settings/settingsSearch.ts
-index a7629c16be088242f4afecfefa452c9ca31e37f6..33a701bfeae12ca4555003d7f68c4c4a8311655a 100644
+index 747c23944984220d1ddac06f69de8ebb7a383546..3acbd9694bce2d7127492d900c60ffa79df3c26b 100644
 --- a/apps/web/src/components/settings/settingsSearch.ts
 +++ b/apps/web/src/components/settings/settingsSearch.ts
-@@ -28,6 +28,7 @@ export type SettingsPath =
-   | "/settings/keybindings"
+@@ -29,6 +29,7 @@ export type SettingsPath =
    | "/settings/snap-shot"
    | "/settings/providers"
+   | "/settings/tools"
 +  | "/settings/model-routing"
    | "/settings/threads"
    | "/settings/browser"
    | "/settings/devices"
-@@ -106,6 +107,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
+@@ -110,6 +111,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
    "/settings/keybindings": msg("Keybindings"),
    "/settings/snap-shot": msg("SnapShots"),
    "/settings/providers": msg("Providers"),
@@ -13504,15 +13419,15 @@ index a7629c16be088242f4afecfefa452c9ca31e37f6..33a701bfeae12ca4555003d7f68c4c4a
    "/settings/threads": msg("Threads"),
    "/settings/browser": msg("Browser"),
    "/settings/devices": msg("Devices"),
-@@ -156,6 +158,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
-     heading: msg("Agents"),
+@@ -160,6 +162,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
      paths: [
        "/settings/providers",
+       "/settings/tools",
 +      "/settings/model-routing",
        "/settings/threads",
        "/settings/browser",
        "/settings/devices",
-@@ -723,6 +726,14 @@ export const SETTINGS_SEARCH_ITEMS = [
+@@ -785,6 +788,14 @@ const SETTINGS_SEARCH_ITEMS = [
      requiresThreadAutoSettlement: true,
      scope: "project-defaults",
    },
@@ -13527,7 +13442,7 @@ index a7629c16be088242f4afecfefa452c9ca31e37f6..33a701bfeae12ca4555003d7f68c4c4a
    {
      id: "compact-idle-threads",
      title: msg("Compact idle threads"),
-@@ -1542,6 +1553,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
+@@ -1638,6 +1649,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
    "/settings/snap-shot": null,
    "/settings/keybindings": null,
    "/settings/providers": null,
@@ -13536,18 +13451,18 @@ index a7629c16be088242f4afecfefa452c9ca31e37f6..33a701bfeae12ca4555003d7f68c4c4a
    "/settings/browser": null,
    "/settings/devices": null,
 diff --git a/apps/web/src/components/sidebar/SidebarChrome.tsx b/apps/web/src/components/sidebar/SidebarChrome.tsx
-index 637921f1f91003578bf0bc5acf1a89ea113227b8..0c78dadaadcb1b16edb8934fc6e08f0ee52d8392 100644
+index 41d7914bb71c2eb5b732a67e90bd247220f624b7..87b63ada2c32c29dbe1176524507290532c27ade 100644
 --- a/apps/web/src/components/sidebar/SidebarChrome.tsx
 +++ b/apps/web/src/components/sidebar/SidebarChrome.tsx
-@@ -36,6 +36,7 @@ import { readPullRequestListPreferences } from "../pullRequest/pullRequestListPr
+@@ -37,6 +37,7 @@ import { readPullRequestListPreferences } from "../pullRequest/pullRequestListPr
  import { readIssueListPreferences } from "../issue/issueListPreferences";
  import { IssueGlyph } from "../issue/issuePresentation";
  import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
 +import { SidebarModelEvalsPill } from "./SidebarModelEvalsPill";
  import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
+ import { SidebarHostPressureWarning } from "./SidebarHostPressureWarning";
  import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
- import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUpdatePill";
-@@ -308,6 +309,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
+@@ -313,6 +314,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
        )}
        <SidebarThreadUndoNotice />
        <SidebarUpdatePill />
@@ -13766,10 +13681,10 @@ index 0000000000000000000000000000000000000000..5e87a9369ca187aa6ffe9a21d5942d6f
 +});
 diff --git a/apps/web/src/components/sidebar/SidebarModelEvalsPill.tsx b/apps/web/src/components/sidebar/SidebarModelEvalsPill.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..a01db62b193e3261fa20f306b1d1c41397267449
+index 0000000000000000000000000000000000000000..5b076806668e19ea9a4604bf61eb50bfca7968a1
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/SidebarModelEvalsPill.tsx
-@@ -0,0 +1,382 @@
+@@ -0,0 +1,379 @@
 +import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 +import {
 +  ModelRoutingRunResponse,
@@ -13880,11 +13795,11 @@ index 0000000000000000000000000000000000000000..a01db62b193e3261fa20f306b1d1c413
 +
 +function EvalProgress({ run }: { readonly run: ModelRoutingStatusResponse["activeRun"] }) {
 +  const gt = useGT();
-+  const failed = gt("Failed");
++  const failed = gt`Failed`;
 +  const labels: Record<ModelRoutingRunStep["status"], string> = {
-+    pending: gt("Pending"),
-+    running: gt("Running"),
-+    passed: gt("Passed"),
++    pending: gt`Pending`,
++    running: gt`Running`,
++    passed: gt`Passed`,
 +    failed,
 +    gate_failed: failed,
 +    error: failed,
@@ -13940,10 +13855,7 @@ index 0000000000000000000000000000000000000000..a01db62b193e3261fa20f306b1d1c413
 +          <ul className="text-muted-foreground">
 +            {snapshotDrifts.map(({ canonicalModel, rawModelId }) => (
 +              <li className="break-words" key={JSON.stringify([canonicalModel, rawModelId])}>
-+                {gt("{model} served {snapshot}", {
-+                  model: canonicalModel,
-+                  snapshot: rawModelId,
-+                })}
++                {gt`${{ model: canonicalModel }} served ${{ snapshot: rawModelId }}`}
 +              </li>
 +            ))}
 +          </ul>
@@ -13977,20 +13889,20 @@ index 0000000000000000000000000000000000000000..a01db62b193e3261fa20f306b1d1c413
 +    >
 +      <div>
 +        {Number.isFinite(pulledAt) ? (
-+          gt("Last pulled: {time}", {
++          gt`Last pulled: ${{
 +            time: new Intl.DateTimeFormat(getFormattingLocale(), {
 +              dateStyle: "medium",
 +              timeStyle: "short",
 +            }).format(pulledAt),
-+          })
++          }}`
 +        ) : (
 +          <T>Ledger has not been pulled yet</T>
 +        )}
 +      </div>
-+      <div>{gt("Unpushed records: {count}", { count: sync.unpushedCount })}</div>
++      <div>{gt`Unpushed records: ${{ count: sync.unpushedCount }}`}</div>
 +      {sync.lastSyncError ? (
 +        <div className="text-destructive-foreground break-words">
-+          {gt("Sync error: {error}", { error: sync.lastSyncError })}
++          {gt`Sync error: ${{ error: sync.lastSyncError }}`}
 +        </div>
 +      ) : null}
 +    </div>
@@ -14013,7 +13925,7 @@ index 0000000000000000000000000000000000000000..a01db62b193e3261fa20f306b1d1c413
 +
 +  if (!status) return null;
 +  const { activeRun, discovery, sync } = status;
-+  const label = gt("Model Evals");
++  const label = gt`Model Evals`;
 +  const busy = pending || activeRun.running;
 +  const attention =
 +    discovery.uncatalogedModels.length > 0 ||
@@ -14269,7 +14181,7 @@ index 0000000000000000000000000000000000000000..ddda06f20dd08f2489af1f92d3404564
 +}
 diff --git a/apps/web/src/components/sidebar/modelEvalsNotification.ts b/apps/web/src/components/sidebar/modelEvalsNotification.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..69c997abd843a9986c6b9fd7a5becbc7b1b9a150
+index 0000000000000000000000000000000000000000..87e3d4cf0d509c6ec2d3f14b676a5988a0750adc
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/modelEvalsNotification.ts
 @@ -0,0 +1,50 @@
@@ -14305,8 +14217,8 @@ index 0000000000000000000000000000000000000000..69c997abd843a9986c6b9fd7a5becbc7
 +  const model = run.targetLabel ?? m(msg("Model Evals"));
 +  const threadTitle =
 +    category === "completion"
-+      ? m(msg("Evals passed for {model}"), { model })
-+      : m(msg("Evals failed for {model}"), { model });
++      ? m(msg`Evals passed for ${{ model }}`)
++      : m(msg`Evals failed for ${{ model }}`);
 +  const createdAt = new Date().toISOString();
 +  void loadNotificationCenter()
 +    .then((center) =>
@@ -14324,20 +14236,17 @@ index 0000000000000000000000000000000000000000..69c997abd843a9986c6b9fd7a5becbc7
 +    .catch(() => undefined);
 +}
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index 71717b635388bb71e51e72ca37923706dfd862ae..736cafc347c90d0895404fc99dc34c2bfad4b499 100644
+index 7f8d431c5a444a2f48331048d16b6cd4601919c7..bea40888415988069702a7ad17e2daaede2765d4 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
-@@ -1,4 +1,182 @@
- {
-+  "e0b695b1be6c2ab7": "Model Routing",
-+  "035f0c36195ce67b": "benchmarks evals rankings models proxy trust routes ledger sync bans snapshots",
-+  "7342bfc328008926": "Läuft",
-+  "edb9bc067fe3638c": "Bestanden",
-+  "f9e810f78e60fbe9": "{model} lieferte {snapshot}",
-+  "51fd01e1f68f5420": "Zuletzt abgerufen: {time}",
-+  "163ad21af9d37bb6": "Nicht übertragene Einträge: {count}",
-+  "349721d8227fcba0": "Synchronisierungsfehler: {error}",
-+  "eaa03671da96a5e9": "Modellbewertungen",
+@@ -23121,5 +23121,83 @@
+   "af6aa721e619d73d": "Was enthalten ist",
+   "f182ef95c65c9728": "Patches",
+   "fac2e5e394fb402e": "Verbinden, um installierte Patches anzuzeigen.",
+-  "f28c98ca4ced83d2": "Auf dieser Umgebung sind keine Patches installiert."
++  "f28c98ca4ced83d2": "Auf dieser Umgebung sind keine Patches installiert.",
++  "148e4d8b3df0278c": "Model Routing",
++  "99c37da5b16763f4": "benchmarks evals rankings models proxy trust routes ledger sync bans snapshots",
 +  "2f862b5b70ca2f53": "Katalogzuordnung erforderlich",
 +  "9eebc8b2009f65de": "Snapshot-Abweichung",
 +  "4b75e6ee2fd592ed": "Nicht katalogisierte Snapshots",
@@ -14349,102 +14258,9 @@ index 71717b635388bb71e51e72ca37923706dfd862ae..736cafc347c90d0895404fc99dc34c2b
 +  "2104dd5f25df8e8f": "Die Bewertungen konnten nicht übersprungen werden.",
 +  "8fcba43a24626ef0": "Die Modellbewertungen konnten nicht aktualisiert werden.",
 +  "0d77317043269532": "Open Settings",
-+  "c77d054d96189feb": "Bewertungen für {model} bestanden",
-+  "0706fe816a6d8076": "Bewertungen für {model} fehlgeschlagen",
-+  "771e67cc6a634fa2": "Score Trend: {name} v{version}",
-+  "295f5f81e28f4bfe": "Model score trend over eval runs",
-+  "bd58e914505ad4cb": "files changed",
-+  "0e679eda2df8a2b6": "{label} (stale)",
-+  "be9ef4a05e13c764": "Eval already running for {targetLabel}.",
-+  "ff80f48e5ec69d0a": "Started {name} for {targetLabel}.",
-+  "0788687855ed4db8": "Skip aborted: couldn’t reach shared ledger. Fix sync in Setup first.",
-+  "5e4a1b6463b21845": "Checked shared ledger · Skipped {written} ({aborted} already evaluated elsewhere).",
-+  "ddd3b247ceda803b": "Checked shared ledger · Skipped {written} for {name} v{version}.",
-+  "4d448b0a3739fba6": "Saved ledger remote and synced.",
-+  "2e95449783a33f85": "Model Routing is unavailable on this server.",
-+  "3279761de7a55985": "Uncataloged snapshot · requested as {model}",
-+  "a8066304402e910d": "Uncataloged model on {driver}",
-+  "16639dfbbc3474c6": "Model Routing sections",
-+  "3592a66d01ab8d2c": "Rankings",
-+  "669f08f327841547": "Benchmarks",
-+  "832aadfa1252289a": "Evals",
-+  "984b4eefa04bebf8": "Select benchmark",
-+  "9ac81625c68b9ff7": "Benchmark version",
-+  "29e1393869d4aafa": "v{version} (active)",
-+  "1ed0dcf3ccb22fbe": "v{version} (archive)",
-+  "afdbe1172d23059c": "Archived v{version} · Pass bar: {passBar} · Read-only archive",
-+  "3eb20cc410cb87a5": "Pass bar: {passBar} · {count} qualified · Ledger stale",
-+  "cd222b2199939f9e": "Pass bar: {passBar} · {count} qualified",
-+  "e863aadd47a7df65": "Banned · {driver}",
-+  "48d347cb5f57a2fe": "Banned",
-+  "bfa7276596ec1a99": "Banned: \"{reason}\"",
-+  "a72852eddde7daf0": "Re-run",
-+  "57bd25dbc878a3a1": "Run eval",
-+  "2678819b380b0535": "Unban ({driver})",
-+  "bc1747ff2ea2d951": "Unban",
-+  "b2127a735ac4549b": "Ban {model} on {driver} only",
-+  "6273280d229154b1": "Ban {model} from all routing",
-+  "f1fcaa3d3069e0c3": "Bans {model} on {driver} across all benchmarks and options, and blocks evals on that driver.",
-+  "1ec61470bc2ba488": "Bans {model} across all drivers, benchmarks, and option profiles on every machine, and blocks evals until unbanned.",
-+  "2a76dae3070263ab": "Applies here now; other machines get it once sync is fixed.",
-+  "7b6f5987f1a4a0e6": "e.g. Hallucinates edits on TypeScript generics",
-+  "68ed7c118efae7e0": "All drivers (global)",
-+  "b6bd8c841b4d2266": "This driver only ({driver})",
-+  "c3c7fad3e8b097c1": "Edit {name} (v{version})",
-+  "b0a584db3295ecab": "Create Benchmark",
-+  "4f8238e420e0ab85": "e.g. Repo Edit",
-+  "052bd98785dd107c": "Read + Write",
-+  "09ec2358a4f924f6": "node evals/repo-edit/run.mjs",
-+  "e5aa70839339c52a": "Pass bar must be between 0.00 and 1.00.",
-+  "b1b17feb6155162d": "Enter an explicit runner command inside the synced ledger folder.",
-+  "c3e57c11efd27432": "Enter at least one ledger-relative input path.",
-+  "7a06cce97cffbc9e": "Creates v{nextVersion}. v{currentVersion} scores stay archived; routing pauses until models pass v{nextVersion}.",
-+  "1910fd4b4ec1d4d9": "No scoring-contract changes yet.",
-+  "d0c1bf388fa0f13a": "Keep runner & test files inside the synced ledger folder so all machines run the same benchmark.",
-+  "9a0f24a1d808d912": "Save as v{version}",
-+  "c0e29d5a89e19b83": "Save Benchmark",
-+  "41ba0c8e4540f8aa": "Save as v{version} & run evals",
-+  "527fd0ffab2313d4": "Pass ≥ {passBar}",
-+  "09bd4b65131a1da1": "0 qualified · routing paused",
-+  "e66d66d92ee48b53": "{qualified} qualified · {stale} stale",
-+  "b68a234f2fba1fa9": "{qualified} qualified",
-+  "f582046a63d62346": "Structured JSON",
-+  "a7ae2bc24df69da0": "Freeform",
-+  "ebd58148ee43bd73": "Pass · {score}",
-+  "e8bc06f522b17787": "Didn’t pass · {score}",
-+  "c20e589344bad8e8": "Below bar · {score}",
-+  "f3496355d8a1703d": "1 runnable target selected · saved locally; shares once sync is fixed",
-+  "8bdf5a3bc67fd4d1": "{count} runnable targets selected · saved locally; shares once sync is fixed",
-+  "baeee360cecc059c": "1 runnable target selected · results update Rankings across machines",
-+  "2e83fac11d030c91": "{count} runnable targets selected · results update Rankings across machines",
-+  "109f93e88300f3ab": "Select at least one runnable model to evaluate",
-+  "abdd23cb5bf9d8a3": "Skip {count} unevaluated (don't ask again)",
-+  "b01bfdce4a5a58a7": "Skip unevaluated",
-+  "2dbbbeb56ca139c0": "Run Eval ({count})",
-+  "644255e56790b6f7": "Running eval for {target}…",
-+  "1521ea0e0849ab6a": "selected model",
-+  "edf8eb72125e2a38": "Rejected ({reason})",
-+  "f2101a7014656d99": "gate failed",
-+  "07b899c165d61ec2": "Passed · {score}",
-+  "b3174e175b5b928f": "(files since changed)",
-+  "148e2dc833fa7460": "+ New canonical model…",
-+  "e908827a8a092b78": "Canonical model name (required)",
-+  "2d3032b80b54c8c0": "1 active trip",
-+  "28a8666f795f72c7": "{count} active trips",
-+  "ee3e3d8d12c32161": "1 custom proxy",
-+  "22b86e966da5566c": "{count} custom proxies",
-+  "ff73f6a0618156db": "Active trip: {model}",
-+  "6f2d0c55ff87dde9": "on",
-+  "22ad8a98efed0e79": "Served unexpected model",
-+  "caa33fedc7a6f935": "Needs request evidence",
-+  "25c4407c8c32dd25": "Ready (verified)",
-+  "91f03b64544d72f7": "Needs confirmation",
-+  "f10194087b25d28c": "Sync failed",
-+  "c9183a7a1cecd2e6": "Synced · {time}",
-+  "d35cb836a1d72347": "Not yet pulled",
-+  "97a295d2122746e8": "Last pulled {time}",
-+  "2f9689fffd0e88aa": "Never pulled",
-+  "97ea9693c2cf928c": "{count} unpushed",
++  "b6cfbcca8218cf87": "Model Evals",
++  "c5dbac9149cadf49": "Evals passed for {model}",
++  "2137407cfc46139b": "Evals failed for {model}",
 +  "3e9b1d33d8817469": "Scores across recorded eval runs vs. pass bar (dashed) · hover points for details",
 +  "d7e655cd8ce2b94c": "No scored results yet (all recorded attempts were rejected).",
 +  "9adfc898dcbbbfa6": "No eval runs recorded for this archived version.",
@@ -14506,25 +14322,20 @@ index 71717b635388bb71e51e72ca37923706dfd862ae..736cafc347c90d0895404fc99dc34c2b
 +  "2c13ce6f2dd29c6e": "Sync Across Machines",
 +  "1bb42d428fcb6392": "Sync now",
 +  "d84925ca89693166": "Git Ledger Remote",
-+  "9031e7500b4a95fe": "Save remote",
-   "6c6e16b9488f8b91": "Scrolle, um alles zu lesen.",
-   "035aab5e99159bd8": "{count, plural, one {… {hidden} Zeichen in der Mitte wird nicht angezeigt.} other {… {hidden} Zeichen in der Mitte werden nicht angezeigt.}} Der Text endet mit:",
-   "011b1ef726fa9928": "Scrolle in beiden Teilen, um alles zu lesen.",
++  "9031e7500b4a95fe": "Save remote"
+ }
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index 13ad1e91106e661ee8921f5d18021fd24c9653a2..fd50eb4f05bba5cd4cac1da73e405a6cc95c99d8 100644
+index 9bdc83206ddfb24c2e867abf3225ee7e37489772..f9f986570775730805dcf7a3b1888770c4db5b2e 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
-@@ -1,4 +1,182 @@
- {
-+  "e0b695b1be6c2ab7": "Model Routing",
-+  "035f0c36195ce67b": "benchmarks evals rankings models proxy trust routes ledger sync bans snapshots",
-+  "7342bfc328008926": "Running",
-+  "edb9bc067fe3638c": "Passed",
-+  "f9e810f78e60fbe9": "{model} served {snapshot}",
-+  "51fd01e1f68f5420": "Last pulled: {time}",
-+  "163ad21af9d37bb6": "Unpushed records: {count}",
-+  "349721d8227fcba0": "Sync error: {error}",
-+  "eaa03671da96a5e9": "Model Evals",
+@@ -22760,5 +22760,83 @@
+   "af6aa721e619d73d": "What’s included",
+   "f182ef95c65c9728": "Patches",
+   "fac2e5e394fb402e": "Connect to view installed patches.",
+-  "f28c98ca4ced83d2": "No patches installed on this environment."
++  "f28c98ca4ced83d2": "No patches installed on this environment.",
++  "148e4d8b3df0278c": "Model Routing",
++  "99c37da5b16763f4": "benchmarks evals rankings models proxy trust routes ledger sync bans snapshots",
 +  "2f862b5b70ca2f53": "Catalog mapping needed",
 +  "9eebc8b2009f65de": "Snapshot drift",
 +  "4b75e6ee2fd592ed": "Uncataloged snapshots",
@@ -14536,102 +14347,9 @@ index 13ad1e91106e661ee8921f5d18021fd24c9653a2..fd50eb4f05bba5cd4cac1da73e405a6c
 +  "2104dd5f25df8e8f": "Could not skip evals.",
 +  "8fcba43a24626ef0": "Could not refresh model evals.",
 +  "0d77317043269532": "Open Settings",
-+  "c77d054d96189feb": "Evals passed for {model}",
-+  "0706fe816a6d8076": "Evals failed for {model}",
-+  "771e67cc6a634fa2": "Score Trend: {name} v{version}",
-+  "295f5f81e28f4bfe": "Model score trend over eval runs",
-+  "bd58e914505ad4cb": "files changed",
-+  "0e679eda2df8a2b6": "{label} (stale)",
-+  "be9ef4a05e13c764": "Eval already running for {targetLabel}.",
-+  "ff80f48e5ec69d0a": "Started {name} for {targetLabel}.",
-+  "0788687855ed4db8": "Skip aborted: couldn’t reach shared ledger. Fix sync in Setup first.",
-+  "5e4a1b6463b21845": "Checked shared ledger · Skipped {written} ({aborted} already evaluated elsewhere).",
-+  "ddd3b247ceda803b": "Checked shared ledger · Skipped {written} for {name} v{version}.",
-+  "4d448b0a3739fba6": "Saved ledger remote and synced.",
-+  "2e95449783a33f85": "Model Routing is unavailable on this server.",
-+  "3279761de7a55985": "Uncataloged snapshot · requested as {model}",
-+  "a8066304402e910d": "Uncataloged model on {driver}",
-+  "16639dfbbc3474c6": "Model Routing sections",
-+  "3592a66d01ab8d2c": "Rankings",
-+  "669f08f327841547": "Benchmarks",
-+  "832aadfa1252289a": "Evals",
-+  "984b4eefa04bebf8": "Select benchmark",
-+  "9ac81625c68b9ff7": "Benchmark version",
-+  "29e1393869d4aafa": "v{version} (active)",
-+  "1ed0dcf3ccb22fbe": "v{version} (archive)",
-+  "afdbe1172d23059c": "Archived v{version} · Pass bar: {passBar} · Read-only archive",
-+  "3eb20cc410cb87a5": "Pass bar: {passBar} · {count} qualified · Ledger stale",
-+  "cd222b2199939f9e": "Pass bar: {passBar} · {count} qualified",
-+  "e863aadd47a7df65": "Banned · {driver}",
-+  "48d347cb5f57a2fe": "Banned",
-+  "bfa7276596ec1a99": "Banned: \"{reason}\"",
-+  "a72852eddde7daf0": "Re-run",
-+  "57bd25dbc878a3a1": "Run eval",
-+  "2678819b380b0535": "Unban ({driver})",
-+  "bc1747ff2ea2d951": "Unban",
-+  "b2127a735ac4549b": "Ban {model} on {driver} only",
-+  "6273280d229154b1": "Ban {model} from all routing",
-+  "f1fcaa3d3069e0c3": "Bans {model} on {driver} across all benchmarks and options, and blocks evals on that driver.",
-+  "1ec61470bc2ba488": "Bans {model} across all drivers, benchmarks, and option profiles on every machine, and blocks evals until unbanned.",
-+  "2a76dae3070263ab": "Applies here now; other machines get it once sync is fixed.",
-+  "7b6f5987f1a4a0e6": "e.g. Hallucinates edits on TypeScript generics",
-+  "68ed7c118efae7e0": "All drivers (global)",
-+  "b6bd8c841b4d2266": "This driver only ({driver})",
-+  "c3c7fad3e8b097c1": "Edit {name} (v{version})",
-+  "b0a584db3295ecab": "Create Benchmark",
-+  "4f8238e420e0ab85": "e.g. Repo Edit",
-+  "052bd98785dd107c": "Read + Write",
-+  "09ec2358a4f924f6": "node evals/repo-edit/run.mjs",
-+  "e5aa70839339c52a": "Pass bar must be between 0.00 and 1.00.",
-+  "b1b17feb6155162d": "Enter an explicit runner command inside the synced ledger folder.",
-+  "c3e57c11efd27432": "Enter at least one ledger-relative input path.",
-+  "7a06cce97cffbc9e": "Creates v{nextVersion}. v{currentVersion} scores stay archived; routing pauses until models pass v{nextVersion}.",
-+  "1910fd4b4ec1d4d9": "No scoring-contract changes yet.",
-+  "d0c1bf388fa0f13a": "Keep runner & test files inside the synced ledger folder so all machines run the same benchmark.",
-+  "9a0f24a1d808d912": "Save as v{version}",
-+  "c0e29d5a89e19b83": "Save Benchmark",
-+  "41ba0c8e4540f8aa": "Save as v{version} & run evals",
-+  "527fd0ffab2313d4": "Pass ≥ {passBar}",
-+  "09bd4b65131a1da1": "0 qualified · routing paused",
-+  "e66d66d92ee48b53": "{qualified} qualified · {stale} stale",
-+  "b68a234f2fba1fa9": "{qualified} qualified",
-+  "f582046a63d62346": "Structured JSON",
-+  "a7ae2bc24df69da0": "Freeform",
-+  "ebd58148ee43bd73": "Pass · {score}",
-+  "e8bc06f522b17787": "Didn’t pass · {score}",
-+  "c20e589344bad8e8": "Below bar · {score}",
-+  "f3496355d8a1703d": "1 runnable target selected · saved locally; shares once sync is fixed",
-+  "8bdf5a3bc67fd4d1": "{count} runnable targets selected · saved locally; shares once sync is fixed",
-+  "baeee360cecc059c": "1 runnable target selected · results update Rankings across machines",
-+  "2e83fac11d030c91": "{count} runnable targets selected · results update Rankings across machines",
-+  "109f93e88300f3ab": "Select at least one runnable model to evaluate",
-+  "abdd23cb5bf9d8a3": "Skip {count} unevaluated (don't ask again)",
-+  "b01bfdce4a5a58a7": "Skip unevaluated",
-+  "2dbbbeb56ca139c0": "Run Eval ({count})",
-+  "644255e56790b6f7": "Running eval for {target}…",
-+  "1521ea0e0849ab6a": "selected model",
-+  "edf8eb72125e2a38": "Rejected ({reason})",
-+  "f2101a7014656d99": "gate failed",
-+  "07b899c165d61ec2": "Passed · {score}",
-+  "b3174e175b5b928f": "(files since changed)",
-+  "148e2dc833fa7460": "+ New canonical model…",
-+  "e908827a8a092b78": "Canonical model name (required)",
-+  "2d3032b80b54c8c0": "1 active trip",
-+  "28a8666f795f72c7": "{count} active trips",
-+  "ee3e3d8d12c32161": "1 custom proxy",
-+  "22b86e966da5566c": "{count} custom proxies",
-+  "ff73f6a0618156db": "Active trip: {model}",
-+  "6f2d0c55ff87dde9": "on",
-+  "22ad8a98efed0e79": "Served unexpected model",
-+  "caa33fedc7a6f935": "Needs request evidence",
-+  "25c4407c8c32dd25": "Ready (verified)",
-+  "91f03b64544d72f7": "Needs confirmation",
-+  "f10194087b25d28c": "Sync failed",
-+  "c9183a7a1cecd2e6": "Synced · {time}",
-+  "d35cb836a1d72347": "Not yet pulled",
-+  "97a295d2122746e8": "Last pulled {time}",
-+  "2f9689fffd0e88aa": "Never pulled",
-+  "97ea9693c2cf928c": "{count} unpushed",
++  "b6cfbcca8218cf87": "Model Evals",
++  "c5dbac9149cadf49": "Evals passed for {model}",
++  "2137407cfc46139b": "Evals failed for {model}",
 +  "3e9b1d33d8817469": "Scores across recorded eval runs vs. pass bar (dashed) · hover points for details",
 +  "d7e655cd8ce2b94c": "No scored results yet (all recorded attempts were rejected).",
 +  "9adfc898dcbbbfa6": "No eval runs recorded for this archived version.",
@@ -14693,25 +14411,20 @@ index 13ad1e91106e661ee8921f5d18021fd24c9653a2..fd50eb4f05bba5cd4cac1da73e405a6c
 +  "2c13ce6f2dd29c6e": "Sync Across Machines",
 +  "1bb42d428fcb6392": "Sync now",
 +  "d84925ca89693166": "Git Ledger Remote",
-+  "9031e7500b4a95fe": "Save remote",
-   "6c6e16b9488f8b91": "Scroll to read all of it.",
-   "035aab5e99159bd8": "{count, plural, one {… {hidden} character in the middle is not shown.} other {… {hidden} characters in the middle are not shown.}} The text ends with:",
-   "011b1ef726fa9928": "Scroll each part to read all of it.",
++  "9031e7500b4a95fe": "Save remote"
+ }
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index 191e9c15a3b265a89a659f8e79352369a6c41cce..85b84d9dd395261b568f4fdd0d7f0a6bddca7967 100644
+index 40923763ac47d82476405820bc6916eea4130263..7adbe80194aed385e277f83912e3248ad3c6e951 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
-@@ -1,4 +1,182 @@
- {
-+  "e0b695b1be6c2ab7": "Model Routing",
-+  "035f0c36195ce67b": "benchmarks evals rankings models proxy trust routes ledger sync bans snapshots",
-+  "7342bfc328008926": "En curso",
-+  "edb9bc067fe3638c": "Aprobado",
-+  "f9e810f78e60fbe9": "{model} respondió con {snapshot}",
-+  "51fd01e1f68f5420": "Última descarga: {time}",
-+  "163ad21af9d37bb6": "Registros sin enviar: {count}",
-+  "349721d8227fcba0": "Error de sincronización: {error}",
-+  "eaa03671da96a5e9": "Evaluaciones de modelos",
+@@ -23046,5 +23046,83 @@
+   "af6aa721e619d73d": "Qué incluye",
+   "f182ef95c65c9728": "Parches",
+   "fac2e5e394fb402e": "Conéctate para ver los parches instalados.",
+-  "f28c98ca4ced83d2": "No hay parches instalados en este entorno."
++  "f28c98ca4ced83d2": "No hay parches instalados en este entorno.",
++  "148e4d8b3df0278c": "Model Routing",
++  "99c37da5b16763f4": "benchmarks evals rankings models proxy trust routes ledger sync bans snapshots",
 +  "2f862b5b70ca2f53": "Se requiere una asignación en el catálogo",
 +  "9eebc8b2009f65de": "Desviación de instantánea",
 +  "4b75e6ee2fd592ed": "Instantáneas sin catalogar",
@@ -14723,102 +14436,9 @@ index 191e9c15a3b265a89a659f8e79352369a6c41cce..85b84d9dd395261b568f4fdd0d7f0a6b
 +  "2104dd5f25df8e8f": "No se pudieron omitir las evaluaciones.",
 +  "8fcba43a24626ef0": "No se pudieron actualizar las evaluaciones de modelos.",
 +  "0d77317043269532": "Open Settings",
-+  "c77d054d96189feb": "{model} superó las evaluaciones",
-+  "0706fe816a6d8076": "{model} no superó las evaluaciones",
-+  "771e67cc6a634fa2": "Score Trend: {name} v{version}",
-+  "295f5f81e28f4bfe": "Model score trend over eval runs",
-+  "bd58e914505ad4cb": "files changed",
-+  "0e679eda2df8a2b6": "{label} (stale)",
-+  "be9ef4a05e13c764": "Eval already running for {targetLabel}.",
-+  "ff80f48e5ec69d0a": "Started {name} for {targetLabel}.",
-+  "0788687855ed4db8": "Skip aborted: couldn’t reach shared ledger. Fix sync in Setup first.",
-+  "5e4a1b6463b21845": "Checked shared ledger · Skipped {written} ({aborted} already evaluated elsewhere).",
-+  "ddd3b247ceda803b": "Checked shared ledger · Skipped {written} for {name} v{version}.",
-+  "4d448b0a3739fba6": "Saved ledger remote and synced.",
-+  "2e95449783a33f85": "Model Routing is unavailable on this server.",
-+  "3279761de7a55985": "Uncataloged snapshot · requested as {model}",
-+  "a8066304402e910d": "Uncataloged model on {driver}",
-+  "16639dfbbc3474c6": "Model Routing sections",
-+  "3592a66d01ab8d2c": "Rankings",
-+  "669f08f327841547": "Benchmarks",
-+  "832aadfa1252289a": "Evals",
-+  "984b4eefa04bebf8": "Select benchmark",
-+  "9ac81625c68b9ff7": "Benchmark version",
-+  "29e1393869d4aafa": "v{version} (active)",
-+  "1ed0dcf3ccb22fbe": "v{version} (archive)",
-+  "afdbe1172d23059c": "Archived v{version} · Pass bar: {passBar} · Read-only archive",
-+  "3eb20cc410cb87a5": "Pass bar: {passBar} · {count} qualified · Ledger stale",
-+  "cd222b2199939f9e": "Pass bar: {passBar} · {count} qualified",
-+  "e863aadd47a7df65": "Banned · {driver}",
-+  "48d347cb5f57a2fe": "Banned",
-+  "bfa7276596ec1a99": "Banned: \"{reason}\"",
-+  "a72852eddde7daf0": "Re-run",
-+  "57bd25dbc878a3a1": "Run eval",
-+  "2678819b380b0535": "Unban ({driver})",
-+  "bc1747ff2ea2d951": "Unban",
-+  "b2127a735ac4549b": "Ban {model} on {driver} only",
-+  "6273280d229154b1": "Ban {model} from all routing",
-+  "f1fcaa3d3069e0c3": "Bans {model} on {driver} across all benchmarks and options, and blocks evals on that driver.",
-+  "1ec61470bc2ba488": "Bans {model} across all drivers, benchmarks, and option profiles on every machine, and blocks evals until unbanned.",
-+  "2a76dae3070263ab": "Applies here now; other machines get it once sync is fixed.",
-+  "7b6f5987f1a4a0e6": "e.g. Hallucinates edits on TypeScript generics",
-+  "68ed7c118efae7e0": "All drivers (global)",
-+  "b6bd8c841b4d2266": "This driver only ({driver})",
-+  "c3c7fad3e8b097c1": "Edit {name} (v{version})",
-+  "b0a584db3295ecab": "Create Benchmark",
-+  "4f8238e420e0ab85": "e.g. Repo Edit",
-+  "052bd98785dd107c": "Read + Write",
-+  "09ec2358a4f924f6": "node evals/repo-edit/run.mjs",
-+  "e5aa70839339c52a": "Pass bar must be between 0.00 and 1.00.",
-+  "b1b17feb6155162d": "Enter an explicit runner command inside the synced ledger folder.",
-+  "c3e57c11efd27432": "Enter at least one ledger-relative input path.",
-+  "7a06cce97cffbc9e": "Creates v{nextVersion}. v{currentVersion} scores stay archived; routing pauses until models pass v{nextVersion}.",
-+  "1910fd4b4ec1d4d9": "No scoring-contract changes yet.",
-+  "d0c1bf388fa0f13a": "Keep runner & test files inside the synced ledger folder so all machines run the same benchmark.",
-+  "9a0f24a1d808d912": "Save as v{version}",
-+  "c0e29d5a89e19b83": "Save Benchmark",
-+  "41ba0c8e4540f8aa": "Save as v{version} & run evals",
-+  "527fd0ffab2313d4": "Pass ≥ {passBar}",
-+  "09bd4b65131a1da1": "0 qualified · routing paused",
-+  "e66d66d92ee48b53": "{qualified} qualified · {stale} stale",
-+  "b68a234f2fba1fa9": "{qualified} qualified",
-+  "f582046a63d62346": "Structured JSON",
-+  "a7ae2bc24df69da0": "Freeform",
-+  "ebd58148ee43bd73": "Pass · {score}",
-+  "e8bc06f522b17787": "Didn’t pass · {score}",
-+  "c20e589344bad8e8": "Below bar · {score}",
-+  "f3496355d8a1703d": "1 runnable target selected · saved locally; shares once sync is fixed",
-+  "8bdf5a3bc67fd4d1": "{count} runnable targets selected · saved locally; shares once sync is fixed",
-+  "baeee360cecc059c": "1 runnable target selected · results update Rankings across machines",
-+  "2e83fac11d030c91": "{count} runnable targets selected · results update Rankings across machines",
-+  "109f93e88300f3ab": "Select at least one runnable model to evaluate",
-+  "abdd23cb5bf9d8a3": "Skip {count} unevaluated (don't ask again)",
-+  "b01bfdce4a5a58a7": "Skip unevaluated",
-+  "2dbbbeb56ca139c0": "Run Eval ({count})",
-+  "644255e56790b6f7": "Running eval for {target}…",
-+  "1521ea0e0849ab6a": "selected model",
-+  "edf8eb72125e2a38": "Rejected ({reason})",
-+  "f2101a7014656d99": "gate failed",
-+  "07b899c165d61ec2": "Passed · {score}",
-+  "b3174e175b5b928f": "(files since changed)",
-+  "148e2dc833fa7460": "+ New canonical model…",
-+  "e908827a8a092b78": "Canonical model name (required)",
-+  "2d3032b80b54c8c0": "1 active trip",
-+  "28a8666f795f72c7": "{count} active trips",
-+  "ee3e3d8d12c32161": "1 custom proxy",
-+  "22b86e966da5566c": "{count} custom proxies",
-+  "ff73f6a0618156db": "Active trip: {model}",
-+  "6f2d0c55ff87dde9": "on",
-+  "22ad8a98efed0e79": "Served unexpected model",
-+  "caa33fedc7a6f935": "Needs request evidence",
-+  "25c4407c8c32dd25": "Ready (verified)",
-+  "91f03b64544d72f7": "Needs confirmation",
-+  "f10194087b25d28c": "Sync failed",
-+  "c9183a7a1cecd2e6": "Synced · {time}",
-+  "d35cb836a1d72347": "Not yet pulled",
-+  "97a295d2122746e8": "Last pulled {time}",
-+  "2f9689fffd0e88aa": "Never pulled",
-+  "97ea9693c2cf928c": "{count} unpushed",
++  "b6cfbcca8218cf87": "Model Evals",
++  "c5dbac9149cadf49": "Evals passed for {model}",
++  "2137407cfc46139b": "Evals failed for {model}",
 +  "3e9b1d33d8817469": "Scores across recorded eval runs vs. pass bar (dashed) · hover points for details",
 +  "d7e655cd8ce2b94c": "No scored results yet (all recorded attempts were rejected).",
 +  "9adfc898dcbbbfa6": "No eval runs recorded for this archived version.",
@@ -14880,25 +14500,20 @@ index 191e9c15a3b265a89a659f8e79352369a6c41cce..85b84d9dd395261b568f4fdd0d7f0a6b
 +  "2c13ce6f2dd29c6e": "Sync Across Machines",
 +  "1bb42d428fcb6392": "Sync now",
 +  "d84925ca89693166": "Git Ledger Remote",
-+  "9031e7500b4a95fe": "Save remote",
-   "6c6e16b9488f8b91": "Desplázate para leerlo todo.",
-   "035aab5e99159bd8": "{count, plural, one {… No se muestra {hidden} carácter del medio.} other {… No se muestran {hidden} caracteres del medio.}} El texto termina con:",
-   "011b1ef726fa9928": "Desplázate en cada parte para leerla entera.",
++  "9031e7500b4a95fe": "Save remote"
+ }
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index f080390c5e16f5937d7d5aae00107f93499b35ea..803ea41ccdb84ba57f035b59624ba51d73ee161f 100644
+index 5572a306cac7560897fa5cd064bc66ca894af916..9c7ec7e4450802315390f67e6a50d63fbd8ba1eb 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
-@@ -1,4 +1,182 @@
- {
-+  "e0b695b1be6c2ab7": "Model Routing",
-+  "035f0c36195ce67b": "benchmarks evals rankings models proxy trust routes ledger sync bans snapshots",
-+  "7342bfc328008926": "En cours",
-+  "edb9bc067fe3638c": "Réussi",
-+  "f9e810f78e60fbe9": "{model} a répondu avec {snapshot}",
-+  "51fd01e1f68f5420": "Dernière récupération : {time}",
-+  "163ad21af9d37bb6": "Enregistrements non envoyés : {count}",
-+  "349721d8227fcba0": "Erreur de synchronisation : {error}",
-+  "eaa03671da96a5e9": "Évaluations des modèles",
+@@ -23157,5 +23157,83 @@
+   "af6aa721e619d73d": "Contenu",
+   "f182ef95c65c9728": "Correctifs",
+   "fac2e5e394fb402e": "Connectez-vous pour voir les correctifs installés.",
+-  "f28c98ca4ced83d2": "Aucun correctif installé sur cet environnement."
++  "f28c98ca4ced83d2": "Aucun correctif installé sur cet environnement.",
++  "148e4d8b3df0278c": "Model Routing",
++  "99c37da5b16763f4": "benchmarks evals rankings models proxy trust routes ledger sync bans snapshots",
 +  "2f862b5b70ca2f53": "Association au catalogue requise",
 +  "9eebc8b2009f65de": "Dérive d’instantané",
 +  "4b75e6ee2fd592ed": "Instantanés hors catalogue",
@@ -14910,102 +14525,9 @@ index f080390c5e16f5937d7d5aae00107f93499b35ea..803ea41ccdb84ba57f035b59624ba51d
 +  "2104dd5f25df8e8f": "Impossible d’ignorer les évaluations.",
 +  "8fcba43a24626ef0": "Impossible d’actualiser les évaluations des modèles.",
 +  "0d77317043269532": "Open Settings",
-+  "c77d054d96189feb": "Évaluations réussies pour {model}",
-+  "0706fe816a6d8076": "Évaluations échouées pour {model}",
-+  "771e67cc6a634fa2": "Score Trend: {name} v{version}",
-+  "295f5f81e28f4bfe": "Model score trend over eval runs",
-+  "bd58e914505ad4cb": "files changed",
-+  "0e679eda2df8a2b6": "{label} (stale)",
-+  "be9ef4a05e13c764": "Eval already running for {targetLabel}.",
-+  "ff80f48e5ec69d0a": "Started {name} for {targetLabel}.",
-+  "0788687855ed4db8": "Skip aborted: couldn’t reach shared ledger. Fix sync in Setup first.",
-+  "5e4a1b6463b21845": "Checked shared ledger · Skipped {written} ({aborted} already evaluated elsewhere).",
-+  "ddd3b247ceda803b": "Checked shared ledger · Skipped {written} for {name} v{version}.",
-+  "4d448b0a3739fba6": "Saved ledger remote and synced.",
-+  "2e95449783a33f85": "Model Routing is unavailable on this server.",
-+  "3279761de7a55985": "Uncataloged snapshot · requested as {model}",
-+  "a8066304402e910d": "Uncataloged model on {driver}",
-+  "16639dfbbc3474c6": "Model Routing sections",
-+  "3592a66d01ab8d2c": "Rankings",
-+  "669f08f327841547": "Benchmarks",
-+  "832aadfa1252289a": "Evals",
-+  "984b4eefa04bebf8": "Select benchmark",
-+  "9ac81625c68b9ff7": "Benchmark version",
-+  "29e1393869d4aafa": "v{version} (active)",
-+  "1ed0dcf3ccb22fbe": "v{version} (archive)",
-+  "afdbe1172d23059c": "Archived v{version} · Pass bar: {passBar} · Read-only archive",
-+  "3eb20cc410cb87a5": "Pass bar: {passBar} · {count} qualified · Ledger stale",
-+  "cd222b2199939f9e": "Pass bar: {passBar} · {count} qualified",
-+  "e863aadd47a7df65": "Banned · {driver}",
-+  "48d347cb5f57a2fe": "Banned",
-+  "bfa7276596ec1a99": "Banned: \"{reason}\"",
-+  "a72852eddde7daf0": "Re-run",
-+  "57bd25dbc878a3a1": "Run eval",
-+  "2678819b380b0535": "Unban ({driver})",
-+  "bc1747ff2ea2d951": "Unban",
-+  "b2127a735ac4549b": "Ban {model} on {driver} only",
-+  "6273280d229154b1": "Ban {model} from all routing",
-+  "f1fcaa3d3069e0c3": "Bans {model} on {driver} across all benchmarks and options, and blocks evals on that driver.",
-+  "1ec61470bc2ba488": "Bans {model} across all drivers, benchmarks, and option profiles on every machine, and blocks evals until unbanned.",
-+  "2a76dae3070263ab": "Applies here now; other machines get it once sync is fixed.",
-+  "7b6f5987f1a4a0e6": "e.g. Hallucinates edits on TypeScript generics",
-+  "68ed7c118efae7e0": "All drivers (global)",
-+  "b6bd8c841b4d2266": "This driver only ({driver})",
-+  "c3c7fad3e8b097c1": "Edit {name} (v{version})",
-+  "b0a584db3295ecab": "Create Benchmark",
-+  "4f8238e420e0ab85": "e.g. Repo Edit",
-+  "052bd98785dd107c": "Read + Write",
-+  "09ec2358a4f924f6": "node evals/repo-edit/run.mjs",
-+  "e5aa70839339c52a": "Pass bar must be between 0.00 and 1.00.",
-+  "b1b17feb6155162d": "Enter an explicit runner command inside the synced ledger folder.",
-+  "c3e57c11efd27432": "Enter at least one ledger-relative input path.",
-+  "7a06cce97cffbc9e": "Creates v{nextVersion}. v{currentVersion} scores stay archived; routing pauses until models pass v{nextVersion}.",
-+  "1910fd4b4ec1d4d9": "No scoring-contract changes yet.",
-+  "d0c1bf388fa0f13a": "Keep runner & test files inside the synced ledger folder so all machines run the same benchmark.",
-+  "9a0f24a1d808d912": "Save as v{version}",
-+  "c0e29d5a89e19b83": "Save Benchmark",
-+  "41ba0c8e4540f8aa": "Save as v{version} & run evals",
-+  "527fd0ffab2313d4": "Pass ≥ {passBar}",
-+  "09bd4b65131a1da1": "0 qualified · routing paused",
-+  "e66d66d92ee48b53": "{qualified} qualified · {stale} stale",
-+  "b68a234f2fba1fa9": "{qualified} qualified",
-+  "f582046a63d62346": "Structured JSON",
-+  "a7ae2bc24df69da0": "Freeform",
-+  "ebd58148ee43bd73": "Pass · {score}",
-+  "e8bc06f522b17787": "Didn’t pass · {score}",
-+  "c20e589344bad8e8": "Below bar · {score}",
-+  "f3496355d8a1703d": "1 runnable target selected · saved locally; shares once sync is fixed",
-+  "8bdf5a3bc67fd4d1": "{count} runnable targets selected · saved locally; shares once sync is fixed",
-+  "baeee360cecc059c": "1 runnable target selected · results update Rankings across machines",
-+  "2e83fac11d030c91": "{count} runnable targets selected · results update Rankings across machines",
-+  "109f93e88300f3ab": "Select at least one runnable model to evaluate",
-+  "abdd23cb5bf9d8a3": "Skip {count} unevaluated (don't ask again)",
-+  "b01bfdce4a5a58a7": "Skip unevaluated",
-+  "2dbbbeb56ca139c0": "Run Eval ({count})",
-+  "644255e56790b6f7": "Running eval for {target}…",
-+  "1521ea0e0849ab6a": "selected model",
-+  "edf8eb72125e2a38": "Rejected ({reason})",
-+  "f2101a7014656d99": "gate failed",
-+  "07b899c165d61ec2": "Passed · {score}",
-+  "b3174e175b5b928f": "(files since changed)",
-+  "148e2dc833fa7460": "+ New canonical model…",
-+  "e908827a8a092b78": "Canonical model name (required)",
-+  "2d3032b80b54c8c0": "1 active trip",
-+  "28a8666f795f72c7": "{count} active trips",
-+  "ee3e3d8d12c32161": "1 custom proxy",
-+  "22b86e966da5566c": "{count} custom proxies",
-+  "ff73f6a0618156db": "Active trip: {model}",
-+  "6f2d0c55ff87dde9": "on",
-+  "22ad8a98efed0e79": "Served unexpected model",
-+  "caa33fedc7a6f935": "Needs request evidence",
-+  "25c4407c8c32dd25": "Ready (verified)",
-+  "91f03b64544d72f7": "Needs confirmation",
-+  "f10194087b25d28c": "Sync failed",
-+  "c9183a7a1cecd2e6": "Synced · {time}",
-+  "d35cb836a1d72347": "Not yet pulled",
-+  "97a295d2122746e8": "Last pulled {time}",
-+  "2f9689fffd0e88aa": "Never pulled",
-+  "97ea9693c2cf928c": "{count} unpushed",
++  "b6cfbcca8218cf87": "Model Evals",
++  "c5dbac9149cadf49": "Evals passed for {model}",
++  "2137407cfc46139b": "Evals failed for {model}",
 +  "3e9b1d33d8817469": "Scores across recorded eval runs vs. pass bar (dashed) · hover points for details",
 +  "d7e655cd8ce2b94c": "No scored results yet (all recorded attempts were rejected).",
 +  "9adfc898dcbbbfa6": "No eval runs recorded for this archived version.",
@@ -15067,25 +14589,20 @@ index f080390c5e16f5937d7d5aae00107f93499b35ea..803ea41ccdb84ba57f035b59624ba51d
 +  "2c13ce6f2dd29c6e": "Sync Across Machines",
 +  "1bb42d428fcb6392": "Sync now",
 +  "d84925ca89693166": "Git Ledger Remote",
-+  "9031e7500b4a95fe": "Save remote",
-   "6c6e16b9488f8b91": "Faites défiler pour tout lire.",
-   "035aab5e99159bd8": "{count, plural, one {… {hidden} caractère au milieu n’est pas affiché.} other {… {hidden} caractères au milieu ne sont pas affichés.}} Le texte se termine par :",
-   "011b1ef726fa9928": "Faites défiler chaque partie pour la lire en entier.",
++  "9031e7500b4a95fe": "Save remote"
+ }
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index b75c1eb63861ee052211b5ccfbe11ba9706489c1..b545ba45bd18c4bd4789c87b44def14ea9bbd7f5 100644
+index 9cb103afcf117ae48d055f5ab9a3c8b5490f5ff4..bcf2d11019557efefd0e0c3dcb4ba44d369f6609 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
-@@ -1,4 +1,182 @@
- {
-+  "e0b695b1be6c2ab7": "Model Routing",
-+  "035f0c36195ce67b": "benchmarks evals rankings models proxy trust routes ledger sync bans snapshots",
-+  "7342bfc328008926": "実行中",
-+  "edb9bc067fe3638c": "合格",
-+  "f9e810f78e60fbe9": "{model} は {snapshot} で応答しました",
-+  "51fd01e1f68f5420": "最終取得: {time}",
-+  "163ad21af9d37bb6": "未送信の記録: {count}",
-+  "349721d8227fcba0": "同期エラー: {error}",
-+  "eaa03671da96a5e9": "モデル評価",
+@@ -22035,5 +22035,83 @@
+   "af6aa721e619d73d": "含まれる内容",
+   "f182ef95c65c9728": "パッチ",
+   "fac2e5e394fb402e": "接続してインストール済みのパッチを表示します。",
+-  "f28c98ca4ced83d2": "この環境にはパッチがインストールされていません。"
++  "f28c98ca4ced83d2": "この環境にはパッチがインストールされていません。",
++  "148e4d8b3df0278c": "Model Routing",
++  "99c37da5b16763f4": "benchmarks evals rankings models proxy trust routes ledger sync bans snapshots",
 +  "2f862b5b70ca2f53": "カタログへの対応付けが必要",
 +  "9eebc8b2009f65de": "スナップショットのずれ",
 +  "4b75e6ee2fd592ed": "カタログにないスナップショット",
@@ -15097,102 +14614,9 @@ index b75c1eb63861ee052211b5ccfbe11ba9706489c1..b545ba45bd18c4bd4789c87b44def14e
 +  "2104dd5f25df8e8f": "評価をスキップできませんでした。",
 +  "8fcba43a24626ef0": "モデル評価を更新できませんでした。",
 +  "0d77317043269532": "Open Settings",
-+  "c77d054d96189feb": "{model} の評価に合格しました",
-+  "0706fe816a6d8076": "{model} の評価に失敗しました",
-+  "771e67cc6a634fa2": "Score Trend: {name} v{version}",
-+  "295f5f81e28f4bfe": "Model score trend over eval runs",
-+  "bd58e914505ad4cb": "files changed",
-+  "0e679eda2df8a2b6": "{label} (stale)",
-+  "be9ef4a05e13c764": "Eval already running for {targetLabel}.",
-+  "ff80f48e5ec69d0a": "Started {name} for {targetLabel}.",
-+  "0788687855ed4db8": "Skip aborted: couldn’t reach shared ledger. Fix sync in Setup first.",
-+  "5e4a1b6463b21845": "Checked shared ledger · Skipped {written} ({aborted} already evaluated elsewhere).",
-+  "ddd3b247ceda803b": "Checked shared ledger · Skipped {written} for {name} v{version}.",
-+  "4d448b0a3739fba6": "Saved ledger remote and synced.",
-+  "2e95449783a33f85": "Model Routing is unavailable on this server.",
-+  "3279761de7a55985": "Uncataloged snapshot · requested as {model}",
-+  "a8066304402e910d": "Uncataloged model on {driver}",
-+  "16639dfbbc3474c6": "Model Routing sections",
-+  "3592a66d01ab8d2c": "Rankings",
-+  "669f08f327841547": "Benchmarks",
-+  "832aadfa1252289a": "Evals",
-+  "984b4eefa04bebf8": "Select benchmark",
-+  "9ac81625c68b9ff7": "Benchmark version",
-+  "29e1393869d4aafa": "v{version} (active)",
-+  "1ed0dcf3ccb22fbe": "v{version} (archive)",
-+  "afdbe1172d23059c": "Archived v{version} · Pass bar: {passBar} · Read-only archive",
-+  "3eb20cc410cb87a5": "Pass bar: {passBar} · {count} qualified · Ledger stale",
-+  "cd222b2199939f9e": "Pass bar: {passBar} · {count} qualified",
-+  "e863aadd47a7df65": "Banned · {driver}",
-+  "48d347cb5f57a2fe": "Banned",
-+  "bfa7276596ec1a99": "Banned: \"{reason}\"",
-+  "a72852eddde7daf0": "Re-run",
-+  "57bd25dbc878a3a1": "Run eval",
-+  "2678819b380b0535": "Unban ({driver})",
-+  "bc1747ff2ea2d951": "Unban",
-+  "b2127a735ac4549b": "Ban {model} on {driver} only",
-+  "6273280d229154b1": "Ban {model} from all routing",
-+  "f1fcaa3d3069e0c3": "Bans {model} on {driver} across all benchmarks and options, and blocks evals on that driver.",
-+  "1ec61470bc2ba488": "Bans {model} across all drivers, benchmarks, and option profiles on every machine, and blocks evals until unbanned.",
-+  "2a76dae3070263ab": "Applies here now; other machines get it once sync is fixed.",
-+  "7b6f5987f1a4a0e6": "e.g. Hallucinates edits on TypeScript generics",
-+  "68ed7c118efae7e0": "All drivers (global)",
-+  "b6bd8c841b4d2266": "This driver only ({driver})",
-+  "c3c7fad3e8b097c1": "Edit {name} (v{version})",
-+  "b0a584db3295ecab": "Create Benchmark",
-+  "4f8238e420e0ab85": "e.g. Repo Edit",
-+  "052bd98785dd107c": "Read + Write",
-+  "09ec2358a4f924f6": "node evals/repo-edit/run.mjs",
-+  "e5aa70839339c52a": "Pass bar must be between 0.00 and 1.00.",
-+  "b1b17feb6155162d": "Enter an explicit runner command inside the synced ledger folder.",
-+  "c3e57c11efd27432": "Enter at least one ledger-relative input path.",
-+  "7a06cce97cffbc9e": "Creates v{nextVersion}. v{currentVersion} scores stay archived; routing pauses until models pass v{nextVersion}.",
-+  "1910fd4b4ec1d4d9": "No scoring-contract changes yet.",
-+  "d0c1bf388fa0f13a": "Keep runner & test files inside the synced ledger folder so all machines run the same benchmark.",
-+  "9a0f24a1d808d912": "Save as v{version}",
-+  "c0e29d5a89e19b83": "Save Benchmark",
-+  "41ba0c8e4540f8aa": "Save as v{version} & run evals",
-+  "527fd0ffab2313d4": "Pass ≥ {passBar}",
-+  "09bd4b65131a1da1": "0 qualified · routing paused",
-+  "e66d66d92ee48b53": "{qualified} qualified · {stale} stale",
-+  "b68a234f2fba1fa9": "{qualified} qualified",
-+  "f582046a63d62346": "Structured JSON",
-+  "a7ae2bc24df69da0": "Freeform",
-+  "ebd58148ee43bd73": "Pass · {score}",
-+  "e8bc06f522b17787": "Didn’t pass · {score}",
-+  "c20e589344bad8e8": "Below bar · {score}",
-+  "f3496355d8a1703d": "1 runnable target selected · saved locally; shares once sync is fixed",
-+  "8bdf5a3bc67fd4d1": "{count} runnable targets selected · saved locally; shares once sync is fixed",
-+  "baeee360cecc059c": "1 runnable target selected · results update Rankings across machines",
-+  "2e83fac11d030c91": "{count} runnable targets selected · results update Rankings across machines",
-+  "109f93e88300f3ab": "Select at least one runnable model to evaluate",
-+  "abdd23cb5bf9d8a3": "Skip {count} unevaluated (don't ask again)",
-+  "b01bfdce4a5a58a7": "Skip unevaluated",
-+  "2dbbbeb56ca139c0": "Run Eval ({count})",
-+  "644255e56790b6f7": "Running eval for {target}…",
-+  "1521ea0e0849ab6a": "selected model",
-+  "edf8eb72125e2a38": "Rejected ({reason})",
-+  "f2101a7014656d99": "gate failed",
-+  "07b899c165d61ec2": "Passed · {score}",
-+  "b3174e175b5b928f": "(files since changed)",
-+  "148e2dc833fa7460": "+ New canonical model…",
-+  "e908827a8a092b78": "Canonical model name (required)",
-+  "2d3032b80b54c8c0": "1 active trip",
-+  "28a8666f795f72c7": "{count} active trips",
-+  "ee3e3d8d12c32161": "1 custom proxy",
-+  "22b86e966da5566c": "{count} custom proxies",
-+  "ff73f6a0618156db": "Active trip: {model}",
-+  "6f2d0c55ff87dde9": "on",
-+  "22ad8a98efed0e79": "Served unexpected model",
-+  "caa33fedc7a6f935": "Needs request evidence",
-+  "25c4407c8c32dd25": "Ready (verified)",
-+  "91f03b64544d72f7": "Needs confirmation",
-+  "f10194087b25d28c": "Sync failed",
-+  "c9183a7a1cecd2e6": "Synced · {time}",
-+  "d35cb836a1d72347": "Not yet pulled",
-+  "97a295d2122746e8": "Last pulled {time}",
-+  "2f9689fffd0e88aa": "Never pulled",
-+  "97ea9693c2cf928c": "{count} unpushed",
++  "b6cfbcca8218cf87": "Model Evals",
++  "c5dbac9149cadf49": "Evals passed for {model}",
++  "2137407cfc46139b": "Evals failed for {model}",
 +  "3e9b1d33d8817469": "Scores across recorded eval runs vs. pass bar (dashed) · hover points for details",
 +  "d7e655cd8ce2b94c": "No scored results yet (all recorded attempts were rejected).",
 +  "9adfc898dcbbbfa6": "No eval runs recorded for this archived version.",
@@ -15254,25 +14678,20 @@ index b75c1eb63861ee052211b5ccfbe11ba9706489c1..b545ba45bd18c4bd4789c87b44def14e
 +  "2c13ce6f2dd29c6e": "Sync Across Machines",
 +  "1bb42d428fcb6392": "Sync now",
 +  "d84925ca89693166": "Git Ledger Remote",
-+  "9031e7500b4a95fe": "Save remote",
-   "6c6e16b9488f8b91": "スクロールしてすべて読んでください。",
-   "035aab5e99159bd8": "{count, plural, other {… 途中の {hidden} 文字は表示されていません。}} テキストの末尾:",
-   "011b1ef726fa9928": "それぞれの部分をスクロールしてすべて読んでください。",
++  "9031e7500b4a95fe": "Save remote"
+ }
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index 3f31195356f8cb095d5c67152f8bb9beb5349e54..9e027909cad111010b4fae12bd9e642e57b6d49c 100644
+index 97b814ef42384f6ca46588c98ab111cbcd7b3c15..e2216d09313a803b30d83a4c9afbe891e46df7b6 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
-@@ -1,4 +1,182 @@
- {
-+  "e0b695b1be6c2ab7": "Model Routing",
-+  "035f0c36195ce67b": "benchmarks evals rankings models proxy trust routes ledger sync bans snapshots",
-+  "7342bfc328008926": "실행 중",
-+  "edb9bc067fe3638c": "통과",
-+  "f9e810f78e60fbe9": "{model}의 응답 스냅샷: {snapshot}",
-+  "51fd01e1f68f5420": "마지막 가져오기: {time}",
-+  "163ad21af9d37bb6": "전송되지 않은 기록: {count}",
-+  "349721d8227fcba0": "동기화 오류: {error}",
-+  "eaa03671da96a5e9": "모델 평가",
+@@ -21868,5 +21868,83 @@
+   "af6aa721e619d73d": "포함된 내용",
+   "f182ef95c65c9728": "패치",
+   "fac2e5e394fb402e": "설치된 패치를 보려면 연결하세요.",
+-  "f28c98ca4ced83d2": "이 환경에 설치된 패치가 없습니다."
++  "f28c98ca4ced83d2": "이 환경에 설치된 패치가 없습니다.",
++  "148e4d8b3df0278c": "Model Routing",
++  "99c37da5b16763f4": "benchmarks evals rankings models proxy trust routes ledger sync bans snapshots",
 +  "2f862b5b70ca2f53": "카탈로그 매핑 필요",
 +  "9eebc8b2009f65de": "스냅샷 불일치",
 +  "4b75e6ee2fd592ed": "카탈로그에 없는 스냅샷",
@@ -15284,102 +14703,9 @@ index 3f31195356f8cb095d5c67152f8bb9beb5349e54..9e027909cad111010b4fae12bd9e642e
 +  "2104dd5f25df8e8f": "평가를 건너뛸 수 없습니다.",
 +  "8fcba43a24626ef0": "모델 평가를 새로 고칠 수 없습니다.",
 +  "0d77317043269532": "Open Settings",
-+  "c77d054d96189feb": "{model} 평가 통과",
-+  "0706fe816a6d8076": "{model} 평가 실패",
-+  "771e67cc6a634fa2": "Score Trend: {name} v{version}",
-+  "295f5f81e28f4bfe": "Model score trend over eval runs",
-+  "bd58e914505ad4cb": "files changed",
-+  "0e679eda2df8a2b6": "{label} (stale)",
-+  "be9ef4a05e13c764": "Eval already running for {targetLabel}.",
-+  "ff80f48e5ec69d0a": "Started {name} for {targetLabel}.",
-+  "0788687855ed4db8": "Skip aborted: couldn’t reach shared ledger. Fix sync in Setup first.",
-+  "5e4a1b6463b21845": "Checked shared ledger · Skipped {written} ({aborted} already evaluated elsewhere).",
-+  "ddd3b247ceda803b": "Checked shared ledger · Skipped {written} for {name} v{version}.",
-+  "4d448b0a3739fba6": "Saved ledger remote and synced.",
-+  "2e95449783a33f85": "Model Routing is unavailable on this server.",
-+  "3279761de7a55985": "Uncataloged snapshot · requested as {model}",
-+  "a8066304402e910d": "Uncataloged model on {driver}",
-+  "16639dfbbc3474c6": "Model Routing sections",
-+  "3592a66d01ab8d2c": "Rankings",
-+  "669f08f327841547": "Benchmarks",
-+  "832aadfa1252289a": "Evals",
-+  "984b4eefa04bebf8": "Select benchmark",
-+  "9ac81625c68b9ff7": "Benchmark version",
-+  "29e1393869d4aafa": "v{version} (active)",
-+  "1ed0dcf3ccb22fbe": "v{version} (archive)",
-+  "afdbe1172d23059c": "Archived v{version} · Pass bar: {passBar} · Read-only archive",
-+  "3eb20cc410cb87a5": "Pass bar: {passBar} · {count} qualified · Ledger stale",
-+  "cd222b2199939f9e": "Pass bar: {passBar} · {count} qualified",
-+  "e863aadd47a7df65": "Banned · {driver}",
-+  "48d347cb5f57a2fe": "Banned",
-+  "bfa7276596ec1a99": "Banned: \"{reason}\"",
-+  "a72852eddde7daf0": "Re-run",
-+  "57bd25dbc878a3a1": "Run eval",
-+  "2678819b380b0535": "Unban ({driver})",
-+  "bc1747ff2ea2d951": "Unban",
-+  "b2127a735ac4549b": "Ban {model} on {driver} only",
-+  "6273280d229154b1": "Ban {model} from all routing",
-+  "f1fcaa3d3069e0c3": "Bans {model} on {driver} across all benchmarks and options, and blocks evals on that driver.",
-+  "1ec61470bc2ba488": "Bans {model} across all drivers, benchmarks, and option profiles on every machine, and blocks evals until unbanned.",
-+  "2a76dae3070263ab": "Applies here now; other machines get it once sync is fixed.",
-+  "7b6f5987f1a4a0e6": "e.g. Hallucinates edits on TypeScript generics",
-+  "68ed7c118efae7e0": "All drivers (global)",
-+  "b6bd8c841b4d2266": "This driver only ({driver})",
-+  "c3c7fad3e8b097c1": "Edit {name} (v{version})",
-+  "b0a584db3295ecab": "Create Benchmark",
-+  "4f8238e420e0ab85": "e.g. Repo Edit",
-+  "052bd98785dd107c": "Read + Write",
-+  "09ec2358a4f924f6": "node evals/repo-edit/run.mjs",
-+  "e5aa70839339c52a": "Pass bar must be between 0.00 and 1.00.",
-+  "b1b17feb6155162d": "Enter an explicit runner command inside the synced ledger folder.",
-+  "c3e57c11efd27432": "Enter at least one ledger-relative input path.",
-+  "7a06cce97cffbc9e": "Creates v{nextVersion}. v{currentVersion} scores stay archived; routing pauses until models pass v{nextVersion}.",
-+  "1910fd4b4ec1d4d9": "No scoring-contract changes yet.",
-+  "d0c1bf388fa0f13a": "Keep runner & test files inside the synced ledger folder so all machines run the same benchmark.",
-+  "9a0f24a1d808d912": "Save as v{version}",
-+  "c0e29d5a89e19b83": "Save Benchmark",
-+  "41ba0c8e4540f8aa": "Save as v{version} & run evals",
-+  "527fd0ffab2313d4": "Pass ≥ {passBar}",
-+  "09bd4b65131a1da1": "0 qualified · routing paused",
-+  "e66d66d92ee48b53": "{qualified} qualified · {stale} stale",
-+  "b68a234f2fba1fa9": "{qualified} qualified",
-+  "f582046a63d62346": "Structured JSON",
-+  "a7ae2bc24df69da0": "Freeform",
-+  "ebd58148ee43bd73": "Pass · {score}",
-+  "e8bc06f522b17787": "Didn’t pass · {score}",
-+  "c20e589344bad8e8": "Below bar · {score}",
-+  "f3496355d8a1703d": "1 runnable target selected · saved locally; shares once sync is fixed",
-+  "8bdf5a3bc67fd4d1": "{count} runnable targets selected · saved locally; shares once sync is fixed",
-+  "baeee360cecc059c": "1 runnable target selected · results update Rankings across machines",
-+  "2e83fac11d030c91": "{count} runnable targets selected · results update Rankings across machines",
-+  "109f93e88300f3ab": "Select at least one runnable model to evaluate",
-+  "abdd23cb5bf9d8a3": "Skip {count} unevaluated (don't ask again)",
-+  "b01bfdce4a5a58a7": "Skip unevaluated",
-+  "2dbbbeb56ca139c0": "Run Eval ({count})",
-+  "644255e56790b6f7": "Running eval for {target}…",
-+  "1521ea0e0849ab6a": "selected model",
-+  "edf8eb72125e2a38": "Rejected ({reason})",
-+  "f2101a7014656d99": "gate failed",
-+  "07b899c165d61ec2": "Passed · {score}",
-+  "b3174e175b5b928f": "(files since changed)",
-+  "148e2dc833fa7460": "+ New canonical model…",
-+  "e908827a8a092b78": "Canonical model name (required)",
-+  "2d3032b80b54c8c0": "1 active trip",
-+  "28a8666f795f72c7": "{count} active trips",
-+  "ee3e3d8d12c32161": "1 custom proxy",
-+  "22b86e966da5566c": "{count} custom proxies",
-+  "ff73f6a0618156db": "Active trip: {model}",
-+  "6f2d0c55ff87dde9": "on",
-+  "22ad8a98efed0e79": "Served unexpected model",
-+  "caa33fedc7a6f935": "Needs request evidence",
-+  "25c4407c8c32dd25": "Ready (verified)",
-+  "91f03b64544d72f7": "Needs confirmation",
-+  "f10194087b25d28c": "Sync failed",
-+  "c9183a7a1cecd2e6": "Synced · {time}",
-+  "d35cb836a1d72347": "Not yet pulled",
-+  "97a295d2122746e8": "Last pulled {time}",
-+  "2f9689fffd0e88aa": "Never pulled",
-+  "97ea9693c2cf928c": "{count} unpushed",
++  "b6cfbcca8218cf87": "Model Evals",
++  "c5dbac9149cadf49": "Evals passed for {model}",
++  "2137407cfc46139b": "Evals failed for {model}",
 +  "3e9b1d33d8817469": "Scores across recorded eval runs vs. pass bar (dashed) · hover points for details",
 +  "d7e655cd8ce2b94c": "No scored results yet (all recorded attempts were rejected).",
 +  "9adfc898dcbbbfa6": "No eval runs recorded for this archived version.",
@@ -15441,25 +14767,20 @@ index 3f31195356f8cb095d5c67152f8bb9beb5349e54..9e027909cad111010b4fae12bd9e642e
 +  "2c13ce6f2dd29c6e": "Sync Across Machines",
 +  "1bb42d428fcb6392": "Sync now",
 +  "d84925ca89693166": "Git Ledger Remote",
-+  "9031e7500b4a95fe": "Save remote",
-   "6c6e16b9488f8b91": "스크롤하여 전체를 읽으세요.",
-   "035aab5e99159bd8": "{count, plural, other {… 중간의 {hidden}자는 표시되지 않습니다.}} 텍스트의 끝부분:",
-   "011b1ef726fa9928": "각 부분을 스크롤하여 전체를 읽으세요.",
++  "9031e7500b4a95fe": "Save remote"
+ }
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index 3d43b615c9e07dcf7ef6d38642841fcb46cd23b4..6556ce5fa172040965427e40e1dc5382dea705bc 100644
+index ab636f9139da4d696aba95f21319648e6fa1d284..11d85b3fd3ec6b8eef61a2488819991817db1d3b 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
-@@ -1,4 +1,182 @@
- {
-+  "e0b695b1be6c2ab7": "Model Routing",
-+  "035f0c36195ce67b": "benchmarks evals rankings models proxy trust routes ledger sync bans snapshots",
-+  "7342bfc328008926": "Em execução",
-+  "edb9bc067fe3638c": "Aprovado",
-+  "f9e810f78e60fbe9": "{model} respondeu com {snapshot}",
-+  "51fd01e1f68f5420": "Último download: {time}",
-+  "163ad21af9d37bb6": "Registros não enviados: {count}",
-+  "349721d8227fcba0": "Erro de sincronização: {error}",
-+  "eaa03671da96a5e9": "Avaliações de modelos",
+@@ -23062,5 +23062,83 @@
+   "af6aa721e619d73d": "O que está incluído",
+   "f182ef95c65c9728": "Patches",
+   "fac2e5e394fb402e": "Conecte-se para ver os patches instalados.",
+-  "f28c98ca4ced83d2": "Nenhum patch instalado neste ambiente."
++  "f28c98ca4ced83d2": "Nenhum patch instalado neste ambiente.",
++  "148e4d8b3df0278c": "Model Routing",
++  "99c37da5b16763f4": "benchmarks evals rankings models proxy trust routes ledger sync bans snapshots",
 +  "2f862b5b70ca2f53": "Mapeamento no catálogo necessário",
 +  "9eebc8b2009f65de": "Desvio de snapshot",
 +  "4b75e6ee2fd592ed": "Snapshots não catalogados",
@@ -15471,102 +14792,9 @@ index 3d43b615c9e07dcf7ef6d38642841fcb46cd23b4..6556ce5fa172040965427e40e1dc5382
 +  "2104dd5f25df8e8f": "Não foi possível pular as avaliações.",
 +  "8fcba43a24626ef0": "Não foi possível atualizar as avaliações de modelos.",
 +  "0d77317043269532": "Open Settings",
-+  "c77d054d96189feb": "{model} passou nas avaliações",
-+  "0706fe816a6d8076": "{model} falhou nas avaliações",
-+  "771e67cc6a634fa2": "Score Trend: {name} v{version}",
-+  "295f5f81e28f4bfe": "Model score trend over eval runs",
-+  "bd58e914505ad4cb": "files changed",
-+  "0e679eda2df8a2b6": "{label} (stale)",
-+  "be9ef4a05e13c764": "Eval already running for {targetLabel}.",
-+  "ff80f48e5ec69d0a": "Started {name} for {targetLabel}.",
-+  "0788687855ed4db8": "Skip aborted: couldn’t reach shared ledger. Fix sync in Setup first.",
-+  "5e4a1b6463b21845": "Checked shared ledger · Skipped {written} ({aborted} already evaluated elsewhere).",
-+  "ddd3b247ceda803b": "Checked shared ledger · Skipped {written} for {name} v{version}.",
-+  "4d448b0a3739fba6": "Saved ledger remote and synced.",
-+  "2e95449783a33f85": "Model Routing is unavailable on this server.",
-+  "3279761de7a55985": "Uncataloged snapshot · requested as {model}",
-+  "a8066304402e910d": "Uncataloged model on {driver}",
-+  "16639dfbbc3474c6": "Model Routing sections",
-+  "3592a66d01ab8d2c": "Rankings",
-+  "669f08f327841547": "Benchmarks",
-+  "832aadfa1252289a": "Evals",
-+  "984b4eefa04bebf8": "Select benchmark",
-+  "9ac81625c68b9ff7": "Benchmark version",
-+  "29e1393869d4aafa": "v{version} (active)",
-+  "1ed0dcf3ccb22fbe": "v{version} (archive)",
-+  "afdbe1172d23059c": "Archived v{version} · Pass bar: {passBar} · Read-only archive",
-+  "3eb20cc410cb87a5": "Pass bar: {passBar} · {count} qualified · Ledger stale",
-+  "cd222b2199939f9e": "Pass bar: {passBar} · {count} qualified",
-+  "e863aadd47a7df65": "Banned · {driver}",
-+  "48d347cb5f57a2fe": "Banned",
-+  "bfa7276596ec1a99": "Banned: \"{reason}\"",
-+  "a72852eddde7daf0": "Re-run",
-+  "57bd25dbc878a3a1": "Run eval",
-+  "2678819b380b0535": "Unban ({driver})",
-+  "bc1747ff2ea2d951": "Unban",
-+  "b2127a735ac4549b": "Ban {model} on {driver} only",
-+  "6273280d229154b1": "Ban {model} from all routing",
-+  "f1fcaa3d3069e0c3": "Bans {model} on {driver} across all benchmarks and options, and blocks evals on that driver.",
-+  "1ec61470bc2ba488": "Bans {model} across all drivers, benchmarks, and option profiles on every machine, and blocks evals until unbanned.",
-+  "2a76dae3070263ab": "Applies here now; other machines get it once sync is fixed.",
-+  "7b6f5987f1a4a0e6": "e.g. Hallucinates edits on TypeScript generics",
-+  "68ed7c118efae7e0": "All drivers (global)",
-+  "b6bd8c841b4d2266": "This driver only ({driver})",
-+  "c3c7fad3e8b097c1": "Edit {name} (v{version})",
-+  "b0a584db3295ecab": "Create Benchmark",
-+  "4f8238e420e0ab85": "e.g. Repo Edit",
-+  "052bd98785dd107c": "Read + Write",
-+  "09ec2358a4f924f6": "node evals/repo-edit/run.mjs",
-+  "e5aa70839339c52a": "Pass bar must be between 0.00 and 1.00.",
-+  "b1b17feb6155162d": "Enter an explicit runner command inside the synced ledger folder.",
-+  "c3e57c11efd27432": "Enter at least one ledger-relative input path.",
-+  "7a06cce97cffbc9e": "Creates v{nextVersion}. v{currentVersion} scores stay archived; routing pauses until models pass v{nextVersion}.",
-+  "1910fd4b4ec1d4d9": "No scoring-contract changes yet.",
-+  "d0c1bf388fa0f13a": "Keep runner & test files inside the synced ledger folder so all machines run the same benchmark.",
-+  "9a0f24a1d808d912": "Save as v{version}",
-+  "c0e29d5a89e19b83": "Save Benchmark",
-+  "41ba0c8e4540f8aa": "Save as v{version} & run evals",
-+  "527fd0ffab2313d4": "Pass ≥ {passBar}",
-+  "09bd4b65131a1da1": "0 qualified · routing paused",
-+  "e66d66d92ee48b53": "{qualified} qualified · {stale} stale",
-+  "b68a234f2fba1fa9": "{qualified} qualified",
-+  "f582046a63d62346": "Structured JSON",
-+  "a7ae2bc24df69da0": "Freeform",
-+  "ebd58148ee43bd73": "Pass · {score}",
-+  "e8bc06f522b17787": "Didn’t pass · {score}",
-+  "c20e589344bad8e8": "Below bar · {score}",
-+  "f3496355d8a1703d": "1 runnable target selected · saved locally; shares once sync is fixed",
-+  "8bdf5a3bc67fd4d1": "{count} runnable targets selected · saved locally; shares once sync is fixed",
-+  "baeee360cecc059c": "1 runnable target selected · results update Rankings across machines",
-+  "2e83fac11d030c91": "{count} runnable targets selected · results update Rankings across machines",
-+  "109f93e88300f3ab": "Select at least one runnable model to evaluate",
-+  "abdd23cb5bf9d8a3": "Skip {count} unevaluated (don't ask again)",
-+  "b01bfdce4a5a58a7": "Skip unevaluated",
-+  "2dbbbeb56ca139c0": "Run Eval ({count})",
-+  "644255e56790b6f7": "Running eval for {target}…",
-+  "1521ea0e0849ab6a": "selected model",
-+  "edf8eb72125e2a38": "Rejected ({reason})",
-+  "f2101a7014656d99": "gate failed",
-+  "07b899c165d61ec2": "Passed · {score}",
-+  "b3174e175b5b928f": "(files since changed)",
-+  "148e2dc833fa7460": "+ New canonical model…",
-+  "e908827a8a092b78": "Canonical model name (required)",
-+  "2d3032b80b54c8c0": "1 active trip",
-+  "28a8666f795f72c7": "{count} active trips",
-+  "ee3e3d8d12c32161": "1 custom proxy",
-+  "22b86e966da5566c": "{count} custom proxies",
-+  "ff73f6a0618156db": "Active trip: {model}",
-+  "6f2d0c55ff87dde9": "on",
-+  "22ad8a98efed0e79": "Served unexpected model",
-+  "caa33fedc7a6f935": "Needs request evidence",
-+  "25c4407c8c32dd25": "Ready (verified)",
-+  "91f03b64544d72f7": "Needs confirmation",
-+  "f10194087b25d28c": "Sync failed",
-+  "c9183a7a1cecd2e6": "Synced · {time}",
-+  "d35cb836a1d72347": "Not yet pulled",
-+  "97a295d2122746e8": "Last pulled {time}",
-+  "2f9689fffd0e88aa": "Never pulled",
-+  "97ea9693c2cf928c": "{count} unpushed",
++  "b6cfbcca8218cf87": "Model Evals",
++  "c5dbac9149cadf49": "Evals passed for {model}",
++  "2137407cfc46139b": "Evals failed for {model}",
 +  "3e9b1d33d8817469": "Scores across recorded eval runs vs. pass bar (dashed) · hover points for details",
 +  "d7e655cd8ce2b94c": "No scored results yet (all recorded attempts were rejected).",
 +  "9adfc898dcbbbfa6": "No eval runs recorded for this archived version.",
@@ -15628,25 +14856,20 @@ index 3d43b615c9e07dcf7ef6d38642841fcb46cd23b4..6556ce5fa172040965427e40e1dc5382
 +  "2c13ce6f2dd29c6e": "Sync Across Machines",
 +  "1bb42d428fcb6392": "Sync now",
 +  "d84925ca89693166": "Git Ledger Remote",
-+  "9031e7500b4a95fe": "Save remote",
-   "6c6e16b9488f8b91": "Role para ler tudo.",
-   "035aab5e99159bd8": "{count, plural, one {… {hidden} caractere do meio não é exibido.} other {… {hidden} caracteres do meio não são exibidos.}} O texto termina com:",
-   "011b1ef726fa9928": "Role cada parte para ler tudo.",
++  "9031e7500b4a95fe": "Save remote"
+ }
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index 5737e00024c951b479c31035f223e8e36a7a669d..28acdef55ee85763700ad5bdf4b14b687cd11296 100644
+index 8993d7656ad9e8c7135c2a813af3f4cf04980dce..3c15955bc898f9341e4ccc364770454f43ad5f23 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
-@@ -1,4 +1,182 @@
- {
-+  "e0b695b1be6c2ab7": "Model Routing",
-+  "035f0c36195ce67b": "benchmarks evals rankings models proxy trust routes ledger sync bans snapshots",
-+  "7342bfc328008926": "Выполняется",
-+  "edb9bc067fe3638c": "Пройдено",
-+  "f9e810f78e60fbe9": "{model} вернула снимок {snapshot}",
-+  "51fd01e1f68f5420": "Последнее получение: {time}",
-+  "163ad21af9d37bb6": "Неотправленные записи: {count}",
-+  "349721d8227fcba0": "Ошибка синхронизации: {error}",
-+  "eaa03671da96a5e9": "Оценки моделей",
+@@ -24527,5 +24527,83 @@
+   "af6aa721e619d73d": "Что включено",
+   "f182ef95c65c9728": "Патчи",
+   "fac2e5e394fb402e": "Подключитесь, чтобы увидеть установленные патчи.",
+-  "f28c98ca4ced83d2": "В этом окружении нет установленных патчей."
++  "f28c98ca4ced83d2": "В этом окружении нет установленных патчей.",
++  "148e4d8b3df0278c": "Model Routing",
++  "99c37da5b16763f4": "benchmarks evals rankings models proxy trust routes ledger sync bans snapshots",
 +  "2f862b5b70ca2f53": "Требуется сопоставление с каталогом",
 +  "9eebc8b2009f65de": "Расхождение снимков",
 +  "4b75e6ee2fd592ed": "Снимки вне каталога",
@@ -15658,102 +14881,9 @@ index 5737e00024c951b479c31035f223e8e36a7a669d..28acdef55ee85763700ad5bdf4b14b68
 +  "2104dd5f25df8e8f": "Не удалось пропустить оценки.",
 +  "8fcba43a24626ef0": "Не удалось обновить оценки моделей.",
 +  "0d77317043269532": "Open Settings",
-+  "c77d054d96189feb": "Модель {model} прошла оценку",
-+  "0706fe816a6d8076": "Модель {model} не прошла оценку",
-+  "771e67cc6a634fa2": "Score Trend: {name} v{version}",
-+  "295f5f81e28f4bfe": "Model score trend over eval runs",
-+  "bd58e914505ad4cb": "files changed",
-+  "0e679eda2df8a2b6": "{label} (stale)",
-+  "be9ef4a05e13c764": "Eval already running for {targetLabel}.",
-+  "ff80f48e5ec69d0a": "Started {name} for {targetLabel}.",
-+  "0788687855ed4db8": "Skip aborted: couldn’t reach shared ledger. Fix sync in Setup first.",
-+  "5e4a1b6463b21845": "Checked shared ledger · Skipped {written} ({aborted} already evaluated elsewhere).",
-+  "ddd3b247ceda803b": "Checked shared ledger · Skipped {written} for {name} v{version}.",
-+  "4d448b0a3739fba6": "Saved ledger remote and synced.",
-+  "2e95449783a33f85": "Model Routing is unavailable on this server.",
-+  "3279761de7a55985": "Uncataloged snapshot · requested as {model}",
-+  "a8066304402e910d": "Uncataloged model on {driver}",
-+  "16639dfbbc3474c6": "Model Routing sections",
-+  "3592a66d01ab8d2c": "Rankings",
-+  "669f08f327841547": "Benchmarks",
-+  "832aadfa1252289a": "Evals",
-+  "984b4eefa04bebf8": "Select benchmark",
-+  "9ac81625c68b9ff7": "Benchmark version",
-+  "29e1393869d4aafa": "v{version} (active)",
-+  "1ed0dcf3ccb22fbe": "v{version} (archive)",
-+  "afdbe1172d23059c": "Archived v{version} · Pass bar: {passBar} · Read-only archive",
-+  "3eb20cc410cb87a5": "Pass bar: {passBar} · {count} qualified · Ledger stale",
-+  "cd222b2199939f9e": "Pass bar: {passBar} · {count} qualified",
-+  "e863aadd47a7df65": "Banned · {driver}",
-+  "48d347cb5f57a2fe": "Banned",
-+  "bfa7276596ec1a99": "Banned: \"{reason}\"",
-+  "a72852eddde7daf0": "Re-run",
-+  "57bd25dbc878a3a1": "Run eval",
-+  "2678819b380b0535": "Unban ({driver})",
-+  "bc1747ff2ea2d951": "Unban",
-+  "b2127a735ac4549b": "Ban {model} on {driver} only",
-+  "6273280d229154b1": "Ban {model} from all routing",
-+  "f1fcaa3d3069e0c3": "Bans {model} on {driver} across all benchmarks and options, and blocks evals on that driver.",
-+  "1ec61470bc2ba488": "Bans {model} across all drivers, benchmarks, and option profiles on every machine, and blocks evals until unbanned.",
-+  "2a76dae3070263ab": "Applies here now; other machines get it once sync is fixed.",
-+  "7b6f5987f1a4a0e6": "e.g. Hallucinates edits on TypeScript generics",
-+  "68ed7c118efae7e0": "All drivers (global)",
-+  "b6bd8c841b4d2266": "This driver only ({driver})",
-+  "c3c7fad3e8b097c1": "Edit {name} (v{version})",
-+  "b0a584db3295ecab": "Create Benchmark",
-+  "4f8238e420e0ab85": "e.g. Repo Edit",
-+  "052bd98785dd107c": "Read + Write",
-+  "09ec2358a4f924f6": "node evals/repo-edit/run.mjs",
-+  "e5aa70839339c52a": "Pass bar must be between 0.00 and 1.00.",
-+  "b1b17feb6155162d": "Enter an explicit runner command inside the synced ledger folder.",
-+  "c3e57c11efd27432": "Enter at least one ledger-relative input path.",
-+  "7a06cce97cffbc9e": "Creates v{nextVersion}. v{currentVersion} scores stay archived; routing pauses until models pass v{nextVersion}.",
-+  "1910fd4b4ec1d4d9": "No scoring-contract changes yet.",
-+  "d0c1bf388fa0f13a": "Keep runner & test files inside the synced ledger folder so all machines run the same benchmark.",
-+  "9a0f24a1d808d912": "Save as v{version}",
-+  "c0e29d5a89e19b83": "Save Benchmark",
-+  "41ba0c8e4540f8aa": "Save as v{version} & run evals",
-+  "527fd0ffab2313d4": "Pass ≥ {passBar}",
-+  "09bd4b65131a1da1": "0 qualified · routing paused",
-+  "e66d66d92ee48b53": "{qualified} qualified · {stale} stale",
-+  "b68a234f2fba1fa9": "{qualified} qualified",
-+  "f582046a63d62346": "Structured JSON",
-+  "a7ae2bc24df69da0": "Freeform",
-+  "ebd58148ee43bd73": "Pass · {score}",
-+  "e8bc06f522b17787": "Didn’t pass · {score}",
-+  "c20e589344bad8e8": "Below bar · {score}",
-+  "f3496355d8a1703d": "1 runnable target selected · saved locally; shares once sync is fixed",
-+  "8bdf5a3bc67fd4d1": "{count} runnable targets selected · saved locally; shares once sync is fixed",
-+  "baeee360cecc059c": "1 runnable target selected · results update Rankings across machines",
-+  "2e83fac11d030c91": "{count} runnable targets selected · results update Rankings across machines",
-+  "109f93e88300f3ab": "Select at least one runnable model to evaluate",
-+  "abdd23cb5bf9d8a3": "Skip {count} unevaluated (don't ask again)",
-+  "b01bfdce4a5a58a7": "Skip unevaluated",
-+  "2dbbbeb56ca139c0": "Run Eval ({count})",
-+  "644255e56790b6f7": "Running eval for {target}…",
-+  "1521ea0e0849ab6a": "selected model",
-+  "edf8eb72125e2a38": "Rejected ({reason})",
-+  "f2101a7014656d99": "gate failed",
-+  "07b899c165d61ec2": "Passed · {score}",
-+  "b3174e175b5b928f": "(files since changed)",
-+  "148e2dc833fa7460": "+ New canonical model…",
-+  "e908827a8a092b78": "Canonical model name (required)",
-+  "2d3032b80b54c8c0": "1 active trip",
-+  "28a8666f795f72c7": "{count} active trips",
-+  "ee3e3d8d12c32161": "1 custom proxy",
-+  "22b86e966da5566c": "{count} custom proxies",
-+  "ff73f6a0618156db": "Active trip: {model}",
-+  "6f2d0c55ff87dde9": "on",
-+  "22ad8a98efed0e79": "Served unexpected model",
-+  "caa33fedc7a6f935": "Needs request evidence",
-+  "25c4407c8c32dd25": "Ready (verified)",
-+  "91f03b64544d72f7": "Needs confirmation",
-+  "f10194087b25d28c": "Sync failed",
-+  "c9183a7a1cecd2e6": "Synced · {time}",
-+  "d35cb836a1d72347": "Not yet pulled",
-+  "97a295d2122746e8": "Last pulled {time}",
-+  "2f9689fffd0e88aa": "Never pulled",
-+  "97ea9693c2cf928c": "{count} unpushed",
++  "b6cfbcca8218cf87": "Model Evals",
++  "c5dbac9149cadf49": "Evals passed for {model}",
++  "2137407cfc46139b": "Evals failed for {model}",
 +  "3e9b1d33d8817469": "Scores across recorded eval runs vs. pass bar (dashed) · hover points for details",
 +  "d7e655cd8ce2b94c": "No scored results yet (all recorded attempts were rejected).",
 +  "9adfc898dcbbbfa6": "No eval runs recorded for this archived version.",
@@ -15815,25 +14945,20 @@ index 5737e00024c951b479c31035f223e8e36a7a669d..28acdef55ee85763700ad5bdf4b14b68
 +  "2c13ce6f2dd29c6e": "Sync Across Machines",
 +  "1bb42d428fcb6392": "Sync now",
 +  "d84925ca89693166": "Git Ledger Remote",
-+  "9031e7500b4a95fe": "Save remote",
-   "6c6e16b9488f8b91": "Прокрутите, чтобы прочитать всё.",
-   "035aab5e99159bd8": "{count, plural, one {… {hidden} символ в середине не показан.} few {… {hidden} символа в середине не показаны.} many {… {hidden} символов в середине не показаны.} other {… {hidden} символа в середине не показаны.}} Текст заканчивается так:",
-   "011b1ef726fa9928": "Прокрутите каждую часть, чтобы прочитать её целиком.",
++  "9031e7500b4a95fe": "Save remote"
+ }
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index 75a0b4d43e1e15c4ed5c6cdea0e8dd2b84e19d31..1646cc345b21b97d14dc6a132e2e79dcbcfdce8d 100644
+index 84662e15cb30076cde0215992d1429cafaaaeeed..dcbd9e88afe4076c2aab2f14650cf3a321d1fc53 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
-@@ -1,4 +1,182 @@
- {
-+  "e0b695b1be6c2ab7": "Model Routing",
-+  "035f0c36195ce67b": "benchmarks evals rankings models proxy trust routes ledger sync bans snapshots",
-+  "7342bfc328008926": "Pågår",
-+  "edb9bc067fe3638c": "Godkänd",
-+  "f9e810f78e60fbe9": "{model} svarade med {snapshot}",
-+  "51fd01e1f68f5420": "Senast hämtat: {time}",
-+  "163ad21af9d37bb6": "Oskickade poster: {count}",
-+  "349721d8227fcba0": "Synkroniseringsfel: {error}",
-+  "eaa03671da96a5e9": "Modellutvärderingar",
+@@ -22895,5 +22895,83 @@
+   "af6aa721e619d73d": "Vad som ingår",
+   "f182ef95c65c9728": "Patchar",
+   "fac2e5e394fb402e": "Anslut för att visa installerade patchar.",
+-  "f28c98ca4ced83d2": "Inga patchar är installerade i den här miljön."
++  "f28c98ca4ced83d2": "Inga patchar är installerade i den här miljön.",
++  "148e4d8b3df0278c": "Model Routing",
++  "99c37da5b16763f4": "benchmarks evals rankings models proxy trust routes ledger sync bans snapshots",
 +  "2f862b5b70ca2f53": "Katalogkoppling krävs",
 +  "9eebc8b2009f65de": "Avvikande ögonblicksbild",
 +  "4b75e6ee2fd592ed": "Ögonblicksbilder utanför katalogen",
@@ -15845,102 +14970,9 @@ index 75a0b4d43e1e15c4ed5c6cdea0e8dd2b84e19d31..1646cc345b21b97d14dc6a132e2e79dc
 +  "2104dd5f25df8e8f": "Det gick inte att hoppa över utvärderingarna.",
 +  "8fcba43a24626ef0": "Det gick inte att uppdatera modellutvärderingarna.",
 +  "0d77317043269532": "Open Settings",
-+  "c77d054d96189feb": "{model} klarade utvärderingarna",
-+  "0706fe816a6d8076": "{model} klarade inte utvärderingarna",
-+  "771e67cc6a634fa2": "Score Trend: {name} v{version}",
-+  "295f5f81e28f4bfe": "Model score trend over eval runs",
-+  "bd58e914505ad4cb": "files changed",
-+  "0e679eda2df8a2b6": "{label} (stale)",
-+  "be9ef4a05e13c764": "Eval already running for {targetLabel}.",
-+  "ff80f48e5ec69d0a": "Started {name} for {targetLabel}.",
-+  "0788687855ed4db8": "Skip aborted: couldn’t reach shared ledger. Fix sync in Setup first.",
-+  "5e4a1b6463b21845": "Checked shared ledger · Skipped {written} ({aborted} already evaluated elsewhere).",
-+  "ddd3b247ceda803b": "Checked shared ledger · Skipped {written} for {name} v{version}.",
-+  "4d448b0a3739fba6": "Saved ledger remote and synced.",
-+  "2e95449783a33f85": "Model Routing is unavailable on this server.",
-+  "3279761de7a55985": "Uncataloged snapshot · requested as {model}",
-+  "a8066304402e910d": "Uncataloged model on {driver}",
-+  "16639dfbbc3474c6": "Model Routing sections",
-+  "3592a66d01ab8d2c": "Rankings",
-+  "669f08f327841547": "Benchmarks",
-+  "832aadfa1252289a": "Evals",
-+  "984b4eefa04bebf8": "Select benchmark",
-+  "9ac81625c68b9ff7": "Benchmark version",
-+  "29e1393869d4aafa": "v{version} (active)",
-+  "1ed0dcf3ccb22fbe": "v{version} (archive)",
-+  "afdbe1172d23059c": "Archived v{version} · Pass bar: {passBar} · Read-only archive",
-+  "3eb20cc410cb87a5": "Pass bar: {passBar} · {count} qualified · Ledger stale",
-+  "cd222b2199939f9e": "Pass bar: {passBar} · {count} qualified",
-+  "e863aadd47a7df65": "Banned · {driver}",
-+  "48d347cb5f57a2fe": "Banned",
-+  "bfa7276596ec1a99": "Banned: \"{reason}\"",
-+  "a72852eddde7daf0": "Re-run",
-+  "57bd25dbc878a3a1": "Run eval",
-+  "2678819b380b0535": "Unban ({driver})",
-+  "bc1747ff2ea2d951": "Unban",
-+  "b2127a735ac4549b": "Ban {model} on {driver} only",
-+  "6273280d229154b1": "Ban {model} from all routing",
-+  "f1fcaa3d3069e0c3": "Bans {model} on {driver} across all benchmarks and options, and blocks evals on that driver.",
-+  "1ec61470bc2ba488": "Bans {model} across all drivers, benchmarks, and option profiles on every machine, and blocks evals until unbanned.",
-+  "2a76dae3070263ab": "Applies here now; other machines get it once sync is fixed.",
-+  "7b6f5987f1a4a0e6": "e.g. Hallucinates edits on TypeScript generics",
-+  "68ed7c118efae7e0": "All drivers (global)",
-+  "b6bd8c841b4d2266": "This driver only ({driver})",
-+  "c3c7fad3e8b097c1": "Edit {name} (v{version})",
-+  "b0a584db3295ecab": "Create Benchmark",
-+  "4f8238e420e0ab85": "e.g. Repo Edit",
-+  "052bd98785dd107c": "Read + Write",
-+  "09ec2358a4f924f6": "node evals/repo-edit/run.mjs",
-+  "e5aa70839339c52a": "Pass bar must be between 0.00 and 1.00.",
-+  "b1b17feb6155162d": "Enter an explicit runner command inside the synced ledger folder.",
-+  "c3e57c11efd27432": "Enter at least one ledger-relative input path.",
-+  "7a06cce97cffbc9e": "Creates v{nextVersion}. v{currentVersion} scores stay archived; routing pauses until models pass v{nextVersion}.",
-+  "1910fd4b4ec1d4d9": "No scoring-contract changes yet.",
-+  "d0c1bf388fa0f13a": "Keep runner & test files inside the synced ledger folder so all machines run the same benchmark.",
-+  "9a0f24a1d808d912": "Save as v{version}",
-+  "c0e29d5a89e19b83": "Save Benchmark",
-+  "41ba0c8e4540f8aa": "Save as v{version} & run evals",
-+  "527fd0ffab2313d4": "Pass ≥ {passBar}",
-+  "09bd4b65131a1da1": "0 qualified · routing paused",
-+  "e66d66d92ee48b53": "{qualified} qualified · {stale} stale",
-+  "b68a234f2fba1fa9": "{qualified} qualified",
-+  "f582046a63d62346": "Structured JSON",
-+  "a7ae2bc24df69da0": "Freeform",
-+  "ebd58148ee43bd73": "Pass · {score}",
-+  "e8bc06f522b17787": "Didn’t pass · {score}",
-+  "c20e589344bad8e8": "Below bar · {score}",
-+  "f3496355d8a1703d": "1 runnable target selected · saved locally; shares once sync is fixed",
-+  "8bdf5a3bc67fd4d1": "{count} runnable targets selected · saved locally; shares once sync is fixed",
-+  "baeee360cecc059c": "1 runnable target selected · results update Rankings across machines",
-+  "2e83fac11d030c91": "{count} runnable targets selected · results update Rankings across machines",
-+  "109f93e88300f3ab": "Select at least one runnable model to evaluate",
-+  "abdd23cb5bf9d8a3": "Skip {count} unevaluated (don't ask again)",
-+  "b01bfdce4a5a58a7": "Skip unevaluated",
-+  "2dbbbeb56ca139c0": "Run Eval ({count})",
-+  "644255e56790b6f7": "Running eval for {target}…",
-+  "1521ea0e0849ab6a": "selected model",
-+  "edf8eb72125e2a38": "Rejected ({reason})",
-+  "f2101a7014656d99": "gate failed",
-+  "07b899c165d61ec2": "Passed · {score}",
-+  "b3174e175b5b928f": "(files since changed)",
-+  "148e2dc833fa7460": "+ New canonical model…",
-+  "e908827a8a092b78": "Canonical model name (required)",
-+  "2d3032b80b54c8c0": "1 active trip",
-+  "28a8666f795f72c7": "{count} active trips",
-+  "ee3e3d8d12c32161": "1 custom proxy",
-+  "22b86e966da5566c": "{count} custom proxies",
-+  "ff73f6a0618156db": "Active trip: {model}",
-+  "6f2d0c55ff87dde9": "on",
-+  "22ad8a98efed0e79": "Served unexpected model",
-+  "caa33fedc7a6f935": "Needs request evidence",
-+  "25c4407c8c32dd25": "Ready (verified)",
-+  "91f03b64544d72f7": "Needs confirmation",
-+  "f10194087b25d28c": "Sync failed",
-+  "c9183a7a1cecd2e6": "Synced · {time}",
-+  "d35cb836a1d72347": "Not yet pulled",
-+  "97a295d2122746e8": "Last pulled {time}",
-+  "2f9689fffd0e88aa": "Never pulled",
-+  "97ea9693c2cf928c": "{count} unpushed",
++  "b6cfbcca8218cf87": "Model Evals",
++  "c5dbac9149cadf49": "Evals passed for {model}",
++  "2137407cfc46139b": "Evals failed for {model}",
 +  "3e9b1d33d8817469": "Scores across recorded eval runs vs. pass bar (dashed) · hover points for details",
 +  "d7e655cd8ce2b94c": "No scored results yet (all recorded attempts were rejected).",
 +  "9adfc898dcbbbfa6": "No eval runs recorded for this archived version.",
@@ -16002,25 +15034,20 @@ index 75a0b4d43e1e15c4ed5c6cdea0e8dd2b84e19d31..1646cc345b21b97d14dc6a132e2e79dc
 +  "2c13ce6f2dd29c6e": "Sync Across Machines",
 +  "1bb42d428fcb6392": "Sync now",
 +  "d84925ca89693166": "Git Ledger Remote",
-+  "9031e7500b4a95fe": "Save remote",
-   "6c6e16b9488f8b91": "Scrolla för att läsa allt.",
-   "035aab5e99159bd8": "{count, plural, one {… {hidden} tecken i mitten visas inte.} other {… {hidden} tecken i mitten visas inte.}} Texten slutar med:",
-   "011b1ef726fa9928": "Scrolla i varje del för att läsa allt.",
++  "9031e7500b4a95fe": "Save remote"
+ }
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index 2f6fd725ebd4b249e764d8c6fc8e6f8d05a50a37..3bd350f4aed977b7c186a9e2f4036dbac5049abf 100644
+index ffb8a2aa0af7d8bfad1481ecdc7752cef0258585..41b3f1850aada1fdd74b96a78dd5e1661da315c2 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
-@@ -1,4 +1,182 @@
- {
-+  "e0b695b1be6c2ab7": "Model Routing",
-+  "035f0c36195ce67b": "benchmarks evals rankings models proxy trust routes ledger sync bans snapshots",
-+  "7342bfc328008926": "运行中",
-+  "edb9bc067fe3638c": "已通过",
-+  "f9e810f78e60fbe9": "{model} 使用 {snapshot} 响应",
-+  "51fd01e1f68f5420": "上次拉取：{time}",
-+  "163ad21af9d37bb6": "未推送的记录：{count}",
-+  "349721d8227fcba0": "同步错误：{error}",
-+  "eaa03671da96a5e9": "模型评估",
+@@ -21487,5 +21487,83 @@
+   "af6aa721e619d73d": "包含内容",
+   "f182ef95c65c9728": "补丁",
+   "fac2e5e394fb402e": "连接后可查看已安装的补丁。",
+-  "f28c98ca4ced83d2": "此环境未安装任何补丁。"
++  "f28c98ca4ced83d2": "此环境未安装任何补丁。",
++  "148e4d8b3df0278c": "Model Routing",
++  "99c37da5b16763f4": "benchmarks evals rankings models proxy trust routes ledger sync bans snapshots",
 +  "2f862b5b70ca2f53": "需要建立目录映射",
 +  "9eebc8b2009f65de": "快照偏移",
 +  "4b75e6ee2fd592ed": "未编目的快照",
@@ -16032,102 +15059,9 @@ index 2f6fd725ebd4b249e764d8c6fc8e6f8d05a50a37..3bd350f4aed977b7c186a9e2f4036dba
 +  "2104dd5f25df8e8f": "无法跳过评估。",
 +  "8fcba43a24626ef0": "无法刷新模型评估。",
 +  "0d77317043269532": "Open Settings",
-+  "c77d054d96189feb": "{model} 已通过评估",
-+  "0706fe816a6d8076": "{model} 未通过评估",
-+  "771e67cc6a634fa2": "Score Trend: {name} v{version}",
-+  "295f5f81e28f4bfe": "Model score trend over eval runs",
-+  "bd58e914505ad4cb": "files changed",
-+  "0e679eda2df8a2b6": "{label} (stale)",
-+  "be9ef4a05e13c764": "Eval already running for {targetLabel}.",
-+  "ff80f48e5ec69d0a": "Started {name} for {targetLabel}.",
-+  "0788687855ed4db8": "Skip aborted: couldn’t reach shared ledger. Fix sync in Setup first.",
-+  "5e4a1b6463b21845": "Checked shared ledger · Skipped {written} ({aborted} already evaluated elsewhere).",
-+  "ddd3b247ceda803b": "Checked shared ledger · Skipped {written} for {name} v{version}.",
-+  "4d448b0a3739fba6": "Saved ledger remote and synced.",
-+  "2e95449783a33f85": "Model Routing is unavailable on this server.",
-+  "3279761de7a55985": "Uncataloged snapshot · requested as {model}",
-+  "a8066304402e910d": "Uncataloged model on {driver}",
-+  "16639dfbbc3474c6": "Model Routing sections",
-+  "3592a66d01ab8d2c": "Rankings",
-+  "669f08f327841547": "Benchmarks",
-+  "832aadfa1252289a": "Evals",
-+  "984b4eefa04bebf8": "Select benchmark",
-+  "9ac81625c68b9ff7": "Benchmark version",
-+  "29e1393869d4aafa": "v{version} (active)",
-+  "1ed0dcf3ccb22fbe": "v{version} (archive)",
-+  "afdbe1172d23059c": "Archived v{version} · Pass bar: {passBar} · Read-only archive",
-+  "3eb20cc410cb87a5": "Pass bar: {passBar} · {count} qualified · Ledger stale",
-+  "cd222b2199939f9e": "Pass bar: {passBar} · {count} qualified",
-+  "e863aadd47a7df65": "Banned · {driver}",
-+  "48d347cb5f57a2fe": "Banned",
-+  "bfa7276596ec1a99": "Banned: \"{reason}\"",
-+  "a72852eddde7daf0": "Re-run",
-+  "57bd25dbc878a3a1": "Run eval",
-+  "2678819b380b0535": "Unban ({driver})",
-+  "bc1747ff2ea2d951": "Unban",
-+  "b2127a735ac4549b": "Ban {model} on {driver} only",
-+  "6273280d229154b1": "Ban {model} from all routing",
-+  "f1fcaa3d3069e0c3": "Bans {model} on {driver} across all benchmarks and options, and blocks evals on that driver.",
-+  "1ec61470bc2ba488": "Bans {model} across all drivers, benchmarks, and option profiles on every machine, and blocks evals until unbanned.",
-+  "2a76dae3070263ab": "Applies here now; other machines get it once sync is fixed.",
-+  "7b6f5987f1a4a0e6": "e.g. Hallucinates edits on TypeScript generics",
-+  "68ed7c118efae7e0": "All drivers (global)",
-+  "b6bd8c841b4d2266": "This driver only ({driver})",
-+  "c3c7fad3e8b097c1": "Edit {name} (v{version})",
-+  "b0a584db3295ecab": "Create Benchmark",
-+  "4f8238e420e0ab85": "e.g. Repo Edit",
-+  "052bd98785dd107c": "Read + Write",
-+  "09ec2358a4f924f6": "node evals/repo-edit/run.mjs",
-+  "e5aa70839339c52a": "Pass bar must be between 0.00 and 1.00.",
-+  "b1b17feb6155162d": "Enter an explicit runner command inside the synced ledger folder.",
-+  "c3e57c11efd27432": "Enter at least one ledger-relative input path.",
-+  "7a06cce97cffbc9e": "Creates v{nextVersion}. v{currentVersion} scores stay archived; routing pauses until models pass v{nextVersion}.",
-+  "1910fd4b4ec1d4d9": "No scoring-contract changes yet.",
-+  "d0c1bf388fa0f13a": "Keep runner & test files inside the synced ledger folder so all machines run the same benchmark.",
-+  "9a0f24a1d808d912": "Save as v{version}",
-+  "c0e29d5a89e19b83": "Save Benchmark",
-+  "41ba0c8e4540f8aa": "Save as v{version} & run evals",
-+  "527fd0ffab2313d4": "Pass ≥ {passBar}",
-+  "09bd4b65131a1da1": "0 qualified · routing paused",
-+  "e66d66d92ee48b53": "{qualified} qualified · {stale} stale",
-+  "b68a234f2fba1fa9": "{qualified} qualified",
-+  "f582046a63d62346": "Structured JSON",
-+  "a7ae2bc24df69da0": "Freeform",
-+  "ebd58148ee43bd73": "Pass · {score}",
-+  "e8bc06f522b17787": "Didn’t pass · {score}",
-+  "c20e589344bad8e8": "Below bar · {score}",
-+  "f3496355d8a1703d": "1 runnable target selected · saved locally; shares once sync is fixed",
-+  "8bdf5a3bc67fd4d1": "{count} runnable targets selected · saved locally; shares once sync is fixed",
-+  "baeee360cecc059c": "1 runnable target selected · results update Rankings across machines",
-+  "2e83fac11d030c91": "{count} runnable targets selected · results update Rankings across machines",
-+  "109f93e88300f3ab": "Select at least one runnable model to evaluate",
-+  "abdd23cb5bf9d8a3": "Skip {count} unevaluated (don't ask again)",
-+  "b01bfdce4a5a58a7": "Skip unevaluated",
-+  "2dbbbeb56ca139c0": "Run Eval ({count})",
-+  "644255e56790b6f7": "Running eval for {target}…",
-+  "1521ea0e0849ab6a": "selected model",
-+  "edf8eb72125e2a38": "Rejected ({reason})",
-+  "f2101a7014656d99": "gate failed",
-+  "07b899c165d61ec2": "Passed · {score}",
-+  "b3174e175b5b928f": "(files since changed)",
-+  "148e2dc833fa7460": "+ New canonical model…",
-+  "e908827a8a092b78": "Canonical model name (required)",
-+  "2d3032b80b54c8c0": "1 active trip",
-+  "28a8666f795f72c7": "{count} active trips",
-+  "ee3e3d8d12c32161": "1 custom proxy",
-+  "22b86e966da5566c": "{count} custom proxies",
-+  "ff73f6a0618156db": "Active trip: {model}",
-+  "6f2d0c55ff87dde9": "on",
-+  "22ad8a98efed0e79": "Served unexpected model",
-+  "caa33fedc7a6f935": "Needs request evidence",
-+  "25c4407c8c32dd25": "Ready (verified)",
-+  "91f03b64544d72f7": "Needs confirmation",
-+  "f10194087b25d28c": "Sync failed",
-+  "c9183a7a1cecd2e6": "Synced · {time}",
-+  "d35cb836a1d72347": "Not yet pulled",
-+  "97a295d2122746e8": "Last pulled {time}",
-+  "2f9689fffd0e88aa": "Never pulled",
-+  "97ea9693c2cf928c": "{count} unpushed",
++  "b6cfbcca8218cf87": "Model Evals",
++  "c5dbac9149cadf49": "Evals passed for {model}",
++  "2137407cfc46139b": "Evals failed for {model}",
 +  "3e9b1d33d8817469": "Scores across recorded eval runs vs. pass bar (dashed) · hover points for details",
 +  "d7e655cd8ce2b94c": "No scored results yet (all recorded attempts were rejected).",
 +  "9adfc898dcbbbfa6": "No eval runs recorded for this archived version.",
@@ -16189,15 +15123,13 @@ index 2f6fd725ebd4b249e764d8c6fc8e6f8d05a50a37..3bd350f4aed977b7c186a9e2f4036dba
 +  "2c13ce6f2dd29c6e": "Sync Across Machines",
 +  "1bb42d428fcb6392": "Sync now",
 +  "d84925ca89693166": "Git Ledger Remote",
-+  "9031e7500b4a95fe": "Save remote",
-   "6c6e16b9488f8b91": "滚动以阅读全部内容。",
-   "035aab5e99159bd8": "{count, plural, other {… 中间的 {hidden} 个字符未显示。}} 文本结尾为：",
-   "011b1ef726fa9928": "滚动每个部分以阅读全部内容。",
++  "9031e7500b4a95fe": "Save remote"
+ }
 diff --git a/apps/web/src/routeTree.gen.ts b/apps/web/src/routeTree.gen.ts
-index b1cc1b86c29bab187fa3e65604d4e7b6b6708636..6c18c46bef36ed53a8a5ae6b1bfc4ef9c0678fa4 100644
+index adae0ab0915696172116e1cda060d39dfb71617e..b56bc7b1ddfeea7592170b2a04707a02d23f7360 100644
 --- a/apps/web/src/routeTree.gen.ts
 +++ b/apps/web/src/routeTree.gen.ts
-@@ -36,6 +36,7 @@ import { Route as ChatSettingsScheduledTasksRouteImport } from './routes/_chat.s
+@@ -37,6 +37,7 @@ import { Route as ChatSettingsScheduledTasksRouteImport } from './routes/_chat.s
  import { Route as ChatSettingsProvidersRouteImport } from './routes/_chat.settings.providers'
  import { Route as ChatSettingsProjectsRouteImport } from './routes/_chat.settings.projects'
  import { Route as ChatSettingsOpenSourceLicensesRouteImport } from './routes/_chat.settings.open-source-licenses'
@@ -16205,7 +15137,7 @@ index b1cc1b86c29bab187fa3e65604d4e7b6b6708636..6c18c46bef36ed53a8a5ae6b1bfc4ef9
  import { Route as ChatSettingsMaintenanceRouteImport } from './routes/_chat.settings.maintenance'
  import { Route as ChatSettingsLabsRouteImport } from './routes/_chat.settings.labs'
  import { Route as ChatSettingsKeybindingsRouteImport } from './routes/_chat.settings.keybindings'
-@@ -194,6 +195,12 @@ const ChatSettingsOpenSourceLicensesRoute =
+@@ -200,6 +201,12 @@ const ChatSettingsOpenSourceLicensesRoute =
      path: '/open-source-licenses',
      getParentRoute: () => ChatSettingsRoute,
    } as any)
@@ -16218,7 +15150,7 @@ index b1cc1b86c29bab187fa3e65604d4e7b6b6708636..6c18c46bef36ed53a8a5ae6b1bfc4ef9
  const ChatSettingsMaintenanceRoute = ChatSettingsMaintenanceRouteImport.update({
    id: '/maintenance',
    path: '/maintenance',
-@@ -328,6 +335,7 @@ export interface FileRoutesByFullPath {
+@@ -334,6 +341,7 @@ export interface FileRoutesByFullPath {
    '/settings/keybindings': typeof ChatSettingsKeybindingsRoute
    '/settings/labs': typeof ChatSettingsLabsRoute
    '/settings/maintenance': typeof ChatSettingsMaintenanceRoute
@@ -16226,7 +15158,7 @@ index b1cc1b86c29bab187fa3e65604d4e7b6b6708636..6c18c46bef36ed53a8a5ae6b1bfc4ef9
    '/settings/open-source-licenses': typeof ChatSettingsOpenSourceLicensesRoute
    '/settings/projects': typeof ChatSettingsProjectsRoute
    '/settings/providers': typeof ChatSettingsProvidersRoute
-@@ -375,6 +383,7 @@ export interface FileRoutesByTo {
+@@ -382,6 +390,7 @@ export interface FileRoutesByTo {
    '/settings/keybindings': typeof ChatSettingsKeybindingsRoute
    '/settings/labs': typeof ChatSettingsLabsRoute
    '/settings/maintenance': typeof ChatSettingsMaintenanceRoute
@@ -16234,7 +15166,7 @@ index b1cc1b86c29bab187fa3e65604d4e7b6b6708636..6c18c46bef36ed53a8a5ae6b1bfc4ef9
    '/settings/open-source-licenses': typeof ChatSettingsOpenSourceLicensesRoute
    '/settings/projects': typeof ChatSettingsProjectsRoute
    '/settings/providers': typeof ChatSettingsProvidersRoute
-@@ -424,6 +433,7 @@ export interface FileRoutesById {
+@@ -432,6 +441,7 @@ export interface FileRoutesById {
    '/_chat/settings/keybindings': typeof ChatSettingsKeybindingsRoute
    '/_chat/settings/labs': typeof ChatSettingsLabsRoute
    '/_chat/settings/maintenance': typeof ChatSettingsMaintenanceRoute
@@ -16242,7 +15174,7 @@ index b1cc1b86c29bab187fa3e65604d4e7b6b6708636..6c18c46bef36ed53a8a5ae6b1bfc4ef9
    '/_chat/settings/open-source-licenses': typeof ChatSettingsOpenSourceLicensesRoute
    '/_chat/settings/projects': typeof ChatSettingsProjectsRoute
    '/_chat/settings/providers': typeof ChatSettingsProvidersRoute
-@@ -473,6 +483,7 @@ export interface FileRouteTypes {
+@@ -482,6 +492,7 @@ export interface FileRouteTypes {
      | '/settings/keybindings'
      | '/settings/labs'
      | '/settings/maintenance'
@@ -16250,7 +15182,7 @@ index b1cc1b86c29bab187fa3e65604d4e7b6b6708636..6c18c46bef36ed53a8a5ae6b1bfc4ef9
      | '/settings/open-source-licenses'
      | '/settings/projects'
      | '/settings/providers'
-@@ -520,6 +531,7 @@ export interface FileRouteTypes {
+@@ -530,6 +541,7 @@ export interface FileRouteTypes {
      | '/settings/keybindings'
      | '/settings/labs'
      | '/settings/maintenance'
@@ -16258,7 +15190,7 @@ index b1cc1b86c29bab187fa3e65604d4e7b6b6708636..6c18c46bef36ed53a8a5ae6b1bfc4ef9
      | '/settings/open-source-licenses'
      | '/settings/projects'
      | '/settings/providers'
-@@ -568,6 +580,7 @@ export interface FileRouteTypes {
+@@ -579,6 +591,7 @@ export interface FileRouteTypes {
      | '/_chat/settings/keybindings'
      | '/_chat/settings/labs'
      | '/_chat/settings/maintenance'
@@ -16266,7 +15198,7 @@ index b1cc1b86c29bab187fa3e65604d4e7b6b6708636..6c18c46bef36ed53a8a5ae6b1bfc4ef9
      | '/_chat/settings/open-source-licenses'
      | '/_chat/settings/projects'
      | '/_chat/settings/providers'
-@@ -786,6 +799,13 @@ declare module '@tanstack/react-router' {
+@@ -805,6 +818,13 @@ declare module '@tanstack/react-router' {
        preLoaderRoute: typeof ChatSettingsOpenSourceLicensesRouteImport
        parentRoute: typeof ChatSettingsRoute
      }
@@ -16280,7 +15212,7 @@ index b1cc1b86c29bab187fa3e65604d4e7b6b6708636..6c18c46bef36ed53a8a5ae6b1bfc4ef9
      '/_chat/settings/maintenance': {
        id: '/_chat/settings/maintenance'
        path: '/maintenance'
-@@ -939,6 +959,7 @@ interface ChatSettingsRouteChildren {
+@@ -958,6 +978,7 @@ interface ChatSettingsRouteChildren {
    ChatSettingsKeybindingsRoute: typeof ChatSettingsKeybindingsRoute
    ChatSettingsLabsRoute: typeof ChatSettingsLabsRoute
    ChatSettingsMaintenanceRoute: typeof ChatSettingsMaintenanceRoute
@@ -16288,7 +15220,7 @@ index b1cc1b86c29bab187fa3e65604d4e7b6b6708636..6c18c46bef36ed53a8a5ae6b1bfc4ef9
    ChatSettingsOpenSourceLicensesRoute: typeof ChatSettingsOpenSourceLicensesRoute
    ChatSettingsProjectsRoute: typeof ChatSettingsProjectsRoute
    ChatSettingsProvidersRoute: typeof ChatSettingsProvidersRoute
-@@ -969,6 +990,7 @@ const ChatSettingsRouteChildren: ChatSettingsRouteChildren = {
+@@ -989,6 +1010,7 @@ const ChatSettingsRouteChildren: ChatSettingsRouteChildren = {
    ChatSettingsKeybindingsRoute: ChatSettingsKeybindingsRoute,
    ChatSettingsLabsRoute: ChatSettingsLabsRoute,
    ChatSettingsMaintenanceRoute: ChatSettingsMaintenanceRoute,
@@ -16314,10 +15246,10 @@ index 0000000000000000000000000000000000000000..edc5a9f12a5c70496139df13f6bf63c9
 +  component: SettingsModelRoutingRoute,
 +});
 diff --git a/packages/contracts/src/index.ts b/packages/contracts/src/index.ts
-index 58863aaebd5e5ff780602231e6c996695899d643..271b6854bc6d01da6fe11736c86832fc9316f813 100644
+index 4f66988d03237196b5f385ca5eacc2710904ec18..2b811788a3d53c76833327b697ebc2ee57bf9ccf 100644
 --- a/packages/contracts/src/index.ts
 +++ b/packages/contracts/src/index.ts
-@@ -25,6 +25,7 @@ export * from "./modelSelection.ts";
+@@ -26,6 +26,7 @@ export * from "./modelSelection.ts";
  export * from "./chatAttachment.ts";
  export * from "./checkpointDiff.ts";
  export * from "./model.ts";
@@ -17208,10 +16140,10 @@ index 0000000000000000000000000000000000000000..a2e306fd0f1c9ad4000f0c0025f6124f
 +});
 +export type ModelRoutingUpdateConfigRequest = typeof ModelRoutingUpdateConfigRequest.Type;
 diff --git a/packages/contracts/src/orchestrationV2.ts b/packages/contracts/src/orchestrationV2.ts
-index ded60ba899b37e849112706a394e761dba35a9f0..80f018c96e9e7fa8f07f554b76193896ac48320a 100644
+index 5531eedf06c8b29eead95d25f96ebe044495643b..4eeea76fb3af41e369150552302d1058739438ae 100644
 --- a/packages/contracts/src/orchestrationV2.ts
 +++ b/packages/contracts/src/orchestrationV2.ts
-@@ -3633,6 +3633,7 @@ export const OrchestrationV2Command = Schema.Union([
+@@ -3960,6 +3960,7 @@ export const OrchestrationV2Command = Schema.Union([
      attachments: Schema.Array(ChatAttachment),
      titleSeed: Schema.optional(TrimmedNonEmptyString),
      modelSelection: Schema.optional(ModelSelection),
@@ -17220,7 +16152,7 @@ index ded60ba899b37e849112706a394e761dba35a9f0..80f018c96e9e7fa8f07f554b76193896
      restartContinuationOfRunId: Schema.optional(RunId),
      usageLimitContinuationOfRunId: Schema.optional(RunId),
 diff --git a/packages/contracts/src/orchestratorMcp.ts b/packages/contracts/src/orchestratorMcp.ts
-index 49595364ad78677fe9d15f26e2314c692ec4a2cd..280184496a380a847cb349f4cdafa9a746bed44b 100644
+index 9a637e9d82f0954916669c95b0c0a98c97cb8cb7..143c70554da778f8bb031e74e881b3b23ac6df14 100644
 --- a/packages/contracts/src/orchestratorMcp.ts
 +++ b/packages/contracts/src/orchestratorMcp.ts
 @@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
@@ -17231,7 +16163,7 @@ index 49595364ad78677fe9d15f26e2314c692ec4a2cd..280184496a380a847cb349f4cdafa9a7
  import {
    ContextTransferId,
    EnvironmentId,
-@@ -568,6 +569,7 @@ export const OrchestratorMcpThreadSendInput = Schema.Struct({
+@@ -572,6 +573,7 @@ export const OrchestratorMcpThreadSendInput = Schema.Struct({
      }),
    ),
    clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
