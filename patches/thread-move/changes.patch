@@ -1793,8 +1793,8 @@ index 9d6a7b521fe18895db60095926040f5ac52098ad..f07a35cfa7bac122c8ea2d4c5d84a737
  {
    "claudeSystemAppendBytes": 6245,
    "codexAdditionalContextBytes": 7814,
--  "mcpToolListJsonBytes": 63800
-+  "mcpToolListJsonBytes": 64192
+-  "mcpToolListJsonBytes": 72786
++  "mcpToolListJsonBytes": 73178
  }
 diff --git a/apps/server/src/scheduledTasks/ScheduledTaskService.ts b/apps/server/src/scheduledTasks/ScheduledTaskService.ts
 index 7e2d21ef59dbea1055db76453b8aaae86f0418e7..8e183b8f1c8403826ffd22a2f6b00c576ee1af7a 100644

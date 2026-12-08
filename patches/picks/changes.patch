@@ -12734,8 +12734,8 @@ index 129e0ce294babe43f1e502ac91dc10f0d409425c..9d6a7b521fe18895db60095926040f5a
  {
    "claudeSystemAppendBytes": 6245,
    "codexAdditionalContextBytes": 7814,
--  "mcpToolListJsonBytes": 62140
-+  "mcpToolListJsonBytes": 63800
+-  "mcpToolListJsonBytes": 71126
++  "mcpToolListJsonBytes": 72786
  }
 diff --git a/apps/server/src/server.ts b/apps/server/src/server.ts
 index 491669209f7bf5e4e149f378720a9ab2bb11c64b..624e0db7d9c0bb04ceadf67336f1eabdd75ac406 100644

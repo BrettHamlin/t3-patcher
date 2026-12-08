@@ -13,6 +13,12 @@
       "version": 5
     },
     {
+      "id": "model-routing",
+      "title": "Model routing",
+      "summary": "Adds dynamic, eval-driven, quota-aware per-stage model routing to T3 Code under <T3 home>/userdata/patches/model-routing/: canonical model catalog + catalog-additions.json, v1 harness profiles, git-backed cross-machine eval ledger with Skip-vs-Pass conflict rules, route inventory with opaque ECPA pools and fail-closed attestation, tri-state health with TTL-independent exhaustion holds, per-request requestEvidence turn verification gate, server-owned eval runner with target/grader tokens and server-computed evalDigest, 7-tier deterministic CSP solver with quota-only earliestResetAt, MCP tools (t3_resolve_models, t3_validate_assignment, t3_report_route_health), split route-vs-qualification admission, and the sidebar Model Evals pill/popover with defensive Notification Center hook.",
+      "version": 1
+    },
+    {
       "id": "notification-center",
       "title": "Notification center",
       "summary": "Adds a persistent notification bell on desktop (top-right of the sidebar titlebar, moving beside the sidebar toggle when collapsed) and on mobile (Material Design 3 badged bell in the compact TopAppBar opening a Modal Bottom Sheet, and in the unfolded/tablet Navigation Rail footer opening a docked trailing M3 Side Sheet) with a live unread count badge, M3 filter chips (All, Unread, Needs action), Today/Earlier grouping, dismiss with Undo snackbar, and alerts for background thread completions, failures, input or approval requests, subagent/side-chat prompts, PR review guides, and Picks batches. Tapping any notification marks it read and deep-links to the exact target.",
@@ -34,7 +40,7 @@
       "id": "thread-move",
       "title": "Move thread to project",
       "summary": "Adds the t3_thread_move MCP tool and thread.project.move orchestration command so agents and MCP clients can move an existing thread into another project. Moving preserves the thread's id, title, and message history, points its workspace at the destination project's root (clearing any prior worktree or branch binding), detaches idle provider sessions immediately while allowing active-turn self-moves to finish and detach once the turn and any background agents or commands it left running end (a follow-up turn never reuses a session still draining in the previous workspace), moves bound scheduled tasks in the same commit as the move while rejecting stale clientRequestId replays, keeps local workflow waits following an agent that moves its own thread, allows moves only when every run is terminal or running with an open provider session (rejecting preparing, starting, queued, waiting, or other non-terminal runs) and keeps a preparation that finishes after a move from binding the previous project's worktree, treats moving to the current project as an idempotent no-op, and rejects unknown threads or projects without modifying state.",
-      "version": 1
+      "version": 2
     },
     {
       "id": "work-timestamps",
