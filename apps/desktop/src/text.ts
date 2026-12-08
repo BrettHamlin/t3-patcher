@@ -10,7 +10,23 @@ export interface Line {
 
 /** Options that take a value: `--name value`. Anything else starting with `--` is a flag. */
 const valued = (word: string): boolean =>
-  ["--userdata", "--data", "--patches", "--work", "--title", "--summary", "--t3", "--relaunch", "--platform", "--device"].includes(word);
+  [
+    "--userdata",
+    "--data",
+    "--patches",
+    "--work",
+    "--title",
+    "--summary",
+    "--t3",
+    "--relaunch",
+    "--platform",
+    "--device",
+    "--repo",
+    "--tag",
+    "--version-code",
+    "--notes",
+    "--apk",
+  ].includes(word);
 
 export const parse = (argv: ReadonlyArray<string>): Line => {
   const words: Array<string> = [];
