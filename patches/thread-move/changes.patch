@@ -2268,7 +2268,7 @@ index 0000000000000000000000000000000000000000..04c9bb11445fb83bece83de263918508
 +});
 diff --git a/patcher/journeys/thread-move.mjs b/patcher/journeys/thread-move.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..8cbe8d755b78b6d91133188a23ee369fab929e85
+index 0000000000000000000000000000000000000000..e633907ea738e7ca16ad563295a1c18616360587
 --- /dev/null
 +++ b/patcher/journeys/thread-move.mjs
 @@ -0,0 +1,210 @@
@@ -2337,7 +2337,7 @@ index 0000000000000000000000000000000000000000..8cbe8d755b78b6d91133188a23ee369f
 +// (macOS TMPDIR), so a reported folder is compared as a real path and shown as reported.
 +function reportedCwd(result, realDir, label) {
 +  const reply = result.assistantText ?? result.reply ?? "";
-+  const cwd = /Working in (\S+)/.exec(reply)?.[1];
++  const cwd = /Working in (.+)/.exec(reply)?.[1]?.trim();
 +  if (result.status !== "completed" || cwd === undefined || NodeFS.realpathSync(cwd) !== realDir) {
 +    throw new Error(`${label} did not run in ${realDir}: ${JSON.stringify(result)}`);
 +  }
