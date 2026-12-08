@@ -820,14 +820,15 @@ index dc3f0ec9e6d0f3a5263b50e42be949ae4c15c7bb..1fb0e4a4d0b6d46d4af01da03822ecf9
                  {placeholderSuffix}
                </div>
 diff --git a/apps/web/src/components/chat/ChatComposer.tsx b/apps/web/src/components/chat/ChatComposer.tsx
-index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..231b8c1528264fe92633ec99bd4bdf727aab0a5a 100644
+index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..dfd47499e40d4edc9931d0ca44bc37ff5d5a9511 100644
 --- a/apps/web/src/components/chat/ChatComposer.tsx
 +++ b/apps/web/src/components/chat/ChatComposer.tsx
-@@ -343,6 +343,20 @@ import { ComposerControlsBar } from "./ComposerControlsBar";
+@@ -343,6 +343,21 @@ import { ComposerControlsBar } from "./ComposerControlsBar";
  import { composerCommandKeyHandler } from "./composerCommandKey";
  import { promptSuggestionToAccept, usePromptSuggestion } from "./usePromptSuggestion";
  import { useFreshSessionArmed } from "./freshSessionArms";
 +import {
++  ComposerMusicMicPlaceholderIcon,
 +  ComposerMusicNowPlayingIcon,
 +  ComposerMusicVisualizerBackground,
 +  ComposerMusicVisualizerButton,
@@ -844,7 +845,7 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..231b8c1528264fe92633ec99bd4bdf72
  
  function consumePasteAsTextShortcut(deadline: { current: number }): boolean {
    const armed = Date.now() <= deadline.current;
-@@ -1234,6 +1248,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -1234,6 +1249,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
    const composerFormRef = useRef<HTMLFormElement>(null);
    const composerAttachInputRef = useRef<HTMLInputElement>(null);
    const composerSurfaceRef = useRef<HTMLDivElement>(null);
@@ -863,7 +864,7 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..231b8c1528264fe92633ec99bd4bdf72
    const providerInputRejectedRef = useRef(false);
    const composerSelectLockRef = useRef(false);
    const composerMenuItemsRef = useRef<ComposerCommandItem[]>([]);
-@@ -4284,15 +4310,22 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4284,15 +4311,22 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
            <div
              ref={composerSurfaceRef}
              data-chat-composer-surface="true"
@@ -887,7 +888,7 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..231b8c1528264fe92633ec99bd4bdf72
              {showCollapsedMobilePromptRow ? (
                <div className="flex items-center justify-between gap-2 px-3 py-2">
                  <button
-@@ -4385,9 +4418,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4385,9 +4419,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                  };
                }}
                data-chat-composer-body="true"
@@ -904,7 +905,7 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..231b8c1528264fe92633ec99bd4bdf72
                  isComposerCollapsedMobile && "hidden",
                )}
              >
-@@ -4517,7 +4556,23 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4517,7 +4557,25 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                              ? gt`Choose a project above to start a thread`
                              : showProviderUnavailable
                                ? gt`Enable a provider in Settings to send a message`
@@ -920,16 +921,18 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..231b8c1528264fe92633ec99bd4bdf72
 +                      !activePendingProgress &&
 +                      !projectSelectionRequired &&
 +                      !showProviderUnavailable &&
-+                      offeredPromptSuggestion === null &&
-+                      musicVisualizerMode !== "off" &&
-+                      musicVisualizerMode !== "mic" &&
-+                      formatMusicNowPlayingPlaceholder(musicNowPlaying) !== null ? (
-+                        <ComposerMusicNowPlayingIcon source={musicNowPlaying.source} />
++                      offeredPromptSuggestion === null ? (
++                        musicVisualizerMode === "mic" ? (
++                          <ComposerMusicMicPlaceholderIcon />
++                        ) : musicVisualizerMode !== "off" &&
++                          formatMusicNowPlayingPlaceholder(musicNowPlaying) !== null ? (
++                          <ComposerMusicNowPlayingIcon source={musicNowPlaying.source} />
++                        ) : undefined
 +                      ) : undefined
                      }
                      placeholderSuffix={
                        offeredPromptSuggestion !== null ? (
-@@ -4605,7 +4660,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4605,7 +4663,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                <div
                  data-chat-composer-footer="true"
                  className={cn(
@@ -938,7 +941,7 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..231b8c1528264fe92633ec99bd4bdf72
                    pendingUserInputs.length > 0 && "pt-2",
                    showMobilePendingAnswerActions &&
                      speechInput.state.phase === "idle" &&
-@@ -4615,6 +4670,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4615,6 +4673,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                  {composerAttachButton && !dictationTakesFooter ? (
                    <div className="me-2">{composerAttachButton}</div>
                  ) : null}
@@ -968,10 +971,10 @@ index 9c1e92d93641fe72f955127a8059c65161a55060..fcacfa6277821e1160049669161ca8be
  }
 diff --git a/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx b/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..7ac5035e9537e53de50fc0d4ce2f92bf7ec1d1f7
+index 0000000000000000000000000000000000000000..4febb3ea8f907ad1afbbe981ff9b3523cb8b1f1d
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx
-@@ -0,0 +1,520 @@
+@@ -0,0 +1,541 @@
 +import { memo, useEffect, useRef } from "react";
 +
 +import { observeResize } from "~/lib/observeResize";
@@ -1469,7 +1472,7 @@ index 0000000000000000000000000000000000000000..7ac5035e9537e53de50fc0d4ce2f92bf
 +        data-testid="composer-music-now-playing-icon"
 +        data-music-source="apple-music"
 +        className="me-1.5 inline-block size-3.5 shrink-0 align-[-2px]"
-+        style={{ color: "#fa2d48" }}
++        style={{ color: "#fa2d48", textShadow: "none" }}
 +        viewBox="0 0 24 24"
 +        fill="currentColor"
 +        aria-hidden="true"
@@ -1483,12 +1486,33 @@ index 0000000000000000000000000000000000000000..7ac5035e9537e53de50fc0d4ce2f92bf
 +      data-testid="composer-music-now-playing-icon"
 +      data-music-source="spotify"
 +      className="me-1.5 inline-block size-3.5 shrink-0 align-[-2px]"
-+      style={{ color: "#1ed760", filter: "drop-shadow(0 0 3px rgba(0, 0, 0, 0.55))" }}
++      style={{ color: "#1ed760", textShadow: "none" }}
 +      viewBox="0 0 24 24"
 +      fill="currentColor"
 +      aria-hidden="true"
 +    >
 +      <path d="M12 1.5C6.2 1.5 1.5 6.2 1.5 12S6.2 22.5 12 22.5 22.5 17.8 22.5 12 17.8 1.5 12 1.5zm4.82 15.16a.75.75 0 0 1-1.03.25c-2.82-1.72-6.37-2.11-10.55-1.16a.75.75 0 1 1-.33-1.46c4.58-1.05 8.5-.6 11.66 1.34a.75.75 0 0 1 .25 1.03zm1.29-2.86a.94.94 0 0 1-1.29.31c-3.23-1.99-8.15-2.56-11.97-1.4a.94.94 0 1 1-.55-1.8c4.36-1.32 9.79-.68 13.5 1.6a.94.94 0 0 1 .31 1.29zm.11-2.98C14.35 8.52 8.05 8.31 4.4 9.42a1.12 1.12 0 1 1-.65-2.15c4.19-1.27 11.15-1.03 15.56 1.59a1.12 1.12 0 1 1-1.15 1.93z" />
++    </svg>
++  );
++});
++
++export const ComposerMusicMicPlaceholderIcon = memo(function ComposerMusicMicPlaceholderIcon() {
++  return (
++    <svg
++      data-testid="composer-music-mic-icon"
++      className="me-1.5 inline-block size-3.5 shrink-0 align-[-2px] text-foreground/85"
++      style={{ textShadow: "none" }}
++      viewBox="0 0 16 16"
++      fill="none"
++      stroke="currentColor"
++      strokeWidth="1.5"
++      strokeLinecap="round"
++      strokeLinejoin="round"
++      aria-hidden="true"
++    >
++      <rect x="5.5" y="2" width="5" height="7.5" rx="2.5" />
++      <path d="M3.5 7.5a4.5 4.5 0 0 0 9 0" />
++      <path d="M8 12v2.2" />
 +    </svg>
 +  );
 +});
@@ -3535,10 +3559,10 @@ index 0000000000000000000000000000000000000000..bc35a600b315c406b467c8ddfa0de097
 +}
 diff --git a/patcher/journeys/music-visualizer.mjs b/patcher/journeys/music-visualizer.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..042a680811b7cb92d36d4ce0ce8a135eb91cd6ba
+index 0000000000000000000000000000000000000000..113b44de048ec8a6f8dafae9eca76ddcec9e6e7b
 --- /dev/null
 +++ b/patcher/journeys/music-visualizer.mjs
-@@ -0,0 +1,153 @@
+@@ -0,0 +1,162 @@
 +// Journey: verifies the composer music visualizer draws live pixels across modes,
 +// cycles Spectrum -> Waves -> Aura -> Matrix -> Mic -> Off -> Spectrum, toggles translucent
 +// toolbar pill styling via data-music-visualizer-active, and persists across reload.
@@ -3643,11 +3667,20 @@ index 0000000000000000000000000000000000000000..042a680811b7cb92d36d4ce0ce8a135e
 +        );
 +      }
 +
-+      if (next.mode === "mic" || next.mode === "off") {
-+        const iconCount = await page.getByTestId("composer-music-now-playing-icon").count();
-+        if (iconCount !== 0) {
++      if (next.mode === "mic") {
++        const musicIconCount = await page.getByTestId("composer-music-now-playing-icon").count();
++        const micIconCount = await page.getByTestId("composer-music-mic-icon").count();
++        if (musicIconCount !== 0 || micIconCount < 1) {
 +          throw new Error(
-+            `expected now-playing icon to be hidden in ${next.mode} mode, found ${iconCount}`,
++            `expected Mic mode to show mic placeholder icon without Spotify icon (music=${musicIconCount}, mic=${micIconCount})`,
++          );
++        }
++      } else if (next.mode === "off") {
++        const musicIconCount = await page.getByTestId("composer-music-now-playing-icon").count();
++        const micIconCount = await page.getByTestId("composer-music-mic-icon").count();
++        if (musicIconCount !== 0 || micIconCount !== 0) {
++          throw new Error(
++            `expected Off mode to hide visualizer placeholder icons (music=${musicIconCount}, mic=${micIconCount})`,
 +          );
 +        }
 +      }
