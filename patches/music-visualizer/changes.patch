@@ -899,7 +899,7 @@ index 9c1e92d93641fe72f955127a8059c65161a55060..fcacfa6277821e1160049669161ca8be
  }
 diff --git a/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx b/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..38840fe2b0ae09fcc736db75aa7b38781226cdc8
+index 0000000000000000000000000000000000000000..f219a93410c3760c69ab8143344bfd26c5ef8a53
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx
 @@ -0,0 +1,470 @@
@@ -1274,8 +1274,8 @@ index 0000000000000000000000000000000000000000..38840fe2b0ae09fcc736db75aa7b3878
 +          className="absolute inset-0"
 +          style={{
 +            background: isDark
-+              ? "linear-gradient(180deg, rgba(23,23,29,0.72) 0px, rgba(23,23,29,0.72) var(--viz-safe-top-px, 44px), rgba(23,23,29,0.22) calc(var(--viz-safe-top-px, 44px) + 22px), transparent calc(100% - 4px))"
-+              : "linear-gradient(180deg, rgba(255,255,255,0.78) 0px, rgba(255,255,255,0.78) var(--viz-safe-top-px, 44px), rgba(255,255,255,0.26) calc(var(--viz-safe-top-px, 44px) + 22px), transparent calc(100% - 4px))",
++              ? "linear-gradient(180deg, rgba(23,23,29,0.24) 0%, rgba(23,23,29,0.08) 55%, transparent 100%)"
++              : "linear-gradient(180deg, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0.10) 55%, transparent 100%)",
 +          }}
 +        />
 +      ) : null}
@@ -1556,16 +1556,15 @@ index 0000000000000000000000000000000000000000..0d51194cf3d1cbd6d747bb0e16620273
 +});
 diff --git a/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..cc1cb4930b777e6b176f2d13f16454d1c7b4f8c8
+index 0000000000000000000000000000000000000000..3348a067551f3da76bf0c2b4cdd8e9445ada8b75
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts
-@@ -0,0 +1,1016 @@
+@@ -0,0 +1,1011 @@
 +import type { MusicNowPlaying, MusicVisualizerMode } from "./musicVisualizerTypes";
 +
 +export type RgbTuple = readonly [number, number, number];
 +
 +export const BANDS = 32;
-+const MAX_VIZ_BAND_PX = 82;
 +export const CROSSFADE_SEC = 0.32;
 +
 +const MIN_BPM = 70;
@@ -2005,16 +2004,15 @@ index 0000000000000000000000000000000000000000..cc1cb4930b777e6b176f2d13f16454d1
 +  ctx: CanvasRenderingContext2D,
 +  w: number,
 +  h: number,
-+  safeTop: number,
++  _safeTop: number,
 +): void {
-+  const fadeStart = Math.max(0, Math.min(0.85, (safeTop - 22) / Math.max(1, h)));
-+  const fadeMid = Math.min(0.95, (safeTop + 14) / Math.max(1, h));
++  // Soft top-edge feather only (no mid-composer cutoff) so the visualizer spans top to bottom.
++  const topFeather = Math.min(0.14, 10 / Math.max(1, h));
 +  ctx.save();
 +  ctx.globalCompositeOperation = "destination-in";
 +  const mask = ctx.createLinearGradient(0, 0, 0, h);
-+  mask.addColorStop(0, "rgba(0,0,0,0.04)");
-+  mask.addColorStop(fadeStart, "rgba(0,0,0,0.16)");
-+  mask.addColorStop(fadeMid, "rgba(0,0,0,0.92)");
++  mask.addColorStop(0, "rgba(0,0,0,0.45)");
++  mask.addColorStop(topFeather, "rgba(0,0,0,1)");
 +  mask.addColorStop(1, "rgba(0,0,0,1)");
 +  ctx.fillStyle = mask;
 +  ctx.fillRect(0, 0, w, h);
@@ -2034,7 +2032,7 @@ index 0000000000000000000000000000000000000000..cc1cb4930b777e6b176f2d13f16454d1
 +  const count = Math.max(24, Math.min(64, Math.round(usableW / 13)));
 +  const gap = 3;
 +  const barW = Math.max(3, (usableW - gap * (count - 1)) / count);
-+  const maxH = Math.min(MAX_VIZ_BAND_PX, Math.max(48, h - safeTop + 20));
++  const maxH = Math.max(48, h - 8);
 +  const phaseShift = 0.04 + 0.04 * Math.sin(sim.simTime * 0.45);
 +  const topAlpha = isDark ? 0.86 : 0.7;
 +  const midAlpha = isDark ? 0.64 : 0.42;
@@ -2089,9 +2087,8 @@ index 0000000000000000000000000000000000000000..cc1cb4930b777e6b176f2d13f16454d1
 +  isDark,
 +  sim,
 +}: VisualizerRenderContext): void {
-+  const bandH = Math.min(MAX_VIZ_BAND_PX + 8, Math.max(54, h - safeTop + 22));
-+  const cy = h - bandH * 0.48;
-+  const maxAmp = bandH * 0.48;
++  const cy = h * 0.52;
++  const maxAmp = Math.max(28, h * 0.44);
 +  const step = 3;
 +  const shift = 0.04 + 0.04 * Math.sin(sim.simTime * 0.42);
 +
@@ -2183,11 +2180,10 @@ index 0000000000000000000000000000000000000000..cc1cb4930b777e6b176f2d13f16454d1
 +  sim,
 +}: VisualizerRenderContext): void {
 +  const cx = w * 0.5;
-+  const bandH = Math.min(MAX_VIZ_BAND_PX + 14, Math.max(56, h - safeTop + 26));
-+  const cy = h - bandH * 0.34;
++  const cy = h * 0.54;
 +  const energy = Math.min(1, sim.beatEnergy * 0.58 + sim.midEnergy * 0.52 + sim.flux * 0.45);
 +  const active = 0.16 + 0.84 * sim.playMix;
-+  const coreR = Math.min(w * 0.085, bandH * 0.36) * (0.72 + energy * 0.44);
++  const coreR = Math.min(w * 0.085, h * 0.28) * (0.72 + energy * 0.44);
 +
 +  ctx.save();
 +  if (isDark) ctx.globalCompositeOperation = "lighter";
@@ -2327,9 +2323,8 @@ index 0000000000000000000000000000000000000000..cc1cb4930b777e6b176f2d13f16454d1
 +  isDark,
 +  sim,
 +}: VisualizerRenderContext): void {
-+  const bandH = Math.min(MAX_VIZ_BAND_PX + 8, Math.max(54, h - safeTop + 22));
-+  const cy = h - bandH * 0.48;
-+  const maxAmp = bandH * 0.56;
++  const cy = h * 0.52;
++  const maxAmp = Math.max(28, h * 0.45);
 +  const active = sim.playMix;
 +
 +  const palette: readonly RgbTuple[] = isDark
@@ -2487,10 +2482,10 @@ index 0000000000000000000000000000000000000000..cc1cb4930b777e6b176f2d13f16454d1
 +  sim,
 +}: VisualizerRenderContext): void {
 +  const padX = 12;
-+  const bandH = Math.min(MAX_VIZ_BAND_PX - 6, Math.max(46, h - safeTop + 14));
-+  const botY = h - 7;
++  const bandH = Math.max(46, h - 12);
++  const botY = h - 6;
 +  const topY = botY - bandH;
-+  const rows = 8;
++  const rows = Math.max(8, Math.min(16, Math.round(bandH / 10)));
 +  const cellH = bandH / rows;
 +  const targetCellW = cellH * 1.28;
 +  const cols = Math.max(24, Math.min(72, Math.floor((w - padX * 2) / Math.max(1, targetCellW))));
