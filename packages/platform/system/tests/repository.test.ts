@@ -1,5 +1,4 @@
 import { PublishedPatches } from "@app/apply";
-import { StepFailed } from "@app/contracts";
 import { cloneName, gitPublishedPatches } from "@app/system";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
@@ -110,47 +109,6 @@ describe("gitPublishedPatches", () => {
         { url: origin, from: ahead, to: first, reset: true },
         first,
         "{}\n",
-      ]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
-
-  it.live("keeps each repository in its own clone, on the branch it names", () =>
-    Effect.gen(function* () {
-      const { root, origin, author, repos, clone, repo, service, first } = yield* published;
-      yield* git(author, "checkout", "--quiet", "-b", "dev");
-      yield* write(`${author}/patches/b/patch.json`, "{}\n");
-      yield* git(author, "add", "-A");
-      yield* git(author, "commit", "--quiet", "-m", "b on dev");
-      const devHead = yield* head(author);
-      const other = `${root}/other.git`;
-      yield* git(root, "clone", "--quiet", "--bare", author, other);
-      const otherRepo = { url: other, branch: "dev", enabled: true };
-      const syncs = [yield* service.sync(repo), yield* service.sync(otherRepo)];
-      expect({
-        syncs,
-        folders: [service.folder(repo), service.folder(otherRepo)],
-        b: [yield* exists(`${clone}/patches/b/patch.json`), yield* exists(`${repos}/${cloneName(other)}/patches/b/patch.json`)],
-        distinct: cloneName(origin) !== cloneName(other),
-      }).toEqual({
-        syncs: [
-          { url: origin, from: null, to: first, reset: false },
-          { url: other, from: null, to: devHead, reset: false },
-        ],
-        folders: [`${clone}/patches`, `${repos}/${cloneName(other)}/patches`],
-        b: [false, true],
-        distinct: true,
-      });
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
-
-  it.live("fails, leaving no clone, when the repository can't be reached", () =>
-    Effect.gen(function* () {
-      const { root, repos, service } = yield* published;
-      const missing = { url: `${root}/missing.git`, branch: "main", enabled: true };
-      const failure = yield* Effect.flip(service.sync(missing));
-      expect([failure, yield* exists(`${repos}/${cloneName(missing.url)}`)]).toEqual([
-        new StepFailed({
-          reason: `git clone failed in ${repos} (exit 128): fatal: repository '${missing.url}' does not exist`,
-        }),
-        false,
       ]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 });

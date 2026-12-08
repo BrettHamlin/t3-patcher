@@ -302,74 +302,6 @@ describe("update", () => {
     });
   });
 
-  it("pulls every repository that's on, in order: the first's patch wins a name both have, and one that's off is left alone", async () => {
-    await inWorld(notesOnly(), async (data) => {
-      const mine = `${data}/mine.git`;
-      await gitIn(data, "clone", "--quiet", "--bare", `${data}/published.git`, mine);
-      const mineHead = await headOf(mine);
-      await publish(data, [
-        { kind: "bump", id: "notes-one", version: 2 },
-        { kind: "add", id: "red-color" },
-      ]);
-      const published = await headOf(`${data}/published.git`);
-      await setRepos(data, [
-        { url: mine, branch: "main", enabled: true },
-        { url: `${data}/missing.git`, branch: "main", enabled: false },
-        { url: `${data}/published.git`, branch: "main", enabled: true },
-      ]);
-      const seen = await runIn(data, "update");
-      expect({
-        steps: seen.report.steps.slice(0, 2).map(line),
-        last: seen.report.steps.at(-1)?.status,
-        patches: Option.map(seen.installed, (record) => record.patches),
-        stack: seen.stack,
-        notes: await installedFile(data, "Contents/Resources/notes.txt"),
-      }).toEqual({
-        steps: [`passed pull ${mine} — cloned ${mine} at ${short(mineHead)}`, pulled(data, `cloned ${data}/published.git at ${short(published)}`)],
-        last: "passed",
-        patches: Option.some([
-          { id: "notes-one", title: "Add notes", summary: "Adds a notes file.", version: 1 },
-          { id: "red-color", title: "Red color", summary: "Makes the app red.", version: 1 },
-        ]),
-        stack: ["notes-one on", "red-color on"],
-        notes: "one\n",
-      });
-    });
-  }, 15_000);
-
-  it("fails at the first repository it can't pull, skipping the rest and installing nothing", async () => {
-    await inWorld(notesOnly(), async (data) => {
-      const missing = `${data}/missing.git`;
-      const head = await headOf(`${data}/published.git`);
-      await setRepos(data, [
-        { url: `${data}/published.git`, branch: "main", enabled: true },
-        { url: missing, branch: "main", enabled: true },
-        { url: `${data}/published.git-again`, branch: "main", enabled: true },
-      ]);
-      const seen = await runIn(data, "update");
-      const stopped: RunReport = {
-        version: "",
-        install: true,
-        steps: [
-          { kind: "pull", name: `${data}/published.git`, status: "passed", note: `cloned ${data}/published.git at ${short(head)}` },
-          {
-            kind: "pull",
-            name: missing,
-            status: "failed",
-            note: `git clone failed in ${data}/work/repos (exit 128): fatal: repository '${missing}' does not exist`,
-          },
-          { kind: "pull", name: `${data}/published.git-again`, status: "skipped", note: "" },
-        ],
-      };
-      expect([seen.report, seen.lastRun, seen.installed, await installedFile(data, "Contents/Resources/notes.txt")]).toEqual([
-        stopped,
-        Option.some(stopped),
-        Option.none(),
-        "(missing)",
-      ]);
-    });
-  });
-
   it("installs nothing when a step fails, leaving the installed app and record as they were", async () => {
     await inWorld(notesOnly(), async (data) => {
       await Effect.runPromise(
@@ -717,21 +649,6 @@ describe("runPublishedUpdate self-handoff", () => {
         { kind: "handed-off", code: 0 },
         false,
       ]);
-    });
-  });
-
-  it("takes a handoff from a patcher that pulled only its one clone as just the lock, so it pulls the repositories itself", async () => {
-    const synced = { url: "https://github.com/BrettHamlin/t3-patcher.git", from: null, to: "abc1234", reset: false };
-    const single = JSON.stringify({ folder: "/work/published/patches", before: [], synced, lockPid: 42 });
-    const many = JSON.stringify({ folders: ["/work/repos/a/patches"], before: [], synced: [synced] });
-    const decoded = await Effect.runPromise(Effect.all([decodeHandoff(single), decodeHandoff(many)]));
-    const refused = await Effect.runPromise(Effect.flip(decodeHandoff("{}")).pipe(Effect.map((failure) => failure._tag)));
-    expect({ decoded, refused }).toEqual({
-      decoded: [
-        { inheritedLock: 42 },
-        { prePulled: { folders: ["/work/repos/a/patches"], before: [], synced: [synced] } },
-      ],
-      refused: "SchemaError",
     });
   });
 

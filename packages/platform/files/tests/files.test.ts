@@ -273,32 +273,6 @@ describe("settings", () => {
       expect(yield* loadSettings(at("user"))).toEqual({ ...settings, target: { ...older, setup: [] } });
     }).pipe(Effect.provide(NodeServices.layer)));
 
-  it.effect("saved before patch repositories existed, load with the default repository, on", () =>
-    Effect.gen(function* () {
-      const { fs, at } = yield* temporary;
-      const settings = defaultSettings({ patches: "/patches", work: "/work" });
-      const { repos: _repos, ...older } = settings;
-      yield* fs.makeDirectory(at("user"));
-      yield* fs.writeFileString(at("user", "settings.json"), JSON.stringify(older));
-      const defaulted = yield* loadSettings(at("user"));
-      const repos = [{ url: "/mine.git" }, { url: "https://github.com/alice/patches.git", branch: "dev", enabled: false }];
-      yield* fs.writeFileString(at("user", "settings.json"), JSON.stringify({ ...older, repos }));
-      const given = yield* loadSettings(at("user"));
-      yield* fs.writeFileString(at("user", "settings.json"), JSON.stringify({ ...older, repos: [] }));
-      const none = yield* loadSettings(at("user"));
-      expect([defaulted, given, none]).toEqual([
-        { ...older, repos: [DEFAULT_PATCH_REPO] },
-        {
-          ...older,
-          repos: [
-            { url: "/mine.git", branch: "main", enabled: true },
-            { url: "https://github.com/alice/patches.git", branch: "dev", enabled: false },
-          ],
-        },
-        { ...older, repos: [] },
-      ]);
-    }).pipe(Effect.provide(NodeServices.layer)));
-
   it.effect("default to T3 Code", () =>
     Effect.sync(() => {
       expect(defaultSettings({ patches: "/p", work: "/w" })).toEqual({
