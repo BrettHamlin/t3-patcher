@@ -8634,10 +8634,18 @@ index b3c7a1042b3..ebb276f30b3 100644
        ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
        dispatchMode,
 diff --git a/apps/server/src/provider/AgentContextBudget.test.ts b/apps/server/src/provider/AgentContextBudget.test.ts
-index ad8593c3875..f60c7c85d98 100644
+index ad8593c387528bb9fe22253fbd1d3cd1c2e693f3..0d4b1b0cfdf1ea9eced07a455422d40a96766606 100644
 --- a/apps/server/src/provider/AgentContextBudget.test.ts
 +++ b/apps/server/src/provider/AgentContextBudget.test.ts
-@@ -67,6 +67,7 @@ const toolHandlerServices = Layer.mergeAll(
+@@ -40,6 +40,7 @@ import { ProjectCloneTracker } from "../project/ProjectCloneTracker.ts";
+ import { ProjectService } from "../project/ProjectService.ts";
+ import { ProjectSetupScriptRunner } from "../project/ProjectSetupScriptRunner.ts";
+ import { IssueService } from "../issue/IssueService.ts";
++import { ModelRoutingService } from "../modelRouting/service.ts";
+ import { PullRequestReviewGuideService } from "../pullRequest/PullRequestReviewGuideService.ts";
+ import { PullRequestService } from "../pullRequest/PullRequestService.ts";
+ import { ScheduledTaskService } from "../scheduledTasks/ScheduledTaskService.ts";
+@@ -67,6 +68,7 @@ const toolHandlerServices = Layer.mergeAll(
    Layer.mock(GitWorkflowService)({}),
    Layer.mock(TaskFolders)({}),
    Layer.mock(IssueService)({}),

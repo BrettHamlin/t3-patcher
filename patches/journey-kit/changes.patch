@@ -718,10 +718,10 @@ index 0000000000000000000000000000000000000000..7258764f516719f15ac086486fb6769d
 +});
 diff --git a/patcher/journeys/support.mjs b/patcher/journeys/support.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..26b83d9d9f8fbd69086dba1fcf8c5bb5b395f745
+index 0000000000000000000000000000000000000000..e59e6c8d595775c6c07d95b25ebbc9fb9d41038e
 --- /dev/null
 +++ b/patcher/journeys/support.mjs
-@@ -0,0 +1,384 @@
+@@ -0,0 +1,390 @@
 +// Launches a built app for t3-patcher journeys, isolated from the installed app and the keychain.
 +// Env: T3_PATCHER_APP (built .app), T3_PATCHER_EVIDENCE (screenshots, logs), optional
 +// T3_PATCHER_TMP (parent of the throwaway home; defaults to $TMPDIR).
@@ -935,6 +935,11 @@ index 0000000000000000000000000000000000000000..26b83d9d9f8fbd69086dba1fcf8c5bb5
 +  const t3Home = NodePath.join(home, "t3");
 +  NodeFS.mkdirSync(NodePath.join(t3Home, "userdata"), { recursive: true });
 +  if (seed) NodeFS.copyFileSync(FIXTURE_DB, NodePath.join(t3Home, "userdata/statev2.sqlite"));
++  // Codex's app server clones its plugin catalog from GitHub at startup, and that fetch outlives
++  // the app, so the throwaway Codex home turns plugin sync off.
++  const codexHome = NodePath.join(home, ".codex");
++  NodeFS.mkdirSync(codexHome, { recursive: true });
++  NodeFS.writeFileSync(NodePath.join(codexHome, "config.toml"), "[features]\nplugins = false\n");
 +
 +  const launchId = NodeCrypto.randomUUID();
 +  const launchEnv = {
@@ -945,6 +950,7 @@ index 0000000000000000000000000000000000000000..26b83d9d9f8fbd69086dba1fcf8c5bb5
 +    XDG_CONFIG_HOME: NodePath.join(home, ".config"),
 +    XDG_DATA_HOME: NodePath.join(home, ".local/share"),
 +    XDG_CACHE_HOME: NodePath.join(home, ".cache"),
++    CODEX_HOME: codexHome,
 +    T3CODE_HOME: t3Home,
 +    T3CODE_TELEMETRY_ENABLED: "false",
 +    T3CODE_DISABLE_AUTO_UPDATE: "true",

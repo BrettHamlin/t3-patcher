@@ -2268,10 +2268,10 @@ index 0000000000000000000000000000000000000000..04c9bb11445fb83bece83de263918508
 +});
 diff --git a/patcher/journeys/thread-move.mjs b/patcher/journeys/thread-move.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..ad60ce824bebf3e4419d6342792e809d15b551f9
+index 0000000000000000000000000000000000000000..8cbe8d755b78b6d91133188a23ee369fab929e85
 --- /dev/null
 +++ b/patcher/journeys/thread-move.mjs
-@@ -0,0 +1,199 @@
+@@ -0,0 +1,210 @@
 +// Journey: an agent calls t3_thread_move over the real /mcp endpoint to move an existing thread
 +// from Project Alpha into Project Beta. The thread keeps its id, title, and message history,
 +// appears under Project Beta in the UI, and runs its next turn in Project Beta's workspace root.
@@ -2333,6 +2333,17 @@ index 0000000000000000000000000000000000000000..ad60ce824bebf3e4419d6342792e809d
 +const realAlpha = NodeFS.realpathSync(alphaDir);
 +const realBeta = NodeFS.realpathSync(betaDir);
 +
++// Stored project roots keep the path they were added with, which may pass through a symlink
++// (macOS TMPDIR), so a reported folder is compared as a real path and shown as reported.
++function reportedCwd(result, realDir, label) {
++  const reply = result.assistantText ?? result.reply ?? "";
++  const cwd = /Working in (\S+)/.exec(reply)?.[1];
++  if (result.status !== "completed" || cwd === undefined || NodeFS.realpathSync(cwd) !== realDir) {
++    throw new Error(`${label} did not run in ${realDir}: ${JSON.stringify(result)}`);
++  }
++  return cwd;
++}
++
 +function cli(...args) {
 +  return NodeChildProcess.execFileSync(
 +    process.execPath,
@@ -2378,6 +2389,7 @@ index 0000000000000000000000000000000000000000..ad60ce824bebf3e4419d6342792e809d
 +          "--json",
 +        ),
 +      );
++      const alphaCwd = reportedCwd(target, realAlpha, "The target thread's first turn");
 +
 +      step("calling t3_thread_move via the MCP endpoint from another thread");
 +      const mover = JSON.parse(
@@ -2416,7 +2428,11 @@ index 0000000000000000000000000000000000000000..ad60ce824bebf3e4419d6342792e809d
 +      }
 +
 +      step("sending a follow-up turn to the moved thread to verify destination workspace");
-+      cli("thread", "send", target.threadId, "REPORT_CWD", "--wait", "--json");
++      const betaCwd = reportedCwd(
++        JSON.parse(cli("thread", "send", target.threadId, "REPORT_CWD", "--wait", "--json")),
++        realBeta,
++        "The moved thread's follow-up turn",
++      );
 +
 +      step("self-moving an active thread by omitting threadId and verifying waiter and next turn");
 +      const selfMoved = JSON.parse(
@@ -2451,19 +2467,14 @@ index 0000000000000000000000000000000000000000..ad60ce824bebf3e4419d6342792e809d
 +      const selfNext = JSON.parse(
 +        cli("thread", "send", selfMoved.threadId, "REPORT_CWD", "--wait", "--json"),
 +      );
-+      const selfNextReply = selfNext.assistantText ?? selfNext.reply ?? "";
-+      if (selfNext.status !== "completed" || !selfNextReply.includes(`Working in ${realBeta}`)) {
-+        throw new Error(
-+          `Self-moved follow-up turn did not run in Beta: ${JSON.stringify(selfNext)}`,
-+        );
-+      }
++      reportedCwd(selfNext, realBeta, "The self-moved follow-up turn");
 +
 +      step("opening the moved thread in the UI and verifying history and workspaces");
 +      const row = page.getByTestId("sidebar-row-card").filter({ hasText: TARGET_TITLE });
 +      await row.waitFor({ timeout: STEP_TIMEOUT_MS });
 +      await row.press("Enter");
-+      await page.getByText(`Working in ${realAlpha}`).waitFor({ timeout: STEP_TIMEOUT_MS });
-+      await page.getByText(`Working in ${realBeta}`).waitFor({ timeout: STEP_TIMEOUT_MS });
++      await page.getByText(`Working in ${alphaCwd}`).waitFor({ timeout: STEP_TIMEOUT_MS });
++      await page.getByText(`Working in ${betaCwd}`).waitFor({ timeout: STEP_TIMEOUT_MS });
 +      await screenshot("thread-moved-to-beta");
 +    },
 +    { seed: false, env: { T3CODE_HOME: t3Home } },
