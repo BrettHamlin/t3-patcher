@@ -1,0 +1,1749 @@
+diff --git a/apps/mobile/src/features/notifications/notificationCenter.test.ts b/apps/mobile/src/features/notifications/notificationCenter.test.ts
+index 450a34818acd8ebacf375760991fd41dd983c7b2..11857b516b5f1016e2dff97bc8a94818eb562671 100644
+--- a/apps/mobile/src/features/notifications/notificationCenter.test.ts
++++ b/apps/mobile/src/features/notifications/notificationCenter.test.ts
+@@ -1,5 +1,8 @@
++import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
+ import { EnvironmentId, ProjectId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts";
+ import { describe, expect, it } from "vite-plus/test";
++import { makeThreadShellFixture } from "../../test-fixtures";
++import { buildThreadListV2Items, getThreadListV2OrderedSection } from "../threads/threadListV2";
+ 
+ import {
+   buildNotificationCenterItemId,
+@@ -211,4 +214,87 @@ describe("mobile notificationCenter", () => {
+       pickBatch: null,
+     });
+   });
++
++  it("excludes hidden threads from mobile thread list sections and marks them hidden from notifications", () => {
++    const visibleActive = makeThreadShellFixture({
++      environmentId: ENV_ID,
++      projectId: PROJECT_ID,
++      id: ThreadId.make("vis-active"),
++      title: "Visible Active",
++    });
++    const visibleSettled = makeThreadShellFixture({
++      environmentId: ENV_ID,
++      projectId: PROJECT_ID,
++      id: ThreadId.make("vis-settled"),
++      title: "Visible Settled",
++      settledOverride: "settled",
++      settledAt: "2026-11-30T15:00:00.000Z",
++    });
++    const hiddenActive = makeThreadShellFixture({
++      environmentId: ENV_ID,
++      projectId: PROJECT_ID,
++      id: ThreadId.make("hid-active"),
++      title: "fullsend-build-1",
++      lineage: {
++        rootThreadId: ThreadId.make("hid-active"),
++        parentThreadId: null,
++        relationshipToParent: null,
++        hidden: true,
++      },
++    });
++    const hiddenSettled = makeThreadShellFixture({
++      environmentId: ENV_ID,
++      projectId: PROJECT_ID,
++      id: ThreadId.make("hid-settled"),
++      title: "fullsend-fix-1",
++      settledOverride: "settled",
++      settledAt: "2026-11-30T15:01:00.000Z",
++      lineage: {
++        rootThreadId: ThreadId.make("hid-settled"),
++        parentThreadId: null,
++        relationshipToParent: null,
++        hidden: true,
++      },
++    });
++
++    const threads = [visibleActive, visibleSettled, hiddenActive, hiddenSettled];
++    const layout = buildThreadListV2Items({
++      threads,
++      environmentId: null,
++      projectRefs: null,
++      searchQuery: "",
++      now: "2026-11-30T16:00:00.000Z",
++      workingShelfEnabled: true,
++      settledShelfExpanded: true,
++    });
++    expect({
++      listedItemIds: layout.items.map((item) => item.thread.id),
++      listedSettledIds: layout.listedSettledThreads.map((t) => t.id),
++      workingCount: layout.workingCount,
++      settledCount: layout.settledCount,
++      orderedActive: getThreadListV2OrderedSection({
++        threads,
++        section: "active",
++        now: "2026-11-30T16:00:00.000Z",
++      }).map((t) => t.id),
++      hiddenSuppressed: isShownUnderParent(
++        { environmentId: ENV_ID, threadId: hiddenActive.id },
++        hiddenActive.lineage,
++        new Set(),
++      ),
++      visibleShown: isShownUnderParent(
++        { environmentId: ENV_ID, threadId: visibleActive.id },
++        visibleActive.lineage,
++        new Set(),
++      ),
++    }).toEqual({
++      listedItemIds: [ThreadId.make("vis-active"), ThreadId.make("vis-settled")],
++      listedSettledIds: [ThreadId.make("vis-settled")],
++      workingCount: 0,
++      settledCount: 1,
++      orderedActive: [ThreadId.make("vis-active")],
++      hiddenSuppressed: true,
++      visibleShown: false,
++    });
++  });
+ });
+diff --git a/apps/server/src/mcp/OrchestratorMcpService.ts b/apps/server/src/mcp/OrchestratorMcpService.ts
+index 48ee566ed7ea073137e5aecc05fc859f885ed0ae..c08c1a2e78d4864218a3977cc536d2a8614ce90e 100644
+--- a/apps/server/src/mcp/OrchestratorMcpService.ts
++++ b/apps/server/src/mcp/OrchestratorMcpService.ts
+@@ -1044,6 +1044,7 @@ function listItemFromShell(
+     ...threadBackgroundWork(shell),
+     parentThreadId: shell.lineage.parentThreadId,
+     relationshipToParent: shell.lineage.relationshipToParent,
++    ...(shell.lineage.hidden === true ? { hidden: true } : {}),
+     ...(shell.delegatedFrom == null ? {} : { delegatedFrom: shell.delegatedFrom }),
+     itemCount: shell.visibleItemCount,
+     createdAt: DateTime.formatIso(shell.createdAt),
+@@ -1097,6 +1098,7 @@ function threadDetail(
+     worktreePath: projection.thread.worktreePath,
+     parentThreadId: projection.thread.lineage.parentThreadId,
+     relationshipToParent: projection.thread.lineage.relationshipToParent,
++    ...(projection.thread.lineage.hidden === true ? { hidden: true } : {}),
+     ...(projection.thread.delegatedFrom == null
+       ? {}
+       : { delegatedFrom: projection.thread.delegatedFrom }),
+@@ -3564,6 +3566,7 @@ const make = Effect.gen(function* () {
+         .listProjectThreads({
+           projectId: projectId ?? undefined,
+           includeSubagents: input.includeSubagents !== false,
++          includeHidden: input.includeHidden === true,
+         })
+         .pipe(Effect.mapError(listFailure));
+       const nowMs = yield* Clock.currentTimeMillis;
+diff --git a/apps/server/src/mcp/toolkits/project/handlers.ts b/apps/server/src/mcp/toolkits/project/handlers.ts
+index f98076be7a7b7bf828f580f79ece6bf874c90ca7..dfd7b1d530133d662b6b1bf65c32e7f9575290ec 100644
+--- a/apps/server/src/mcp/toolkits/project/handlers.ts
++++ b/apps/server/src/mcp/toolkits/project/handlers.ts
+@@ -595,6 +595,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
+           ...(linkOrigin === undefined || input.workflowRun === undefined
+             ? {}
+             : { workflowRun: input.workflowRun }),
++          ...(input.hidden === true ? { hidden: true } : {}),
+         }).pipe(
+           Effect.mapError((error) => {
+             if (error._tag === "AttachmentClaimError") {
+diff --git a/apps/server/src/mcp/toolkits/project/tools.ts b/apps/server/src/mcp/toolkits/project/tools.ts
+index ea5bf7c2dfb7a2387b63dcfad5786d66929cf2bd..5694b4e29002e1f071a6eb3a60d66e2988c703e8 100644
+--- a/apps/server/src/mcp/toolkits/project/tools.ts
++++ b/apps/server/src/mcp/toolkits/project/tools.ts
+@@ -165,6 +165,11 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
+       }),
+     ),
+     clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
++    hidden: Schema.optional(
++      Schema.Boolean.annotate({
++        description: "Hide from sidebars, default lists, and notifications.",
++      }),
++    ),
+     /** Set by a linked environment launching its agent's delegated task here; ignored otherwise. */
+     delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
+     /** Set by a linked environment whose workflow run this thread is a step of; ignored otherwise. */
+diff --git a/apps/server/src/mcp/toolkits/thread/visibility.test.ts b/apps/server/src/mcp/toolkits/thread/visibility.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..fae08d801c66fe020b2dd4558d25de39e2005bd6
+--- /dev/null
++++ b/apps/server/src/mcp/toolkits/thread/visibility.test.ts
+@@ -0,0 +1,643 @@
++import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
++import * as NodeServices from "@effect/platform-node/NodeServices";
++import { expect, it } from "@effect/vitest";
++import {
++  CommandId,
++  EnvironmentId,
++  MessageId,
++  type ModelSelection,
++  ProjectId,
++  ProviderDriverKind,
++  ProviderInstanceId,
++  ProviderThreadId,
++  ProviderTurnId,
++  RunId,
++  type ServerProvider,
++  ThreadId,
++} from "@t3tools/contracts";
++import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
++import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
++import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
++import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
++import { projectThreadAwarenessV2 } from "@t3tools/shared/agentAwareness";
++import { threadLinkRefs } from "@t3tools/shared/threadLinks";
++import { McpSchema, McpServer } from "effect/ai";
++import * as DateTime from "effect/DateTime";
++import * as Effect from "effect/Effect";
++import * as Fiber from "effect/Fiber";
++import * as FileSystem from "effect/FileSystem";
++import * as Layer from "effect/Layer";
++import * as Option from "effect/Option";
++import * as Queue from "effect/Queue";
++import * as Stream from "effect/Stream";
++
++import * as CheckpointStore from "../../../checkpointing/CheckpointStore.ts";
++import * as ServerConfig from "../../../config.ts";
++import * as GitWorkflow from "../../../git/GitWorkflowService.ts";
++import * as McpHttpServer from "../../McpHttpServer.ts";
++import * as McpInvocationContext from "../../McpInvocationContext.ts";
++import * as McpSessionRegistryTestkit from "../../McpSessionRegistry.testkit.ts";
++import { CodexProviderCapabilitiesV2 } from "../../../orchestration-v2/Adapters/CodexAdapterV2.ts";
++import * as CommandReceiptStore from "../../../orchestration-v2/CommandReceiptStore.ts";
++import * as EffectWorker from "../../../orchestration-v2/EffectWorker.ts";
++import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
++import * as ProjectionStore from "../../../orchestration-v2/ProjectionStore.ts";
++import * as ProjectStore from "../../../orchestration-v2/ProjectStore.ts";
++import * as ProviderAdapterRegistry from "../../../orchestration-v2/ProviderAdapterRegistry.ts";
++import { layerNoTaskFolders } from "../../../orchestration-v2/ProviderTurnStartService.testkit.ts";
++import * as RuntimeLayer from "../../../orchestration-v2/runtimeLayer.ts";
++import * as ThreadLaunchService from "../../../orchestration-v2/ThreadLaunchService.ts";
++import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
++import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
++import * as PeerLinkRequests from "../../../peer/PeerLinkRequests.ts";
++import * as PeerLinks from "../../../peer/PeerLinks.ts";
++import * as RemoteDelegation from "../../../peer/RemoteDelegation.ts";
++import * as SqlitePersistence from "../../../persistence/Sqlite.ts";
++import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.ts";
++import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
++import * as ProjectEnrichmentService from "../../../project/ProjectEnrichmentService.ts";
++import * as ProjectService from "../../../project/ProjectService.ts";
++import * as ProjectSetupScriptRunner from "../../../project/ProjectSetupScriptRunner.ts";
++import * as DocumentText from "../../../provider/DocumentText.ts";
++import * as ModelManifest from "../../../provider/ModelManifest.ts";
++import * as ProviderInstanceRegistry from "../../../provider/ProviderInstanceRegistry.ts";
++import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
++import * as ScheduledTaskService from "../../../scheduledTasks/ScheduledTaskService.ts";
++import * as SecretRequests from "../../../secrets/SecretRequests.ts";
++import * as ServerSettings from "../../../serverSettings.ts";
++import * as SourceControlProviderRegistry from "../../../sourceControl/SourceControlProviderRegistry.ts";
++import * as SourceControlRepositoryService from "../../../sourceControl/SourceControlRepositoryService.ts";
++import * as TextGeneration from "../../../textGeneration/TextGeneration.ts";
++import * as TerminalManager from "../../../terminal/Manager.ts";
++import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
++import * as VcsDriverRegistry from "../../../vcs/VcsDriverRegistry.ts";
++import * as VcsProcess from "../../../vcs/VcsProcess.ts";
++import * as WorkspacePaths from "../../../workspace/WorkspacePaths.ts";
++import * as WorktreeSetupTracker from "../../../project/WorktreeSetupTracker.ts";
++import * as ServerSecretStore from "../../../auth/ServerSecretStore.ts";
++import * as ThreadMetadataMcpService from "../../ThreadMetadataMcpService.ts";
++
++const modelSelection = {
++  instanceId: ProviderInstanceId.make("codex"),
++  model: "gpt-5.4",
++} satisfies ModelSelection;
++
++const driver = ProviderDriverKind.make("codex");
++
++const advertisedProvider: ServerProvider = {
++  instanceId: modelSelection.instanceId,
++  provider: driver,
++  displayName: "Codex",
++  enabled: true,
++  status: "ready",
++  available: true,
++  auth: { status: "authenticated" },
++  checkedAt: "2026-12-01T00:00:00.000Z",
++  models: [{ slug: modelSelection.model, name: "GPT-5.4", isCustom: false }],
++  supportedRuntimeModes: ["approval-required", "auto-accept-edits", "auto", "full-access"],
++} as unknown as ServerProvider;
++
++const client = McpSchema.McpServerClient.of({
++  clientId: 1,
++  protocolVersion: "2025-06-18",
++  clientCapabilities: {},
++  clientInfo: { name: "thread-visibility-test", version: "1.0.0" },
++  initializePayload: {
++    protocolVersion: "2025-06-18",
++    capabilities: {},
++    clientInfo: { name: "thread-visibility-test", version: "1.0.0" },
++  },
++  getClient: Effect.die("unused"),
++});
++
++const externalScope: McpInvocationContext.McpInvocationScope = {
++  environmentId: EnvironmentId.make("env:visibility-test"),
++  requestNamespace: "visibility-test-client",
++  thread: undefined,
++  client: {
++    sessionId: "client:visibility-test",
++    label: "External MCP Driver",
++    access: "full-access",
++    linked: false,
++  },
++  issuedAt: 0,
++  capabilities: new Set(["orchestration"]),
++};
++
++interface ActiveTurn {
++  readonly turn: ProviderAdapter.ProviderAdapterV2TurnInput;
++  readonly events: Queue.Queue<ProviderAdapter.ProviderAdapterV2Event>;
++}
++
++function makeHarnessLayer(turns: Array<ActiveTurn>, workspaceRoot: string) {
++  const orchestrationAdapter = {
++    instanceId: modelSelection.instanceId,
++    driver,
++    getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
++    planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
++    openSession: (input: ProviderAdapter.ProviderAdapterV2OpenSessionInput) =>
++      Effect.gen(function* () {
++        const now = yield* DateTime.now;
++        const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
++        return {
++          instanceId: modelSelection.instanceId,
++          driver,
++          providerSessionId: input.providerSessionId,
++          providerSession: {
++            id: input.providerSessionId,
++            driver,
++            providerInstanceId: modelSelection.instanceId,
++            status: "ready" as const,
++            cwd: input.runtimePolicy.cwd ?? workspaceRoot,
++            model: input.modelSelection.model,
++            capabilities: CodexProviderCapabilitiesV2,
++            extensionStatuses: [],
++            createdAt: now,
++            updatedAt: now,
++            lastError: null,
++          },
++          events: Stream.fromQueue(events),
++          ensureThread: ({ threadId }: { readonly threadId: ThreadId }) =>
++            Effect.succeed({
++              id: ProviderThreadId.make(`provider-thread:${threadId}`),
++              driver,
++              providerInstanceId: modelSelection.instanceId,
++              providerSessionId: input.providerSessionId,
++              appThreadId: threadId,
++              ownerNodeId: null,
++              nativeThreadRef: { driver, nativeId: `native:${threadId}`, strength: "strong" },
++              nativeConversationHeadRef: null,
++              status: "idle" as const,
++              firstRunOrdinal: null,
++              lastRunOrdinal: null,
++              handoffIds: [],
++              forkedFrom: null,
++              createdAt: now,
++              updatedAt: now,
++            }),
++          resumeThread: ({ providerThread }: { readonly providerThread: unknown }) =>
++            Effect.succeed(providerThread),
++          startTurn: (turn: ProviderAdapter.ProviderAdapterV2TurnInput) =>
++            Effect.gen(function* () {
++              const turnNow = yield* DateTime.now;
++              turns.push({ turn, events });
++              yield* Queue.offer(events, {
++                type: "provider_turn.updated",
++                driver,
++                providerTurn: {
++                  id: ProviderTurnId.make(`provider-turn:${turn.attemptId}`),
++                  providerThreadId: turn.providerThread.id,
++                  nodeId: turn.rootNodeId,
++                  runAttemptId: turn.attemptId,
++                  nativeTurnRef: null,
++                  ordinal: turn.providerTurnOrdinal,
++                  status: "running",
++                  startedAt: turnNow,
++                  completedAt: null,
++                },
++              });
++            }),
++          steerTurn: () => Effect.die("unused"),
++          interruptTurn: () => Effect.void,
++          respondToRequest: () => Effect.void,
++          rollbackThread: () => Effect.die("unused"),
++          close: Effect.void,
++        } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime;
++      }),
++  } as ProviderAdapter.ProviderAdapterV2["Service"];
++
++  const providerInstance = {
++    instanceId: modelSelection.instanceId,
++    driverKind: driver,
++    continuationIdentity: { driverKind: driver, continuationKey: "codex:visibility-test" },
++    displayName: "Codex test",
++    enabled: true,
++    snapshot: { getSnapshot: Effect.succeed({}) } as unknown as ProviderInstance["snapshot"],
++    orchestrationAdapter,
++    textGeneration: {} as ProviderInstance["textGeneration"],
++  } satisfies ProviderInstance;
++
++  const layerPlatform = Layer.mergeAll(
++    Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
++      runForThread: () => Effect.succeed({ status: "no-script" }),
++    }),
++    NodeServices.layer,
++    NodeCrypto.layer,
++    Layer.mock(SourceControlProviderRegistry.SourceControlProviderRegistry)({
++      resolveLink: () => Effect.die("unused"),
++    }),
++  );
++  const layerServerConfig = ServerConfig.layerTest(workspaceRoot, {
++    prefix: "t3-thread-visibility-test-",
++  });
++  const layerVcs = VcsDriverRegistry.layer.pipe(
++    Layer.provide(VcsProcess.layer),
++    Layer.provide(layerServerConfig),
++    Layer.provide(layerPlatform),
++  );
++  const layerProviders = Layer.merge(
++    ModelManifest.layerTest,
++    Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
++      getInstance: (instanceId) =>
++        Effect.succeed(instanceId === providerInstance.instanceId ? providerInstance : undefined),
++      listInstances: Effect.succeed([providerInstance]),
++      listUnavailable: Effect.succeed([]),
++      streamChanges: Stream.empty,
++      subscribeChanges: Effect.never,
++    }),
++  );
++  const layerProviderRegistry = Layer.mock(ProviderRegistry.ProviderRegistry)({
++    getProviders: Effect.succeed([advertisedProvider]),
++  });
++  const layerSettings = ServerSettings.layerTest({
++    defaultModelSelection: modelSelection,
++    defaultThreadEnvMode: "local",
++  });
++  const layerGitWorkflow = Layer.mock(GitWorkflow.GitWorkflowService)({
++    pruneWorktrees: () => Effect.void,
++    createWorktree: () => Effect.succeed({} as never),
++    currentBranch: () => Effect.succeed(null),
++    repositoryRoot: () => Effect.succeed(null),
++  });
++  const layerProjectEnrichment = Layer.mock(ProjectEnrichmentService.ProjectEnrichmentService)({
++    peek: () =>
++      Effect.succeed({
++        repositoryIdentity: null,
++        faviconPath: null,
++        repositoryIdentityResolved: false,
++      }),
++    getAvailable: () =>
++      Effect.succeed({
++        repositoryIdentity: null,
++        faviconPath: null,
++        repositoryIdentityResolved: false,
++      }),
++    invalidate: () => Effect.void,
++  });
++  const layerWorkspacePaths = Layer.mock(WorkspacePaths.WorkspacePaths)({
++    normalizeWorkspaceRoot: (root) => Effect.succeed(root),
++  });
++  const layerBase = Layer.mergeAll(
++    layerServerConfig,
++    layerSettings,
++    layerProviders,
++    ProviderAdapterRegistry.layerFromProviderInstanceRegistry.pipe(Layer.provide(layerProviders)),
++    layerProviderRegistry,
++    layerGitWorkflow,
++    layerNoTaskFolders,
++    layerProjectEnrichment,
++    layerWorkspacePaths,
++    SqlitePersistence.layerMemory,
++    McpSessionRegistryTestkit.layer,
++    McpProviderSessions.layer,
++    CheckpointStore.layer.pipe(Layer.provide(layerVcs)),
++    GitVcsDriver.layer.pipe(
++      Layer.provide(VcsProcess.layer),
++      Layer.provide(layerServerConfig),
++      Layer.provide(layerPlatform),
++    ),
++    Layer.mock(DocumentText.DocumentText)({}),
++    Layer.mock(TextGeneration.TextGeneration)({}),
++    Layer.mock(TerminalManager.TerminalManager)({}),
++    WorktreeSetupTracker.layer,
++    Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({
++      get: () => Effect.succeed(null),
++      discard: () => Effect.void,
++    }),
++    Layer.mock(SourceControlRepositoryService.SourceControlRepositoryService)({}),
++    Layer.mock(ScheduledTaskService.ScheduledTaskService)({
++      moveThreadTasks: () => Effect.void,
++      announceThreadMoves: Effect.void,
++    }),
++    Layer.mock(PeerForwarding.PeerForwarding)({}),
++    Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
++    Layer.mock(PeerLinks.PeerLinks)({}),
++    Layer.mock(RemoteDelegation.RemoteDelegation)({}),
++    Layer.mock(SecretRequests.SecretRequests)({}),
++    Layer.mock(ServerSecretStore.ServerSecretStore)({}),
++  ).pipe(Layer.provideMerge(layerPlatform));
++
++  const layerRuntime = Layer.mergeAll(
++    RuntimeLayer.layer.pipe(Layer.provide(RuntimeLayer.layerProjectService)),
++    RuntimeLayer.layerProjectService,
++    RuntimeLayer.layerEventInfrastructure,
++    CommandReceiptStore.layerFromApplicationReceipts.pipe(
++      Layer.provide(RuntimeLayer.layerEventInfrastructure),
++    ),
++    RuntimeLayer.layerEventSink,
++    IdAllocator.layer,
++    ProjectStore.layer,
++    ProjectionStore.layer,
++  ).pipe(Layer.provideMerge(layerBase));
++
++  const layerManagedFolders = ManagedProjectFolders.layer.pipe(Layer.provide(layerRuntime));
++  const layerLaunch = ThreadLaunchService.layer.pipe(
++    Layer.provide(layerManagedFolders),
++    Layer.provide(layerRuntime),
++  );
++  const layerSearch = ThreadSearch.layer.pipe(Layer.provide(layerRuntime));
++  const layerMetadata = ThreadMetadataMcpService.layer.pipe(Layer.provide(layerRuntime));
++
++  const layerMcpDeps = Layer.mergeAll(
++    layerRuntime,
++    layerManagedFolders,
++    layerLaunch,
++    layerSearch,
++    layerMetadata,
++  );
++
++  return Layer.mergeAll(
++    layerMcpDeps,
++    McpHttpServer.layerProjectRegistration.pipe(
++      Layer.provideMerge(McpHttpServer.layerOrchestratorToolkit),
++      Layer.provideMerge(McpHttpServer.layerThreadToolkit),
++      Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
++      Layer.provide(layerMcpDeps),
++    ),
++  );
++}
++
++it.live(
++  "hidden t3_thread_launch threads replay cleanly, stay out of default lists, search, and awareness, preserve direct access, and enforce project delete guard and cascade",
++  () =>
++    Effect.scoped(
++      Effect.gen(function* () {
++        const fs = yield* FileSystem.FileSystem;
++        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-visibility-proj-" });
++        const projADir = `${root}/proj-a`;
++        const projBDir = `${root}/proj-b`;
++        yield* fs.makeDirectory(projADir, { recursive: true });
++        yield* fs.makeDirectory(projBDir, { recursive: true });
++
++        const turns: Array<ActiveTurn> = [];
++        return yield* Effect.gen(function* () {
++          const projects = yield* ProjectService.ProjectService;
++          const orchestrator = yield* Orchestrator.OrchestratorV2;
++          const projections = yield* ProjectionStore.ProjectionStoreV2;
++          const search = yield* ThreadSearch.ThreadSearch;
++          const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
++          const mcp = yield* McpServer.McpServer;
++
++          const call = (name: string, args: Record<string, unknown>) =>
++            mcp
++              .callTool({ name, arguments: args })
++              .pipe(
++                Effect.provideService(McpInvocationContext.McpInvocationContext, externalScope),
++                Effect.provideService(McpSchema.McpServerClient, client),
++              );
++
++          const projA = ProjectId.make("proj-a");
++          const projB = ProjectId.make("proj-b");
++          yield* projects.create({
++            commandId: CommandId.make("seed:proj-a"),
++            projectId: projA,
++            title: "Project A",
++            workspaceRoot: projADir,
++          });
++          yield* projects.create({
++            commandId: CommandId.make("seed:proj-b"),
++            projectId: projB,
++            title: "Project B",
++            workspaceRoot: projBDir,
++          });
++
++          const normalDefault = yield* call("t3_thread_launch", {
++            projectId: projA,
++            title: "Normal default",
++          });
++          const normalExplicit = yield* call("t3_thread_launch", {
++            projectId: projA,
++            title: "Normal explicit false",
++            hidden: false,
++          });
++          const automationTitle = yield* call("t3_thread_launch", {
++            projectId: projA,
++            title: "fullsend-key_writer_literal",
++          });
++          const hiddenFirst = yield* call("t3_thread_launch", {
++            projectId: projA,
++            title: "fullsend-build-1",
++            hidden: true,
++            message: "Build hidden patch",
++            clientRequestId: "req-hidden-1",
++          });
++          const hiddenReplay = yield* call("t3_thread_launch", {
++            projectId: projA,
++            title: "fullsend-build-1",
++            hidden: true,
++            message: "Build hidden patch",
++            clientRequestId: "req-hidden-1",
++          });
++          const hiddenScratch = yield* call("t3_thread_launch", {
++            scratch: true,
++            title: "fullsend-scratch-1",
++            hidden: true,
++          });
++          const hiddenProjB = yield* call("t3_thread_launch", {
++            projectId: projB,
++            title: "fullsend-only-b",
++            hidden: true,
++          });
++
++          const content = (res: {
++            readonly isError?: boolean | undefined;
++            readonly structuredContent?: unknown;
++            readonly content?: unknown;
++          }) => {
++            expect(res.isError, JSON.stringify(res)).toBe(false);
++            return res.structuredContent as Record<string, unknown>;
++          };
++
++          const normalId = ThreadId.make(String(content(normalDefault).threadId));
++          const explicitId = ThreadId.make(String(content(normalExplicit).threadId));
++          const autoTitleId = ThreadId.make(String(content(automationTitle).threadId));
++          const hiddenId = ThreadId.make(String(content(hiddenFirst).threadId));
++          const hiddenReplayId = ThreadId.make(String(content(hiddenReplay).threadId));
++          const scratchId = ThreadId.make(String(content(hiddenScratch).threadId));
++          const hiddenProjBId = ThreadId.make(String(content(hiddenProjB).threadId));
++
++          expect(hiddenReplayId).toBe(hiddenId);
++          expect(
++            threadLinkRefs(String(content(hiddenFirst).link), externalScope.environmentId),
++          ).toEqual([
++            {
++              environmentId: externalScope.environmentId,
++              threadId: hiddenId,
++            },
++          ]);
++
++          const hiddenShell = yield* projections.getThreadShell(hiddenId);
++          const normalShell = yield* projections.getThreadShell(normalId);
++          const explicitShell = yield* projections.getThreadShell(explicitId);
++          const autoTitleShell = yield* projections.getThreadShell(autoTitleId);
++          const scratchShell = yield* projections.getThreadShell(scratchId);
++          expect({
++            normal: normalShell?.lineage.hidden ?? false,
++            explicit: explicitShell?.lineage.hidden ?? false,
++            autoTitle: autoTitleShell?.lineage.hidden ?? false,
++            hidden: hiddenShell?.lineage.hidden ?? false,
++            scratch: scratchShell?.lineage.hidden ?? false,
++          }).toEqual({
++            normal: false,
++            explicit: false,
++            autoTitle: false,
++            hidden: true,
++            scratch: true,
++          });
++
++          // Complete first turn on hidden thread, send follow-up, and complete follow-up.
++          yield* worker.drain();
++          const completeTurn = (targetThreadId: ThreadId, replyText: string) =>
++            Effect.gen(function* () {
++              const active = turns.findLast((entry) => entry.turn.threadId === targetThreadId);
++              expect(active).toBeDefined();
++              const settled = yield* orchestrator.streamDomainEvents.pipe(
++                Stream.filter(
++                  (event) =>
++                    event.type === "run.updated" &&
++                    event.payload.id === active!.turn.runId &&
++                    event.payload.status === "completed",
++                ),
++                Stream.take(1),
++                Stream.runDrain,
++                Effect.forkScoped,
++              );
++              const now = yield* DateTime.now;
++              const providerTurnId = ProviderTurnId.make(`provider-turn:${active!.turn.attemptId}`);
++              yield* Queue.offer(active!.events, {
++                type: "message.updated",
++                driver,
++                message: {
++                  id: MessageId.make(`assistant:${active!.turn.attemptId}`),
++                  threadId: targetThreadId,
++                  runId: active!.turn.runId,
++                  nodeId: active!.turn.rootNodeId,
++                  role: "assistant",
++                  text: replyText,
++                  attachments: [],
++                  streaming: false,
++                  createdAt: now,
++                  updatedAt: now,
++                  createdBy: "agent",
++                  creationSource: "provider",
++                },
++              });
++              yield* Queue.offer(active!.events, {
++                type: "provider_turn.updated",
++                driver,
++                providerTurn: {
++                  id: providerTurnId,
++                  providerThreadId: active!.turn.providerThread.id,
++                  nodeId: active!.turn.rootNodeId,
++                  runAttemptId: active!.turn.attemptId,
++                  nativeTurnRef: {
++                    driver,
++                    nativeId: `native:${active!.turn.attemptId}`,
++                    strength: "strong",
++                  },
++                  ordinal: active!.turn.providerTurnOrdinal,
++                  status: "completed",
++                  startedAt: now,
++                  completedAt: now,
++                },
++              });
++              yield* Queue.offer(active!.events, {
++                type: "turn.terminal",
++                driver,
++                providerThreadId: active!.turn.providerThread.id,
++                providerTurnId,
++                runOrdinal: active!.turn.runOrdinal,
++                status: "completed",
++                failure: null,
++                threadDisposition: "reusable",
++              });
++              yield* Fiber.join(settled);
++              yield* worker.drain();
++            });
++
++          yield* completeTurn(hiddenId, "First hidden reply");
++          const sentFollowUp = yield* call("t3_thread_send", {
++            threadId: hiddenId,
++            message: "Follow-up hidden prompt",
++          });
++          const followUpRunId = RunId.make(String(content(sentFollowUp).runId));
++          yield* worker.drain();
++          yield* completeTurn(hiddenId, "Second hidden reply");
++
++          const waited = content(
++            yield* call("t3_thread_wait", { threadId: hiddenId, runId: followUpRunId }),
++          );
++          expect(waited.status).toBe("completed");
++
++          const readHidden = content(yield* call("t3_thread_read", { threadId: hiddenId }));
++          const readItems = (
++            readHidden.items as ReadonlyArray<{ readonly text: string | null }>
++          ).map((item) => item.text);
++          expect((readHidden.thread as { readonly hidden?: boolean }).hidden).toBe(true);
++          expect(readItems).toEqual(["Build hidden patch", "Follow-up hidden prompt"]);
++
++          // List filtering: hidden excluded by default, included with includeHidden: true.
++          const listIds = (res: { readonly structuredContent?: unknown }) =>
++            (
++              res.structuredContent as {
++                readonly threads: ReadonlyArray<{ readonly threadId: string }>;
++              }
++            ).threads
++              .map((t) => t.threadId)
++              .toSorted();
++
++          expect(listIds(yield* call("t3_thread_list", { projectId: projA }))).toEqual(
++            [autoTitleId, explicitId, normalId].toSorted(),
++          );
++          expect(
++            listIds(yield* call("t3_thread_list", { projectId: projA, includeHidden: false })),
++          ).toEqual([autoTitleId, explicitId, normalId].toSorted());
++          expect(
++            listIds(yield* call("t3_thread_list", { projectId: projA, includeHidden: true })),
++          ).toEqual([autoTitleId, explicitId, hiddenId, normalId].toSorted());
++          expect(listIds(yield* call("t3_thread_list", { allProjects: true }))).toEqual(
++            [autoTitleId, explicitId, normalId].toSorted(),
++          );
++          expect(
++            listIds(yield* call("t3_thread_list", { allProjects: true, includeHidden: true })),
++          ).toEqual(
++            [autoTitleId, explicitId, hiddenId, hiddenProjBId, normalId, scratchId].toSorted(),
++          );
++
++          // Awareness & search & active shell index exclude hidden threads.
++          const awarenessSnapshot = yield* projections.getAgentAwarenessSnapshot();
++          expect(awarenessSnapshot.threads.map((t) => t.id).toSorted()).toEqual(
++            [autoTitleId, explicitId, normalId].toSorted(),
++          );
++          const refreshedHiddenShell = yield* projections.getThreadShell(hiddenId);
++          expect(
++            projectThreadAwarenessV2({
++              environmentId: externalScope.environmentId,
++              project: { title: "Project A" },
++              thread: refreshedHiddenShell!,
++            }),
++          ).toBeNull();
++          const activeIndex = yield* projections.listActiveShellIndex();
++          expect(
++            activeIndex
++              .filter((entry) => entry.lineage.hidden === true)
++              .map((entry) => entry.id)
++              .toSorted(),
++          ).toEqual([hiddenId, hiddenProjBId, scratchId].toSorted());
++          const searchResult = yield* search.searchThreads({ query: "fullsend" });
++          expect(searchResult.matches.map((m) => m.threadId)).toEqual([autoTitleId]);
++
++          // Project delete guard & cascade for hidden-only project B.
++          const deleteNoForce = yield* call("t3_project_delete", { projectId: projB });
++          expect(deleteNoForce.isError).toBe(true);
++          expect(Option.isSome(yield* projects.getById(projB))).toBe(true);
++          expect((yield* call("t3_thread_read", { threadId: hiddenProjBId })).isError).toBe(false);
++
++          const deleteForce = yield* call("t3_project_delete", { projectId: projB, force: true });
++          expect(deleteForce.isError).toBe(false);
++          expect(Option.isNone(yield* projects.getById(projB))).toBe(true);
++          expect((yield* call("t3_thread_read", { threadId: hiddenProjBId })).isError).toBe(true);
++        }).pipe(Effect.provide(makeHarnessLayer(turns, root)));
++      }),
++    ).pipe(Effect.provide(NodeServices.layer)),
++);
+diff --git a/apps/server/src/orchestration-v2/Orchestrator.ts b/apps/server/src/orchestration-v2/Orchestrator.ts
+index a26807e720f7ff515877bec4a8e029baee5e60c9..b03ae8f0700be9412aa06b4896deb10b43c7e725 100644
+--- a/apps/server/src/orchestration-v2/Orchestrator.ts
++++ b/apps/server/src/orchestration-v2/Orchestrator.ts
+@@ -4138,6 +4138,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+         relationshipToParent: null,
+         rootThreadId: command.threadId,
+         ...(command.workflowRun === undefined ? {} : { workflowStep: true }),
++        ...(command.hidden === true ? { hidden: true } : {}),
+       },
+       forkedFrom: null,
+       createdAt: now,
+diff --git a/apps/server/src/orchestration-v2/ProjectionStore.ts b/apps/server/src/orchestration-v2/ProjectionStore.ts
+index 8aec8c51b9a4bf5709137399308617b127b5dc62..14fb76b95f44837f98f0737d72edad49298a1bb7 100644
+--- a/apps/server/src/orchestration-v2/ProjectionStore.ts
++++ b/apps/server/src/orchestration-v2/ProjectionStore.ts
+@@ -1346,6 +1346,7 @@ const shellIndexLineage = (row: {
+   readonly parent_thread_id: string | null;
+   readonly root_thread_id: string;
+   readonly side_chat: number | null;
++  readonly hidden?: number | null;
+ }): OrchestrationV2ThreadShell["lineage"] => ({
+   parentThreadId: row.parent_thread_id === null ? null : ThreadId.make(row.parent_thread_id),
+   relationshipToParent:
+@@ -1354,6 +1355,7 @@ const shellIndexLineage = (row: {
+       : null,
+   rootThreadId: ThreadId.make(row.root_thread_id),
+   ...(row.side_chat === null ? {} : { sideChat: row.side_chat === 1 }),
++  ...(row.hidden === 1 ? { hidden: true } : {}),
+ });
+ 
+ const encodeIdList = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Schema.String)));
+@@ -8686,7 +8688,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
+             WHERE ${includeDeleted ? sql`1 = 1` : sql`t.deleted_at IS NULL`}${
+               listedOnly
+                 ? sql` AND json_extract(t.payload_json, '$.lineage.relationshipToParent') IS NOT 'subagent'
+-                    AND json_extract(t.payload_json, '$.lineage.sideChat') IS NOT 1`
++                    AND json_extract(t.payload_json, '$.lineage.sideChat') IS NOT 1
++                    AND json_extract(t.payload_json, '$.lineage.hidden') IS NOT 1`
+                 : sql``
+             }${threadId === undefined ? sql`` : sql` AND t.thread_id = ${threadId}`}${
+               projectId === undefined ? sql`` : sql` AND t.project_id = ${projectId}`
+@@ -9667,6 +9670,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
+         readonly parent_thread_id: string | null;
+         readonly root_thread_id: string;
+         readonly side_chat: number | null;
++        readonly hidden: number | null;
+         readonly settled_override: string | null;
+         readonly settled_at: string | null;
+         readonly pinned_at: string | null;
+@@ -9682,6 +9686,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
+           ${indexedField("$.lineage.parentThreadId")} AS parent_thread_id,
+           ${indexedField("$.lineage.rootThreadId")} AS root_thread_id,
+           ${indexedField("$.lineage.sideChat")} AS side_chat,
++          ${indexedField("$.lineage.hidden")} AS hidden,
+           ${indexedField("$.settledOverride")} AS settled_override,
+           ${indexedField("$.settledAt")} AS settled_at,
+           ${indexedField("$.pinnedAt")} AS pinned_at,
+@@ -9769,6 +9774,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
+         readonly root_thread_id: string;
+         readonly side_chat: number | null;
+         readonly workflow_step: number | null;
++        readonly hidden: number | null;
+         readonly delegated_from_environment_id: string | null;
+         readonly delegated_from_thread_id: string | null;
+         readonly delegated_from_title: string | null;
+@@ -9786,6 +9792,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
+           json_extract(t.payload_json, '$.lineage.rootThreadId') AS root_thread_id,
+           json_extract(t.payload_json, '$.lineage.sideChat') AS side_chat,
+           json_extract(t.payload_json, '$.lineage.workflowStep') AS workflow_step,
++          json_extract(t.payload_json, '$.lineage.hidden') AS hidden,
+           json_extract(t.payload_json, '$.delegatedFrom.environmentId') AS delegated_from_environment_id,
+           json_extract(t.payload_json, '$.delegatedFrom.threadId') AS delegated_from_thread_id,
+           json_extract(t.payload_json, '$.delegatedFrom.title') AS delegated_from_title,
+@@ -9877,6 +9884,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
+           AND t.archived_at IS NULL
+           AND json_extract(t.payload_json, '$.lineage.relationshipToParent') IS NOT 'subagent'
+           AND json_extract(t.payload_json, '$.lineage.sideChat') IS NOT 1
++          AND json_extract(t.payload_json, '$.lineage.hidden') IS NOT 1
+           AND json_extract(t.payload_json, '$.settledOverride') = 'settled'
+           AND json_extract(t.payload_json, '$.settledAt') IS NOT NULL${
+             projectIds === undefined ? sql`` : sql` AND t.project_id IN ${sql.in(projectIds)}`
+diff --git a/apps/server/src/orchestration-v2/ThreadLaunchService.ts b/apps/server/src/orchestration-v2/ThreadLaunchService.ts
+index 964857b6f72bf04633b1acc6651198b648bd0567..3fe101dc50c0fa01afb190a066af3dc1739b7078 100644
+--- a/apps/server/src/orchestration-v2/ThreadLaunchService.ts
++++ b/apps/server/src/orchestration-v2/ThreadLaunchService.ts
+@@ -131,6 +131,8 @@ export interface ThreadLaunchInput {
+   readonly delegatedFrom?: OrchestrationV2DelegatedFrom;
+   /** The workflow run this thread is an agent step of. */
+   readonly workflowRun?: OrchestrationV2WorkflowOrigin;
++  /** Hide this thread from sidebars, default lists, and notifications. */
++  readonly hidden?: boolean;
+ }
+ 
+ type PreparationInput = Pick<
+@@ -1589,6 +1591,7 @@ const make = Effect.gen(function* () {
+                   ? {}
+                   : { delegatedFrom: input.delegatedFrom }),
+                 ...(input.workflowRun === undefined ? {} : { workflowRun: input.workflowRun }),
++                ...(input.hidden === true ? { hidden: true } : {}),
+                 createdBy: input.createdBy,
+                 creationSource: input.creationSource,
+                 ...(initialMessage === undefined
+diff --git a/apps/server/src/orchestration-v2/ThreadManagementService.ts b/apps/server/src/orchestration-v2/ThreadManagementService.ts
+index 08de3934234a1467b5f0814261ed3b39cd45d61c..3817ac21211ee6427d5898f42bf7b26c328d04bc 100644
+--- a/apps/server/src/orchestration-v2/ThreadManagementService.ts
++++ b/apps/server/src/orchestration-v2/ThreadManagementService.ts
+@@ -490,6 +490,7 @@ export interface ThreadManagementServiceShape {
+   readonly listProjectThreads: (input: {
+     readonly projectId?: ProjectId | undefined;
+     readonly includeSubagents: boolean;
++    readonly includeHidden?: boolean | undefined;
+   }) => Effect.Effect<ReadonlyArray<ActiveThreadListEntry>, ThreadManagementError>;
+   readonly sendToThread: (
+     input: ThreadManagementSendInput,
+@@ -991,9 +992,11 @@ const make = Effect.gen(function* () {
+       Effect.map((threads) =>
+         threads
+           .filter((thread) =>
+-            input.includeSubagents
+-              ? thread.lineage.sideChat !== true
+-              : isListedThreadLineage(thread.lineage) && !isDelegatedAppThread(thread),
++            thread.lineage.hidden === true
++              ? input.includeHidden === true
++              : input.includeSubagents
++                ? thread.lineage.sideChat !== true
++                : isListedThreadLineage(thread.lineage) && !isDelegatedAppThread(thread),
+           )
+           .toSorted(
+             (left, right) =>
+diff --git a/apps/server/src/orchestration-v2/ThreadSearch.ts b/apps/server/src/orchestration-v2/ThreadSearch.ts
+index bb00171eb6041f4872750b74bd916c9f12af0b9a..a46c4c469a8eef6d0127a5155921c6449d2c0b4e 100644
+--- a/apps/server/src/orchestration-v2/ThreadSearch.ts
++++ b/apps/server/src/orchestration-v2/ThreadSearch.ts
+@@ -256,6 +256,7 @@ export const messageHitsQuery = (
+         AND json_extract(threads.payload_json, '$.lineage.relationshipToParent')
+           IS NOT 'subagent'
+         AND json_extract(threads.payload_json, '$.lineage.sideChat') IS NOT 1
++        AND json_extract(threads.payload_json, '$.lineage.hidden') IS NOT 1
+     )
+     ${
+       match === null
+@@ -454,6 +455,7 @@ export const make = Effect.gen(function* () {
+         AND json_extract(threads.payload_json, '$.lineage.relationshipToParent')
+           IS NOT 'subagent'
+         AND json_extract(threads.payload_json, '$.lineage.sideChat') IS NOT 1
++        AND json_extract(threads.payload_json, '$.lineage.hidden') IS NOT 1
+         AND (${projectId} IS NULL OR threads.project_id = ${projectId})
+     `,
+   });
+@@ -485,6 +487,7 @@ export const make = Effect.gen(function* () {
+         AND json_extract(threads.payload_json, '$.lineage.relationshipToParent')
+           IS NOT 'subagent'
+         AND json_extract(threads.payload_json, '$.lineage.sideChat') IS NOT 1
++        AND json_extract(threads.payload_json, '$.lineage.hidden') IS NOT 1
+         AND json_extract(threads.payload_json, '$.settledOverride') = 'settled'
+         AND json_extract(threads.payload_json, '$.settledAt') < ${before}
+         AND (${projectIds} IS NULL
+@@ -508,6 +511,7 @@ export const make = Effect.gen(function* () {
+         AND json_extract(threads.payload_json, '$.lineage.relationshipToParent')
+           IS NOT 'subagent'
+         AND json_extract(threads.payload_json, '$.lineage.sideChat') IS NOT 1
++        AND json_extract(threads.payload_json, '$.lineage.hidden') IS NOT 1
+         AND json_extract(threads.payload_json, '$.settledOverride') = 'settled'
+         AND json_extract(threads.payload_json, '$.settledAt') < ${before}
+         AND (${projectIds} IS NULL
+diff --git a/apps/server/src/provider/agentContextBudget.json b/apps/server/src/provider/agentContextBudget.json
+index b9ee345c496ffbecb9fc95b82a03287500359ee1..fdd8fb84a10c0cdb9e3bec8a8882bc8e7c39025a 100644
+--- a/apps/server/src/provider/agentContextBudget.json
++++ b/apps/server/src/provider/agentContextBudget.json
+@@ -1,5 +1,5 @@
+ {
+   "claudeSystemAppendBytes": 6245,
+   "codexAdditionalContextBytes": 7814,
+-  "mcpToolListJsonBytes": 73226
++  "mcpToolListJsonBytes": 73359
+ }
+diff --git a/apps/web/src/components/Sidebar.logic.test.ts b/apps/web/src/components/Sidebar.logic.test.ts
+index 685d865c4e9adfce47a13d25bd843244815c04cf..45e9e3c4603dbbaeccd288ce25a5f8c81906bcc2 100644
+--- a/apps/web/src/components/Sidebar.logic.test.ts
++++ b/apps/web/src/components/Sidebar.logic.test.ts
+@@ -9,6 +9,7 @@ import { AsyncResult } from "effect/reactivity";
+ import {
+   ADD_PROJECT_SCOPE_ITEM_VALUE,
+   filterSidebarProjectScopeItems,
++  filterSidebarV2VisibleThreads,
+   shouldCreateNewThreadInCurrentProject,
+   resolveScopedNewThreadProjectRef,
+   deleteSelectedThreadEntries,
+@@ -1856,3 +1857,51 @@ describe("filterSidebarProjectScopeItems", () => {
+     expect(filter("project")).toEqual(["p1"]);
+   });
+ });
++
++describe("hidden launched threads in sidebar", () => {
++  it("excludes hidden threads from sidebar visibility and post-delete fallback across all sections", () => {
++    const env = EnvironmentId.make("env-1");
++    const project = ProjectId.make("proj-1");
++    const makeRow = (
++      id: string,
++      options: { readonly hidden?: boolean; readonly settled?: boolean } = {},
++    ) => ({
++      environmentId: env,
++      projectId: project,
++      id: ThreadId.make(id),
++      archivedAt: null,
++      createdAt: "2026-09-13T07:00:00.000Z",
++      updatedAt: "2026-09-13T07:00:00.000Z",
++      settledOverride: options.settled ? ("settled" as const) : null,
++      snoozedUntil: null,
++      hasPendingApprovals: false,
++      hasPendingUserInput: false,
++      lineage: {
++        parentThreadId: null,
++        relationshipToParent: null,
++        rootThreadId: ThreadId.make(id),
++        ...(options.hidden ? { hidden: true } : {}),
++      },
++    });
++    const rows = [
++      makeRow("vis-active"),
++      makeRow("vis-settled", { settled: true }),
++      makeRow("hid-active", { hidden: true }),
++      makeRow("hid-settled", { hidden: true, settled: true }),
++    ];
++
++    expect(filterSidebarV2VisibleThreads(rows, null, new Set()).map((row) => row.id)).toEqual([
++      ThreadId.make("vis-active"),
++      ThreadId.make("vis-settled"),
++    ]);
++    expect(
++      getFallbackThreadIdAfterDelete({
++        threads: [makeRow("vis-active"), makeRow("hid-active", { hidden: true })],
++        deletedThreadId: ThreadId.make("vis-active"),
++        sortOrder: "updated_at",
++        now: "2026-09-13T07:05:00.000Z",
++        delegatedUnderParent: new Set(),
++      }),
++    ).toBeNull();
++  });
++});
+diff --git a/apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts b/apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts
+index be9e9dee600505177b163b4db5de4d76c768f0d0..7b2356afe27f6b3813e210e79dadfc13e132a739 100644
+--- a/apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts
++++ b/apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts
+@@ -119,6 +119,7 @@ const thread = {
+   id: "thread",
+   title: "Test thread",
+   archivedAt: null as string | null,
++  hidden: false,
+   hasPendingApprovals: false,
+   hasPendingUserInput: false,
+   pendingRequestId: "request-1",
+@@ -147,6 +148,7 @@ function toV2ThreadShell(input: typeof thread) {
+       rootThreadId: input.id,
+       parentThreadId: null,
+       relationshipToParent: null,
++      ...(input.hidden ? { hidden: true } : {}),
+     },
+     forkedFrom: null,
+     createdBy: "user",
+@@ -523,3 +525,99 @@ it("records background alerts in the notification center even when OS/toast aler
+   app.setEnvironmentIds(["one"]);
+   expect(stored().map((item) => item.threadId)).toEqual(["bg"]);
+ });
++
++it("suppresses desktop OS notifications, in-app toasts, and notification center entries for hidden threads across all lifecycle states", async () => {
++  await using app = setup();
++  state.mode = "notifications";
++  state.inApp = true;
++  const hiddenShell = (override: Partial<typeof thread> & { readonly hidden?: boolean }) => {
++    const base = toV2ThreadShell({ ...thread, ...override });
++    return override.hidden === true
++      ? { ...base, lineage: { ...base.lineage, hidden: true } }
++      : base;
++  };
++  const liveSnapshot = (...threads: ReadonlyArray<ReturnType<typeof hiddenShell>>) => ({
++    status: "live",
++    snapshot: Option.some({ threads }),
++  });
++
++  state.shells.set(
++    "one",
++    liveSnapshot(
++      hiddenShell({ id: "ordinary", title: "Ordinary task" }),
++      hiddenShell({ id: "hid-done", title: "fullsend-build-1", hidden: true }),
++      hiddenShell({ id: "hid-fail", title: "fullsend-fix-1", hidden: true }),
++      hiddenShell({ id: "hid-ask", title: "fullsend-ask-1", hidden: true }),
++    ),
++  );
++  state.shells.set("two", liveSnapshot());
++  app.start();
++
++  // Window unfocused: ordinary completion produces OS desktop notification + notification center entry;
++  // hidden completion, failure, approval, and input produce nothing.
++  focused = false;
++  state.shells.set(
++    "one",
++    liveSnapshot(
++      hiddenShell({
++        id: "ordinary",
++        title: "Ordinary task",
++        latestTurn: { turnId: "turn-1", state: "completed", completedAt: "2026-09-13T07:03:00Z" },
++      }),
++      hiddenShell({
++        id: "hid-done",
++        title: "fullsend-build-1",
++        hidden: true,
++        latestTurn: { turnId: "turn-2", state: "completed", completedAt: "2026-09-13T07:03:01Z" },
++      }),
++      hiddenShell({
++        id: "hid-fail",
++        title: "fullsend-fix-1",
++        hidden: true,
++        latestTurn: { turnId: "turn-3", state: "error", completedAt: "2026-09-13T07:03:02Z" },
++      }),
++      hiddenShell({
++        id: "hid-ask",
++        title: "fullsend-ask-1",
++        hidden: true,
++        hasPendingApprovals: true,
++      }),
++    ),
++  );
++
++  // Window focused: ordinary follow-up failure produces in-app toast + notification center entry;
++  // hidden user_input still produces nothing.
++  focused = true;
++  state.shells.set(
++    "one",
++    liveSnapshot(
++      hiddenShell({
++        id: "ordinary",
++        title: "Ordinary task",
++        latestTurn: { turnId: "turn-4", state: "error", completedAt: "2026-09-13T07:04:00Z" },
++      }),
++      hiddenShell({
++        id: "hid-ask",
++        title: "fullsend-ask-1",
++        hidden: true,
++        hasPendingUserInput: true,
++      }),
++    ),
++  );
++
++  const stored = readLocalStorageValue(
++    NOTIFICATION_CENTER_STORAGE_KEY,
++    [],
++    NotificationCenterItemsSchema,
++  );
++  expect(TestNotification.sent.map((entry) => entry.options.body)).toEqual(["Ordinary task"]);
++  expect(
++    state.toast.mock.calls.map(
++      (call) => (call[0] as { readonly description?: string }).description,
++    ),
++  ).toEqual(["Ordinary task"]);
++  expect(stored.map((item) => ({ threadId: item.threadId, category: item.category }))).toEqual([
++    { threadId: "ordinary", category: "failed" },
++    { threadId: "ordinary", category: "completion" },
++  ]);
++});
+diff --git a/packages/contracts/src/orchestrationV2.ts b/packages/contracts/src/orchestrationV2.ts
+index 79d1fc6667095fb8c80fdc5717866ae2c7fe7e9a..c9d6e80b99dd14640ea8c69556df33c35c87fe92 100644
+--- a/packages/contracts/src/orchestrationV2.ts
++++ b/packages/contracts/src/orchestrationV2.ts
+@@ -194,17 +194,20 @@ export const OrchestrationV2AppThreadLineage = Schema.Struct({
+   sideChat: Schema.optional(Schema.Boolean),
+   /** An agent step of a workflow run, which the thread's `workflowRun` names. */
+   workflowStep: Schema.optional(Schema.Boolean),
++  /** Launched hidden from sidebars, default lists, and notifications. */
++  hidden: Schema.optional(Schema.Boolean),
+ });
+ export type OrchestrationV2AppThreadLineage = typeof OrchestrationV2AppThreadLineage.Type;
+ 
+ /**
+- * Subagents and side chats live inside their parent's view, and a workflow run's agent steps
+- * inside the run's, never in thread lists.
++ * Subagents and side chats live inside their parent's view, a workflow run's agent steps
++ * inside the run's, and hidden launches out of sight, never in thread lists.
+  */
+ export const isListedThreadLineage = (lineage: OrchestrationV2AppThreadLineage): boolean =>
+   lineage.relationshipToParent !== "subagent" &&
+   lineage.sideChat !== true &&
+-  lineage.workflowStep !== true;
++  lineage.workflowStep !== true &&
++  lineage.hidden !== true;
+ 
+ export const OrchestrationV2ContextTransferType = Schema.Literals([
+   "fork",
+@@ -3389,6 +3392,8 @@ export const OrchestrationV2Command = Schema.Union([
+     delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
+     /** Only the server sets this, for a thread that is a workflow run's agent step. */
+     workflowRun: Schema.optional(OrchestrationV2WorkflowOrigin),
++    /** Launched hidden from sidebars, default lists, and notifications. */
++    hidden: Schema.optional(Schema.Boolean),
+     importedNativeThread: Schema.optional(
+       Schema.Struct({
+         ref: Schema.Struct({
+diff --git a/packages/contracts/src/orchestratorMcp.ts b/packages/contracts/src/orchestratorMcp.ts
+index 280184496a380a847cb349f4cdafa9a746bed44b..2f837e45215a3029f9395cdce562d37b0c70cf37 100644
+--- a/packages/contracts/src/orchestratorMcp.ts
++++ b/packages/contracts/src/orchestratorMcp.ts
+@@ -369,6 +369,7 @@ export const OrchestratorMcpThreadListInput = Schema.Struct({
+   settled: Schema.optional(Schema.Boolean),
+   snoozed: Schema.optional(Schema.Boolean),
+   includeSubagents: Schema.optional(Schema.Boolean),
++  includeHidden: Schema.optional(Schema.Boolean),
+   cursor: Schema.optional(NonNegativeInt),
+   limit: Schema.optional(clampedPositiveInt(100)),
+ });
+@@ -426,6 +427,8 @@ export const OrchestratorMcpThreadListItem = Schema.Struct({
+   pendingBackgroundTasks: Schema.optional(Schema.Array(OrchestratorMcpThreadBackgroundTask)),
+   parentThreadId: Schema.NullOr(ThreadId),
+   relationshipToParent: Schema.NullOr(Schema.Literals(["fork", "subagent"])),
++  /** True when launched with `hidden: true`; absent otherwise. */
++  hidden: Schema.optional(Schema.Boolean),
+   /** The linked environment's thread that delegated this one; absent otherwise. */
+   delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
+   itemCount: NonNegativeInt,
+@@ -485,6 +488,8 @@ export const OrchestratorMcpThreadDetail = Schema.Struct({
+   worktreePath: Schema.NullOr(Schema.String),
+   parentThreadId: Schema.NullOr(ThreadId),
+   relationshipToParent: Schema.NullOr(Schema.Literals(["fork", "subagent"])),
++  /** True when launched with `hidden: true`; absent otherwise. */
++  hidden: Schema.optional(Schema.Boolean),
+   /** The linked environment's thread that delegated this one; absent otherwise. */
+   delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
+   runCount: NonNegativeInt,
+diff --git a/patcher/journeys/fixtures/thread-visibility-agent.mjs b/patcher/journeys/fixtures/thread-visibility-agent.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..9f31fd40f628459910de8d7525a5d9d4e9cc83d1
+--- /dev/null
++++ b/patcher/journeys/fixtures/thread-visibility-agent.mjs
+@@ -0,0 +1,244 @@
++// Minimal ACP agent for the thread-visibility journey.
++// Runs MCP DRIVER_JSON sequences, fails "[fail-turn]" prompts, and completes other turns.
++import * as NodeCrypto from "node:crypto";
++import * as NodeReadline from "node:readline";
++
++const send = (message) =>
++  process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
++
++function mcpTarget(mcpServers) {
++  for (const server of mcpServers ?? []) {
++    const env = Object.fromEntries((server.env ?? []).map(({ name, value }) => [name, value]));
++    const headers = Object.fromEntries(
++      (server.headers ?? []).map(({ name, value }) => [name, value]),
++    );
++    if (env.T3_ACP_MCP_ENDPOINT) {
++      return { url: env.T3_ACP_MCP_ENDPOINT, authorization: env.T3_ACP_MCP_AUTHORIZATION };
++    }
++    if (server.url && headers.Authorization) {
++      return { url: server.url, authorization: headers.Authorization };
++    }
++  }
++  return process.env.T3_ACP_MCP_ENDPOINT
++    ? { url: process.env.T3_ACP_MCP_ENDPOINT, authorization: process.env.T3_ACP_MCP_AUTHORIZATION }
++    : undefined;
++}
++
++async function mcpPost(target, sessionId, body) {
++  const response = await fetch(target.url, {
++    method: "POST",
++    headers: {
++      authorization: target.authorization,
++      "content-type": "application/json",
++      accept: "application/json, text/event-stream",
++      "mcp-protocol-version": "2025-06-18",
++      ...(sessionId ? { "mcp-session-id": sessionId } : {}),
++    },
++    body: JSON.stringify(body),
++  });
++  const text = await response.text();
++  if (!response.ok) throw new Error(`MCP ${body.method} answered ${response.status}: ${text}`);
++  const json = response.headers.get("content-type")?.includes("text/event-stream")
++    ? text
++        .split("\n")
++        .filter((line) => line.startsWith("data:"))
++        .map((line) => JSON.parse(line.slice(5)))
++        .find((message) => message.id === body.id)
++    : text
++      ? JSON.parse(text)
++      : undefined;
++  return { sessionId: response.headers.get("mcp-session-id") ?? sessionId, json };
++}
++
++async function runDriverSequence(target, plan) {
++  const init = await mcpPost(target, undefined, {
++    jsonrpc: "2.0",
++    id: 1,
++    method: "initialize",
++    params: {
++      protocolVersion: "2025-06-18",
++      capabilities: {},
++      clientInfo: { name: "thread-visibility-journey-agent", version: "1" },
++    },
++  });
++  await mcpPost(target, init.sessionId, { jsonrpc: "2.0", method: "notifications/initialized" });
++  let nextId = 2;
++  const callTool = async (name, args) => {
++    const id = nextId++;
++    const response = await mcpPost(target, init.sessionId, {
++      jsonrpc: "2.0",
++      id,
++      method: "tools/call",
++      params: { name, arguments: args },
++    });
++    return response.json?.result;
++  };
++
++  const listedProjects = (await callTool("t3_project_list", {}))?.structuredContent?.projects ?? [];
++  const alphaProject = listedProjects.find((p) => p.title === plan.alphaTitle);
++  const betaProject = listedProjects.find((p) => p.title === plan.betaTitle);
++  if (!alphaProject?.id || !betaProject?.id) {
++    throw new Error(`Expected Alpha and Beta projects, got ${JSON.stringify(listedProjects)}`);
++  }
++
++  const hiddenBuildFirst = await callTool("t3_thread_launch", {
++    projectId: alphaProject.id,
++    title: plan.hiddenBuildTitle,
++    hidden: true,
++    message: "Hidden build initial prompt",
++    clientRequestId: "journey-hidden-build-1",
++  });
++  const hiddenBuildReplay = await callTool("t3_thread_launch", {
++    projectId: alphaProject.id,
++    title: plan.hiddenBuildTitle,
++    hidden: true,
++    message: "Hidden build initial prompt",
++    clientRequestId: "journey-hidden-build-1",
++  });
++  const hiddenFail = await callTool("t3_thread_launch", {
++    projectId: alphaProject.id,
++    title: plan.hiddenFailTitle,
++    hidden: true,
++    message: "Hidden failing check [fail-turn]",
++  });
++  const hiddenBeta = await callTool("t3_thread_launch", {
++    projectId: betaProject.id,
++    title: plan.hiddenBetaTitle,
++    hidden: true,
++  });
++
++  const buildId = hiddenBuildFirst?.structuredContent?.threadId ?? null;
++  const buildLink = hiddenBuildFirst?.structuredContent?.link ?? null;
++  const replayId = hiddenBuildReplay?.structuredContent?.threadId ?? null;
++  const failId = hiddenFail?.structuredContent?.threadId ?? null;
++  const betaThreadId = hiddenBeta?.structuredContent?.threadId ?? null;
++
++  const waitFirst = await callTool("t3_thread_wait", { threadId: buildId, timeoutMs: 30_000 });
++  const waitFail = await callTool("t3_thread_wait", { threadId: failId, timeoutMs: 30_000 });
++  const followUpSend = await callTool("t3_thread_send", {
++    threadId: buildId,
++    message: "Hidden build follow-up prompt",
++  });
++  const waitFollowUp = await callTool("t3_thread_wait", {
++    threadId: buildId,
++    runId: followUpSend?.structuredContent?.runId,
++    timeoutMs: 30_000,
++  });
++  const settleHidden = await callTool("t3_thread_organize", {
++    threadId: buildId,
++    action: "settle",
++  });
++  const readHidden = await callTool("t3_thread_read", { threadId: buildId });
++
++  const defaultList = await callTool("t3_thread_list", { projectId: alphaProject.id });
++  const includedList = await callTool("t3_thread_list", {
++    projectId: alphaProject.id,
++    includeHidden: true,
++  });
++
++  const deleteBetaNoForce = await callTool("t3_project_delete", { projectId: betaProject.id });
++  const deleteBetaForce = await callTool("t3_project_delete", {
++    projectId: betaProject.id,
++    force: true,
++  });
++  const readBetaAfterDelete = await callTool("t3_thread_read", { threadId: betaThreadId });
++
++  return {
++    alphaProjectId: alphaProject.id,
++    betaProjectId: betaProject.id,
++    buildId,
++    buildLink,
++    replayedSameThread: buildId !== null && buildId === replayId,
++    failId,
++    waitFirstStatus: waitFirst?.structuredContent?.status ?? null,
++    waitFailStatus: waitFail?.structuredContent?.status ?? null,
++    followUpOk: followUpSend?.isError === false,
++    waitFollowUpStatus: waitFollowUp?.structuredContent?.status ?? null,
++    settleOk: settleHidden?.isError === false,
++    readHiddenFlag: readHidden?.structuredContent?.thread?.hidden ?? false,
++    readTexts: (readHidden?.structuredContent?.items ?? []).map((item) => item.text),
++    defaultListIds: (defaultList?.structuredContent?.threads ?? []).map((t) => t.threadId),
++    includedListIds: (includedList?.structuredContent?.threads ?? []).map((t) => t.threadId),
++    deleteBetaNoForceFailed: deleteBetaNoForce?.isError === true,
++    deleteBetaForceOk: deleteBetaForce?.isError === false,
++    betaThreadDeleted: readBetaAfterDelete?.isError === true,
++  };
++}
++
++const sessions = new Map();
++const rl = NodeReadline.createInterface({ input: process.stdin, crlfDelay: Infinity });
++rl.on("line", async (line) => {
++  if (!line.trim()) return;
++  let msg;
++  try {
++    msg = JSON.parse(line);
++  } catch {
++    return;
++  }
++  const { id, method, params } = msg;
++  if (method === "initialize") {
++    send({
++      id,
++      result: {
++        protocolVersion: 1,
++        agentCapabilities: { loadSession: false },
++        agentInfo: { name: "thread-visibility-agent", version: "1.0.0" },
++      },
++    });
++    return;
++  }
++  if (method === "session/new") {
++    const sessionId = NodeCrypto.randomUUID();
++    sessions.set(sessionId, { target: mcpTarget(params?.mcpServers) });
++    send({ id, result: { sessionId } });
++    return;
++  }
++  if (method === "session/prompt") {
++    const session = sessions.get(params?.sessionId);
++    const text = (params?.prompt ?? [])
++      .filter((block) => block?.type === "text" && typeof block.text === "string")
++      .map((block) => block.text)
++      .join("\n");
++    try {
++      if (text.includes("[fail-turn]")) {
++        send({ id, error: { code: -32000, message: "Simulated hidden turn failure" } });
++        return;
++      }
++      let reply = "Turn completed.";
++      if (text.includes("Ready baseline")) {
++        reply = "Ready baseline complete.";
++      } else if (text.includes("Run visible release check")) {
++        reply = "Visible release check complete.";
++      } else if (text.includes("Hidden build follow-up prompt")) {
++        reply = "Hidden build follow-up complete.";
++      } else if (text.includes("Hidden build initial prompt")) {
++        reply = "Hidden build initial complete.";
++      }
++      const driverMatch = /DRIVER_JSON:(\{[^\n<]+\})/.exec(text);
++      if (driverMatch) {
++        if (!session?.target) throw new Error("Missing MCP target for DRIVER_JSON");
++        const plan = JSON.parse(driverMatch[1]);
++        const report = await runDriverSequence(session.target, plan);
++        reply = `VISIBILITY_REPORT:${JSON.stringify(report)}`;
++      }
++      send({
++        method: "session/update",
++        params: {
++          sessionId: params.sessionId,
++          update: {
++            sessionUpdate: "agent_message_chunk",
++            content: { type: "text", text: reply },
++          },
++        },
++      });
++      send({ id, result: { stopReason: "end_turn" } });
++    } catch (error) {
++      send({
++        id,
++        error: { code: -32000, message: error instanceof Error ? error.message : String(error) },
++      });
++    }
++    return;
++  }
++  if (id !== undefined) send({ id, result: {} });
++});
+diff --git a/patcher/journeys/thread-visibility.mjs b/patcher/journeys/thread-visibility.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..97e921276f5b1af95e36a27b770cedbff11014a3
+--- /dev/null
++++ b/patcher/journeys/thread-visibility.mjs
+@@ -0,0 +1,259 @@
++// Journey: hidden t3_thread_launch threads stay out of the sidebar and Notification Center,
++// remain directly accessible via MCP and direct links, and respect t3_project_delete guards.
++//   T3_PATCHER_APP=<built .app> T3_PATCHER_EVIDENCE=<dir> node patcher/journeys/thread-visibility.mjs
++import * as NodeChildProcess from "node:child_process";
++import * as NodeFS from "node:fs";
++import * as NodeOS from "node:os";
++import * as NodePath from "node:path";
++
++import { FIXTURE_DB, STEP_TIMEOUT_MS, journey, journeyCliEnv, serverBinPath } from "./support.mjs";
++
++const repoRoot = NodePath.resolve(import.meta.dirname, "../..");
++const agent = NodePath.join(import.meta.dirname, "fixtures/thread-visibility-agent.mjs");
++const ACTIVE_TITLE = "Active workspace";
++const VISIBLE_TITLE = "Visible release check";
++const HIDDEN_BUILD_TITLE = "fullsend-build-1";
++const HIDDEN_FAIL_TITLE = "fullsend-fail-1";
++const HIDDEN_BETA_TITLE = "fullsend-beta-only";
++
++const parent = process.env.T3_PATCHER_TMP || process.env.TMPDIR || NodeOS.tmpdir();
++NodeFS.mkdirSync(parent, { recursive: true });
++const base = NodeFS.mkdtempSync(NodePath.join(parent, "t3-thread-visibility-"));
++const t3Home = NodePath.join(base, "t3");
++const alphaDir = NodePath.join(base, "alpha");
++const betaDir = NodePath.join(base, "beta");
++
++NodeFS.mkdirSync(NodePath.join(t3Home, "userdata"), { recursive: true });
++NodeFS.copyFileSync(FIXTURE_DB, NodePath.join(t3Home, "userdata/statev2.sqlite"));
++NodeFS.writeFileSync(
++  NodePath.join(t3Home, "userdata/settings.json"),
++  JSON.stringify({
++    providerInstances: {
++      visibilityAgent: {
++        displayName: "Visibility agent",
++        driver: "acpRegistry",
++        config: { source: "local", commandPath: process.execPath, commandArgs: [agent] },
++      },
++    },
++  }),
++);
++
++for (const [dir, label] of [
++  [alphaDir, "Alpha"],
++  [betaDir, "Beta"],
++]) {
++  NodeFS.mkdirSync(dir);
++  NodeFS.writeFileSync(NodePath.join(dir, "README.md"), `${label} workspace\n`);
++  const git = (...args) =>
++    NodeChildProcess.execFileSync("git", args, { cwd: dir, stdio: "ignore" });
++  git("init", "--quiet", "--initial-branch=main");
++  git("add", "--all");
++  git(
++    "-c",
++    "user.name=Journey",
++    "-c",
++    "user.email=journey@example.invalid",
++    "commit",
++    "-qm",
++    "init",
++  );
++}
++
++function cli(...args) {
++  return NodeChildProcess.execFileSync(
++    process.execPath,
++    [serverBinPath(), ...args, "--base-dir", t3Home],
++    { cwd: repoRoot, env: journeyCliEnv(), encoding: "utf8", timeout: STEP_TIMEOUT_MS * 2 },
++  );
++}
++
++async function untilServerListens() {
++  const runtime = NodePath.join(t3Home, "userdata/server-runtime.json");
++  const deadline = Date.now() + STEP_TIMEOUT_MS;
++  while (!NodeFS.existsSync(runtime)) {
++    if (Date.now() > deadline) throw new Error("the app's server never wrote server-runtime.json");
++    await new Promise((resolve) => setTimeout(resolve, 50));
++  }
++}
++
++async function waitForBadgeText(badge, expected) {
++  await badge.waitFor({ timeout: STEP_TIMEOUT_MS });
++  const deadline = Date.now() + STEP_TIMEOUT_MS;
++  while ((await badge.textContent())?.trim() !== expected) {
++    if (Date.now() > deadline) {
++      throw new Error(
++        `expected badge to reach ${expected}, got ${JSON.stringify(await badge.textContent())}`,
++      );
++    }
++    await new Promise((resolve) => setTimeout(resolve, 100));
++  }
++}
++
++try {
++  await journey(
++    "thread-visibility",
++    async ({ page, screenshot }, step) => {
++      await page.setViewportSize({ width: 1180, height: 780 });
++      step("waiting for the app's server");
++      await untilServerListens();
++
++      step("adding Project Alpha and Project Beta and opening an active workspace thread");
++      cli("project", "add", alphaDir, "--title", "Project Alpha");
++      cli("project", "add", betaDir, "--title", "Project Beta");
++      const activeStarted = JSON.parse(
++        cli(
++          "thread",
++          "start",
++          alphaDir,
++          "Ready baseline",
++          "--title",
++          ACTIVE_TITLE,
++          "--provider",
++          "visibilityAgent",
++          "--model",
++          "default",
++          "--wait",
++          "--json",
++        ),
++      );
++      const activeRow = page.getByTestId("sidebar-row-card").filter({ hasText: ACTIVE_TITLE });
++      await activeRow.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await activeRow.press("Enter");
++      await page
++        .getByText("Ready baseline complete.")
++        .first()
++        .waitFor({ timeout: STEP_TIMEOUT_MS });
++
++      step("clearing initial notification center entries");
++      const trigger = page.getByTestId("notification-center-trigger");
++      await trigger.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await trigger.click();
++      const popover = page.getByTestId("notification-center-popover");
++      await popover.waitFor({ timeout: STEP_TIMEOUT_MS });
++      if ((await popover.getByTestId("notification-center-clear-all").count()) > 0) {
++        await popover.getByTestId("notification-center-clear-all").click();
++      }
++      await popover.getByTestId("notification-center-empty").waitFor({ timeout: STEP_TIMEOUT_MS });
++      await trigger.click();
++      await popover.waitFor({ state: "hidden", timeout: STEP_TIMEOUT_MS });
++
++      step(
++        "launching hidden automation threads and verifying MCP replay, list, direct access, and delete",
++      );
++      const driverReply = JSON.parse(
++        cli(
++          "thread",
++          "send",
++          activeStarted.threadId,
++          `DRIVER_JSON:${JSON.stringify({
++            alphaTitle: "Project Alpha",
++            betaTitle: "Project Beta",
++            hiddenBuildTitle: HIDDEN_BUILD_TITLE,
++            hiddenFailTitle: HIDDEN_FAIL_TITLE,
++            hiddenBetaTitle: HIDDEN_BETA_TITLE,
++          })}`,
++          "--wait",
++          "--json",
++        ),
++      );
++      const replyText =
++        driverReply.assistantText ?? driverReply.reply ?? JSON.stringify(driverReply);
++      const reportIdx = replyText.indexOf("VISIBILITY_REPORT:");
++      if (reportIdx === -1) {
++        throw new Error(`Driver reply missing VISIBILITY_REPORT: ${replyText}`);
++      }
++      const report = JSON.parse(replyText.slice(reportIdx + "VISIBILITY_REPORT:".length));
++      if (
++        !report.buildId ||
++        !report.buildLink ||
++        report.replayedSameThread !== true ||
++        report.waitFirstStatus !== "completed" ||
++        report.waitFailStatus !== "failed" ||
++        report.followUpOk !== true ||
++        report.waitFollowUpStatus !== "completed" ||
++        report.settleOk !== true ||
++        report.readHiddenFlag !== true ||
++        report.defaultListIds.includes(report.buildId) ||
++        report.defaultListIds.includes(report.failId) ||
++        !report.includedListIds.includes(report.buildId) ||
++        !report.includedListIds.includes(report.failId) ||
++        report.deleteBetaNoForceFailed !== true ||
++        report.deleteBetaForceOk !== true ||
++        report.betaThreadDeleted !== true
++      ) {
++        throw new Error(`Unexpected visibility MCP report: ${JSON.stringify(report)}`);
++      }
++
++      step(
++        "starting one ordinary visible background thread and verifying only it alerts and appears",
++      );
++      cli(
++        "thread",
++        "start",
++        alphaDir,
++        "Run visible release check",
++        "--title",
++        VISIBLE_TITLE,
++        "--provider",
++        "visibilityAgent",
++        "--model",
++        "default",
++        "--wait",
++        "--json",
++      );
++      const visibleRow = page.getByTestId("sidebar-row-card").filter({ hasText: VISIBLE_TITLE });
++      await visibleRow.waitFor({ timeout: STEP_TIMEOUT_MS });
++      const badge = page.getByTestId("notification-center-badge");
++      await waitForBadgeText(badge, "1");
++
++      await trigger.click();
++      await popover.waitFor({ timeout: STEP_TIMEOUT_MS });
++      const popoverText = (await popover.textContent()) ?? "";
++      if (
++        !popoverText.includes(VISIBLE_TITLE) ||
++        popoverText.includes(HIDDEN_BUILD_TITLE) ||
++        popoverText.includes(HIDDEN_FAIL_TITLE)
++      ) {
++        throw new Error(`Unexpected notification center popover contents: ${popoverText}`);
++      }
++      console.log(await screenshot("hidden-threads-absent-from-sidebar-and-notifications"));
++      await trigger.click();
++      await popover.waitFor({ state: "hidden", timeout: STEP_TIMEOUT_MS });
++
++      step("reloading the client and asserting hidden threads stay absent from the sidebar");
++      await page.reload({ waitUntil: "domcontentloaded" });
++      await page
++        .getByTestId("sidebar-row-card")
++        .filter({ hasText: VISIBLE_TITLE })
++        .waitFor({ timeout: STEP_TIMEOUT_MS });
++      const sidebarTitles = await page.getByTestId("sidebar-row-card").allTextContents();
++      if (
++        sidebarTitles.some(
++          (text) => text.includes(HIDDEN_BUILD_TITLE) || text.includes(HIDDEN_FAIL_TITLE),
++        )
++      ) {
++        throw new Error(
++          `Hidden thread leaked into sidebar after reload: ${JSON.stringify(sidebarTitles)}`,
++        );
++      }
++
++      step("opening the hidden thread by its direct route and verifying its messages render");
++      const currentUrl = new URL(page.url());
++      const hashPath = currentUrl.hash.replace(/^#/, "");
++      const envSegment = hashPath.split("/").filter(Boolean)[0];
++      if (!envSegment) {
++        throw new Error(`Could not determine environmentId segment from ${page.url()}`);
++      }
++      currentUrl.hash = `#/${envSegment}/${encodeURIComponent(report.buildId)}`;
++      await page.goto(currentUrl.toString(), { waitUntil: "domcontentloaded" });
++      await page
++        .getByText("Hidden build follow-up prompt")
++        .first()
++        .waitFor({ timeout: STEP_TIMEOUT_MS });
++      console.log(await screenshot("hidden-thread-direct-link"));
++    },
++    { seed: false, env: { T3CODE_HOME: t3Home } },
++  );
++} finally {
++  NodeFS.rmSync(base, { recursive: true, force: true });
++}
