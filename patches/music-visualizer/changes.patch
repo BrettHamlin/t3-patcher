@@ -1,0 +1,1988 @@
+diff --git a/apps/server/src/musicVisualizer/http.ts b/apps/server/src/musicVisualizer/http.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..abffda6d1c55a027c74f98a7c7a509c5ded9beee
+--- /dev/null
++++ b/apps/server/src/musicVisualizer/http.ts
+@@ -0,0 +1,42 @@
++import { AuthOrchestrationReadScope } from "@t3tools/contracts";
++import * as Clock from "effect/Clock";
++import * as Effect from "effect/Effect";
++import * as Option from "effect/Option";
++import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
++
++import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
++import { idleNowPlayingSnapshot, readMusicNowPlaying } from "./nowPlaying.ts";
++
++const MUSIC_VISUALIZER_NOW_PLAYING_PATH = "/api/music-visualizer/now-playing";
++
++const NO_STORE = { "cache-control": "no-store" };
++
++const json = (body: unknown, status = 200) =>
++  HttpServerResponse.jsonUnsafe(body, { status, headers: NO_STORE });
++
++const refuseUnlessReadable = Effect.fn("musicVisualizerHttp.refuseUnlessReadable")(function* () {
++  const request = yield* HttpServerRequest.HttpServerRequest;
++  const auth = yield* EnvironmentAuth.EnvironmentAuth;
++  const session = yield* auth.authenticateHttpRequest(request).pipe(Effect.option);
++  if (Option.isNone(session)) return json({ error: "unauthorized" }, 401);
++  if (!session.value.scopes.includes(AuthOrchestrationReadScope)) {
++    return json({ error: "scope_required" }, 403);
++  }
++  return undefined;
++});
++
++const nowPlayingRoute = HttpRouter.add(
++  "GET",
++  MUSIC_VISUALIZER_NOW_PLAYING_PATH,
++  Effect.gen(function* () {
++    const refusal = yield* refuseUnlessReadable();
++    if (refusal !== undefined) return refusal;
++    const nowMs = yield* Clock.currentTimeMillis;
++    const snapshot = yield* readMusicNowPlaying().pipe(
++      Effect.orElseSucceed(() => idleNowPlayingSnapshot(nowMs)),
++    );
++    return json(snapshot);
++  }),
++);
++
++export const layer = nowPlayingRoute;
+diff --git a/apps/server/src/musicVisualizer/nowPlaying.test.ts b/apps/server/src/musicVisualizer/nowPlaying.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..7d17502a363e59e85a803796003101c44010c694
+--- /dev/null
++++ b/apps/server/src/musicVisualizer/nowPlaying.test.ts
+@@ -0,0 +1,124 @@
++import { it } from "@effect/vitest";
++import * as HostProcess from "@t3tools/shared/HostProcess";
++import * as Effect from "effect/Effect";
++import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
++import { afterEach, describe, expect } from "vite-plus/test";
++
++import {
++  deriveTrackGroove,
++  idleNowPlayingSnapshot,
++  parseAppleScriptTrackLine,
++  parseMockEnvSnapshot,
++  readMusicNowPlaying,
++  resetNowPlayingCacheForTests,
++} from "./nowPlaying.ts";
++
++describe("musicVisualizer nowPlaying", () => {
++  afterEach(() => {
++    resetNowPlayingCacheForTests();
++  });
++
++  it("derives deterministic groove parameters in valid musical bounds", () => {
++    const a = deriveTrackGroove("Voyager", "Daft Punk");
++    const b = deriveTrackGroove("Voyager", "Daft Punk");
++    expect(a).toEqual(b);
++    expect(a.tempoBpm).toBeGreaterThanOrEqual(94);
++    expect(a.tempoBpm).toBeLessThanOrEqual(136);
++    expect(a.energy).toBeGreaterThanOrEqual(0.74);
++    expect(a.energy).toBeLessThanOrEqual(1.02);
++  });
++
++  it("parses Spotify and Apple Music AppleScript lines", () => {
++    const playing = parseAppleScriptTrackLine(
++      "playing\tVoyager\tDaft Punk\t227000\t45.5",
++      "spotify",
++      1000,
++    );
++    expect(playing).toEqual({
++      playing: true,
++      source: "spotify",
++      trackName: "Voyager",
++      artistName: "Daft Punk",
++      durationMs: 227_000,
++      positionMs: 45_500,
++      ...deriveTrackGroove("Voyager", "Daft Punk"),
++      sampledAtMs: 1000,
++    });
++
++    const paused = parseAppleScriptTrackLine(
++      "paused\tBy the Way\tRed Hot Chili Peppers\t216933\t123.2",
++      "spotify",
++      2000,
++    );
++    expect(paused?.playing).toBe(false);
++    expect(paused?.trackName).toBe("By the Way");
++    expect(parseAppleScriptTrackLine("", "spotify", 2000)).toBeNull();
++  });
++
++  it.effect("reads mocked playback from T3CODE_MUSIC_VISUALIZER_MOCK", () =>
++    Effect.gen(function* () {
++      const snap = yield* readMusicNowPlaying();
++      expect(snap.playing).toBe(true);
++      expect(snap.source).toBe("mock");
++      expect(snap.trackName).toBe("Genesis");
++      expect(snap.artistName).toBe("Justice");
++      expect(snap.tempoBpm).toBe(126);
++      expect(snap.energy).toBe(0.95);
++    }).pipe(
++      Effect.provideService(HostProcess.Platform, "linux"),
++      Effect.provideService(HostProcess.Environment, {
++        T3CODE_MUSIC_VISUALIZER_MOCK: JSON.stringify({
++          playing: true,
++          trackName: "Genesis",
++          artistName: "Justice",
++          tempoBpm: 126,
++          energy: 0.95,
++        }),
++      }),
++      Effect.provideService(
++        ChildProcessSpawner.ChildProcessSpawner,
++        ChildProcessSpawner.make(() => Effect.die("unused")),
++      ),
++    ),
++  );
++
++  it("parses and clamps T3CODE_MUSIC_VISUALIZER_MOCK env override", () => {
++    const parsed = parseMockEnvSnapshot(
++      JSON.stringify({
++        playing: true,
++        trackName: "Voyager",
++        artistName: "Daft Punk",
++        tempoBpm: 999,
++        energy: 5,
++      }),
++      5000,
++    );
++    expect(parsed).toEqual({
++      playing: true,
++      source: "mock",
++      trackName: "Voyager",
++      artistName: "Daft Punk",
++      durationMs: null,
++      positionMs: null,
++      tempoBpm: 200,
++      energy: 1.3,
++      sampledAtMs: 5000,
++    });
++
++    expect(parseMockEnvSnapshot("not-json", 5000)).toBeNull();
++  });
++
++  it("returns an idle snapshot structure by default", () => {
++    expect(idleNowPlayingSnapshot(99)).toEqual({
++      playing: false,
++      source: "none",
++      trackName: null,
++      artistName: null,
++      durationMs: null,
++      positionMs: null,
++      tempoBpm: 118,
++      energy: 0.86,
++      sampledAtMs: 99,
++    });
++  });
++});
+diff --git a/apps/server/src/musicVisualizer/nowPlaying.ts b/apps/server/src/musicVisualizer/nowPlaying.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f1d60afdfcc07a4d8ea62b78692a63b69327e6bd
+--- /dev/null
++++ b/apps/server/src/musicVisualizer/nowPlaying.ts
+@@ -0,0 +1,219 @@
++import * as HostProcess from "@t3tools/shared/HostProcess";
++import * as Clock from "effect/Clock";
++import * as Effect from "effect/Effect";
++import * as ChildProcess from "effect/process/ChildProcess";
++import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
++
++export type MusicPlaybackSource = "spotify" | "apple-music" | "mock" | "none";
++
++export interface MusicNowPlayingSnapshot {
++  readonly playing: boolean;
++  readonly source: MusicPlaybackSource;
++  readonly trackName: string | null;
++  readonly artistName: string | null;
++  readonly durationMs: number | null;
++  readonly positionMs: number | null;
++  readonly tempoBpm: number;
++  readonly energy: number;
++  readonly sampledAtMs: number;
++}
++
++const DEFAULT_TEMPO_BPM = 118;
++const DEFAULT_ENERGY = 0.86;
++const CACHE_TTL_MS = 1_200;
++
++const SPOTIFY_APPLESCRIPT = [
++  'if application "Spotify" is running then',
++  '  tell application "Spotify"',
++  "    set s to (player state as string)",
++  '    if s is "playing" or s is "paused" then',
++  '      return s & "\t" & (name of current track) & "\t" & (artist of current track) & "\t" & (duration of current track) & "\t" & (player position)',
++  "    end if",
++  "  end tell",
++  "end if",
++  'return ""',
++].join("\n");
++
++const APPLE_MUSIC_APPLESCRIPT = [
++  'if application "Music" is running then',
++  '  tell application "Music"',
++  "    set s to (player state as string)",
++  '    if s is "playing" or s is "paused" then',
++  '      return s & "\t" & (name of current track) & "\t" & (artist of current track) & "\t" & ((duration of current track) * 1000) & "\t" & (player position)',
++  "    end if",
++  "  end tell",
++  "end if",
++  'return ""',
++].join("\n");
++
++/** Deterministic musical tempo (94-136 BPM) and energy (0.74-1.02) derived from track identity. */
++export function deriveTrackGroove(
++  trackName: string | null,
++  artistName: string | null,
++): { tempoBpm: number; energy: number } {
++  const seed = `${trackName ?? ""}|${artistName ?? ""}`.trim();
++  if (!seed) {
++    return { tempoBpm: DEFAULT_TEMPO_BPM, energy: DEFAULT_ENERGY };
++  }
++  let hash = 2_166_136_261;
++  for (let i = 0; i < seed.length; i++) {
++    hash ^= seed.charCodeAt(i);
++    hash = Math.imul(hash, 16_777_619);
++  }
++  const u1 = (hash >>> 0) / 0xffff_ffff;
++  const u2 = ((Math.imul(hash, 2_654_435_761) >>> 0) % 10_000) / 10_000;
++  return {
++    tempoBpm: Math.round(94 + u1 * 42),
++    energy: Number((0.74 + u2 * 0.28).toFixed(2)),
++  };
++}
++
++export function parseAppleScriptTrackLine(
++  raw: string,
++  source: "spotify" | "apple-music",
++  nowMs: number,
++): MusicNowPlayingSnapshot | null {
++  const trimmed = raw.trim();
++  if (!trimmed) return null;
++  const parts = trimmed.split("\t");
++  if (parts.length < 3) return null;
++  const state = (parts[0] ?? "").trim().toLowerCase();
++  const trackName = (parts[1] ?? "").trim() || null;
++  const artistName = (parts[2] ?? "").trim() || null;
++  const durationNum = Number(parts[3]);
++  const positionSec = Number(parts[4]);
++  const durationMs =
++    Number.isFinite(durationNum) && durationNum > 0 ? Math.round(durationNum) : null;
++  const positionMs =
++    Number.isFinite(positionSec) && positionSec >= 0 ? Math.round(positionSec * 1000) : null;
++  const groove = deriveTrackGroove(trackName, artistName);
++  return {
++    playing: state === "playing",
++    source,
++    trackName,
++    artistName,
++    durationMs,
++    positionMs,
++    tempoBpm: groove.tempoBpm,
++    energy: groove.energy,
++    sampledAtMs: nowMs,
++  };
++}
++
++export function parseMockEnvSnapshot(
++  raw: string | undefined,
++  nowMs: number,
++): MusicNowPlayingSnapshot | null {
++  if (!raw?.trim()) return null;
++  try {
++    const parsed: unknown = JSON.parse(raw);
++    if (!parsed || typeof parsed !== "object") return null;
++    const obj = parsed as Record<string, unknown>;
++    const trackName = typeof obj.trackName === "string" ? obj.trackName : null;
++    const artistName = typeof obj.artistName === "string" ? obj.artistName : null;
++    const groove = deriveTrackGroove(trackName, artistName);
++    const tempoBpm =
++      typeof obj.tempoBpm === "number" && Number.isFinite(obj.tempoBpm)
++        ? Math.max(60, Math.min(200, obj.tempoBpm))
++        : groove.tempoBpm;
++    const energy =
++      typeof obj.energy === "number" && Number.isFinite(obj.energy)
++        ? Math.max(0.2, Math.min(1.3, obj.energy))
++        : groove.energy;
++    return {
++      playing: Boolean(obj.playing),
++      source: "mock",
++      trackName,
++      artistName,
++      durationMs:
++        typeof obj.durationMs === "number" && Number.isFinite(obj.durationMs)
++          ? Math.max(0, Math.round(obj.durationMs))
++          : null,
++      positionMs:
++        typeof obj.positionMs === "number" && Number.isFinite(obj.positionMs)
++          ? Math.max(0, Math.round(obj.positionMs))
++          : null,
++      tempoBpm,
++      energy,
++      sampledAtMs: nowMs,
++    };
++  } catch {
++    return null;
++  }
++}
++
++export function idleNowPlayingSnapshot(nowMs: number): MusicNowPlayingSnapshot {
++  return {
++    playing: false,
++    source: "none",
++    trackName: null,
++    artistName: null,
++    durationMs: null,
++    positionMs: null,
++    tempoBpm: DEFAULT_TEMPO_BPM,
++    energy: DEFAULT_ENERGY,
++    sampledAtMs: nowMs,
++  };
++}
++
++const runOsaScript = Effect.fnUntraced(function* (script: string) {
++  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
++  const env = yield* HostProcess.Environment;
++  return yield* spawner
++    .string(
++      ChildProcess.make("osascript", ["-e", script], {
++        env,
++        stdin: "ignore",
++        stderr: "ignore",
++      }),
++    )
++    .pipe(
++      Effect.timeout("900 millis"),
++      Effect.orElseSucceed(() => ""),
++    );
++});
++
++let cachedSnapshot: MusicNowPlayingSnapshot | null = null;
++let cachedAtMs = 0;
++
++export function resetNowPlayingCacheForTests(): void {
++  cachedSnapshot = null;
++  cachedAtMs = 0;
++}
++
++export const readMusicNowPlaying = Effect.fnUntraced(function* () {
++  const nowMs = yield* Clock.currentTimeMillis;
++  const env = yield* HostProcess.Environment;
++  const mocked = parseMockEnvSnapshot(env.T3CODE_MUSIC_VISUALIZER_MOCK, nowMs);
++  if (mocked) {
++    return mocked;
++  }
++
++  if (cachedSnapshot && nowMs - cachedAtMs < CACHE_TTL_MS) {
++    return cachedSnapshot;
++  }
++
++  const platform = yield* HostProcess.Platform;
++  let next = idleNowPlayingSnapshot(nowMs);
++  if (platform === "darwin") {
++    const spotifyOut = yield* runOsaScript(SPOTIFY_APPLESCRIPT);
++    const spotifySnap = parseAppleScriptTrackLine(spotifyOut, "spotify", nowMs);
++    if (spotifySnap?.playing) {
++      next = spotifySnap;
++    } else {
++      const musicOut = yield* runOsaScript(APPLE_MUSIC_APPLESCRIPT);
++      const musicSnap = parseAppleScriptTrackLine(musicOut, "apple-music", nowMs);
++      if (musicSnap?.playing) {
++        next = musicSnap;
++      } else if (spotifySnap) {
++        next = spotifySnap;
++      } else if (musicSnap) {
++        next = musicSnap;
++      }
++    }
++  }
++
++  cachedSnapshot = next;
++  cachedAtMs = nowMs;
++  return next;
++});
+diff --git a/apps/server/src/server.ts b/apps/server/src/server.ts
+index 72e243b11e500a49dde7ca29299f789c5fcbe881..238d6dac8cf6184f7290a6359e0f7c42bbba8bca 100644
+--- a/apps/server/src/server.ts
++++ b/apps/server/src/server.ts
+@@ -146,6 +146,7 @@ import * as ManagedLimits from "./policy/managedLimits.ts";
+ import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
+ import * as ModelRoutingLedger from "./modelRouting/ledgerService.ts";
+ import * as ModelRoutingHttp from "./modelRouting/http.ts";
++import * as MusicVisualizerHttp from "./musicVisualizer/http.ts";
+ import * as ModelRoutingService from "./modelRouting/service.ts";
+ import * as ProjectEnrichmentService from "./project/ProjectEnrichmentService.ts";
+ import * as NativeAppIconResolver from "./assets/NativeAppIconResolver.ts";
+@@ -951,6 +952,7 @@ const layerMakeRoutes = Layer.mergeAll(
+     ServerHttp.layerAssetRoute,
+     ServerHttp.layerAttachmentUploadRoute,
+     ModelRoutingHttp.layer,
++    MusicVisualizerHttp.layer,
+     GuestHttp.layer,
+     LinkThreadHttp.layer,
+     DeviceHubProxy.layer,
+diff --git a/apps/web/src/components/chat/ChatComposer.tsx b/apps/web/src/components/chat/ChatComposer.tsx
+index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..e2daa50e0fb139916b1a67ab5e50f63de58bf927 100644
+--- a/apps/web/src/components/chat/ChatComposer.tsx
++++ b/apps/web/src/components/chat/ChatComposer.tsx
+@@ -343,6 +343,17 @@ import { ComposerControlsBar } from "./ComposerControlsBar";
+ import { composerCommandKeyHandler } from "./composerCommandKey";
+ import { promptSuggestionToAccept, usePromptSuggestion } from "./usePromptSuggestion";
+ import { useFreshSessionArmed } from "./freshSessionArms";
++import {
++  ComposerMusicVisualizerBackground,
++  ComposerMusicVisualizerButton,
++} from "./musicVisualizer/ComposerMusicVisualizer";
++import {
++  loadMusicVisualizerMode,
++  nextMusicVisualizerMode,
++  saveMusicVisualizerMode,
++  type MusicVisualizerMode,
++} from "./musicVisualizer/musicVisualizerTypes";
++import { useMusicNowPlaying } from "./musicVisualizer/useMusicNowPlaying";
+ 
+ function consumePasteAsTextShortcut(deadline: { current: number }): boolean {
+   const armed = Date.now() <= deadline.current;
+@@ -1234,6 +1245,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+   const composerFormRef = useRef<HTMLFormElement>(null);
+   const composerAttachInputRef = useRef<HTMLInputElement>(null);
+   const composerSurfaceRef = useRef<HTMLDivElement>(null);
++  const [musicVisualizerMode, setMusicVisualizerMode] =
++    useState<MusicVisualizerMode>(loadMusicVisualizerMode);
++  const musicNowPlaying = useMusicNowPlaying(musicVisualizerMode !== "off");
++  const handleCycleMusicVisualizer = useStableCallback(() => {
++    setMusicVisualizerMode((current) => {
++      const next = nextMusicVisualizerMode(current);
++      saveMusicVisualizerMode(next);
++      return next;
++    });
++  });
+   const providerInputRejectedRef = useRef(false);
+   const composerSelectLockRef = useRef(false);
+   const composerMenuItemsRef = useRef<ComposerCommandItem[]>([]);
+@@ -4286,13 +4307,19 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+             data-chat-composer-surface="true"
+             data-chat-composer-mobile-collapsed={isComposerCollapsedMobile ? "true" : "false"}
+             className={cn(
+-              "rounded-2xl transition-[background-color] duration-200",
++              "relative rounded-2xl transition-[background-color] duration-200",
+               "in-data-[thread-context-over]:bg-accent/45 in-data-[thread-context-over]:ring-1 in-data-[thread-context-over]:ring-inset in-data-[thread-context-over]:ring-primary/70",
+               isDragOverComposer ? "bg-accent/45 ring-1 ring-inset ring-primary/70" : null,
+               projectSelectionRequired ? "opacity-75" : null,
+               composerProviderState.composerSurfaceClassName,
+             )}
+           >
++            <ComposerMusicVisualizerBackground
++              mode={musicVisualizerMode}
++              nowPlaying={musicNowPlaying}
++              isDark={resolvedTheme === "dark"}
++              surfaceRef={composerSurfaceRef}
++            />
+             {showCollapsedMobilePromptRow ? (
+               <div className="flex items-center justify-between gap-2 px-3 py-2">
+                 <button
+@@ -4386,7 +4413,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+               }}
+               data-chat-composer-body="true"
+               className={cn(
+-                "relative px-4 pb-2",
++                "relative z-10 px-4 pb-2",
+                 "pt-3.5 sm:pt-4",
+                 isComposerCollapsedMobile && "hidden",
+               )}
+@@ -4605,7 +4632,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+               <div
+                 data-chat-composer-footer="true"
+                 className={cn(
+-                  "flex min-w-0 flex-nowrap items-center overflow-visible px-2 pb-2",
++                  "relative z-10 flex min-w-0 flex-nowrap items-center overflow-visible px-2 pb-2",
+                   pendingUserInputs.length > 0 && "pt-2",
+                   showMobilePendingAnswerActions &&
+                     speechInput.state.phase === "idle" &&
+@@ -4615,6 +4642,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+                 {composerAttachButton && !dictationTakesFooter ? (
+                   <div className="me-2">{composerAttachButton}</div>
+                 ) : null}
++                {!dictationTakesFooter ? (
++                  <div className="me-1.5">
++                    <ComposerMusicVisualizerButton
++                      mode={musicVisualizerMode}
++                      nowPlaying={musicNowPlaying}
++                      onCycle={handleCycleMusicVisualizer}
++                    />
++                  </div>
++                ) : null}
+                 <div
+                   data-chat-composer-actions="right"
+                   data-chat-composer-transition-actions="true"
+diff --git a/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx b/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..f58906d4c59dd96af5776d0538d5852615fe6e51
+--- /dev/null
++++ b/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx
+@@ -0,0 +1,399 @@
++import { memo, useEffect, useRef } from "react";
++
++import { observeResize } from "~/lib/observeResize";
++import { cn } from "~/lib/utils";
++import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
++import { ComposerControl } from "../ComposerControl";
++import {
++  CROSSFADE_SEC,
++  MusicAudioSim,
++  cubicEaseInOut,
++  renderVisualizerMode,
++} from "./musicVisualizerEngine";
++import {
++  MUSIC_VISUALIZER_MODE_LABELS,
++  type MusicNowPlaying,
++  type MusicVisualizerMode,
++} from "./musicVisualizerTypes";
++
++export interface ComposerMusicVisualizerBackgroundProps {
++  readonly mode: MusicVisualizerMode;
++  readonly nowPlaying: MusicNowPlaying;
++  readonly isDark: boolean;
++  readonly surfaceRef: React.RefObject<HTMLDivElement | null>;
++}
++
++/**
++ * Full-bleed Canvas 2D visualizer + upper-text protective scrim mounted inside the composer
++ * surface. Measures the prompt body dynamically so multi-line prompts stay crisp, crossfades
++ * smoothly (including interrupted rapid clicks and resizes), and sleeps rAF when idle.
++ */
++export const ComposerMusicVisualizerBackground = memo(function ComposerMusicVisualizerBackground({
++  mode,
++  nowPlaying,
++  isDark,
++  surfaceRef,
++}: ComposerMusicVisualizerBackgroundProps) {
++  const canvasRef = useRef<HTMLCanvasElement | null>(null);
++  const scrimRef = useRef<HTMLDivElement | null>(null);
++
++  const stateRef = useRef({
++    mode,
++    prevMode: mode,
++    transitionT: 1,
++    useSnapshotFade: false,
++    isDark,
++    nowPlaying,
++    reducedMotion:
++      typeof window !== "undefined" && typeof window.matchMedia === "function"
++        ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
++        : false,
++    width: 320,
++    height: 120,
++    dpr: 1,
++    safeTop: 48,
++    sim: new MusicAudioSim(),
++    lastNow: 0,
++    rafId: null as number | null,
++    offscreen: null as HTMLCanvasElement | null,
++    fadeFromCanvas: null as HTMLCanvasElement | null,
++    wake: () => {},
++  });
++
++  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- syncs imperative Canvas 2D renderer props and starts an interruptible 320ms crossfade
++  useEffect(() => {
++    const st = stateRef.current;
++    st.isDark = isDark;
++    st.nowPlaying = nowPlaying;
++
++    if (st.mode !== mode) {
++      const canvas = canvasRef.current;
++      if (
++        !st.reducedMotion &&
++        st.transitionT < 1 &&
++        canvas &&
++        canvas.width > 0 &&
++        canvas.height > 0
++      ) {
++        if (!st.fadeFromCanvas) {
++          st.fadeFromCanvas = document.createElement("canvas");
++        }
++        if (
++          st.fadeFromCanvas.width !== canvas.width ||
++          st.fadeFromCanvas.height !== canvas.height
++        ) {
++          st.fadeFromCanvas.width = canvas.width;
++          st.fadeFromCanvas.height = canvas.height;
++        }
++        const fctx = st.fadeFromCanvas.getContext("2d");
++        if (fctx) {
++          fctx.setTransform(1, 0, 0, 1, 0, 0);
++          fctx.clearRect(0, 0, canvas.width, canvas.height);
++          fctx.drawImage(canvas, 0, 0);
++          st.useSnapshotFade = true;
++        }
++      } else {
++        st.useSnapshotFade = false;
++      }
++
++      st.prevMode = st.mode;
++      st.mode = mode;
++      st.transitionT = st.reducedMotion ? 1 : 0;
++    }
++
++    st.wake();
++  }, [mode, isDark, nowPlaying]);
++
++  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drives imperative Canvas 2D rAF loop, ResizeObserver, visibilitychange, and reduced-motion listeners until unmount
++  useEffect(() => {
++    const canvas = canvasRef.current;
++    if (!canvas) return;
++    const st = stateRef.current;
++
++    const measureSafeTop = () => {
++      const surface = surfaceRef.current ?? canvas.parentElement;
++      if (!surface) return;
++      const body = surface.querySelector<HTMLElement>('[data-chat-composer-body="true"]');
++      const nextSafe = body
++        ? Math.max(36, Math.min(st.height - 44, body.offsetTop + body.offsetHeight))
++        : Math.max(36, Math.min(st.height - 44, Math.round(st.height * 0.48)));
++      st.safeTop = nextSafe;
++      if (scrimRef.current) {
++        scrimRef.current.style.setProperty("--viz-safe-top-px", `${Math.round(nextSafe)}px`);
++      }
++    };
++
++    const drawFrame = () => {
++      const ctx = canvas.getContext("2d");
++      if (!ctx) return;
++      const { width: w, height: h, dpr, safeTop } = st;
++      if (w <= 0 || h <= 0) return;
++
++      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
++      ctx.clearRect(0, 0, w, h);
++
++      if (st.transitionT >= 1 || (st.prevMode === st.mode && !st.useSnapshotFade)) {
++        renderVisualizerMode(st.mode, {
++          ctx,
++          width: w,
++          height: h,
++          safeTop,
++          isDark: st.isDark,
++          sim: st.sim,
++        });
++        return;
++      }
++
++      const ease = cubicEaseInOut(st.transitionT);
++      if (!st.offscreen) {
++        st.offscreen = document.createElement("canvas");
++      }
++      const pw = canvas.width;
++      const ph = canvas.height;
++      if (st.offscreen.width !== pw || st.offscreen.height !== ph) {
++        st.offscreen.width = pw;
++        st.offscreen.height = ph;
++      }
++      const offCtx = st.offscreen.getContext("2d");
++      if (!offCtx) return;
++
++      // Outgoing layer: keep snapshot bottom-aligned even across composer height changes.
++      ctx.save();
++      ctx.globalAlpha = 1 - ease;
++      ctx.setTransform(1, 0, 0, 1, 0, 0);
++      if (
++        st.useSnapshotFade &&
++        st.fadeFromCanvas &&
++        st.fadeFromCanvas.width > 0 &&
++        st.fadeFromCanvas.height > 0
++      ) {
++        ctx.drawImage(
++          st.fadeFromCanvas,
++          0,
++          ph - st.fadeFromCanvas.height,
++          pw,
++          st.fadeFromCanvas.height,
++        );
++      } else {
++        offCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
++        offCtx.clearRect(0, 0, w, h);
++        renderVisualizerMode(st.prevMode, {
++          ctx: offCtx,
++          width: w,
++          height: h,
++          safeTop,
++          isDark: st.isDark,
++          sim: st.sim,
++        });
++        ctx.drawImage(st.offscreen, 0, 0);
++      }
++      ctx.restore();
++
++      // Incoming layer.
++      offCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
++      offCtx.clearRect(0, 0, w, h);
++      renderVisualizerMode(st.mode, {
++        ctx: offCtx,
++        width: w,
++        height: h,
++        safeTop,
++        isDark: st.isDark,
++        sim: st.sim,
++      });
++      ctx.save();
++      ctx.globalAlpha = ease;
++      ctx.setTransform(1, 0, 0, 1, 0, 0);
++      ctx.drawImage(st.offscreen, 0, 0);
++      ctx.restore();
++    };
++
++    const syncSize = (w: number, h: number) => {
++      const dpr = Math.min(window.devicePixelRatio || 1, 2);
++      st.width = Math.max(1, w);
++      st.height = Math.max(1, h);
++      st.dpr = dpr;
++      const pw = Math.max(1, Math.round(st.width * dpr));
++      const ph = Math.max(1, Math.round(st.height * dpr));
++      if (canvas.width !== pw || canvas.height !== ph) {
++        canvas.width = pw;
++        canvas.height = ph;
++      }
++      measureSafeTop();
++      // Redraw synchronously after canvas buffer reset so resizing never blanks a frame.
++      drawFrame();
++    };
++
++    const isIdle = () => {
++      if (st.mode === "off" && st.transitionT >= 1) return true;
++      return st.sim.isSettled(st.nowPlaying.playing, st.reducedMotion, st.transitionT);
++    };
++
++    const loop = (now: number) => {
++      st.rafId = null;
++      if (document.hidden) return;
++      const dt =
++        st.lastNow > 0 ? Math.min(0.05, Math.max(0.001, (now - st.lastNow) / 1000)) : 0.016;
++      st.lastNow = now;
++
++      st.sim.update(dt, st.nowPlaying, st.reducedMotion);
++      if (st.transitionT < 1) {
++        st.transitionT = Math.min(1, st.transitionT + dt / CROSSFADE_SEC);
++        if (st.transitionT >= 1) st.useSnapshotFade = false;
++      }
++
++      drawFrame();
++
++      if (!isIdle()) {
++        st.rafId = requestAnimationFrame(loop);
++      }
++    };
++
++    const wake = () => {
++      if (document.hidden || st.rafId !== null) return;
++      st.lastNow = performance.now();
++      st.rafId = requestAnimationFrame(loop);
++    };
++    st.wake = wake;
++
++    const initialRect = canvas.getBoundingClientRect();
++    if (initialRect.width > 0 && initialRect.height > 0) {
++      syncSize(initialRect.width, initialRect.height);
++    }
++
++    const body = (surfaceRef.current ?? canvas.parentElement)?.querySelector<HTMLElement>(
++      '[data-chat-composer-body="true"]',
++    );
++    const observedElements: Element[] = body ? [canvas, body] : [canvas];
++    const stopObservingResize = observeResize(observedElements, (entries) => {
++      for (const entry of entries) {
++        if (entry.target === canvas) {
++          syncSize(entry.contentRect.width, entry.contentRect.height);
++        } else {
++          measureSafeTop();
++          drawFrame();
++        }
++      }
++      wake();
++    });
++
++    const rmMedia =
++      typeof window.matchMedia === "function"
++        ? window.matchMedia("(prefers-reduced-motion: reduce)")
++        : null;
++    const onReducedMotionChange = (event: MediaQueryListEvent) => {
++      st.reducedMotion = event.matches;
++      wake();
++    };
++    rmMedia?.addEventListener?.("change", onReducedMotionChange);
++    document.addEventListener("visibilitychange", wake);
++
++    wake();
++
++    return () => {
++      stopObservingResize();
++      rmMedia?.removeEventListener?.("change", onReducedMotionChange);
++      document.removeEventListener("visibilitychange", wake);
++      if (st.rafId !== null) {
++        cancelAnimationFrame(st.rafId);
++        st.rafId = null;
++      }
++      st.wake = () => {};
++    };
++  }, [surfaceRef]);
++
++  const active = mode !== "off";
++
++  return (
++    <div
++      data-music-visualizer="true"
++      data-music-visualizer-mode={mode}
++      data-music-visualizer-playing={nowPlaying.playing ? "true" : "false"}
++      aria-hidden="true"
++      className="pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-[inherit]"
++    >
++      <canvas ref={canvasRef} className="block size-full" />
++      {active ? (
++        <div
++          ref={scrimRef}
++          className="absolute inset-0"
++          style={{
++            background: isDark
++              ? "linear-gradient(180deg, rgba(23,23,29,0.72) 0px, rgba(23,23,29,0.72) var(--viz-safe-top-px, 44px), rgba(23,23,29,0.22) calc(var(--viz-safe-top-px, 44px) + 22px), transparent calc(100% - 4px))"
++              : "linear-gradient(180deg, rgba(255,255,255,0.78) 0px, rgba(255,255,255,0.78) var(--viz-safe-top-px, 44px), rgba(255,255,255,0.26) calc(var(--viz-safe-top-px, 44px) + 22px), transparent calc(100% - 4px))",
++          }}
++        />
++      ) : null}
++    </div>
++  );
++});
++
++export interface ComposerMusicVisualizerButtonProps {
++  readonly mode: MusicVisualizerMode;
++  readonly nowPlaying: MusicNowPlaying;
++  readonly onCycle: () => void;
++}
++
++export const ComposerMusicVisualizerButton = memo(function ComposerMusicVisualizerButton({
++  mode,
++  nowPlaying,
++  onCycle,
++}: ComposerMusicVisualizerButtonProps) {
++  const label = MUSIC_VISUALIZER_MODE_LABELS[mode];
++  const trackSummary =
++    nowPlaying.playing && nowPlaying.trackName
++      ? nowPlaying.artistName
++        ? `${nowPlaying.trackName} by ${nowPlaying.artistName}`
++        : nowPlaying.trackName
++      : null;
++  const tooltipText = trackSummary
++    ? `Music visualizer: ${label} · Playing ${trackSummary} (click to cycle)`
++    : `Music visualizer: ${label} (click to cycle)`;
++  const isOff = mode === "off";
++
++  return (
++    <Tooltip>
++      <TooltipTrigger
++        render={
++          <ComposerControl
++            data-testid="composer-music-visualizer-toggle"
++            data-music-visualizer-mode={mode}
++            size="sm"
++            onClick={onCycle}
++            aria-label={tooltipText}
++            className={cn(
++              "gap-1.5 px-2 backdrop-blur-md transition-colors",
++              !isOff && "border-border/80 bg-accent/60 text-foreground",
++              isOff && "text-muted-foreground",
++            )}
++          />
++        }
++      >
++        <svg
++          className="size-3.5 shrink-0"
++          viewBox="0 0 16 16"
++          fill="currentColor"
++          aria-hidden="true"
++        >
++          <rect x="2" y="7" width="2.4" height="7" rx="1" />
++          <rect x="6.8" y="3" width="2.4" height="11" rx="1" />
++          <rect x="11.6" y="5" width="2.4" height="9" rx="1" />
++        </svg>
++        <span data-composer-control-label>{label}</span>
++        <svg
++          className="size-3 shrink-0 opacity-70"
++          viewBox="0 0 16 16"
++          fill="none"
++          stroke="currentColor"
++          strokeWidth="1.6"
++          strokeLinecap="round"
++          strokeLinejoin="round"
++          aria-hidden="true"
++        >
++          <path d="M13 8a5 5 0 1 1-1.35-3.4" />
++          <path d="M13 2.5v2.8h-2.8" />
++        </svg>
++      </TooltipTrigger>
++      <TooltipPopup side="top">{tooltipText}</TooltipPopup>
++    </Tooltip>
++  );
++});
+diff --git a/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.test.ts b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..05510335d90edb4b2a565c15a4c99f3ae6edb063
+--- /dev/null
++++ b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.test.ts
+@@ -0,0 +1,134 @@
++import { describe, expect, it, vi } from "vite-plus/test";
++
++import {
++  BANDS,
++  MusicAudioSim,
++  cubicEaseInOut,
++  renderVisualizerMode,
++  sampleBand,
++  samplePalette,
++} from "./musicVisualizerEngine";
++import {
++  DEFAULT_NOW_PLAYING,
++  MUSIC_VISUALIZER_MODES,
++  type MusicVisualizerMode,
++  nextMusicVisualizerMode,
++} from "./musicVisualizerTypes";
++
++function makeMockCanvasCtx() {
++  const gradientStops: string[] = [];
++  const makeGradient = () => ({
++    addColorStop: (_offset: number, color: string) => {
++      gradientStops.push(color);
++    },
++  });
++  const ctx = {
++    save: vi.fn(),
++    restore: vi.fn(),
++    translate: vi.fn(),
++    scale: vi.fn(),
++    beginPath: vi.fn(),
++    closePath: vi.fn(),
++    moveTo: vi.fn(),
++    lineTo: vi.fn(),
++    quadraticCurveTo: vi.fn(),
++    arc: vi.fn(),
++    roundRect: vi.fn(),
++    fill: vi.fn(),
++    stroke: vi.fn(),
++    fillRect: vi.fn(),
++    clearRect: vi.fn(),
++    createLinearGradient: vi.fn(makeGradient),
++    createRadialGradient: vi.fn(makeGradient),
++    fillStyle: "",
++    strokeStyle: "",
++    lineWidth: 1,
++    lineCap: "butt",
++    shadowColor: "",
++    shadowBlur: 0,
++    globalCompositeOperation: "source-over",
++  } as unknown as CanvasRenderingContext2D;
++  return { ctx, gradientStops };
++}
++
++describe("musicVisualizerEngine", () => {
++  it("cycles through all 4 visual modes plus off and wraps cleanly", () => {
++    const visited: MusicVisualizerMode[] = [];
++    let current: MusicVisualizerMode = MUSIC_VISUALIZER_MODES[0];
++    for (let i = 0; i <= MUSIC_VISUALIZER_MODES.length; i++) {
++      visited.push(current);
++      current = nextMusicVisualizerMode(current);
++    }
++    expect(visited).toEqual(["spectrum", "waves", "aura", "matrix", "off", "spectrum"]);
++  });
++
++  it("ping-pongs the curated palette without crossing neutral RGB grey", () => {
++    for (const isDark of [false, true]) {
++      for (let i = 0; i <= 100; i++) {
++        const [r, g, b] = samplePalette(i / 100, isDark);
++        const chroma = Math.max(r, g, b) - Math.min(r, g, b);
++        expect(chroma).toBeGreaterThan(75);
++      }
++    }
++  });
++
++  it("interpolates bands smoothly via cosine interpolation", () => {
++    const arr = new Float32Array(BANDS);
++    arr[0] = 0.2;
++    arr[BANDS - 1] = 0.8;
++    expect(sampleBand(arr, 0)).toBeCloseTo(0.2, 5);
++    expect(sampleBand(arr, 1)).toBeCloseTo(0.8, 5);
++    expect(cubicEaseInOut(0)).toBe(0);
++    expect(cubicEaseInOut(0.5)).toBe(0.5);
++    expect(cubicEaseInOut(1)).toBe(1);
++  });
++
++  it("produces refresh-rate independent playMix and settles cleanly when paused", () => {
++    const playing = { ...DEFAULT_NOW_PLAYING, playing: true, tempoBpm: 122, energy: 0.95 };
++    const sim60 = new MusicAudioSim();
++    const sim120 = new MusicAudioSim();
++    for (let i = 0; i < 60; i++) sim60.update(1 / 60, playing, false);
++    for (let i = 0; i < 120; i++) sim120.update(1 / 120, playing, false);
++
++    expect(Math.abs(sim60.playMix - sim120.playMix)).toBeLessThan(0.02);
++    expect(sim60.beatEnergy).toBeGreaterThan(0.05);
++    expect(sim60.isSettled(true, false, 1)).toBe(false);
++
++    // Pause and let settle over 3 seconds.
++    const paused = { ...playing, playing: false };
++    for (let i = 0; i < 180; i++) sim60.update(1 / 60, paused, false);
++    expect(sim60.isSettled(false, false, 1)).toBe(true);
++  });
++
++  it("produces a static calm composition under prefers-reduced-motion", () => {
++    const sim = new MusicAudioSim();
++    const playing = { ...DEFAULT_NOW_PLAYING, playing: true };
++    sim.update(0.016, playing, true);
++    const snapA = Array.from(sim.levels);
++    sim.update(0.016, playing, true);
++    const snapB = Array.from(sim.levels);
++    expect(snapA).toEqual(snapB);
++    expect(sim.isSettled(true, true, 1)).toBe(true);
++  });
++
++  it("renders all 4 modes cleanly in Light and Dark themes without rgba(0,0,0,0) haze stops", () => {
++    const sim = new MusicAudioSim();
++    const playing = { ...DEFAULT_NOW_PLAYING, playing: true, tempoBpm: 122, energy: 0.95 };
++    for (let i = 0; i < 30; i++) sim.update(1 / 60, playing, false);
++
++    for (const mode of ["spectrum", "waves", "aura", "matrix", "off"] as const) {
++      for (const isDark of [false, true]) {
++        const { ctx, gradientStops } = makeMockCanvasCtx();
++        renderVisualizerMode(mode, {
++          ctx,
++          width: 640,
++          height: 128,
++          safeTop: 52,
++          isDark,
++          sim,
++        });
++        expect(gradientStops).not.toContain("rgba(0,0,0,0)");
++      }
++    }
++  });
++});
+diff --git a/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ba917ded8a45dcecbff6f8dd27eb33c6d58c6717
+--- /dev/null
++++ b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts
+@@ -0,0 +1,630 @@
++import type { MusicNowPlaying, MusicVisualizerMode } from "./musicVisualizerTypes";
++
++export type RgbTuple = readonly [number, number, number];
++
++export const BANDS = 32;
++const MAX_VIZ_BAND_PX = 82;
++export const CROSSFADE_SEC = 0.32;
++
++// Curated 6-stop jewel palette; ping-ponged so RGB lerp never crosses neutral grey or olive.
++const PALETTE_LIGHT: readonly RgbTuple[] = [
++  [238, 49, 96], // rose
++  [219, 39, 149], // magenta
++  [124, 58, 237], // violet
++  [37, 99, 235], // electric blue
++  [6, 158, 196], // deep cyan
++  [13, 158, 114], // jewel emerald
++];
++
++const PALETTE_DARK: readonly RgbTuple[] = [
++  [251, 90, 128], // luminous rose
++  [236, 72, 169], // hot magenta
++  [156, 108, 252], // electric violet
++  [82, 148, 255], // bright azure
++  [34, 211, 238], // neon cyan
++  [45, 212, 154], // vibrant mint-emerald
++];
++
++export function samplePalette(t: number, isDark: boolean): RgbTuple {
++  const pal = isDark ? PALETTE_DARK : PALETTE_LIGHT;
++  const wrapped = ((t % 1) + 1) % 1;
++  // Ping-pong 0 -> 1 -> 0 so emerald returns via cyan/blue/violet/magenta back to rose.
++  const pingPong = wrapped < 0.5 ? wrapped * 2 : (1 - wrapped) * 2;
++  const pos = pingPong * (pal.length - 1);
++  const i0 = Math.min(pal.length - 2, Math.floor(pos));
++  const i1 = i0 + 1;
++  const f = pos - i0;
++  const s = f * f * (3 - 2 * f);
++  const a = pal[i0] ?? pal[0]!;
++  const b = pal[i1] ?? pal[pal.length - 1]!;
++  return [
++    Math.round(a[0] + (b[0] - a[0]) * s),
++    Math.round(a[1] + (b[1] - a[1]) * s),
++    Math.round(a[2] + (b[2] - a[2]) * s),
++  ];
++}
++
++function rgba(rgb: RgbTuple, alpha: number): string {
++  const clamped = Math.max(0, Math.min(1, alpha));
++  return `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${clamped.toFixed(4)})`;
++}
++
++/** Cosine interpolation across the 32-band spectrum to eliminate stair-step kinks. */
++export function sampleBand(arr: Float32Array, normX: number): number {
++  const x = Math.max(0, Math.min(1, normX)) * (BANDS - 1);
++  const i0 = Math.floor(x);
++  const i1 = Math.min(BANDS - 1, i0 + 1);
++  const f = x - i0;
++  const mu = (1 - Math.cos(f * Math.PI)) * 0.5;
++  return (arr[i0] ?? 0) * (1 - mu) + (arr[i1] ?? 0) * mu;
++}
++
++export function cubicEaseInOut(t: number): number {
++  const clamped = Math.max(0, Math.min(1, t));
++  return clamped < 0.5 ? 4 * clamped * clamped * clamped : 1 - Math.pow(-2 * clamped + 2, 3) / 2;
++}
++
++export class MusicAudioSim {
++  readonly levels = new Float32Array(BANDS);
++  readonly smoothedBands = new Float32Array(BANDS);
++  readonly peaks = new Float32Array(BANDS);
++  readonly peakVel = new Float32Array(BANDS);
++
++  playMix = 0;
++  simTime = 1.4;
++  beatEnergy = 0;
++  midEnergy = 0;
++  highEnergy = 0;
++  beatPulse = 0;
++
++  applyReducedMotionStatic(isPlaying: boolean): void {
++    const mix = isPlaying ? 1 : 0.16;
++    for (let i = 0; i < BANDS; i++) {
++      const n = i / (BANDS - 1);
++      const v =
++        (0.34 +
++          0.36 * Math.exp(-Math.pow((n - 0.18) / 0.25, 2)) +
++          0.2 * Math.sin(n * Math.PI * 2.5)) *
++        mix;
++      const clamped = Math.max(0.05, Math.min(0.72, v));
++      this.levels[i] = clamped;
++      this.smoothedBands[i] = clamped;
++      this.peaks[i] = clamped;
++      this.peakVel[i] = 0;
++    }
++    this.beatEnergy = 0.45 * mix;
++    this.midEnergy = 0.38 * mix;
++    this.highEnergy = 0.3 * mix;
++    this.beatPulse = 0.25 * mix;
++    this.playMix = isPlaying ? 1 : 0;
++  }
++
++  update(dtSec: number, nowPlaying: MusicNowPlaying, reducedMotion: boolean): void {
++    if (reducedMotion) {
++      this.applyReducedMotionStatic(nowPlaying.playing);
++      return;
++    }
++
++    const dt = Math.min(0.05, Math.max(0.001, dtSec));
++    const targetMix = nowPlaying.playing ? 1 : 0;
++    const mixAlpha = 1 - Math.exp(-dt / 0.22);
++    this.playMix += (targetMix - this.playMix) * mixAlpha;
++    if (Math.abs(this.playMix - targetMix) < 0.002) {
++      this.playMix = targetMix;
++    }
++
++    this.simTime += dt * this.playMix;
++    const t = this.simTime;
++
++    const bpm = Math.max(60, Math.min(200, nowPlaying.tempoBpm || 118));
++    const energy = Math.max(0.3, Math.min(1.25, nowPlaying.energy || 0.86));
++    const bps = bpm / 60;
++    const beatPhase = (t * bps) % 1;
++    const kick = Math.exp(-beatPhase * 6.8);
++    const snarePhase = ((t * bps + 0.5) % 2) / 2;
++    const snare = snarePhase < 0.22 ? Math.exp(-snarePhase * 17) : 0;
++    const hatPhase = (t * bps * 4) % 1;
++    const hat = Math.exp(-hatPhase * 11.5) * (0.42 + 0.58 * Math.sin(t * 3.2 + 0.8));
++    const phrase = 0.58 + 0.42 * (0.5 + 0.5 * Math.sin(t * 0.85 - 0.3));
++
++    const targetPulse = kick * this.playMix * (0.68 + 0.32 * phrase) * Math.min(1.1, energy);
++    const pulseTau = targetPulse > this.beatPulse ? 0.026 : 0.22;
++    this.beatPulse += (targetPulse - this.beatPulse) * (1 - Math.exp(-dt / pulseTau));
++    if (this.beatPulse < 0.001 && targetPulse === 0) this.beatPulse = 0;
++
++    const attackAlpha = 1 - Math.exp(-dt / 0.032);
++    const releaseAlpha = 1 - Math.exp(-dt / 0.14);
++
++    let bSum = 0;
++    let mSum = 0;
++    let hSum = 0;
++    for (let i = 0; i < BANDS; i++) {
++      const norm = i / (BANDS - 1);
++      let target = 0;
++      if (this.playMix > 0.004) {
++        const bassW = Math.exp(-Math.pow(norm / 0.25, 2));
++        const midW = Math.exp(-Math.pow((norm - 0.48) / 0.24, 2));
++        const highW = Math.exp(-Math.pow((norm - 0.82) / 0.22, 2));
++        const mel1 = Math.max(0, Math.sin(t * 2.5 + i * 0.38)) * midW;
++        const mel2 = Math.max(0, Math.cos(t * 3.9 - i * 0.29)) * (midW * 0.62 + highW * 0.52);
++        const detail = (Math.sin(t * 7.4 + i * 1.65) * 0.5 + 0.5) * 0.12;
++        target =
++          Math.min(
++            1,
++            Math.max(
++              0.03,
++              (kick * bassW * 1.15 +
++                snare * midW * 0.82 +
++                mel1 * 0.68 +
++                mel2 * 0.48 +
++                hat * highW * 0.72 +
++                detail) *
++                phrase *
++                energy,
++            ),
++          ) * this.playMix;
++      }
++
++      const current = this.levels[i] ?? 0;
++      const a = target > current ? attackAlpha : releaseAlpha;
++      const nextLevel = current + (target - current) * a;
++      this.levels[i] = nextLevel < 0.0005 && target === 0 ? 0 : nextLevel;
++
++      const currentPeak = this.peaks[i] ?? 0;
++      if (this.levels[i]! >= currentPeak) {
++        this.peaks[i] = this.levels[i]!;
++        this.peakVel[i] = 0;
++      } else {
++        const nextVel = (this.peakVel[i] ?? 0) + 2.4 * dt;
++        this.peakVel[i] = nextVel;
++        this.peaks[i] = Math.max(this.levels[i]!, currentPeak - nextVel * dt);
++      }
++
++      if (i < 7) bSum += this.levels[i]!;
++      else if (i < 20) mSum += this.levels[i]!;
++      else hSum += this.levels[i]!;
++    }
++
++    for (let i = 0; i < BANDS; i++) {
++      const l = this.levels[Math.max(0, i - 1)] ?? 0;
++      const c = this.levels[i] ?? 0;
++      const r = this.levels[Math.min(BANDS - 1, i + 1)] ?? 0;
++      this.smoothedBands[i] = l * 0.24 + c * 0.52 + r * 0.24;
++    }
++
++    this.beatEnergy = bSum / 7;
++    this.midEnergy = mSum / 13;
++    this.highEnergy = hSum / 12;
++  }
++
++  isSettled(isPlaying: boolean, reducedMotion: boolean, transitionT: number): boolean {
++    if (transitionT < 1) return false;
++    if (reducedMotion) return true;
++    return (
++      !isPlaying &&
++      this.playMix === 0 &&
++      this.beatPulse < 0.005 &&
++      this.beatEnergy < 0.002 &&
++      this.midEnergy < 0.002 &&
++      this.highEnergy < 0.002
++    );
++  }
++}
++
++export interface VisualizerRenderContext {
++  readonly ctx: CanvasRenderingContext2D;
++  readonly width: number;
++  readonly height: number;
++  readonly safeTop: number;
++  readonly isDark: boolean;
++  readonly sim: MusicAudioSim;
++}
++
++function applyUpperTextFade(
++  ctx: CanvasRenderingContext2D,
++  w: number,
++  h: number,
++  safeTop: number,
++): void {
++  const fadeStart = Math.max(0, Math.min(0.85, (safeTop - 22) / Math.max(1, h)));
++  const fadeMid = Math.min(0.95, (safeTop + 14) / Math.max(1, h));
++  ctx.save();
++  ctx.globalCompositeOperation = "destination-in";
++  const mask = ctx.createLinearGradient(0, 0, 0, h);
++  mask.addColorStop(0, "rgba(0,0,0,0.04)");
++  mask.addColorStop(fadeStart, "rgba(0,0,0,0.16)");
++  mask.addColorStop(fadeMid, "rgba(0,0,0,0.92)");
++  mask.addColorStop(1, "rgba(0,0,0,1)");
++  ctx.fillStyle = mask;
++  ctx.fillRect(0, 0, w, h);
++  ctx.restore();
++}
++
++function renderSpectrum({
++  ctx,
++  width: w,
++  height: h,
++  safeTop,
++  isDark,
++  sim,
++}: VisualizerRenderContext): void {
++  const padX = 12;
++  const usableW = Math.max(1, w - padX * 2);
++  const count = Math.max(24, Math.min(64, Math.round(usableW / 13)));
++  const gap = 3;
++  const barW = Math.max(3, (usableW - gap * (count - 1)) / count);
++  const maxH = Math.min(MAX_VIZ_BAND_PX, Math.max(48, h - safeTop + 20));
++  const phaseShift = 0.04 + 0.04 * Math.sin(sim.simTime * 0.45);
++  const topAlpha = isDark ? 0.86 : 0.7;
++  const midAlpha = isDark ? 0.64 : 0.42;
++  const botAlpha = isDark ? 0.24 : 0.16;
++
++  for (let i = 0; i < count; i++) {
++    const dist = Math.abs(i - (count - 1) / 2) / Math.max(1, (count - 1) / 2);
++    const val = sampleBand(sim.levels, dist);
++    const pk = sampleBand(sim.peaks, dist);
++    const barH = Math.max(2, val * maxH);
++    const x = padX + i * (barW + gap);
++    const y = h - barH;
++
++    const colorT = (i / Math.max(1, count - 1)) * 0.42 + phaseShift;
++    const rgb = samplePalette(colorT, isDark);
++    const rgbTop = samplePalette(colorT + 0.04, isDark);
++
++    const grad = ctx.createLinearGradient(0, y, 0, h);
++    grad.addColorStop(0, rgba(rgbTop, topAlpha));
++    grad.addColorStop(0.55, rgba(rgb, midAlpha));
++    grad.addColorStop(1, rgba(rgb, botAlpha));
++
++    ctx.fillStyle = grad;
++    const r = Math.min(3.5, barW / 2);
++    ctx.beginPath();
++    ctx.roundRect(x, y, barW, barH + 1, [r, r, 0, 0]);
++    ctx.fill();
++
++    const peakH = pk * maxH;
++    const capGate = Math.max(0, Math.min(1, (peakH - 2) / 6));
++    if (capGate > 0) {
++      const py = h - peakH - 3.5;
++      ctx.fillStyle = rgba(rgbTop, (isDark ? 0.94 : 0.88) * capGate);
++      ctx.beginPath();
++      ctx.roundRect(x, py, barW, 2.4, 1.2);
++      ctx.fill();
++    }
++  }
++
++  applyUpperTextFade(ctx, w, h, safeTop);
++}
++
++function renderWaves({
++  ctx,
++  width: w,
++  height: h,
++  safeTop,
++  isDark,
++  sim,
++}: VisualizerRenderContext): void {
++  const bandH = Math.min(MAX_VIZ_BAND_PX, Math.max(54, h - safeTop + 24));
++  const bandTop = h - bandH;
++  const scaleFreq = 1 / Math.max(165, Math.sqrt(w) * 13);
++  const idleFade = 0.18 + 0.82 * sim.playMix;
++  const waveShift = 0.04 + 0.04 * Math.sin(sim.simTime * 0.42);
++
++  const layers = [
++    {
++      amp: bandH * (0.14 * sim.playMix + sim.beatEnergy * 0.24 + sim.beatPulse * 0.16),
++      freq: scaleFreq * 2.2,
++      speed: 1.85,
++      yBase: bandTop + bandH * 0.56,
++      colorIdx: 0.0,
++      lw: 2.5,
++      glow: 7,
++      ribbonDepth: 16,
++      fillA: (isDark ? 0.26 : 0.22) * idleFade,
++      strokeA: (isDark ? 0.92 : 0.84) * idleFade,
++      phase: 0,
++    },
++    {
++      amp: bandH * (0.11 * sim.playMix + sim.midEnergy * 0.24),
++      freq: scaleFreq * 2.9,
++      speed: -2.25,
++      yBase: bandTop + bandH * 0.44,
++      colorIdx: 0.14,
++      lw: 2.0,
++      glow: 4,
++      ribbonDepth: 13,
++      fillA: (isDark ? 0.2 : 0.17) * idleFade,
++      strokeA: (isDark ? 0.88 : 0.78) * idleFade,
++      phase: 1.9,
++    },
++    {
++      amp: bandH * (0.09 * sim.playMix + sim.highEnergy * 0.22),
++      freq: scaleFreq * 3.7,
++      speed: 2.75,
++      yBase: bandTop + bandH * 0.36,
++      colorIdx: 0.28,
++      lw: 1.75,
++      glow: 3,
++      ribbonDepth: 11,
++      fillA: (isDark ? 0.16 : 0.14) * idleFade,
++      strokeA: (isDark ? 0.84 : 0.74) * idleFade,
++      phase: 3.7,
++    },
++    {
++      amp: bandH * (0.07 * sim.playMix + (sim.midEnergy + sim.highEnergy) * 0.14),
++      freq: scaleFreq * 4.5,
++      speed: -3.2,
++      yBase: bandTop + bandH * 0.48,
++      colorIdx: 0.42,
++      lw: 1.5,
++      glow: 2,
++      ribbonDepth: 9,
++      fillA: (isDark ? 0.14 : 0.12) * idleFade,
++      strokeA: (isDark ? 0.78 : 0.68) * idleFade,
++      phase: 5.2,
++    },
++  ];
++
++  const step = 3;
++  const minY = bandTop + 4;
++  const maxY = h - 4;
++  const midY = (minY + maxY) * 0.5;
++  const halfSpan = Math.max(4, (maxY - minY) * 0.5);
++
++  layers.forEach((layer, idx) => {
++    const rgb = samplePalette(layer.colorIdx + waveShift, isDark);
++    const pts: Array<[number, number]> = [];
++    for (let x = 0; x <= w + step; x += step) {
++      const nx = Math.min(1, x / Math.max(1, w));
++      const env = Math.pow(Math.sin(nx * Math.PI), 0.72);
++      const bandVal = sampleBand(sim.smoothedBands, Math.abs(nx - 0.5) * 2);
++      const boost = 0.5 + bandVal * 0.95;
++      const rawY =
++        layer.yBase +
++        Math.sin(x * layer.freq + sim.simTime * layer.speed + layer.phase) *
++          layer.amp *
++          env *
++          boost +
++        Math.cos(x * layer.freq * 1.75 - sim.simTime * layer.speed * 0.65 + idx * 1.15) *
++          (layer.amp * 0.32) *
++          env;
++      const y = midY + halfSpan * Math.tanh((rawY - midY) / halfSpan);
++      pts.push([x, y]);
++    }
++    if (pts.length < 2) return;
++    const first = pts[0]!;
++    const last = pts[pts.length - 1]!;
++
++    ctx.save();
++    const tiers = [
++      { depth: layer.ribbonDepth, alpha: layer.fillA * 0.14 },
++      { depth: layer.ribbonDepth * 0.7, alpha: layer.fillA * 0.2 },
++      { depth: layer.ribbonDepth * 0.45, alpha: layer.fillA * 0.26 },
++      { depth: layer.ribbonDepth * 0.24, alpha: layer.fillA * 0.32 },
++    ];
++    for (const tier of tiers) {
++      ctx.beginPath();
++      ctx.moveTo(first[0], first[1]);
++      for (let i = 1; i < pts.length - 1; i++) {
++        const cur = pts[i]!;
++        const next = pts[i + 1]!;
++        ctx.quadraticCurveTo(cur[0], cur[1], (cur[0] + next[0]) * 0.5, (cur[1] + next[1]) * 0.5);
++      }
++      ctx.lineTo(last[0], last[1]);
++      for (let i = pts.length - 1; i >= 0; i--) {
++        const pt = pts[i]!;
++        ctx.lineTo(pt[0], Math.min(h, pt[1] + tier.depth));
++      }
++      ctx.closePath();
++      ctx.fillStyle = rgba(rgb, tier.alpha);
++      ctx.fill();
++    }
++
++    ctx.beginPath();
++    ctx.moveTo(first[0], first[1]);
++    for (let i = 1; i < pts.length - 1; i++) {
++      const cur = pts[i]!;
++      const next = pts[i + 1]!;
++      ctx.quadraticCurveTo(cur[0], cur[1], (cur[0] + next[0]) * 0.5, (cur[1] + next[1]) * 0.5);
++    }
++    ctx.lineTo(last[0], last[1]);
++    ctx.strokeStyle = rgba(rgb, layer.strokeA);
++    ctx.lineWidth = layer.lw;
++    ctx.lineCap = "round";
++    if (layer.glow > 0 && sim.playMix > 0.05) {
++      ctx.shadowColor = rgba(rgb, isDark ? 0.55 : 0.36);
++      ctx.shadowBlur = layer.glow;
++    }
++    ctx.stroke();
++    ctx.restore();
++  });
++
++  applyUpperTextFade(ctx, w, h, safeTop);
++}
++
++function renderAura({
++  ctx,
++  width: w,
++  height: h,
++  safeTop,
++  isDark,
++  sim,
++}: VisualizerRenderContext): void {
++  const bandH = Math.min(MAX_VIZ_BAND_PX + 14, Math.max(60, h - safeTop + 26));
++  const baseA = isDark ? 0.48 : 0.42;
++  const shift = 0.03 + 0.03 * Math.sin(sim.simTime * 0.42);
++  const idleFade = 0.2 + 0.8 * sim.playMix;
++
++  const curtains = [
++    {
++      cx: w * (0.2 + Math.sin(sim.simTime * 0.72) * 0.08),
++      cy: h - bandH * (0.1 + sim.beatPulse * 0.42),
++      rx: w * (isDark ? 0.32 + sim.beatPulse * 0.1 : 0.23 + sim.beatPulse * 0.09),
++      ry: bandH * (0.44 + sim.beatPulse * 0.52),
++      rgb: samplePalette(0.02 + shift, isDark),
++      a: baseA * (0.36 * sim.playMix + sim.beatEnergy * 0.72 + sim.beatPulse * 0.5),
++    },
++    {
++      cx: w * (0.5 + Math.cos(sim.simTime * 0.6) * 0.09),
++      cy: h - bandH * (0.14 + sim.midEnergy * 0.34 + sim.beatPulse * 0.22),
++      rx: w * (isDark ? 0.34 + sim.midEnergy * 0.1 : 0.25 + sim.midEnergy * 0.09),
++      ry: bandH * (0.42 + sim.midEnergy * 0.44 + sim.beatPulse * 0.18),
++      rgb: samplePalette(0.22 + shift, isDark),
++      a: baseA * (0.36 * sim.playMix + sim.midEnergy * 0.68 + sim.beatPulse * 0.36),
++    },
++    {
++      cx: w * (0.8 + Math.sin(sim.simTime * 0.78 + 1.4) * 0.08),
++      cy: h - bandH * (0.12 + sim.highEnergy * 0.32),
++      rx: w * (isDark ? 0.32 + sim.highEnergy * 0.1 : 0.24 + sim.highEnergy * 0.09),
++      ry: bandH * (0.4 + sim.highEnergy * 0.42),
++      rgb: samplePalette(0.42 + shift, isDark),
++      a: baseA * (0.36 * sim.playMix + sim.highEnergy * 0.66 + sim.beatPulse * 0.24),
++    },
++  ];
++
++  ctx.save();
++  if (isDark) ctx.globalCompositeOperation = "lighter";
++  for (const c of curtains) {
++    ctx.save();
++    ctx.translate(c.cx, c.cy);
++    ctx.scale(1, c.ry / Math.max(1, c.rx));
++    const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, c.rx);
++    grad.addColorStop(0, rgba(c.rgb, Math.min(0.85, c.a)));
++    grad.addColorStop(0.55, rgba(c.rgb, Math.min(0.5, c.a * 0.42)));
++    grad.addColorStop(1, rgba(c.rgb, 0));
++    ctx.fillStyle = grad;
++    ctx.beginPath();
++    ctx.arc(0, 0, c.rx, 0, Math.PI * 2);
++    ctx.fill();
++    ctx.restore();
++  }
++
++  if (sim.beatPulse > 0.001) {
++    const pulseRgb = samplePalette(0.28 + shift, isDark);
++    const pulseH = bandH * (0.45 + sim.beatPulse * 0.55);
++    const pGrad = ctx.createLinearGradient(0, h, 0, h - pulseH);
++    pGrad.addColorStop(0, rgba(pulseRgb, (isDark ? 0.36 : 0.26) * sim.beatPulse));
++    pGrad.addColorStop(
++      0.5,
++      rgba(samplePalette(0.1 + shift, isDark), (isDark ? 0.16 : 0.12) * sim.beatPulse),
++    );
++    pGrad.addColorStop(1, rgba(pulseRgb, 0));
++    ctx.fillStyle = pGrad;
++    ctx.fillRect(0, h - pulseH, w, pulseH);
++  }
++  ctx.restore();
++
++  applyUpperTextFade(ctx, w, h, safeTop);
++
++  const meterW = w * (0.24 + (0.18 * sim.playMix + sim.beatPulse * 0.42 + sim.midEnergy * 0.16));
++  const sx = (w - meterW) / 2;
++  const lg = ctx.createLinearGradient(sx, 0, sx + meterW, 0);
++  const c0 = samplePalette(0.02 + shift, isDark);
++  const c1 = samplePalette(0.18 + shift, isDark);
++  const c2 = samplePalette(0.34 + shift, isDark);
++  const c3 = samplePalette(0.48 + shift, isDark);
++  lg.addColorStop(0, rgba(c0, 0));
++  lg.addColorStop(0.18, rgba(c0, 0.92 * idleFade));
++  lg.addColorStop(0.45, rgba(c1, 0.95 * idleFade));
++  lg.addColorStop(0.72, rgba(c2, 0.95 * idleFade));
++  lg.addColorStop(0.88, rgba(c3, 0.9 * idleFade));
++  lg.addColorStop(1, rgba(c3, 0));
++  ctx.fillStyle = lg;
++  ctx.fillRect(sx, h - 3.5, meterW, 3.5);
++}
++
++function renderMatrix({
++  ctx,
++  width: w,
++  height: h,
++  safeTop,
++  isDark,
++  sim,
++}: VisualizerRenderContext): void {
++  const padX = 12;
++  const bandH = Math.min(MAX_VIZ_BAND_PX - 6, Math.max(46, h - safeTop + 14));
++  const botY = h - 7;
++  const topY = botY - bandH;
++  const rows = 8;
++  const cellH = bandH / rows;
++  const targetCellW = cellH * 1.28;
++  const cols = Math.max(24, Math.min(72, Math.floor((w - padX * 2) / Math.max(1, targetCellW))));
++  const cellW = (w - padX * 2) / cols;
++  const dotW = Math.max(3, cellW * 0.62);
++  const dotH = Math.max(2.6, cellH * 0.58);
++  const phaseShift = 0.04 + 0.04 * Math.sin(sim.simTime * 0.45);
++  const maxAlpha = isDark ? 0.78 : 0.66;
++  const peakMaxAlpha = isDark ? 0.92 : 0.82;
++
++  for (let c = 0; c < cols; c++) {
++    const dist = Math.abs(c - (cols - 1) / 2) / Math.max(1, (cols - 1) / 2);
++    const val = sampleBand(sim.levels, dist);
++    const pk = sampleBand(sim.peaks, dist);
++    const exactRows = val * (rows - 0.5);
++    const peakRow = pk * (rows - 0.5);
++
++    const x = padX + c * cellW + (cellW - dotW) / 2;
++    const colColorT = (c / Math.max(1, cols - 1)) * 0.4 + phaseShift;
++    const peakGate = Math.max(0, Math.min(1, (pk - 0.05) / 0.16));
++
++    for (let r = 0; r < rows; r++) {
++      const rowFromBottom = rows - 1 - r;
++      const y = topY + r * cellH + (cellH - dotH) / 2;
++
++      const unlitA = (isDark ? 0.04 : 0.045) * (1 - rowFromBottom / rows);
++      ctx.fillStyle = isDark
++        ? `rgba(255,255,255,${unlitA.toFixed(4)})`
++        : `rgba(15,23,42,${unlitA.toFixed(4)})`;
++      ctx.beginPath();
++      ctx.roundRect(x, y, dotW, dotH, 1.8);
++      ctx.fill();
++
++      let bodyCov = 0;
++      if (rowFromBottom === 0) {
++        bodyCov = Math.max(0.24, Math.min(1, sim.playMix));
++      } else if (sim.playMix > 0.01) {
++        bodyCov = Math.max(0, Math.min(1, exactRows - (rowFromBottom - 1))) * sim.playMix;
++      }
++      const bodyA = maxAlpha * bodyCov;
++
++      let peakA = 0;
++      if (peakGate > 0 && sim.playMix > 0.01) {
++        const peakProx = Math.max(0, 1 - Math.abs(rowFromBottom - peakRow) * 1.1);
++        peakA = peakMaxAlpha * peakProx * peakGate * sim.playMix;
++      }
++
++      const finalA = Math.max(bodyA, peakA);
++      if (finalA > 0.002) {
++        const rgb = samplePalette(colColorT + (rowFromBottom / rows) * 0.06, isDark);
++        ctx.fillStyle = rgba(rgb, finalA);
++        ctx.beginPath();
++        ctx.roundRect(x, y, dotW, dotH, 1.8);
++        ctx.fill();
++      }
++    }
++  }
++
++  applyUpperTextFade(ctx, w, h, safeTop);
++}
++
++export function renderVisualizerMode(
++  mode: MusicVisualizerMode,
++  renderCtx: VisualizerRenderContext,
++): void {
++  switch (mode) {
++    case "spectrum":
++      renderSpectrum(renderCtx);
++      return;
++    case "waves":
++      renderWaves(renderCtx);
++      return;
++    case "aura":
++      renderAura(renderCtx);
++      return;
++    case "matrix":
++      renderMatrix(renderCtx);
++      return;
++    case "off":
++      return;
++  }
++}
+diff --git a/apps/web/src/components/chat/musicVisualizer/musicVisualizerTypes.ts b/apps/web/src/components/chat/musicVisualizer/musicVisualizerTypes.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..73dbf373c426e179db78c88d49436d1797a97127
+--- /dev/null
++++ b/apps/web/src/components/chat/musicVisualizer/musicVisualizerTypes.ts
+@@ -0,0 +1,64 @@
++export const MUSIC_VISUALIZER_MODES = ["spectrum", "waves", "aura", "matrix", "off"] as const;
++
++export type MusicVisualizerMode = (typeof MUSIC_VISUALIZER_MODES)[number];
++
++export const MUSIC_VISUALIZER_MODE_LABELS: Record<MusicVisualizerMode, string> = {
++  spectrum: "Spectrum",
++  waves: "Waves",
++  aura: "Aura",
++  matrix: "Matrix",
++  off: "Off",
++};
++
++export interface MusicNowPlaying {
++  readonly playing: boolean;
++  readonly source: "spotify" | "apple-music" | "mock" | "none";
++  readonly trackName: string | null;
++  readonly artistName: string | null;
++  readonly durationMs: number | null;
++  readonly positionMs: number | null;
++  readonly tempoBpm: number;
++  readonly energy: number;
++  readonly sampledAtMs: number;
++}
++
++export const DEFAULT_NOW_PLAYING: MusicNowPlaying = {
++  playing: false,
++  source: "none",
++  trackName: null,
++  artistName: null,
++  durationMs: null,
++  positionMs: null,
++  tempoBpm: 118,
++  energy: 0.86,
++  sampledAtMs: 0,
++};
++
++const MUSIC_VISUALIZER_STORAGE_KEY = "t3code:composer-music-visualizer-mode";
++
++function isMusicVisualizerMode(value: unknown): value is MusicVisualizerMode {
++  return typeof value === "string" && (MUSIC_VISUALIZER_MODES as readonly string[]).includes(value);
++}
++
++export function nextMusicVisualizerMode(current: MusicVisualizerMode): MusicVisualizerMode {
++  const index = MUSIC_VISUALIZER_MODES.indexOf(current);
++  return MUSIC_VISUALIZER_MODES[(index + 1) % MUSIC_VISUALIZER_MODES.length] ?? "spectrum";
++}
++
++export function loadMusicVisualizerMode(): MusicVisualizerMode {
++  try {
++    const raw = window.localStorage.getItem(MUSIC_VISUALIZER_STORAGE_KEY);
++    if (isMusicVisualizerMode(raw)) return raw;
++  } catch {
++    // Ignore storage access errors in restricted environments.
++  }
++  return "spectrum";
++}
++
++export function saveMusicVisualizerMode(mode: MusicVisualizerMode): void {
++  try {
++    window.localStorage.setItem(MUSIC_VISUALIZER_STORAGE_KEY, mode);
++  } catch {
++    // Ignore storage write errors in restricted environments.
++  }
++}
+diff --git a/apps/web/src/components/chat/musicVisualizer/useMusicNowPlaying.ts b/apps/web/src/components/chat/musicVisualizer/useMusicNowPlaying.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0abf57bd9f639846322bf4d299d54090bda93550
+--- /dev/null
++++ b/apps/web/src/components/chat/musicVisualizer/useMusicNowPlaying.ts
+@@ -0,0 +1,92 @@
++import * as Effect from "effect/Effect";
++import { HttpClient, HttpClientResponse } from "effect/http";
++import { useEffect, useState } from "react";
++
++import { layerForCurrentOrigin } from "../../../environments/primary/httpLayer";
++import { resolvePrimaryEnvironmentHttpUrl } from "../../../environments/primary/target";
++import { DEFAULT_NOW_PLAYING, type MusicNowPlaying } from "./musicVisualizerTypes";
++
++const NOW_PLAYING_PATH = "/api/music-visualizer/now-playing";
++const POLL_INTERVAL_MS = 2_500;
++
++function parseNowPlaying(raw: unknown): MusicNowPlaying {
++  if (!raw || typeof raw !== "object") return DEFAULT_NOW_PLAYING;
++  const obj = raw as Record<string, unknown>;
++  const source =
++    obj.source === "spotify" || obj.source === "apple-music" || obj.source === "mock"
++      ? obj.source
++      : "none";
++  return {
++    playing: Boolean(obj.playing),
++    source,
++    trackName: typeof obj.trackName === "string" ? obj.trackName : null,
++    artistName: typeof obj.artistName === "string" ? obj.artistName : null,
++    durationMs: typeof obj.durationMs === "number" ? obj.durationMs : null,
++    positionMs: typeof obj.positionMs === "number" ? obj.positionMs : null,
++    tempoBpm:
++      typeof obj.tempoBpm === "number" && Number.isFinite(obj.tempoBpm) ? obj.tempoBpm : 118,
++    energy: typeof obj.energy === "number" && Number.isFinite(obj.energy) ? obj.energy : 0.86,
++    sampledAtMs: typeof obj.sampledAtMs === "number" ? obj.sampledAtMs : Date.now(),
++  };
++}
++
++async function fetchMusicNowPlaying(signal?: AbortSignal): Promise<MusicNowPlaying> {
++  const effect = Effect.gen(function* () {
++    const response = yield* HttpClient.get(resolvePrimaryEnvironmentHttpUrl(NOW_PLAYING_PATH));
++    yield* HttpClientResponse.filterStatusOk(response);
++    return yield* response.json;
++  });
++  const json = await Effect.runPromise(
++    effect.pipe(Effect.provide(layerForCurrentOrigin())),
++    signal ? { signal } : undefined,
++  );
++  return parseNowPlaying(json);
++}
++
++export function useMusicNowPlaying(enabled: boolean): MusicNowPlaying {
++  const [snapshot, setSnapshot] = useState<MusicNowPlaying>(DEFAULT_NOW_PLAYING);
++
++  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls /api/music-visualizer/now-playing on an interval and visibilitychange until unmount
++  useEffect(() => {
++    if (!enabled) {
++      return;
++    }
++
++    let disposed = false;
++    let activeController: AbortController | null = null;
++    let timerId: ReturnType<typeof setInterval> | null = null;
++
++    const poll = () => {
++      if (disposed || document.hidden) return;
++      activeController?.abort();
++      const controller = new AbortController();
++      activeController = controller;
++      void fetchMusicNowPlaying(controller.signal)
++        .then((next) => {
++          if (!disposed) setSnapshot(next);
++        })
++        .catch(() => {
++          if (!disposed && !controller.signal.aborted) {
++            setSnapshot((prev) => (prev.playing ? { ...prev, playing: false } : prev));
++          }
++        });
++    };
++
++    const handleVisibilityChange = () => {
++      if (!document.hidden) poll();
++    };
++
++    poll();
++    timerId = setInterval(poll, POLL_INTERVAL_MS);
++    document.addEventListener("visibilitychange", handleVisibilityChange);
++
++    return () => {
++      disposed = true;
++      activeController?.abort();
++      if (timerId !== null) clearInterval(timerId);
++      document.removeEventListener("visibilitychange", handleVisibilityChange);
++    };
++  }, [enabled]);
++
++  return enabled ? snapshot : DEFAULT_NOW_PLAYING;
++}
+diff --git a/patcher/journeys/music-visualizer.mjs b/patcher/journeys/music-visualizer.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..8e7ca1b0f91fa798825c9f950e2aa50fc042da74
+--- /dev/null
++++ b/patcher/journeys/music-visualizer.mjs
+@@ -0,0 +1,116 @@
++// Journey: verifies the composer music visualizer draws live pixels in all 4 modes,
++// cycles Spectrum -> Waves -> Aura -> Matrix -> Off -> Spectrum, and persists across reload.
++//   T3_PATCHER_APP=<built .app> T3_PATCHER_EVIDENCE=<dir> node patcher/journeys/music-visualizer.mjs
++import { STEP_TIMEOUT_MS, journey } from "./support.mjs";
++
++const MOCK_NOW_PLAYING = JSON.stringify({
++  playing: true,
++  trackName: "Voyager",
++  artistName: "Daft Punk",
++  tempoBpm: 122,
++  energy: 0.95,
++});
++
++await journey(
++  "music-visualizer",
++  async ({ page, screenshot }, step) => {
++    step("waiting for the composer visualizer toggle");
++    const toggle = page.getByTestId("composer-music-visualizer-toggle").first();
++    await toggle.waitFor({ timeout: STEP_TIMEOUT_MS });
++
++    const vizRoot = page.locator('[data-music-visualizer="true"]').first();
++    await vizRoot.waitFor({ timeout: STEP_TIMEOUT_MS });
++
++    step("verifying active playback state reaches the composer visualizer");
++    await page.waitForFunction(
++      () =>
++        document
++          .querySelector('[data-music-visualizer="true"]')
++          ?.getAttribute("data-music-visualizer-playing") === "true",
++      { timeout: STEP_TIMEOUT_MS },
++    );
++
++    const readNonEmptyCanvasPixels = async () =>
++      page.evaluate(() => {
++        const canvas = document.querySelector('[data-music-visualizer="true"] canvas');
++        if (!(canvas instanceof HTMLCanvasElement) || canvas.width === 0 || canvas.height === 0) {
++          return 0;
++        }
++        const ctx = canvas.getContext("2d");
++        if (!ctx) return 0;
++        const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
++        let nonZero = 0;
++        for (let i = 3; i < data.length; i += 16) {
++          if (data[i] > 10) nonZero++;
++        }
++        return nonZero;
++      });
++
++    step("confirming Spectrum draws live pixels and capturing screenshot");
++    await page.waitForTimeout(350);
++    const spectrumPixels = await readNonEmptyCanvasPixels();
++    if (spectrumPixels < 20) {
++      throw new Error(`expected Spectrum canvas to render visible pixels, got ${spectrumPixels}`);
++    }
++    console.log(await screenshot("music-visualizer-spectrum"));
++
++    const expectedCycle = [
++      { mode: "waves", shot: "music-visualizer-waves" },
++      { mode: "aura", shot: "music-visualizer-aura" },
++      { mode: "matrix", shot: "music-visualizer-matrix" },
++      { mode: "off", shot: null },
++      { mode: "spectrum", shot: null },
++    ];
++
++    for (const next of expectedCycle) {
++      step(`cycling visualizer to ${next.mode}`);
++      await toggle.click();
++      await page.waitForFunction(
++        (expectedMode) =>
++          document
++            .querySelector('[data-music-visualizer="true"]')
++            ?.getAttribute("data-music-visualizer-mode") === expectedMode,
++        next.mode,
++        { timeout: STEP_TIMEOUT_MS },
++      );
++      await page.waitForTimeout(420);
++      const px = await readNonEmptyCanvasPixels();
++      if (next.mode === "off") {
++        if (px !== 0) {
++          throw new Error(`expected Off mode to clear canvas, got ${px} non-zero pixels`);
++        }
++      } else if (px < 10) {
++        throw new Error(`expected ${next.mode} mode to render visible pixels, got ${px}`);
++      }
++      if (next.shot) {
++        console.log(await screenshot(next.shot));
++      }
++    }
++
++    step("verifying selected visualizer mode persists across reload");
++    await toggle.click(); // spectrum -> waves
++    await page.waitForFunction(
++      () =>
++        document
++          .querySelector('[data-music-visualizer="true"]')
++          ?.getAttribute("data-music-visualizer-mode") === "waves",
++      { timeout: STEP_TIMEOUT_MS },
++    );
++    await page.reload({ waitUntil: "domcontentloaded" });
++    await page.getByTestId("composer-music-visualizer-toggle").first().waitFor({
++      timeout: STEP_TIMEOUT_MS,
++    });
++    const persistedMode = await page
++      .locator('[data-music-visualizer="true"]')
++      .first()
++      .getAttribute("data-music-visualizer-mode");
++    if (persistedMode !== "waves") {
++      throw new Error(`expected persisted mode "waves" after reload, got ${persistedMode}`);
++    }
++  },
++  {
++    env: {
++      T3CODE_MUSIC_VISUALIZER_MOCK: MOCK_NOW_PLAYING,
++    },
++  },
++);

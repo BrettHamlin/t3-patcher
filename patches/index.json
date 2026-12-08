@@ -19,6 +19,12 @@
       "version": 5
     },
     {
+      "id": "music-visualizer",
+      "title": "Music visualizer",
+      "summary": "Adds 4 multi-color live-animated music visualizer backgrounds (Prismatic Spectrum Bars, Silk Ribbon Waves, Aurora Beat Horizon, and bottom-up Chromatic LED Matrix) plus an Off state behind T3 Code's chat composer, driven by GET /api/music-visualizer/now-playing (Spotify and Apple Music playback on macOS, or T3CODE_MUSIC_VISUALIZER_MOCK in tests). Includes a toolbar cycle button with persisted mode selection, interruptible 320ms cubic-eased crossfades, dynamic multi-line prompt text-safe masking, Light and Dark jewel palettes, prefers-reduced-motion static mode, and idle rAF sleep.",
+      "version": 1
+    },
+    {
       "id": "notification-center",
       "title": "Notification center",
       "summary": "Adds a persistent notification bell on desktop (top-right of the sidebar titlebar, moving beside the sidebar toggle when collapsed) and on mobile (Material Design 3 badged bell in the compact TopAppBar opening a Modal Bottom Sheet, and in the unfolded/tablet Navigation Rail footer opening a docked trailing M3 Side Sheet) with a live unread count badge, M3 filter chips (All, Unread, Needs action), Today/Earlier grouping, dismiss with Undo snackbar, and alerts for background thread completions, failures, input or approval requests, subagent/side-chat prompts, PR review guides, and Picks batches. Tapping any notification marks it read and deep-links to the exact target.",
