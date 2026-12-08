@@ -53,6 +53,7 @@ describe("androidRelease", () => {
     });
     expect(updated?.target.mobile?.android?.env).toEqual({
       JAVA_HOME: "/jdk17",
+      GRADLE_OPTS: "-Dkotlin.compiler.execution.strategy=in-process",
       T3CODE_ANDROID_VERSION_CODE: "29946001",
       T3CODE_ANDROID_UPDATE_MANIFEST_URL: "https://example.com/android-release.json",
     });

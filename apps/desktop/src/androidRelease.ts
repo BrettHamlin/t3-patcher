@@ -37,6 +37,15 @@ export const androidReleaseUrls = (repo: string, tag: string): AndroidReleaseUrl
 
 export const defaultAndroidVersionCode = (nowMs: number): number => Math.max(1, Math.floor(nowMs / 60_000));
 
+const KOTLIN_IN_PROCESS_FLAG = "-Dkotlin.compiler.execution.strategy=in-process";
+
+const gradleOptsWithInProcessKotlin = (existing: string | undefined): string => {
+  const trimmed = existing?.trim() ?? "";
+  if (trimmed === "") return KOTLIN_IN_PROCESS_FLAG;
+  if (trimmed.includes("kotlin.compiler.execution.strategy=")) return trimmed;
+  return `${trimmed} ${KOTLIN_IN_PROCESS_FLAG}`;
+};
+
 export const withAndroidReleaseEnv = (
   settings: Settings,
   env: { readonly versionCode: number; readonly manifestUrl: string },
@@ -53,6 +62,7 @@ export const withAndroidReleaseEnv = (
           ...android,
           env: {
             ...android.env,
+            GRADLE_OPTS: gradleOptsWithInProcessKotlin(android.env["GRADLE_OPTS"]),
             T3CODE_ANDROID_VERSION_CODE: String(env.versionCode),
             T3CODE_ANDROID_UPDATE_MANIFEST_URL: env.manifestUrl,
           },
