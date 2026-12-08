@@ -75,6 +75,7 @@ export function PatcherView({
   const [repos, setRepos] = useState(initialRepos);
   const [repoUrl, setRepoUrl] = useState("");
   const [repoBranch, setRepoBranch] = useState("");
+  const [repoFeed, setRepoFeed] = useState("");
   const [reposMessage, setReposMessage] = useState(reposProblem);
   const [savingRepos, setSavingRepos] = useState(false);
 
@@ -88,6 +89,8 @@ export function PatcherView({
     Effect.runFork(
       Effect.gen(function* () {
         setRepos(yield* patcher.saveRepos(yield* change(repos)));
+        // The stack lists the patches of the repositories that are on, so it changes with them.
+        setView(yield* patcher.library);
         return done;
       }).pipe(
         Effect.match({ onFailure: (failure) => setReposMessage(failure.message), onSuccess: setReposMessage }),
@@ -198,12 +201,19 @@ export function PatcherView({
             placeholder="branch (main)"
             aria-label="Branch"
           />
+          <input
+            data-testid={ReposUi.feed.value}
+            value={repoFeed}
+            onChange={(event) => setRepoFeed(event.target.value)}
+            placeholder="feed URL (if not GitHub or GitLab)"
+            aria-label="Feed URL"
+          />
         </div>
         <div className="row">
           <button
             type="button"
             data-testid={ReposUi.add.value}
-            onClick={() => changeRepos((current) => addRepo(current, { url: repoUrl, branch: repoBranch }), `added ${repoUrl.trim()}`)}
+            onClick={() => changeRepos((current) => addRepo(current, { url: repoUrl, branch: repoBranch, feed: repoFeed }), `added ${repoUrl.trim()}`)}
             disabled={savingRepos}
           >
             Add

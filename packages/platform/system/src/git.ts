@@ -1,5 +1,6 @@
 import { Commit, StepFailed } from "@app/contracts";
 import { PublishedPatches, Source, type Workspace } from "@app/apply";
+import { isBranchName } from "@app/repos";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -544,14 +545,22 @@ export const gitPublishedPatches = (input: {
         folder: (repo) => path.join(cloneOf(repo.url), "patches"),
         sync: Effect.fn("PublishedPatches.sync")(function* (repo) {
           const { url, branch } = repo;
-          if (branch.startsWith("-") || /\s/.test(branch)) return yield* stepFailed(`not a branch: ${branch}`);
+          if (!isBranchName(branch)) return yield* stepFailed(`not a branch name: ${branch}`);
+          if (url.startsWith("-")) return yield* stepFailed(`not a repository URL: ${url}`);
           const clone = cloneOf(url);
           const cloned = yield* fs.exists(path.join(clone, ".git")).pipe(Effect.mapError(couldnt(`read ${clone}`)));
           if (!cloned) {
+            // A new clone takes exactly the branch (refs/heads/<branch>), as every later fetch does: never a tag.
             yield* fs.remove(clone, { recursive: true, force: true }).pipe(Effect.mapError(couldnt(`remove ${clone}`)));
-            yield* fs.makeDirectory(input.root, { recursive: true }).pipe(Effect.mapError(couldnt(`make ${input.root}`)));
-            yield* git(input.root, ["clone", "--quiet", "--branch", branch, "--", url, clone]);
-            return { url, from: null, to: yield* git(clone, ["rev-parse", "HEAD"]), reset: false };
+            yield* fs.makeDirectory(clone, { recursive: true }).pipe(Effect.mapError(couldnt(`make ${clone}`)));
+            const made = yield* Effect.gen(function* () {
+              yield* git(clone, ["init", "--quiet"]);
+              yield* git(clone, ["remote", "add", "origin", url]);
+              yield* git(clone, ["fetch", "--quiet", "origin", `refs/heads/${branch}`]);
+              yield* git(clone, ["checkout", "--quiet", "-B", "published", "FETCH_HEAD"]);
+              return yield* git(clone, ["rev-parse", "HEAD"]);
+            }).pipe(Effect.tapError(() => fs.remove(clone, { recursive: true, force: true }).pipe(Effect.ignore)));
+            return { url, from: null, to: made, reset: false };
           }
           yield* git(clone, ["remote", "set-url", "origin", url]);
           yield* git(clone, ["fetch", "--quiet", "origin", `refs/heads/${branch}`]);

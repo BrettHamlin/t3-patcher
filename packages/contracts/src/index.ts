@@ -311,6 +311,7 @@ export const ReposUi = {
   list: uiId("repos-list"),
   url: uiId("repos-url"),
   branch: uiId("repos-branch"),
+  feed: uiId("repos-feed"),
   add: uiId("repos-add"),
   toggle: uiId("repos-toggle"),
   remove: uiId("repos-remove"),

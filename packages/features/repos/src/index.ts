@@ -9,6 +9,9 @@ import {
 } from "@app/contracts";
 import * as Effect from "effect/Effect";
 
+const GITHUB = /^(?:https?:\/\/github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i;
+const GITLAB = /^(?:https?:\/\/gitlab\.com\/|(?:ssh:\/\/)?git@gitlab\.com[:/])([^\s]+?)(?:\.git)?\/?$/i;
+
 /** The ways git may reach a patch repository: https, ssh (either form), file, or a local path. No remote helpers. */
 const TRANSPORT = /^(?:https:\/\/[^/]|ssh:\/\/[^/]|file:\/\/\/|\/[^/]|[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:[^/:])/;
 
@@ -18,12 +21,33 @@ export const parseRepoUrl = (raw: string): Effect.Effect<string, InvalidRepoUrl>
   return /\s/.test(url) || !TRANSPORT.test(url) ? Effect.fail(new InvalidRepoUrl()) : Effect.succeed(url);
 };
 
-/** A branch name as given (blank means the default branch): no spaces or "..", and not starting with "-" or "/". */
+/** Whether `branch` is a valid git branch name, by git's ref-name rules (`git check-ref-format --branch`). */
+export const isBranchName = (branch: string): boolean =>
+  branch !== "" &&
+  branch !== "@" &&
+  !branch.startsWith("-") &&
+  !branch.startsWith("/") &&
+  !branch.endsWith("/") &&
+  !branch.endsWith(".") &&
+  !branch.includes("..") &&
+  !branch.includes("//") &&
+  !branch.includes("@{") &&
+  // What git forbids in a ref name: controls, space and DEL, and ~^:?*[\
+  !Array.from({ length: branch.length }, (_, at) => branch.charCodeAt(at)).some((code) => code <= 0x20 || code === 0x7f) &&
+  !/[~^:?*[\\]/.test(branch) &&
+  branch.split("/").every((part) => !part.startsWith(".") && !part.endsWith(".lock"));
+
+/** A branch name as given (blank means the default branch), valid by git's ref-name rules. */
 export const parseBranch = (raw: string): Effect.Effect<string, InvalidBranch> => {
   const trimmed = raw.trim();
   const branch = trimmed === "" ? FEED_BRANCH : trimmed;
-  const bad = /\s/.test(branch) || branch.includes("..") || branch.startsWith("-") || branch.startsWith("/") || branch.endsWith("/");
-  return bad ? Effect.fail(new InvalidBranch()) : Effect.succeed(branch);
+  return isBranchName(branch) ? Effect.succeed(branch) : Effect.fail(new InvalidBranch());
+};
+
+/** An explicit feed URL as given: https, no spaces. */
+export const parseFeedUrl = (raw: string): Effect.Effect<string, InvalidRepoUrl> => {
+  const feed = raw.trim();
+  return /\s/.test(feed) || !/^https:\/\/[^/]/.test(feed) ? Effect.fail(new InvalidRepoUrl()) : Effect.succeed(feed);
 };
 
 /** The URL two spellings of one repository share: without trailing slashes or ".git", in lowercase. */
@@ -34,19 +58,38 @@ const canonical = (url: string): string =>
     .replace(/\.git$/i, "")
     .toLowerCase();
 
-/** Whether two URLs name the same repository. */
+/** Whether two URLs name the same repository, as far as a list of repositories goes (so one isn't added twice). */
 export const sameRepo = (a: string, b: string): boolean => canonical(a) === canonical(b);
+
+/** A GitHub or GitLab repository's host, owner and name, in lowercase as those hosts treat them; undefined elsewhere. */
+const hostedName = (url: string): string | undefined => {
+  const github = GITHUB.exec(url.trim());
+  if (github !== null) return `github:${(github[1] ?? "").toLowerCase()}/${(github[2] ?? "").toLowerCase()}`;
+  const gitlab = GITLAB.exec(url.trim());
+  return gitlab === null ? undefined : `gitlab:${(gitlab[1] ?? "").toLowerCase()}`;
+};
+
+/**
+ * Whether two URLs name exactly the same repository, for trusting its code: as given, but for a trailing slash, and
+ * GitHub's and GitLab's owner and name, which those hosts treat alike in any case and with or without ".git".
+ */
+export const sameSource = (a: string, b: string): boolean => {
+  const [ha, hb] = [hostedName(a), hostedName(b)];
+  return ha !== undefined || hb !== undefined ? ha === hb : a.trim().replace(/\/+$/, "") === b.trim().replace(/\/+$/, "");
+};
 
 /** Add a repository, on, last; fails if the URL or branch isn't valid or the repository is already in the list. */
 export const addRepo = (
   repos: ReadonlyArray<PatchRepo>,
-  input: { readonly url: string; readonly branch: string },
+  input: { readonly url: string; readonly branch: string; readonly feed?: string },
 ): Effect.Effect<ReadonlyArray<PatchRepo>, InvalidRepoUrl | InvalidBranch | DuplicateRepo> =>
   Effect.gen(function* () {
     const url = yield* parseRepoUrl(input.url);
     const branch = yield* parseBranch(input.branch);
+    const given = input.feed?.trim() ?? "";
+    const feed = given === "" ? undefined : yield* parseFeedUrl(given);
     if (repos.some((repo) => sameRepo(repo.url, url))) return yield* new DuplicateRepo({ url });
-    return [...repos, { url, branch, enabled: true }];
+    return [...repos, { url, branch, enabled: true, ...(feed === undefined ? {} : { feed }) }];
   });
 
 const named = (
@@ -85,6 +128,7 @@ export const checkedRepos = (
     for (const repo of repos) {
       const url = yield* parseRepoUrl(repo.url);
       const branch = yield* parseBranch(repo.branch);
+      if (repo.feed !== undefined) yield* parseFeedUrl(repo.feed);
       if (kept.some((each) => sameRepo(each.url, url))) return yield* new DuplicateRepo({ url });
       kept.push({ ...repo, url, branch });
     }
@@ -95,8 +139,6 @@ export const checkedRepos = (
 export const enabledRepos = (repos: ReadonlyArray<PatchRepo>): ReadonlyArray<PatchRepo> =>
   repos.filter((repo) => repo.enabled);
 
-const GITHUB = /^(?:https?:\/\/github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i;
-const GITLAB = /^(?:https?:\/\/gitlab\.com\/|(?:ssh:\/\/)?git@gitlab\.com[:/])([^\s]+?)(?:\.git)?\/?$/i;
 
 /** A branch as a URL path: each part encoded, the slashes between them kept. */
 const branchPath = (branch: string): string => branch.split("/").map(encodeURIComponent).join("/");
@@ -122,12 +164,12 @@ export const repoFeedUrl = (repo: PatchRepo): string | undefined => {
   return undefined;
 };
 
-/** The feeds an install records for the patched app's update checks: each repository that's on and has one, in order. */
+/**
+ * The feeds the patched app checks for updates: one for each repository that's on, in order; "" for one with no feed,
+ * which keeps its place (a patch it has wins over a later repository's, so the app can't offer those).
+ */
 export const recordedFeeds = (repos: ReadonlyArray<PatchRepo>): ReadonlyArray<string> =>
-  enabledRepos(repos).flatMap((repo) => {
-    const feed = repoFeedUrl(repo);
-    return feed === undefined ? [] : [feed];
-  });
+  enabledRepos(repos).map((repo) => repoFeedUrl(repo) ?? "");
 
 /** The patches of several repositories, in the list's order: where two have a patch of the same name, the first's is kept. */
 export const mergePatches = (sources: ReadonlyArray<ReadonlyArray<Patch>>): ReadonlyArray<Patch> => {

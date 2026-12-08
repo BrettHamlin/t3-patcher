@@ -39,7 +39,7 @@ import {
   saveInstalled,
   saveReport,
 } from "@app/files";
-import { checkedRepos, enabledRepos, mergePatches, repoName, sameRepo } from "@app/repos";
+import { checkedRepos, enabledRepos, mergePatches, recordedFeeds, repoName, sameSource } from "@app/repos";
 import {
   appended,
   arranged,
@@ -281,7 +281,9 @@ const recorder =
     Effect.gen(function* () {
       const now = DateTime.formatIso(yield* DateTime.now);
       yield* saveInstalled(userdata, installedRecord(version, patches, now, source.feeds, source.update));
-      yield* saveFeeds(userdata, { feeds: source.feeds });
+      // The feeds the app checks follow the repositories on now, which may have changed while the run went on.
+      const current = yield* settingsIn(userdata).pipe(Effect.option);
+      if (Option.isSome(current)) yield* saveFeeds(userdata, { feeds: recordedFeeds(current.value.repos) });
     }).pipe(
       Effect.provide(NodeServices.layer),
       Effect.mapError((failure) => new StepFailed({ reason: failure.message })),
@@ -324,7 +326,7 @@ const SyncedRepo = Schema.Struct({
 });
 
 /** What the pull did, handed to the published patcher: each repository's patches folder and sync, in order. */
-export const PrePulled = Schema.Struct({
+const PrePulled = Schema.Struct({
   folders: Schema.Array(Schema.String),
   before: Schema.Array(PatchManifest),
   synced: Schema.Array(SyncedRepo),
@@ -332,17 +334,22 @@ export const PrePulled = Schema.Struct({
 });
 export type PrePulled = typeof PrePulled.Type;
 
-/** What a patcher from before patch repositories were configurable hands over: its one published clone. */
-const SingleRepoPrePulled = Schema.Struct({
+/**
+ * What a parent patcher hands its own repository's patcher, in `T3_PATCHER_PREPULLED`. `folder` and `synced` are that
+ * repository's clone, which is all a patcher from before patch repositories were configurable reads (it ignores the
+ * rest, and applies that clone alone); `folders` and `syncedRepos` are every repository's, in order.
+ */
+const HandoffPayload = Schema.Struct({
   folder: Schema.String,
   before: Schema.Array(PatchManifest),
   synced: SyncedRepo,
   lockPid: Schema.optionalKey(Schema.Int),
+  folders: Schema.optionalKey(Schema.Array(Schema.String)),
+  syncedRepos: Schema.optionalKey(Schema.Array(SyncedRepo)),
 });
+const handoffJson = Schema.fromJsonString(HandoffPayload);
 
 export const PREPULLED_ENV = "T3_PATCHER_PREPULLED";
-const prepulledJson = Schema.fromJsonString(PrePulled);
-const decodeSingleRepo = Schema.decodeEffect(Schema.fromJsonString(SingleRepoPrePulled));
 
 /**
  * What a parent patcher handed over: what it pulled, or, from a patcher that pulled only its one clone, just the lock
@@ -351,16 +358,31 @@ const decodeSingleRepo = Schema.decodeEffect(Schema.fromJsonString(SingleRepoPre
 export type Handoff = { readonly prePulled: PrePulled } | { readonly inheritedLock: number | undefined };
 
 export const decodeHandoff = (raw: string) =>
-  Schema.decodeEffect(prepulledJson)(raw).pipe(
-    Effect.map((prePulled): Handoff => ({ prePulled })),
-    Effect.catch((failure) =>
-      decodeSingleRepo(raw).pipe(
-        Effect.map(({ lockPid }): Handoff => ({ inheritedLock: lockPid })),
-        Effect.mapError(() => failure),
-      ),
+  Schema.decodeEffect(handoffJson)(raw).pipe(
+    Effect.map((payload): Handoff =>
+      payload.folders !== undefined && payload.syncedRepos !== undefined
+        ? {
+            prePulled: {
+              folders: payload.folders,
+              synced: payload.syncedRepos,
+              before: payload.before,
+              ...(payload.lockPid === undefined ? {} : { lockPid: payload.lockPid }),
+            },
+          }
+        : { inheritedLock: payload.lockPid },
     ),
   );
-const encodePrePulled = Schema.encodeEffect(prepulledJson);
+
+/** The payload for a handoff to the repository at `own` in `pulled`. */
+const encodeHandoff = (pulled: PrePulled, own: number, lockPid: number) =>
+  Schema.encodeEffect(handoffJson)({
+    folder: pulled.folders[own] ?? "",
+    before: pulled.before,
+    synced: pulled.synced[own] ?? { url: "", from: null, to: "", reset: false },
+    lockPid,
+    folders: pulled.folders,
+    syncedRepos: pulled.synced,
+  });
 
 /** Reads and removes `T3_PATCHER_PREPULLED` from `process.env` so no child process inherits stale handoff data. */
 export const consumePrePulledEnv = (): string | undefined => {
@@ -607,7 +629,7 @@ export const runPublishedUpdate = Effect.fn("runPublishedUpdate")(function* (inp
       // The patcher itself updates only from its own repository (the one it runs from, else the default), when that's
       // on: never from another patch repository.
       const ownUrl = (yield* originOf(input.runningRepository)) ?? DEFAULT_REPO_URL;
-      const own = pulled.success.synced.findIndex((synced) => sameRepo(synced.url, ownUrl));
+      const own = pulled.success.synced.findIndex((synced) => sameSource(synced.url, ownUrl));
       const ownSynced = pulled.success.synced[own];
       const ownFolder = pulled.success.folders[own];
       const targetPatcher = ownFolder === undefined ? undefined : yield* patcherCheckout(ownFolder);
@@ -634,7 +656,7 @@ export const runPublishedUpdate = Effect.fn("runPublishedUpdate")(function* (inp
         .filter((entry) => entry !== runningBin)
         .join(":");
       const python = input.pythonCommand ?? (yield* onPath("python3", cleanedPath)) ?? "/usr/bin/python3";
-      const encodedPrePulled = yield* encodePrePulled({ ...pulled.success, lockPid: process.pid });
+      const encodedPrePulled = yield* encodeHandoff(pulled.success, own, process.pid);
       const childArgs = [
         targetPatcher.script,
         "update",
