@@ -1,5 +1,5 @@
 // What the apply feature needs from outside. Platform packages implement these; the composition roots provide them.
-import type { Command, Commit, Patch, PatchManifest, RunReport, StepFailed } from "@app/contracts";
+import type { Command, Commit, Patch, PatchManifest, PatchRepo, RunReport, StepFailed } from "@app/contracts";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
@@ -83,29 +83,29 @@ export interface PatchWriterShape {
 }
 export class PatchWriter extends Context.Service<PatchWriter, PatchWriterShape>()("@app/apply/services/PatchWriter") {}
 
-/** What a sync of the published patches did. */
+/** What a sync of one patch repository's clone did. */
 export interface Synced {
-  /** Where the published repository was cloned from: the patches repository's `origin`. */
+  /** The repository the clone was synced from. */
   readonly url: string;
   /** The clone's commit before, or null when this sync made the clone. */
   readonly from: string | null;
   readonly to: string;
-  /** Whether the clone couldn't fast-forward and was reset to the published branch. */
+  /** Whether the clone couldn't fast-forward and was reset to the repository's branch. */
   readonly reset: boolean;
 }
 
 /**
- * The published patches: a clone, kept by the patcher and edited by nothing else, of the patches repository's
- * `origin`. Updates use it, so the repository authors work in (on any branch, with any changes) never holds them up.
+ * The published patches: a clone of each patch repository, kept by the patcher and edited by nothing else. Updates
+ * use them, so the repository authors work in (on any branch, with any changes) never holds them up.
  */
 export interface PublishedPatchesShape {
-  /** The patches folder in the clone (it may not exist yet). */
-  readonly folder: Effect.Effect<string, StepFailed>;
+  /** The patches folder in `repo`'s clone (it may not exist yet). */
+  readonly folder: (repo: PatchRepo) => string;
   /**
-   * Bring the clone to `origin`'s `branch`: clone it the first time, then fetch and fast-forward, or reset when it
-   * can't fast-forward. Fails if the patches repository has no `origin`, or it can't be reached.
+   * Bring `repo`'s clone to its branch: clone it the first time, then fetch and fast-forward, or reset when it can't
+   * fast-forward. Fails if the repository can't be reached or has no such branch.
    */
-  readonly sync: (branch: string) => Effect.Effect<Synced, StepFailed>;
+  readonly sync: (repo: PatchRepo) => Effect.Effect<Synced, StepFailed>;
 }
 export class PublishedPatches extends Context.Service<PublishedPatches, PublishedPatchesShape>()(
   "@app/apply/services/PublishedPatches",

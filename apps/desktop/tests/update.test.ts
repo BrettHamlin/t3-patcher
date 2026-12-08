@@ -1,8 +1,9 @@
 import { Progress } from "@app/apply";
-import type { InstalledRecord, RunReport, Step } from "@app/contracts";
+import type { InstalledRecord, PatchRepo, RunReport, Step } from "@app/contracts";
 import { defaultSettings, loadInstalled, loadReport, loadSettings, saveSettings } from "@app/files";
 import { commitUnpublished, gitIn, headOf, installedFile, publish, publishedWorld, type World } from "@app/fixtures";
 import { library, saveStack, StackStore } from "@app/stack";
+import { cloneName } from "@app/system";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -112,8 +113,20 @@ const setOn = (data: string, id: string, on: boolean): Promise<void> =>
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 
-/** The published clone `update` keeps in the world's work folder. */
-const cloneOf = (data: string): string => `${data}/work/published`;
+/** The clone `update` keeps of the world's published repository, in its work folder. */
+const cloneOf = (data: string): string => `${data}/work/repos/${cloneName(`${data}/published.git`)}`;
+
+/** The pull step's line for the world's published repository. */
+const pulled = (data: string, note: string): string => `passed pull ${data}/published.git — ${note}`;
+
+/** Set the world's patch repositories, as the patcher's window would. */
+const setRepos = (data: string, repos: ReadonlyArray<PatchRepo>): Promise<void> =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const settings = yield* loadSettings(data);
+      yield* saveSettings(data, { ...settings, repos });
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
 
 /** A file in the published clone, or "(missing)". */
 const cloneFile = async (data: string, file: string): Promise<string> =>
@@ -139,7 +152,7 @@ describe("update", () => {
       const published = await headOf(`${data}/published.git`);
       const seen = await runIn(data, "update");
       expect(seen.report.steps.map(line)).toEqual([
-        `passed pull patches — cloned ${data}/published.git at ${short(published)}`,
+        pulled(data, `cloned ${data}/published.git at ${short(published)}`),
         "passed source Fixture source — 1.0.0 (v1.0.0)",
         "passed patch notes-one — applied",
         "passed patch red-color — applied",
@@ -155,7 +168,7 @@ describe("update", () => {
       expect([seen.lastRun, seen.reports.at(-1), seen.reports[0]]).toEqual([
         Option.some(seen.report),
         seen.report,
-        { version: "", install: true, steps: [{ kind: "pull", name: "patches", status: "running", note: "" }] },
+        { version: "", install: true, steps: [{ kind: "pull", name: `${data}/published.git`, status: "running", note: "" }] },
       ]);
       expect(seen.stack).toEqual(["notes-one on", "red-color on"]);
       expect(timeless(seen.installed)).toEqual(
@@ -180,7 +193,7 @@ describe("update", () => {
       const again = await runIn(data, "update");
       expect(again.report.steps[0]).toEqual({
         kind: "pull",
-        name: "patches",
+        name: `${data}/published.git`,
         status: "passed",
         note: `up to date at ${short(published)}`,
       });
@@ -193,7 +206,7 @@ describe("update", () => {
       const before = await cloneFile(data, "patches/notes-one/patch.json");
       const seen = await runIn(data, "update", { t3: "1.1.0" });
       expect(seen.report.steps.map(line)).toEqual([
-        `passed pull patches — cloned ${data}/published.git at ${short(head)}`,
+        pulled(data, `cloned ${data}/published.git at ${short(head)}`),
         "passed source Fixture source — 1.1.0 (v1.1.0)",
         "passed patch notes-one — applied; rebased for 1.1.0",
         "passed check plist — ",
@@ -263,9 +276,9 @@ describe("update", () => {
     });
   });
 
-  it("fails at the pull, building and installing nothing, when the patches repository has no origin", async () => {
+  it("fails at the pull, building and installing nothing, when no patch repository is on", async () => {
     await inWorld(notesOnly(), async (data) => {
-      await gitIn(`${data}/repo`, "remote", "remove", "origin");
+      await setRepos(data, [{ url: `${data}/published.git`, branch: "main", enabled: false }]);
       const seen = await runIn(data, "update");
       const refused: RunReport = {
         version: "",
@@ -275,7 +288,7 @@ describe("update", () => {
             kind: "pull",
             name: "patches",
             status: "failed",
-            note: `the patches repository at ${data}/repo/patches has no origin: updates come from its origin's main`,
+            note: "no patch repository is on: add one, or turn one on, under Repositories in T3 Patcher",
           },
         ],
       };
@@ -285,6 +298,67 @@ describe("update", () => {
         Option.none(),
         "(missing)",
       ]);
+    });
+  });
+
+  it("pulls every repository that's on, in order: the first's patch wins a name both have, and one that's off is left alone", async () => {
+    await inWorld(notesOnly(), async (data) => {
+      const mine = `${data}/mine.git`;
+      await gitIn(data, "clone", "--quiet", "--bare", `${data}/published.git`, mine);
+      const mineHead = await headOf(mine);
+      await publish(data, [
+        { kind: "bump", id: "notes-one", version: 2 },
+        { kind: "add", id: "red-color" },
+      ]);
+      const published = await headOf(`${data}/published.git`);
+      await setRepos(data, [
+        { url: mine, branch: "main", enabled: true },
+        { url: `${data}/missing.git`, branch: "main", enabled: false },
+        { url: `${data}/published.git`, branch: "main", enabled: true },
+      ]);
+      const seen = await runIn(data, "update");
+      expect({
+        steps: seen.report.steps.slice(0, 2).map(line),
+        last: seen.report.steps.at(-1)?.status,
+        patches: Option.map(seen.installed, (record) => record.patches),
+        stack: seen.stack,
+        notes: await installedFile(data, "Contents/Resources/notes.txt"),
+      }).toEqual({
+        steps: [`passed pull ${mine} — cloned ${mine} at ${short(mineHead)}`, pulled(data, `cloned ${data}/published.git at ${short(published)}`)],
+        last: "passed",
+        patches: Option.some([
+          { id: "notes-one", title: "Add notes", summary: "Adds a notes file.", version: 1 },
+          { id: "red-color", title: "Red color", summary: "Makes the app red.", version: 1 },
+        ]),
+        stack: ["notes-one on", "red-color on"],
+        notes: "one\n",
+      });
+    });
+  }, 15_000);
+
+  it("fails at the first repository it can't pull, skipping the rest and installing nothing", async () => {
+    await inWorld(notesOnly(), async (data) => {
+      const missing = `${data}/missing.git`;
+      const head = await headOf(`${data}/published.git`);
+      await setRepos(data, [
+        { url: `${data}/published.git`, branch: "main", enabled: true },
+        { url: missing, branch: "main", enabled: true },
+        { url: `${data}/published.git-again`, branch: "main", enabled: true },
+      ]);
+      const seen = await runIn(data, "update");
+      expect({
+        steps: seen.report.steps.map((step) => `${step.status} ${step.name}`),
+        first: seen.report.steps[0]?.note,
+        says: seen.report.steps[1]?.note.startsWith(`git clone failed in ${data}/work/repos (exit 128):`),
+        installed: seen.installed,
+        notes: await installedFile(data, "Contents/Resources/notes.txt"),
+      }).toEqual({
+        steps: [`passed ${data}/published.git`, `failed ${missing}`, `skipped ${data}/published.git-again`],
+        first: `cloned ${data}/published.git at ${short(head)}`,
+        says: true,
+        installed: Option.none(),
+        notes: "(missing)",
+      });
     });
   });
 
@@ -300,7 +374,7 @@ describe("update", () => {
       const published = await headOf(`${data}/published.git`);
       const seen = await runIn(data, "update", { t3: "1.1.0", relaunch: 99_999_999 });
       expect(seen.report.steps.map(line)).toEqual([
-        `passed pull patches — cloned ${data}/published.git at ${short(published)}`,
+        pulled(data, `cloned ${data}/published.git at ${short(published)}`),
         "passed source Fixture source — 1.1.0 (v1.1.0)",
         "passed patch notes-one — applied; rebased for 1.1.0",
         "passed check plist — ",
@@ -590,7 +664,7 @@ describe("runPublishedUpdate self-handoff", () => {
         savedStack.entries.map((entry) => `${entry.id} ${entry.enabled ? "on" : "off"}`),
       ]).toEqual([
         [
-          `passed pull patches — cloned ${data}/published.git at ${short(firstHead)}`,
+          pulled(data, `cloned ${data}/published.git at ${short(firstHead)}`),
           "passed source Fixture source — 1.0.0 (v1.0.0)",
           "passed patch notes-one — applied",
           "passed check plist — ",
@@ -633,6 +707,21 @@ describe("runPublishedUpdate self-handoff", () => {
         { kind: "handed-off", code: 0 },
         false,
       ]);
+    });
+  });
+
+  it("takes the handoff of a patcher from before patch repositories were configurable: its one clone", async () => {
+    const synced = { url: "https://github.com/BrettHamlin/t3-patcher.git", from: null, to: "abc1234", reset: false };
+    const single = JSON.stringify({ folder: "/work/published/patches", before: [], synced, lockPid: 42 });
+    const many = JSON.stringify({ folders: ["/work/repos/a/patches"], before: [], synced: [synced] });
+    const decoded = await Effect.runPromise(Effect.all([decodePrePulled(single), decodePrePulled(many)]));
+    const refused = await Effect.runPromise(Effect.flip(decodePrePulled("{}")).pipe(Effect.map((failure) => failure._tag)));
+    expect({ decoded, refused }).toEqual({
+      decoded: [
+        { folders: ["/work/published/patches"], before: [], synced: [synced], lockPid: 42 },
+        { folders: ["/work/repos/a/patches"], before: [], synced: [synced] },
+      ],
+      refused: "SchemaError",
     });
   });
 
@@ -684,7 +773,7 @@ describe("runPublishedUpdate self-handoff", () => {
       const expectedReport: RunReport = {
         version: "",
         install: true,
-        steps: [{ kind: "pull", name: "patches", status: "failed", note: "Cache folder is not available" }],
+        steps: [{ kind: "pull", name: `${data}/published.git`, status: "failed", note: "Cache folder is not available" }],
       };
       const saved = await Effect.runPromise(loadReport(data).pipe(Effect.provide(NodeServices.layer)));
       expect([scriptFailed, stderr.join(""), saved]).toEqual([

@@ -1,4 +1,5 @@
 import {
+  DEFAULT_PATCH_REPO,
   Feed,
   InstalledRecord,
   PatchManifest,
@@ -205,6 +206,7 @@ export const defaultSettings = (input: { readonly patches: string; readonly work
   patches: input.patches,
   work: input.work,
   resolver: `claude -p "$(cat "$T3_PATCHER_PROMPT")" --permission-mode acceptEdits`,
+  repos: [DEFAULT_PATCH_REPO],
   target: {
     name: "T3 Code",
     repository: "https://github.com/pingdotgg/t3code.git",

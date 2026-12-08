@@ -105,6 +105,22 @@ export const Target = Schema.Struct({
 });
 export type Target = typeof Target.Type;
 
+/** The patch repository settings start with: this repository, on its main branch. */
+export const DEFAULT_REPO_URL = "https://github.com/BrettHamlin/t3-patcher.git";
+export const FEED_URL = "https://raw.githubusercontent.com/BrettHamlin/t3-patcher/main/patches/index.json";
+/** The branch a patch repository is pulled from when none is given. */
+export const FEED_BRANCH = "main";
+
+/** A git repository that publishes patches in its `patches/` folder; `update` pulls the ones that are on. */
+export const PatchRepo = Schema.Struct({
+  url: Text,
+  branch: Text.pipe(Schema.withDecodingDefaultKey(Effect.succeed(FEED_BRANCH))),
+  enabled: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
+});
+export type PatchRepo = typeof PatchRepo.Type;
+
+export const DEFAULT_PATCH_REPO = { url: DEFAULT_REPO_URL, branch: FEED_BRANCH, enabled: true } as const satisfies PatchRepo;
+
 /** <user data>/patcher/settings.json. */
 export const Settings = Schema.Struct({
   /** The folder of patches (patches/<id>/). */
@@ -113,6 +129,8 @@ export const Settings = Schema.Struct({
   work: Text,
   /** Shell text run in the source folder when a patch conflicts; $T3_PATCHER_PROMPT names a file explaining the task. */
   resolver: Text,
+  /** The repositories `update` pulls patches from, in order: where two have a patch of the same name, the first's wins. */
+  repos: Schema.Array(PatchRepo).pipe(Schema.withDecodingDefaultKey(Effect.succeed([DEFAULT_PATCH_REPO]))),
   target: Target,
 });
 export type Settings = typeof Settings.Type;
@@ -152,11 +170,6 @@ export const RunReport = Schema.Struct({
 });
 export type RunReport = typeof RunReport.Type;
 
-/** Where patch updates are published: this repository's main branch. */
-export const FEED_URL = "https://raw.githubusercontent.com/BrettHamlin/t3-patcher/main/patches/index.json";
-/** The branch the feed is published from; `update` pulls it. */
-export const FEED_BRANCH = "main";
-
 /** A patch as the feed lists it. */
 export const FeedEntry = Schema.Struct({ id: PatchId, title: Text, summary: Text, version: PatchVersion });
 export type FeedEntry = typeof FeedEntry.Type;
@@ -182,7 +195,8 @@ export const InstalledRecord = Schema.Struct({
   t3Version: Text,
   patches: Schema.Array(InstalledPatch),
   installedAt: Text,
-  feed: Text,
+  /** The patch feed the patched app checks for updates; empty when no repository that's on publishes one. */
+  feed: Schema.String,
   /** Missing when the install wasn't run from a checkout with scripts/patcher.py: update from the command line. */
   update: Schema.optionalKey(
     Schema.Struct({
@@ -222,6 +236,30 @@ export class InvalidPatchId extends Schema.TaggedError<InvalidPatchId>()("Invali
   }
 }
 
+export class InvalidRepoUrl extends Schema.TaggedError<InvalidRepoUrl>()("InvalidRepoUrl", {}) {
+  override get message(): string {
+    return "repository URL must be non-empty and contain no spaces";
+  }
+}
+
+export class InvalidBranch extends Schema.TaggedError<InvalidBranch>()("InvalidBranch", {}) {
+  override get message(): string {
+    return "branch name must be non-empty, contain no spaces or '..', and not start with '-'";
+  }
+}
+
+export class DuplicateRepo extends Schema.TaggedError<DuplicateRepo>()("DuplicateRepo", { url: Schema.String }) {
+  override get message(): string {
+    return `repository already configured: ${this.url}`;
+  }
+}
+
+export class RepoNotFound extends Schema.TaggedError<RepoNotFound>()("RepoNotFound", { url: Schema.String }) {
+  override get message(): string {
+    return `no repository named ${this.url}`;
+  }
+}
+
 /** The answer to a bridge request: the value, or what went wrong in words. */
 export const Answer = <A extends Schema.Top>(value: A) =>
   Schema.Union([
@@ -258,4 +296,15 @@ export const AuthorUi = {
   open: uiId("author-open"),
   capture: uiId("author-capture"),
   message: uiId("author-message"),
+} as const;
+
+/** Patch repositories in settings: adding, turning on or off, and removing repositories. */
+export const ReposUi = {
+  list: uiId("repos-list"),
+  url: uiId("repos-url"),
+  branch: uiId("repos-branch"),
+  add: uiId("repos-add"),
+  toggle: uiId("repos-toggle"),
+  remove: uiId("repos-remove"),
+  message: uiId("repos-message"),
 } as const;

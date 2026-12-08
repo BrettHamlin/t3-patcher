@@ -1,0 +1,122 @@
+import {
+  DuplicateRepo,
+  FEED_BRANCH,
+  InvalidBranch,
+  InvalidRepoUrl,
+  type Patch,
+  type PatchRepo,
+  RepoNotFound,
+} from "@app/contracts";
+import * as Effect from "effect/Effect";
+
+/** A repository URL as given: trimmed, non-empty, no spaces. */
+export const parseRepoUrl = (raw: string): Effect.Effect<string, InvalidRepoUrl> => {
+  const url = raw.trim();
+  return url === "" || /\s/.test(url) ? Effect.fail(new InvalidRepoUrl()) : Effect.succeed(url);
+};
+
+/** A branch name as given (blank means the default branch): no spaces or "..", and not starting with "-" or "/". */
+export const parseBranch = (raw: string): Effect.Effect<string, InvalidBranch> => {
+  const trimmed = raw.trim();
+  const branch = trimmed === "" ? FEED_BRANCH : trimmed;
+  const bad = /\s/.test(branch) || branch.includes("..") || branch.startsWith("-") || branch.startsWith("/") || branch.endsWith("/");
+  return bad ? Effect.fail(new InvalidBranch()) : Effect.succeed(branch);
+};
+
+/** The URL two spellings of one repository share: without trailing slashes or ".git", in lowercase. */
+const canonical = (url: string): string =>
+  url
+    .trim()
+    .replace(/\/+$/, "")
+    .replace(/\.git$/i, "")
+    .toLowerCase();
+
+const sameRepo = (a: string, b: string): boolean => canonical(a) === canonical(b);
+
+/** Add a repository, on, last; fails if the URL or branch isn't valid or the repository is already in the list. */
+export const addRepo = (
+  repos: ReadonlyArray<PatchRepo>,
+  input: { readonly url: string; readonly branch: string },
+): Effect.Effect<ReadonlyArray<PatchRepo>, InvalidRepoUrl | InvalidBranch | DuplicateRepo> =>
+  Effect.gen(function* () {
+    const url = yield* parseRepoUrl(input.url);
+    const branch = yield* parseBranch(input.branch);
+    if (repos.some((repo) => sameRepo(repo.url, url))) return yield* new DuplicateRepo({ url });
+    return [...repos, { url, branch, enabled: true }];
+  });
+
+const named = (
+  repos: ReadonlyArray<PatchRepo>,
+  raw: string,
+): Effect.Effect<string, InvalidRepoUrl | RepoNotFound> =>
+  Effect.gen(function* () {
+    const url = yield* parseRepoUrl(raw);
+    const found = repos.find((repo) => sameRepo(repo.url, url));
+    if (found === undefined) return yield* new RepoNotFound({ url });
+    return found.url;
+  });
+
+/** Turn the repository named `url` on if it's off, off if it's on. */
+export const toggleRepo = (
+  repos: ReadonlyArray<PatchRepo>,
+  url: string,
+): Effect.Effect<ReadonlyArray<PatchRepo>, InvalidRepoUrl | RepoNotFound> =>
+  Effect.map(named(repos, url), (found) =>
+    repos.map((repo) => (repo.url === found ? { ...repo, enabled: !repo.enabled } : repo)),
+  );
+
+/** Take the repository named `url` out of the list; any repository can go, the default included. */
+export const removeRepo = (
+  repos: ReadonlyArray<PatchRepo>,
+  url: string,
+): Effect.Effect<ReadonlyArray<PatchRepo>, InvalidRepoUrl | RepoNotFound> =>
+  Effect.map(named(repos, url), (found) => repos.filter((repo) => repo.url !== found));
+
+/** A whole list as the window saves it, checked: every URL and branch valid, and no repository twice. */
+export const checkedRepos = (
+  repos: ReadonlyArray<PatchRepo>,
+): Effect.Effect<ReadonlyArray<PatchRepo>, InvalidRepoUrl | InvalidBranch | DuplicateRepo> =>
+  Effect.gen(function* () {
+    const kept: Array<PatchRepo> = [];
+    for (const repo of repos) {
+      const url = yield* parseRepoUrl(repo.url);
+      const branch = yield* parseBranch(repo.branch);
+      if (kept.some((each) => sameRepo(each.url, url))) return yield* new DuplicateRepo({ url });
+      kept.push({ url, branch, enabled: repo.enabled });
+    }
+    return kept;
+  });
+
+/** The repositories that are on, in the list's order: updates pull these. */
+export const enabledRepos = (repos: ReadonlyArray<PatchRepo>): ReadonlyArray<PatchRepo> =>
+  repos.filter((repo) => repo.enabled);
+
+const GITHUB = /^(?:https?:\/\/github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i;
+
+/** How a repository is named in a report: "owner/name" for GitHub, else its URL. */
+export const repoName = (url: string): string => {
+  const match = GITHUB.exec(url.trim());
+  return match === null ? url.trim() : `${match[1] ?? ""}/${match[2] ?? ""}`;
+};
+
+/** The feed (patches/index.json on its branch) of a GitHub repository; undefined for other hosts. */
+export const repoFeedUrl = (repo: PatchRepo): string | undefined => {
+  const match = GITHUB.exec(repo.url.trim());
+  if (match === null) return undefined;
+  return `https://raw.githubusercontent.com/${match[1] ?? ""}/${match[2] ?? ""}/${repo.branch}/patches/index.json`;
+};
+
+/** The feed an install records for the patched app's update checks: the first repository on that has one, else "". */
+export const recordedFeed = (repos: ReadonlyArray<PatchRepo>): string =>
+  enabledRepos(repos)
+    .map(repoFeedUrl)
+    .find((feed) => feed !== undefined) ?? "";
+
+/** The patches of several repositories, in the list's order: where two have a patch of the same name, the first's is kept. */
+export const mergePatches = (sources: ReadonlyArray<ReadonlyArray<Patch>>): ReadonlyArray<Patch> => {
+  const seen = new Map<string, Patch>();
+  for (const patch of sources.flat()) {
+    if (!seen.has(patch.manifest.id)) seen.set(patch.manifest.id, patch);
+  }
+  return [...seen.values()].toSorted((a, b) => (a.manifest.id < b.manifest.id ? -1 : a.manifest.id > b.manifest.id ? 1 : 0));
+};
