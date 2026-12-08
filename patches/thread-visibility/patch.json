@@ -1,7 +1,7 @@
 {
   "id": "thread-visibility",
   "title": "Hidden automation threads",
-  "summary": "Adds an optional hidden boolean parameter to MCP t3_thread_launch and an optional includeHidden boolean parameter to MCP t3_thread_list so external automation drivers can launch background worker threads without cluttering the desktop sidebar, mobile thread list, search, Link to thread pickers, archived thread lists, OS/toast/push notifications, or desktop and mobile notification centers. Hidden threads remain directly accessible by threadId and t3-thread:// links via t3_thread_read, t3_thread_wait, t3_thread_send, and direct routes, preserve clientRequestId idempotent replay, leave ordinary launches unchanged regardless of title, and participate in t3_project_delete non-empty guards and force cascade deletion.",
+  "summary": "Adds an optional hidden boolean parameter to MCP t3_thread_launch and an optional includeHidden boolean parameter to MCP t3_thread_list so external automation drivers can launch background worker threads without cluttering the desktop sidebar, mobile thread list, search, Link to thread pickers, pull request and issue linked-thread lists, archived thread lists, OS/toast/push notifications, or desktop and mobile notification centers. Hidden threads remain directly accessible by threadId and t3-thread:// links via t3_thread_read, t3_thread_wait, t3_thread_send, and direct routes, preserve clientRequestId idempotent replay, leave ordinary launches unchanged regardless of title, and participate in t3_project_delete non-empty guards and force cascade deletion.",
   "version": 1,
   "base": {
     "version": "0.1.13",
@@ -9,8 +9,8 @@
   },
   "checks": [
     {
-      "name": "hidden thread MCP, search, projection, and budget tests",
-      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest apps/server/src/mcp/toolkits/thread/visibility.test.ts apps/server/src/mcp/toolkits/project/handlers.test.ts apps/server/src/provider/AgentContextBudget.test.ts apps/server/src/orchestration-v2/ThreadManagementService.test.ts"
+      "name": "hidden thread MCP, search, projection, linked-thread, and budget tests",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest apps/server/src/mcp/toolkits/thread/visibility.test.ts apps/server/src/mcp/toolkits/project/handlers.test.ts apps/server/src/provider/AgentContextBudget.test.ts apps/server/src/orchestration-v2/ThreadManagementService.test.ts apps/server/src/pullRequest/linkedThreads.test.ts apps/server/src/issue/linkedThreads.test.ts"
     },
     {
       "name": "desktop sidebar and notification coordinator visibility tests",

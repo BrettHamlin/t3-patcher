@@ -88,6 +88,39 @@ index 36f100579140163d441e9a6f5b4fe1bea97699c3..0ed2602c5f69855a751c2f11f6fd18b8
 +    });
 +  });
 +});
+diff --git a/apps/server/src/issue/linkedThreads.test.ts b/apps/server/src/issue/linkedThreads.test.ts
+index 6b5005398869a8b98ea07dee0b1a39f58b4f41a1..d6ca6253bf39b9406052127b1f6df4d5b2dbbbfc 100644
+--- a/apps/server/src/issue/linkedThreads.test.ts
++++ b/apps/server/src/issue/linkedThreads.test.ts
+@@ -21,6 +21,7 @@ it.effect("finds every thread linked to exactly one issue, newest activity first
+       { id: "archived", day: 4, issues: [issue], archived: true },
+       { id: "deleted", day: 5, issues: [issue], deleted: true },
+       { id: "side-chat", day: 5, issues: [issue], payload: { lineage: { sideChat: true } } },
++      { id: "hidden", day: 5, issues: [issue], payload: { lineage: { hidden: true } } },
+       { id: "other-key", day: 5, issues: [{ ...issue, key: "ENG-70" }] },
+       { id: "other-scope", day: 5, issues: [{ ...issue, scope: "design" }] },
+       { id: "other-tracker", day: 5, issues: [{ ...issue, tracker: "github" }] },
+diff --git a/apps/server/src/issue/linkedThreads.ts b/apps/server/src/issue/linkedThreads.ts
+index 03c337996f08ad035a93904f07fe3a6a8afdf689..668963fd0f2b3ba23747658fbf79cc4620d0385b 100644
+--- a/apps/server/src/issue/linkedThreads.ts
++++ b/apps/server/src/issue/linkedThreads.ts
+@@ -15,7 +15,7 @@ const decodeLinkedThreads = Schema.decodeUnknownEffect(IssueLinkedThreadsResult)
+ export const listLinkedIssueThreads = Effect.fn("listLinkedIssueThreads")(
+   function* (key: ThreadIssueKey) {
+     const sql = yield* SqlClient.SqlClient;
+-    // The CASE stops SQLite hoisting the side-chat check out of the link loop,
++    // The CASE stops SQLite hoisting the side-chat and hidden checks out of the link loop,
+     // where it would re-parse every thread's payload, not just matching ones.
+     const rows = yield* sql<{
+       id: string;
+@@ -42,6 +42,7 @@ export const listLinkedIssueThreads = Effect.fn("listLinkedIssueThreads")(
+       WHERE t.deleted_at IS NULL
+         AND CASE WHEN json_extract(link.value, '$.key') = ${key.key.trim()}
+           THEN json_extract(t.payload_json, '$.lineage.sideChat') IS NOT 1
++            AND json_extract(t.payload_json, '$.lineage.hidden') IS NOT 1
+           ELSE 0
+         END
+       ORDER BY "updatedAt" DESC, id ASC
 diff --git a/apps/server/src/mcp/OrchestratorMcpService.ts b/apps/server/src/mcp/OrchestratorMcpService.ts
 index 48ee566ed7ea073137e5aecc05fc859f885ed0ae..23daddc03536b783dbdabee193430b8b7d1ac742 100644
 --- a/apps/server/src/mcp/OrchestratorMcpService.ts
@@ -991,6 +1024,68 @@ index a81755f7a20471d03766c85f48edc8c42ea5ad04..625f63dba0501b3da9e5fab1380de4e3
 +    ).toEqual(expectedBudget);
    }).pipe(Effect.provide(layerAdvertisedTools)),
  );
+diff --git a/apps/server/src/pullRequest/linkedThreads.test.ts b/apps/server/src/pullRequest/linkedThreads.test.ts
+index 90b097e14729877b3f5baddbfb39b10801140133..c38315fbf9d2960acb73138f3b436064e99b13f6 100644
+--- a/apps/server/src/pullRequest/linkedThreads.test.ts
++++ b/apps/server/src/pullRequest/linkedThreads.test.ts
+@@ -78,6 +78,7 @@ it.effect(
+           number: 7,
+           source: "manual",
+         },
++        { id: "hidden", host: "github.com", repository: "acme/web", number: 7, source: "created" },
+         {
+           id: "dismissed",
+           host: "github.com",
+@@ -113,6 +114,7 @@ it.effect(
+           settledOverride: ["settled", "archived"].includes(fixture.id) ? "settled" : null,
+           settledAt: fixture.id === "auto-settled" ? archivedAt : null,
+           ...(fixture.id === "side-chat" ? { lineage: { sideChat: true } } : {}),
++          ...(fixture.id === "hidden" ? { lineage: { hidden: true } } : {}),
+           pullRequests: [{ ...fixture, linkedAt: createdAt, snapshot: null, stack: null }],
+         });
+         yield* sql`
+@@ -298,6 +300,14 @@ it("signals linked-thread changes only when a linked answer could change", () =>
+       event("thread.deleted", { pullRequests: [], deletedAt: now }),
+     ),
+   ).toBe("changed");
++  expect(
++    makeLinkedThreadsChangeDetector()(
++      event("thread.created", {
++        lineage: { ...base.lineage, hidden: true },
++        pullRequests: [link],
++      }),
++    ),
++  ).toBe(null);
+ });
+ 
+ it("signals when activity reorders the threads linked to a pull request", () => {
+diff --git a/apps/server/src/pullRequest/linkedThreads.ts b/apps/server/src/pullRequest/linkedThreads.ts
+index 787a85ebdb3e2bcdfae2d9e5f2a92451618c21db..46bd1d14f193d4ff56ccef1c2e9e36219e1ca185 100644
+--- a/apps/server/src/pullRequest/linkedThreads.ts
++++ b/apps/server/src/pullRequest/linkedThreads.ts
+@@ -51,6 +51,7 @@ export const listLinkedPullRequestThreads = Effect.fn("listLinkedPullRequestThre
+         AND json_extract(link.value, '$.source') != 'stack-dismissed'
+         AND t.deleted_at IS NULL
+         AND json_extract(t.payload_json, '$.lineage.sideChat') IS NOT 1
++        AND json_extract(t.payload_json, '$.lineage.hidden') IS NOT 1
+       ORDER BY "updatedAt" DESC, id ASC
+     `.pipe(NodeSqliteClient.readOnly);
+     const threads = rows
+@@ -76,7 +77,13 @@ export const listLinkedPullRequestThreads = Effect.fn("listLinkedPullRequestThre
+ 
+ // Mirrors the rows and filters of `listLinkedPullRequestThreads` and `listLinkedIssueThreads`.
+ function linkedKeys(thread: OrchestrationV2AppThread): ReadonlyArray<string> {
+-  if (thread.deletedAt !== null || thread.lineage.sideChat === true) return [];
++  if (
++    thread.deletedAt !== null ||
++    thread.lineage.sideChat === true ||
++    thread.lineage.hidden === true
++  ) {
++    return [];
++  }
+   return [
+     ...visibleThreadPullRequests(thread.pullRequests ?? []).map(threadPullRequestKeyOf),
+     ...(thread.issues ?? []).map(threadIssueKeyOf),
 diff --git a/apps/server/src/ws.ts b/apps/server/src/ws.ts
 index adaba5014d000a629f8ed515985a007211d0c66a..26259c28a2723d0879c55417c3dbb457b7db9f8a 100644
 --- a/apps/server/src/ws.ts
