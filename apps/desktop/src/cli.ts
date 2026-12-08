@@ -41,6 +41,7 @@ import {
   settingsFile,
   settingsIn,
   stackServices,
+  updateCommand,
   updateSource,
   type Handoff,
   type UpdateRequest,
@@ -184,14 +185,23 @@ const repository = Effect.gen(function* () {
 });
 
 /**
- * What an install records besides what it installed: the feeds, and how the app runs `update` with `userdata`. Handed
- * a run by a patcher from before patch repositories were configurable, it records this patcher's own repository's
- * clone instead, so later updates don't go through that older patcher again.
+ * What an install records besides what it installed: the feeds, and how the app runs `update` with `userdata`. Run
+ * from a patch repository's clone under the work folder, it records that clone; handed a run by a patcher from before
+ * patch repositories were configurable, it records this patcher's own repository's clone; so later updates never go
+ * through that older patcher again. Otherwise, the checkout holding the patches folder.
  */
 const recordSource = Effect.fn("recordSource")(function* (settings: Settings, userdata: string, fromOlder = false) {
   const repo = yield* repository;
   const searchPath = yield* Config.String("PATH");
-  const ownClone = fromOlder ? yield* ownCloneUpdate(settings, userdata, searchPath, repo) : undefined;
+  const path = yield* Path.Path;
+  // Run from a patch repository's clone under the work folder (where the app's command points once it has moved
+  // there), it stays there: the clone is kept current, and its patcher knows the repositories in settings.
+  const inClones = repo.startsWith(`${path.resolve(settings.work, "repos")}${path.sep}`);
+  const ownClone = inClones
+    ? yield* updateCommand(repo, userdata, searchPath)
+    : fromOlder
+      ? yield* ownCloneUpdate(settings, userdata, searchPath, repo)
+      : undefined;
   const update = ownClone ?? (yield* updateSource(settings, userdata, searchPath));
   const feeds = recordedFeeds(settings.repos);
   if (update === undefined || update.cwd === repo) return { feeds, update };
