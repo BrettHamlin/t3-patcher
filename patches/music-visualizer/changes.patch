@@ -787,7 +787,7 @@ index 72e243b11e500a49dde7ca29299f789c5fcbe881..238d6dac8cf6184f7290a6359e0f7c42
      LinkThreadHttp.layer,
      DeviceHubProxy.layer,
 diff --git a/apps/web/src/components/chat/ChatComposer.tsx b/apps/web/src/components/chat/ChatComposer.tsx
-index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..e2daa50e0fb139916b1a67ab5e50f63de58bf927 100644
+index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..f27ec9fe0e92765b6881a5fb6de70c8356435efa 100644
 --- a/apps/web/src/components/chat/ChatComposer.tsx
 +++ b/apps/web/src/components/chat/ChatComposer.tsx
 @@ -343,6 +343,17 @@ import { ComposerControlsBar } from "./ComposerControlsBar";
@@ -808,13 +808,15 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..e2daa50e0fb139916b1a67ab5e50f63d
  
  function consumePasteAsTextShortcut(deadline: { current: number }): boolean {
    const armed = Date.now() <= deadline.current;
-@@ -1234,6 +1245,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -1234,6 +1245,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
    const composerFormRef = useRef<HTMLFormElement>(null);
    const composerAttachInputRef = useRef<HTMLInputElement>(null);
    const composerSurfaceRef = useRef<HTMLDivElement>(null);
 +  const [musicVisualizerMode, setMusicVisualizerMode] =
 +    useState<MusicVisualizerMode>(loadMusicVisualizerMode);
-+  const musicNowPlaying = useMusicNowPlaying(musicVisualizerMode !== "off");
++  const musicNowPlaying = useMusicNowPlaying(
++    musicVisualizerMode !== "off" && musicVisualizerMode !== "mic",
++  );
 +  const handleCycleMusicVisualizer = useStableCallback(() => {
 +    setMusicVisualizerMode((current) => {
 +      const next = nextMusicVisualizerMode(current);
@@ -825,8 +827,11 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..e2daa50e0fb139916b1a67ab5e50f63d
    const providerInputRejectedRef = useRef(false);
    const composerSelectLockRef = useRef(false);
    const composerMenuItemsRef = useRef<ComposerCommandItem[]>([]);
-@@ -4286,13 +4307,19 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4284,15 +4307,22 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+           <div
+             ref={composerSurfaceRef}
              data-chat-composer-surface="true"
++            data-music-visualizer-active={musicVisualizerMode !== "off" ? "true" : "false"}
              data-chat-composer-mobile-collapsed={isComposerCollapsedMobile ? "true" : "false"}
              className={cn(
 -              "rounded-2xl transition-[background-color] duration-200",
@@ -846,7 +851,7 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..e2daa50e0fb139916b1a67ab5e50f63d
              {showCollapsedMobilePromptRow ? (
                <div className="flex items-center justify-between gap-2 px-3 py-2">
                  <button
-@@ -4386,7 +4413,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4386,7 +4416,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                }}
                data-chat-composer-body="true"
                className={cn(
@@ -855,7 +860,7 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..e2daa50e0fb139916b1a67ab5e50f63d
                  "pt-3.5 sm:pt-4",
                  isComposerCollapsedMobile && "hidden",
                )}
-@@ -4605,7 +4632,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4605,7 +4635,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                <div
                  data-chat-composer-footer="true"
                  className={cn(
@@ -864,7 +869,7 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..e2daa50e0fb139916b1a67ab5e50f63d
                    pendingUserInputs.length > 0 && "pt-2",
                    showMobilePendingAnswerActions &&
                      speechInput.state.phase === "idle" &&
-@@ -4615,6 +4642,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4615,6 +4645,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                  {composerAttachButton && !dictationTakesFooter ? (
                    <div className="me-2">{composerAttachButton}</div>
                  ) : null}
@@ -880,12 +885,24 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..e2daa50e0fb139916b1a67ab5e50f63d
                  <div
                    data-chat-composer-actions="right"
                    data-chat-composer-transition-actions="true"
+diff --git a/apps/web/src/components/chat/ComposerControl.tsx b/apps/web/src/components/chat/ComposerControl.tsx
+index 9c1e92d93641fe72f955127a8059c65161a55060..fcacfa6277821e1160049669161ca8be9c4b64d1 100644
+--- a/apps/web/src/components/chat/ComposerControl.tsx
++++ b/apps/web/src/components/chat/ComposerControl.tsx
+@@ -15,6 +15,7 @@ function composerControlClassName(size: ComposerControlSize, className?: string)
+       ? "h-7 gap-1 has-[[data-composer-label]]:gap-1.5 px-1.75 font-normal text-foreground/70 text-sm hover:text-foreground dark:text-muted-foreground sm:h-6 sm:text-xs [&_svg:not([class*='size-'])]:size-4 sm:[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:mx-0 [&_svg[data-composer-control-chevron]]:ms-0 [&_svg[data-composer-control-chevron]]:-me-1"
+       : "h-7 gap-1.5 px-2 font-medium text-foreground/80 [&_svg:not([class*='text-'])]:text-muted-foreground hover:text-foreground sm:text-sm [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4",
+     "aria-pressed:bg-accent aria-pressed:text-accent-foreground aria-pressed:hover:bg-accent/80",
++    "in-data-[music-visualizer-active=true]:rounded-full in-data-[music-visualizer-active=true]:border-border/45 in-data-[music-visualizer-active=true]:bg-background/35 in-data-[music-visualizer-active=true]:backdrop-blur-md in-data-[music-visualizer-active=true]:hover:bg-background/55",
+     className,
+   );
+ }
 diff --git a/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx b/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..680a7a3a7d1abb293240fd70c2552e37c5eab61c
+index 0000000000000000000000000000000000000000..f219a93410c3760c69ab8143344bfd26c5ef8a53
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx
-@@ -0,0 +1,431 @@
+@@ -0,0 +1,470 @@
 +import { memo, useEffect, useRef } from "react";
 +
 +import { observeResize } from "~/lib/observeResize";
@@ -904,6 +921,7 @@ index 0000000000000000000000000000000000000000..680a7a3a7d1abb293240fd70c2552e37
 +  type MusicVisualizerMode,
 +} from "./musicVisualizerTypes";
 +import { useMusicFftStream } from "./useMusicFftStream";
++import { useMusicMicStream } from "./useMusicMicStream";
 +
 +export interface ComposerMusicVisualizerBackgroundProps {
 +  readonly mode: MusicVisualizerMode;
@@ -915,7 +933,8 @@ index 0000000000000000000000000000000000000000..680a7a3a7d1abb293240fd70c2552e37
 +/**
 + * Full-bleed Canvas 2D visualizer + upper-text protective scrim mounted inside the composer
 + * surface. Measures the prompt body dynamically so multi-line prompts stay crisp, crossfades
-+ * smoothly (including interrupted rapid clicks and resizes), and sleeps rAF when idle.
++ * smoothly (including interrupted rapid clicks and resizes), drives live FFT or voice-gated
++ * microphone input, and sleeps rAF when idle.
 + */
 +export const ComposerMusicVisualizerBackground = memo(function ComposerMusicVisualizerBackground({
 +  mode,
@@ -927,7 +946,11 @@ index 0000000000000000000000000000000000000000..680a7a3a7d1abb293240fd70c2552e37
 +  const canvasRef = useRef<HTMLCanvasElement | null>(null);
 +  const scrimRef = useRef<HTMLDivElement | null>(null);
 +  const wakeRef = useRef<() => void>(() => {});
-+  const liveFftRef = useMusicFftStream(mode !== "off", () => {
++  const isMicMode = mode === "mic";
++  const liveFftRef = useMusicFftStream(mode !== "off" && !isMicMode, () => {
++    wakeRef.current();
++  });
++  const liveMicRef = useMusicMicStream(isMicMode, () => {
 +    wakeRef.current();
 +  });
 +
@@ -1119,6 +1142,11 @@ index 0000000000000000000000000000000000000000..680a7a3a7d1abb293240fd70c2552e37
 +
 +    const isIdle = () => {
 +      if (st.mode === "off" && st.transitionT >= 1) return true;
++      if (st.mode === "mic") {
++        const mic = liveMicRef.current;
++        if (mic.speaking && !st.reducedMotion) return false;
++        return st.sim.isSettled(false, st.reducedMotion, st.transitionT);
++      }
 +      const fft = liveFftRef.current;
 +      const hasFreshFft = fft.connected && performance.now() - fft.lastFrameAtMs < 400;
 +      if (hasFreshFft && !st.reducedMotion) return false;
@@ -1132,24 +1160,32 @@ index 0000000000000000000000000000000000000000..680a7a3a7d1abb293240fd70c2552e37
 +        st.lastNow > 0 ? Math.min(0.05, Math.max(0.001, (now - st.lastNow) / 1000)) : 0.016;
 +      st.lastNow = now;
 +
-+      const fft = liveFftRef.current;
-+      const hasFreshFft = fft.connected && now - fft.lastFrameAtMs < 400;
-+      const hasLiveSignal =
-+        hasFreshFft &&
-+        (fft.rms > 0.004 || st.nowPlaying.playing || fft.bands.some((v) => v > 0.015));
-+
-+      if (hasFreshFft) {
-+        st.sim.updateFromLiveFft(dt, fft.bands, fft.rms, st.reducedMotion);
-+        rootRef.current?.setAttribute(
-+          "data-music-visualizer-source",
-+          hasLiveSignal ? "live-fft" : "idle",
-+        );
++      if (st.mode === "mic") {
++        const mic = liveMicRef.current;
++        st.sim.updateFromLiveFft(dt, mic.bands, mic.rms, st.reducedMotion);
++        const micSource =
++          mic.status === "unavailable" ? "mic-unavailable" : mic.speaking ? "mic-live" : "mic-idle";
++        rootRef.current?.setAttribute("data-music-visualizer-source", micSource);
 +      } else {
-+        st.sim.update(dt, st.nowPlaying, st.reducedMotion);
-+        rootRef.current?.setAttribute(
-+          "data-music-visualizer-source",
-+          st.nowPlaying.playing ? "synth" : "idle",
-+        );
++        const fft = liveFftRef.current;
++        const hasFreshFft = fft.connected && now - fft.lastFrameAtMs < 400;
++        const hasLiveSignal =
++          hasFreshFft &&
++          (fft.rms > 0.004 || st.nowPlaying.playing || fft.bands.some((v) => v > 0.015));
++
++        if (hasFreshFft) {
++          st.sim.updateFromLiveFft(dt, fft.bands, fft.rms, st.reducedMotion);
++          rootRef.current?.setAttribute(
++            "data-music-visualizer-source",
++            hasLiveSignal ? "live-fft" : "idle",
++          );
++        } else {
++          st.sim.update(dt, st.nowPlaying, st.reducedMotion);
++          rootRef.current?.setAttribute(
++            "data-music-visualizer-source",
++            st.nowPlaying.playing ? "synth" : "idle",
++          );
++        }
 +      }
 +
 +      if (st.transitionT < 1) {
@@ -1238,8 +1274,8 @@ index 0000000000000000000000000000000000000000..680a7a3a7d1abb293240fd70c2552e37
 +          className="absolute inset-0"
 +          style={{
 +            background: isDark
-+              ? "linear-gradient(180deg, rgba(23,23,29,0.72) 0px, rgba(23,23,29,0.72) var(--viz-safe-top-px, 44px), rgba(23,23,29,0.22) calc(var(--viz-safe-top-px, 44px) + 22px), transparent calc(100% - 4px))"
-+              : "linear-gradient(180deg, rgba(255,255,255,0.78) 0px, rgba(255,255,255,0.78) var(--viz-safe-top-px, 44px), rgba(255,255,255,0.26) calc(var(--viz-safe-top-px, 44px) + 22px), transparent calc(100% - 4px))",
++              ? "linear-gradient(180deg, rgba(23,23,29,0.24) 0%, rgba(23,23,29,0.08) 55%, transparent 100%)"
++              : "linear-gradient(180deg, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0.10) 55%, transparent 100%)",
 +          }}
 +        />
 +      ) : null}
@@ -1265,9 +1301,12 @@ index 0000000000000000000000000000000000000000..680a7a3a7d1abb293240fd70c2552e37
 +        ? `${nowPlaying.trackName} by ${nowPlaying.artistName}`
 +        : nowPlaying.trackName
 +      : null;
-+  const tooltipText = trackSummary
-+    ? `Music visualizer: ${label} · Playing ${trackSummary} (click to cycle)`
-+    : `Music visualizer: ${label} (click to cycle)`;
++  const tooltipText =
++    mode === "mic"
++      ? "Voice visualizer: Mic (reacts when you speak, click to cycle)"
++      : trackSummary
++        ? `Music visualizer: ${label} · Playing ${trackSummary} (click to cycle)`
++        : `Music visualizer: ${label} (click to cycle)`;
 +  const isOff = mode === "off";
 +
 +  return (
@@ -1281,23 +1320,40 @@ index 0000000000000000000000000000000000000000..680a7a3a7d1abb293240fd70c2552e37
 +            onClick={onCycle}
 +            aria-label={tooltipText}
 +            className={cn(
-+              "gap-1.5 px-2 backdrop-blur-md transition-colors",
-+              !isOff && "border-border/80 bg-accent/60 text-foreground",
++              "gap-1.5 px-2.5 transition-colors",
++              !isOff && "text-foreground",
 +              isOff && "text-muted-foreground",
 +            )}
 +          />
 +        }
 +      >
-+        <svg
-+          className="size-3.5 shrink-0"
-+          viewBox="0 0 16 16"
-+          fill="currentColor"
-+          aria-hidden="true"
-+        >
-+          <rect x="2" y="7" width="2.4" height="7" rx="1" />
-+          <rect x="6.8" y="3" width="2.4" height="11" rx="1" />
-+          <rect x="11.6" y="5" width="2.4" height="9" rx="1" />
-+        </svg>
++        {mode === "mic" ? (
++          <svg
++            className="size-3.5 shrink-0"
++            viewBox="0 0 16 16"
++            fill="none"
++            stroke="currentColor"
++            strokeWidth="1.5"
++            strokeLinecap="round"
++            strokeLinejoin="round"
++            aria-hidden="true"
++          >
++            <rect x="5.5" y="2" width="5" height="7.5" rx="2.5" />
++            <path d="M3.5 7.5a4.5 4.5 0 0 0 9 0" />
++            <path d="M8 12v2.2" />
++          </svg>
++        ) : (
++          <svg
++            className="size-3.5 shrink-0"
++            viewBox="0 0 16 16"
++            fill="currentColor"
++            aria-hidden="true"
++          >
++            <rect x="2" y="7" width="2.4" height="7" rx="1" />
++            <rect x="6.8" y="3" width="2.4" height="11" rx="1" />
++            <rect x="11.6" y="5" width="2.4" height="9" rx="1" />
++          </svg>
++        )}
 +        <span data-composer-control-label>{label}</span>
 +        <svg
 +          className="size-3 shrink-0 opacity-70"
@@ -1319,10 +1375,10 @@ index 0000000000000000000000000000000000000000..680a7a3a7d1abb293240fd70c2552e37
 +});
 diff --git a/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.test.ts b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..bfee2583fe95ae0b22642c166daada33ac5d3560
+index 0000000000000000000000000000000000000000..0d51194cf3d1cbd6d747bb0e16620273ac32e885
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.test.ts
-@@ -0,0 +1,150 @@
+@@ -0,0 +1,175 @@
 +import { describe, expect, it, vi } from "vite-plus/test";
 +
 +import {
@@ -1332,6 +1388,8 @@ index 0000000000000000000000000000000000000000..bfee2583fe95ae0b22642c166daada33
 +  renderVisualizerMode,
 +  sampleBand,
 +  samplePalette,
++  tempoPeakGravity,
++  tempoReleaseTauSec,
 +} from "./musicVisualizerEngine";
 +import {
 +  DEFAULT_NOW_PLAYING,
@@ -1339,6 +1397,7 @@ index 0000000000000000000000000000000000000000..bfee2583fe95ae0b22642c166daada33
 +  type MusicVisualizerMode,
 +  nextMusicVisualizerMode,
 +} from "./musicVisualizerTypes";
++import { extractVoiceBands } from "./useMusicMicStream";
 +
 +function makeMockCanvasCtx() {
 +  const gradientStops: string[] = [];
@@ -1358,6 +1417,7 @@ index 0000000000000000000000000000000000000000..bfee2583fe95ae0b22642c166daada33
 +    lineTo: vi.fn(),
 +    quadraticCurveTo: vi.fn(),
 +    arc: vi.fn(),
++    ellipse: vi.fn(),
 +    roundRect: vi.fn(),
 +    fill: vi.fn(),
 +    stroke: vi.fn(),
@@ -1371,20 +1431,21 @@ index 0000000000000000000000000000000000000000..bfee2583fe95ae0b22642c166daada33
 +    lineCap: "butt",
 +    shadowColor: "",
 +    shadowBlur: 0,
++    globalAlpha: 1,
 +    globalCompositeOperation: "source-over",
 +  } as unknown as CanvasRenderingContext2D;
 +  return { ctx, gradientStops };
 +}
 +
 +describe("musicVisualizerEngine", () => {
-+  it("cycles through all 4 visual modes plus off and wraps cleanly", () => {
++  it("cycles through all 5 visual modes plus off and wraps cleanly", () => {
 +    const visited: MusicVisualizerMode[] = [];
 +    let current: MusicVisualizerMode = MUSIC_VISUALIZER_MODES[0];
 +    for (let i = 0; i <= MUSIC_VISUALIZER_MODES.length; i++) {
 +      visited.push(current);
 +      current = nextMusicVisualizerMode(current);
 +    }
-+    expect(visited).toEqual(["spectrum", "waves", "aura", "matrix", "off", "spectrum"]);
++    expect(visited).toEqual(["spectrum", "waves", "aura", "matrix", "mic", "off", "spectrum"]);
 +  });
 +
 +  it("ping-pongs the curated palette without crossing neutral RGB grey", () => {
@@ -1406,6 +1467,11 @@ index 0000000000000000000000000000000000000000..bfee2583fe95ae0b22642c166daada33
 +    expect(cubicEaseInOut(0)).toBe(0);
 +    expect(cubicEaseInOut(0.5)).toBe(0.5);
 +    expect(cubicEaseInOut(1)).toBe(1);
++  });
++
++  it("scales release decay and peak gravity with BPM tempo", () => {
++    expect(tempoReleaseTauSec(150)).toBeLessThan(tempoReleaseTauSec(80));
++    expect(tempoPeakGravity(150)).toBeGreaterThan(tempoPeakGravity(80));
 +  });
 +
 +  it("produces refresh-rate independent playMix and settles cleanly when paused", () => {
@@ -1436,28 +1502,43 @@ index 0000000000000000000000000000000000000000..bfee2583fe95ae0b22642c166daada33
 +    expect(sim.isSettled(true, true, 1)).toBe(true);
 +  });
 +
-+  it("drives bands, spectral-flux beatPulse, and peak-hold from live FFT frames", () => {
++  it("drives bands, spectral-flux beatPulse, shockwaves, and tempo estimation from live FFT frames", () => {
 +    const sim = new MusicAudioSim();
 +    const quiet = new Float32Array(BANDS);
 +    const kick = new Float32Array(BANDS);
 +    for (let i = 0; i < 6; i++) kick[i] = 0.92;
 +    for (let i = 10; i < 18; i++) kick[i] = 0.65;
 +
-+    sim.updateFromLiveFft(1 / 60, quiet, 0, false);
-+    for (let i = 0; i < 6; i++) sim.updateFromLiveFft(1 / 60, kick, 0.7, false);
++    // Simulate 150 BPM kick pulses (every 0.4s) over ~2 seconds, ending on a kick hit.
++    for (let step = 0; step <= 122; step++) {
++      const isKick = step % 24 < 3;
++      sim.updateFromLiveFft(1 / 60, isKick ? kick : quiet, isKick ? 0.72 : 0.02, false);
++    }
 +
-+    expect(sim.beatEnergy).toBeGreaterThan(0.5);
-+    expect(sim.midEnergy).toBeGreaterThan(0.2);
-+    expect(sim.beatPulse).toBeGreaterThan(0.4);
++    expect(sim.beatEnergy).toBeGreaterThan(0.4);
 +    expect(sim.playMix).toBeGreaterThan(0.3);
++    expect(sim.estimatedBpm).toBeGreaterThan(122);
++    expect(sim.shockwaves.length).toBeGreaterThan(0);
 +  });
 +
-+  it("renders all 4 modes cleanly in Light and Dark themes without rgba(0,0,0,0) haze stops", () => {
++  it("extracts 32 logarithmic vocal bands from Web Audio AnalyserNode FFT bytes", () => {
++    const freqBytes = new Uint8Array(512);
++    // Inject strong energy around 300-900 Hz (48 kHz / 1024 = 46.875 Hz per bin -> bins 6..20).
++    for (let i = 6; i <= 20; i++) freqBytes[i] = 220;
++    const out = new Float32Array(BANDS);
++    const rms = extractVoiceBands(freqBytes, 48_000, 1024, out);
++
++    expect(rms).toBeGreaterThan(0.2);
++    expect(out[10]!).toBeGreaterThan(0.5);
++    expect(out[31]!).toBe(0);
++  });
++
++  it("renders all 6 modes cleanly in Light and Dark themes without rgba(0,0,0,0) haze stops", () => {
 +    const sim = new MusicAudioSim();
 +    const playing = { ...DEFAULT_NOW_PLAYING, playing: true, tempoBpm: 122, energy: 0.95 };
 +    for (let i = 0; i < 30; i++) sim.update(1 / 60, playing, false);
 +
-+    for (const mode of ["spectrum", "waves", "aura", "matrix", "off"] as const) {
++    for (const mode of ["spectrum", "waves", "aura", "matrix", "mic", "off"] as const) {
 +      for (const isDark of [false, true]) {
 +        const { ctx, gradientStops } = makeMockCanvasCtx();
 +        renderVisualizerMode(mode, {
@@ -1475,17 +1556,20 @@ index 0000000000000000000000000000000000000000..bfee2583fe95ae0b22642c166daada33
 +});
 diff --git a/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c66851ba0302a3d683d5d7d0abb8ddaaf26a48d7
+index 0000000000000000000000000000000000000000..3348a067551f3da76bf0c2b4cdd8e9445ada8b75
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts
-@@ -0,0 +1,715 @@
+@@ -0,0 +1,1011 @@
 +import type { MusicNowPlaying, MusicVisualizerMode } from "./musicVisualizerTypes";
 +
 +export type RgbTuple = readonly [number, number, number];
 +
 +export const BANDS = 32;
-+const MAX_VIZ_BAND_PX = 82;
 +export const CROSSFADE_SEC = 0.32;
++
++const MIN_BPM = 70;
++const MAX_BPM = 172;
++const DEFAULT_BPM = 118;
 +
 +// Curated 6-stop jewel palette; ping-ponged so RGB lerp never crosses neutral grey or olive.
 +const PALETTE_LIGHT: readonly RgbTuple[] = [
@@ -1545,11 +1629,45 @@ index 0000000000000000000000000000000000000000..c66851ba0302a3d683d5d7d0abb8ddaa
 +  return clamped < 0.5 ? 4 * clamped * clamped * clamped : 1 - Math.pow(-2 * clamped + 2, 3) / 2;
 +}
 +
++/** Tempo-locked release decay constant (seconds) so bars bounce cleanly in lockstep with BPM. */
++export function tempoReleaseTauSec(bpm: number): number {
++  const clampedBpm = Math.max(MIN_BPM, Math.min(MAX_BPM, bpm));
++  const beatSec = 60 / clampedBpm;
++  return Math.max(0.055, Math.min(0.22, beatSec * 0.24));
++}
++
++/** Tempo-locked peak-cap gravity so falling caps stay rhythmic at both slow and fast tempos. */
++export function tempoPeakGravity(bpm: number): number {
++  const clampedBpm = Math.max(MIN_BPM, Math.min(MAX_BPM, bpm));
++  return Math.max(1.55, Math.min(4.2, (clampedBpm / DEFAULT_BPM) * 2.5));
++}
++
++export interface SupernovaShockwave {
++  age: number;
++  strength: number;
++}
++
++interface SupernovaSpark {
++  ang: number;
++  dist: number;
++  readonly speed: number;
++  readonly size: number;
++  readonly hue: number;
++}
++
 +export class MusicAudioSim {
 +  readonly levels = new Float32Array(BANDS);
 +  readonly smoothedBands = new Float32Array(BANDS);
 +  readonly peaks = new Float32Array(BANDS);
 +  readonly peakVel = new Float32Array(BANDS);
++  readonly shockwaves: SupernovaShockwave[] = [];
++  readonly sparks: readonly SupernovaSpark[] = Array.from({ length: 28 }, (_, i) => ({
++    ang: (i / 28) * Math.PI * 2 + (i % 3) * 0.17,
++    dist: 0.22 + ((i * 37) % 100) / 100,
++    speed: 0.45 + ((i * 19) % 100) / 140,
++    size: 1.0 + (i % 3) * 0.65,
++    hue: i % 3,
++  }));
 +
 +  playMix = 0;
 +  simTime = 1.4;
@@ -1557,11 +1675,20 @@ index 0000000000000000000000000000000000000000..c66851ba0302a3d683d5d7d0abb8ddaa
 +  midEnergy = 0;
 +  highEnergy = 0;
 +  beatPulse = 0;
++  vocalEnv = 0;
++  flux = 0;
++  estimatedBpm = DEFAULT_BPM;
++
 +  private prevBassAvg = 0;
++  private prevMidAvg = 0;
++  private agcPeak = 0.65;
++  private onsetClockSec = 0;
++  private lastOnsetSec = -10;
++  private readonly onsetIntervals: number[] = [];
 +
 +  /**
-+   * Drives all 32 bands, spectral-flux kick transients, and peak-hold physics from real-time
-+   * macOS CoreAudio FFT bands (0..1 per band) + RMS energy.
++   * Drives all 32 bands, real-time onset/BPM tempo estimation, gentle auto-gain, spectral-flux
++   * shockwaves, and tempo-locked peak-hold physics from real-time CoreAudio or Mic FFT bands.
 +   */
 +  updateFromLiveFft(
 +    dtSec: number,
@@ -1569,7 +1696,8 @@ index 0000000000000000000000000000000000000000..c66851ba0302a3d683d5d7d0abb8ddaa
 +    liveRms: number,
 +    reducedMotion: boolean,
 +  ): void {
-+    const isAudible = liveRms > 0.004 || this.maxBand(liveBands) > 0.015;
++    const rawMax = this.maxBand(liveBands);
++    const isAudible = liveRms > 0.004 || rawMax > 0.015;
 +    if (reducedMotion) {
 +      this.applyReducedMotionStatic(isAudible);
 +      return;
@@ -1577,23 +1705,37 @@ index 0000000000000000000000000000000000000000..c66851ba0302a3d683d5d7d0abb8ddaa
 +
 +    const dt = Math.min(0.05, Math.max(0.001, dtSec));
 +    const targetMix = isAudible ? 1 : 0;
-+    const mixAlpha = 1 - Math.exp(-dt / 0.18);
++    const mixAlpha = 1 - Math.exp(-dt / 0.15);
 +    this.playMix += (targetMix - this.playMix) * mixAlpha;
 +    if (Math.abs(this.playMix - targetMix) < 0.002) {
 +      this.playMix = targetMix;
 +    }
 +
-+    // Advance slow ambient phase only while real audio is audible.
++    // Advance ambient phase only while real audio is audible.
 +    this.simTime += dt * this.playMix;
++    this.onsetClockSec += dt;
 +
-+    const attackAlpha = 1 - Math.exp(-dt / 0.018);
-+    const releaseAlpha = 1 - Math.exp(-dt / 0.11);
++    // Gentle dynamic auto-gain so quiet verses stay lively and loud choruses keep full separation.
++    if (isAudible) {
++      const agcTau = rawMax > this.agcPeak ? 0.14 : 2.6;
++      this.agcPeak += (Math.max(0.36, rawMax) - this.agcPeak) * (1 - Math.exp(-dt / agcTau));
++    } else {
++      this.agcPeak += (0.65 - this.agcPeak) * (1 - Math.exp(-dt / 2.0));
++      this.estimatedBpm += (DEFAULT_BPM - this.estimatedBpm) * (1 - Math.exp(-dt / 4.0));
++    }
++    const agcGain = Math.min(1.55, Math.max(0.88, 0.92 / Math.max(0.36, this.agcPeak)));
++
++    const releaseTau = tempoReleaseTauSec(this.estimatedBpm);
++    const peakGravity = tempoPeakGravity(this.estimatedBpm);
++    const attackAlpha = 1 - Math.exp(-dt / 0.015);
++    const releaseAlpha = 1 - Math.exp(-dt / releaseTau);
 +
 +    let bSum = 0;
 +    let mSum = 0;
 +    let hSum = 0;
 +    for (let i = 0; i < BANDS; i++) {
-+      const target = Math.max(0, Math.min(1, liveBands[i] ?? 0));
++      const raw = Math.max(0, Math.min(1, liveBands[i] ?? 0));
++      const target = Math.min(1, raw * agcGain);
 +      const current = this.levels[i] ?? 0;
 +      const a = target > current ? attackAlpha : releaseAlpha;
 +      const nextLevel = current + (target - current) * a;
@@ -1604,7 +1746,7 @@ index 0000000000000000000000000000000000000000..c66851ba0302a3d683d5d7d0abb8ddaa
 +        this.peaks[i] = this.levels[i]!;
 +        this.peakVel[i] = 0;
 +      } else {
-+        const nextVel = (this.peakVel[i] ?? 0) + 2.4 * dt;
++        const nextVel = (this.peakVel[i] ?? 0) + peakGravity * dt;
 +        this.peakVel[i] = nextVel;
 +        this.peaks[i] = Math.max(this.levels[i]!, currentPeak - nextVel * dt);
 +      }
@@ -1618,20 +1760,83 @@ index 0000000000000000000000000000000000000000..c66851ba0302a3d683d5d7d0abb8ddaa
 +      const l = this.levels[Math.max(0, i - 1)] ?? 0;
 +      const c = this.levels[i] ?? 0;
 +      const r = this.levels[Math.min(BANDS - 1, i + 1)] ?? 0;
-+      this.smoothedBands[i] = l * 0.24 + c * 0.52 + r * 0.24;
++      this.smoothedBands[i] = l * 0.22 + c * 0.56 + r * 0.22;
 +    }
 +
 +    this.beatEnergy = bSum / 7;
 +    this.midEnergy = mSum / 13;
 +    this.highEnergy = hSum / 12;
 +
-+    // Positive bass spectral flux detects real kick/drum hits cleanly.
-+    const bassFlux = Math.max(0, this.beatEnergy - this.prevBassAvg) * 3.2;
++    const bassFlux = Math.max(0, this.beatEnergy - this.prevBassAvg) * 3.8;
++    const midFlux = Math.max(0, this.midEnergy - this.prevMidAvg) * 4.2;
 +    this.prevBassAvg = this.beatEnergy;
++    this.prevMidAvg = this.midEnergy;
++
++    this.recordOnsetAndTempo(bassFlux, midFlux);
++    this.updateDynamicEffects(dt, bassFlux, midFlux);
++  }
++
++  private recordOnsetAndTempo(bassFlux: number, midFlux: number): void {
++    const combinedFlux = bassFlux + midFlux * 0.45;
++    const sinceLast = this.onsetClockSec - this.lastOnsetSec;
++    if (combinedFlux > 0.28 && sinceLast >= 0.31) {
++      if (sinceLast <= 0.92) {
++        this.onsetIntervals.push(sinceLast);
++        if (this.onsetIntervals.length > 8) {
++          this.onsetIntervals.shift();
++        }
++        if (this.onsetIntervals.length >= 2) {
++          const sorted = [...this.onsetIntervals].sort((a, b) => a - b);
++          const medianSec = sorted[Math.floor(sorted.length / 2)] ?? 0.5;
++          const instantBpm = Math.max(MIN_BPM, Math.min(MAX_BPM, 60 / medianSec));
++          this.estimatedBpm += (instantBpm - this.estimatedBpm) * 0.25;
++        }
++      }
++      this.lastOnsetSec = this.onsetClockSec;
++    }
++  }
++
++  private updateDynamicEffects(dt: number, bassFlux: number, midFlux: number): void {
 +    const targetPulse = Math.min(1, Math.max(this.beatEnergy * 0.72, bassFlux));
-+    const pulseTau = targetPulse > this.beatPulse ? 0.02 : 0.18;
++    const pulseTau =
++      targetPulse > this.beatPulse ? 0.018 : tempoReleaseTauSec(this.estimatedBpm) * 1.4;
 +    this.beatPulse += (targetPulse - this.beatPulse) * (1 - Math.exp(-dt / pulseTau));
 +    if (this.beatPulse < 0.001 && targetPulse === 0) this.beatPulse = 0;
++
++    const nextFlux = Math.min(1, bassFlux * 0.85 + midFlux * 0.9);
++    this.flux = Math.max(this.flux * Math.exp(-dt / 0.11), nextFlux);
++    if (this.flux < 0.001 && nextFlux === 0) this.flux = 0;
++
++    const vocalTarget = Math.min(1, this.midEnergy * 1.45 + this.flux * 0.42);
++    const vocalTau = vocalTarget > this.vocalEnv ? 0.018 : 0.11;
++    this.vocalEnv += (vocalTarget - this.vocalEnv) * (1 - Math.exp(-dt / vocalTau));
++    if (this.vocalEnv < 0.001 && vocalTarget === 0) this.vocalEnv = 0;
++
++    // Spawn expanding supernova shockwave rings on strong bass hits.
++    const latestRing = this.shockwaves[this.shockwaves.length - 1];
++    if (bassFlux > 0.34 && this.playMix > 0.1 && (!latestRing || latestRing.age > 0.24)) {
++      this.shockwaves.push({ age: 0, strength: Math.min(1, 0.55 + bassFlux * 0.55) });
++      if (this.shockwaves.length > 5) {
++        this.shockwaves.shift();
++      }
++    }
++    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
++      const ring = this.shockwaves[i]!;
++      ring.age += dt;
++      if (ring.age >= 1.05) {
++        this.shockwaves.splice(i, 1);
++      }
++    }
++
++    // Advance supernova ember sparks.
++    for (const spark of this.sparks) {
++      spark.dist +=
++        dt * spark.speed * (0.28 + this.midEnergy * 0.72 + this.highEnergy * 0.85) * this.playMix;
++      spark.ang += dt * (0.24 + this.midEnergy * 0.34) * this.playMix;
++      if (spark.dist > 1.35) {
++        spark.dist = 0.12;
++      }
++    }
 +  }
 +
 +  private maxBand(bands: Float32Array): number {
@@ -1662,7 +1867,10 @@ index 0000000000000000000000000000000000000000..c66851ba0302a3d683d5d7d0abb8ddaa
 +    this.midEnergy = 0.38 * mix;
 +    this.highEnergy = 0.3 * mix;
 +    this.beatPulse = 0.25 * mix;
++    this.vocalEnv = 0.42 * mix;
++    this.flux = 0.2 * mix;
 +    this.playMix = isPlaying ? 1 : 0;
++    this.shockwaves.length = 0;
 +  }
 +
 +  update(dtSec: number, nowPlaying: MusicNowPlaying, reducedMotion: boolean): void {
@@ -1673,7 +1881,7 @@ index 0000000000000000000000000000000000000000..c66851ba0302a3d683d5d7d0abb8ddaa
 +
 +    const dt = Math.min(0.05, Math.max(0.001, dtSec));
 +    const targetMix = nowPlaying.playing ? 1 : 0;
-+    const mixAlpha = 1 - Math.exp(-dt / 0.22);
++    const mixAlpha = 1 - Math.exp(-dt / 0.2);
 +    this.playMix += (targetMix - this.playMix) * mixAlpha;
 +    if (Math.abs(this.playMix - targetMix) < 0.002) {
 +      this.playMix = targetMix;
@@ -1682,7 +1890,8 @@ index 0000000000000000000000000000000000000000..c66851ba0302a3d683d5d7d0abb8ddaa
 +    this.simTime += dt * this.playMix;
 +    const t = this.simTime;
 +
-+    const bpm = Math.max(60, Math.min(200, nowPlaying.tempoBpm || 118));
++    const bpm = Math.max(MIN_BPM, Math.min(MAX_BPM, nowPlaying.tempoBpm || DEFAULT_BPM));
++    this.estimatedBpm = bpm;
 +    const energy = Math.max(0.3, Math.min(1.25, nowPlaying.energy || 0.86));
 +    const bps = bpm / 60;
 +    const beatPhase = (t * bps) % 1;
@@ -1693,13 +1902,10 @@ index 0000000000000000000000000000000000000000..c66851ba0302a3d683d5d7d0abb8ddaa
 +    const hat = Math.exp(-hatPhase * 11.5) * (0.42 + 0.58 * Math.sin(t * 3.2 + 0.8));
 +    const phrase = 0.58 + 0.42 * (0.5 + 0.5 * Math.sin(t * 0.85 - 0.3));
 +
-+    const targetPulse = kick * this.playMix * (0.68 + 0.32 * phrase) * Math.min(1.1, energy);
-+    const pulseTau = targetPulse > this.beatPulse ? 0.026 : 0.22;
-+    this.beatPulse += (targetPulse - this.beatPulse) * (1 - Math.exp(-dt / pulseTau));
-+    if (this.beatPulse < 0.001 && targetPulse === 0) this.beatPulse = 0;
-+
-+    const attackAlpha = 1 - Math.exp(-dt / 0.032);
-+    const releaseAlpha = 1 - Math.exp(-dt / 0.14);
++    const releaseTau = tempoReleaseTauSec(bpm);
++    const peakGravity = tempoPeakGravity(bpm);
++    const attackAlpha = 1 - Math.exp(-dt / 0.024);
++    const releaseAlpha = 1 - Math.exp(-dt / releaseTau);
 +
 +    let bSum = 0;
 +    let mSum = 0;
@@ -1741,7 +1947,7 @@ index 0000000000000000000000000000000000000000..c66851ba0302a3d683d5d7d0abb8ddaa
 +        this.peaks[i] = this.levels[i]!;
 +        this.peakVel[i] = 0;
 +      } else {
-+        const nextVel = (this.peakVel[i] ?? 0) + 2.4 * dt;
++        const nextVel = (this.peakVel[i] ?? 0) + peakGravity * dt;
 +        this.peakVel[i] = nextVel;
 +        this.peaks[i] = Math.max(this.levels[i]!, currentPeak - nextVel * dt);
 +      }
@@ -1755,12 +1961,19 @@ index 0000000000000000000000000000000000000000..c66851ba0302a3d683d5d7d0abb8ddaa
 +      const l = this.levels[Math.max(0, i - 1)] ?? 0;
 +      const c = this.levels[i] ?? 0;
 +      const r = this.levels[Math.min(BANDS - 1, i + 1)] ?? 0;
-+      this.smoothedBands[i] = l * 0.24 + c * 0.52 + r * 0.24;
++      this.smoothedBands[i] = l * 0.22 + c * 0.56 + r * 0.22;
 +    }
 +
 +    this.beatEnergy = bSum / 7;
 +    this.midEnergy = mSum / 13;
 +    this.highEnergy = hSum / 12;
++
++    const bassFlux = Math.max(0, this.beatEnergy - this.prevBassAvg) * 3.8;
++    const midFlux = Math.max(0, this.midEnergy - this.prevMidAvg) * 4.2;
++    this.prevBassAvg = this.beatEnergy;
++    this.prevMidAvg = this.midEnergy;
++
++    this.updateDynamicEffects(dt, bassFlux, midFlux);
 +  }
 +
 +  isSettled(isPlaying: boolean, reducedMotion: boolean, transitionT: number): boolean {
@@ -1772,7 +1985,8 @@ index 0000000000000000000000000000000000000000..c66851ba0302a3d683d5d7d0abb8ddaa
 +      this.beatPulse < 0.005 &&
 +      this.beatEnergy < 0.002 &&
 +      this.midEnergy < 0.002 &&
-+      this.highEnergy < 0.002
++      this.highEnergy < 0.002 &&
++      this.shockwaves.length === 0
 +    );
 +  }
 +}
@@ -1790,16 +2004,15 @@ index 0000000000000000000000000000000000000000..c66851ba0302a3d683d5d7d0abb8ddaa
 +  ctx: CanvasRenderingContext2D,
 +  w: number,
 +  h: number,
-+  safeTop: number,
++  _safeTop: number,
 +): void {
-+  const fadeStart = Math.max(0, Math.min(0.85, (safeTop - 22) / Math.max(1, h)));
-+  const fadeMid = Math.min(0.95, (safeTop + 14) / Math.max(1, h));
++  // Soft top-edge feather only (no mid-composer cutoff) so the visualizer spans top to bottom.
++  const topFeather = Math.min(0.14, 10 / Math.max(1, h));
 +  ctx.save();
 +  ctx.globalCompositeOperation = "destination-in";
 +  const mask = ctx.createLinearGradient(0, 0, 0, h);
-+  mask.addColorStop(0, "rgba(0,0,0,0.04)");
-+  mask.addColorStop(fadeStart, "rgba(0,0,0,0.16)");
-+  mask.addColorStop(fadeMid, "rgba(0,0,0,0.92)");
++  mask.addColorStop(0, "rgba(0,0,0,0.45)");
++  mask.addColorStop(topFeather, "rgba(0,0,0,1)");
 +  mask.addColorStop(1, "rgba(0,0,0,1)");
 +  ctx.fillStyle = mask;
 +  ctx.fillRect(0, 0, w, h);
@@ -1819,7 +2032,7 @@ index 0000000000000000000000000000000000000000..c66851ba0302a3d683d5d7d0abb8ddaa
 +  const count = Math.max(24, Math.min(64, Math.round(usableW / 13)));
 +  const gap = 3;
 +  const barW = Math.max(3, (usableW - gap * (count - 1)) / count);
-+  const maxH = Math.min(MAX_VIZ_BAND_PX, Math.max(48, h - safeTop + 20));
++  const maxH = Math.max(48, h - 8);
 +  const phaseShift = 0.04 + 0.04 * Math.sin(sim.simTime * 0.45);
 +  const topAlpha = isDark ? 0.86 : 0.7;
 +  const midAlpha = isDark ? 0.64 : 0.42;
@@ -1862,6 +2075,10 @@ index 0000000000000000000000000000000000000000..c66851ba0302a3d683d5d7d0abb8ddaa
 +  applyUpperTextFade(ctx, w, h, safeTop);
 +}
 +
++/**
++ * Waves (Mirrored Vocal Waveform — Waves B): symmetrical bi-directional voice oscilloscope
++ * mapped directly to the live 32-band FFT with fast vocal attack/decay and crisp harmonic shimmer.
++ */
 +function renderWaves({
 +  ctx,
 +  width: w,
@@ -1870,144 +2087,90 @@ index 0000000000000000000000000000000000000000..c66851ba0302a3d683d5d7d0abb8ddaa
 +  isDark,
 +  sim,
 +}: VisualizerRenderContext): void {
-+  const bandH = Math.min(MAX_VIZ_BAND_PX, Math.max(54, h - safeTop + 24));
-+  const bandTop = h - bandH;
-+  const scaleFreq = 1 / Math.max(165, Math.sqrt(w) * 13);
-+  const idleFade = 0.18 + 0.82 * sim.playMix;
-+  const waveShift = 0.04 + 0.04 * Math.sin(sim.simTime * 0.42);
++  const cy = h * 0.52;
++  const maxAmp = Math.max(28, h * 0.44);
++  const step = 3;
++  const shift = 0.04 + 0.04 * Math.sin(sim.simTime * 0.42);
 +
-+  const layers = [
-+    {
-+      amp: bandH * (0.14 * sim.playMix + sim.beatEnergy * 0.24 + sim.beatPulse * 0.16),
-+      freq: scaleFreq * 2.2,
-+      speed: 1.85,
-+      yBase: bandTop + bandH * 0.56,
-+      colorIdx: 0.0,
-+      lw: 2.5,
-+      glow: 7,
-+      ribbonDepth: 16,
-+      fillA: (isDark ? 0.26 : 0.22) * idleFade,
-+      strokeA: (isDark ? 0.92 : 0.84) * idleFade,
-+      phase: 0,
-+    },
-+    {
-+      amp: bandH * (0.11 * sim.playMix + sim.midEnergy * 0.24),
-+      freq: scaleFreq * 2.9,
-+      speed: -2.25,
-+      yBase: bandTop + bandH * 0.44,
-+      colorIdx: 0.14,
-+      lw: 2.0,
-+      glow: 4,
-+      ribbonDepth: 13,
-+      fillA: (isDark ? 0.2 : 0.17) * idleFade,
-+      strokeA: (isDark ? 0.88 : 0.78) * idleFade,
-+      phase: 1.9,
-+    },
-+    {
-+      amp: bandH * (0.09 * sim.playMix + sim.highEnergy * 0.22),
-+      freq: scaleFreq * 3.7,
-+      speed: 2.75,
-+      yBase: bandTop + bandH * 0.36,
-+      colorIdx: 0.28,
-+      lw: 1.75,
-+      glow: 3,
-+      ribbonDepth: 11,
-+      fillA: (isDark ? 0.16 : 0.14) * idleFade,
-+      strokeA: (isDark ? 0.84 : 0.74) * idleFade,
-+      phase: 3.7,
-+    },
-+    {
-+      amp: bandH * (0.07 * sim.playMix + (sim.midEnergy + sim.highEnergy) * 0.14),
-+      freq: scaleFreq * 4.5,
-+      speed: -3.2,
-+      yBase: bandTop + bandH * 0.48,
-+      colorIdx: 0.42,
-+      lw: 1.5,
-+      glow: 2,
-+      ribbonDepth: 9,
-+      fillA: (isDark ? 0.14 : 0.12) * idleFade,
-+      strokeA: (isDark ? 0.78 : 0.68) * idleFade,
-+      phase: 5.2,
-+    },
++  const gradX = ctx.createLinearGradient(0, cy, w, cy);
++  gradX.addColorStop(0.0, rgba(samplePalette(0.36 + shift, isDark), isDark ? 0.9 : 0.86));
++  gradX.addColorStop(0.28, rgba(samplePalette(0.26 + shift, isDark), isDark ? 0.95 : 0.9));
++  gradX.addColorStop(0.5, rgba(samplePalette(0.14 + shift, isDark), 0.98));
++  gradX.addColorStop(0.72, rgba(samplePalette(0.04 + shift, isDark), isDark ? 0.95 : 0.9));
++  gradX.addColorStop(1.0, rgba(samplePalette(0.36 + shift, isDark), isDark ? 0.9 : 0.86));
++
++  const passes = [
++    { scale: 1.18, speed: 12.5, alpha: isDark ? 0.18 : 0.14, lw: 0, fill: true, phase: 0.7 },
++    { scale: 0.94, speed: 16.0, alpha: isDark ? 0.34 : 0.25, lw: 1.6, fill: true, phase: 0.0 },
++    { scale: 0.62, speed: 21.0, alpha: isDark ? 0.92 : 0.86, lw: 2.0, fill: false, phase: -0.5 },
 +  ];
 +
-+  const step = 3;
-+  const minY = bandTop + 4;
-+  const maxY = h - 4;
-+  const midY = (minY + maxY) * 0.5;
-+  const halfSpan = Math.max(4, (maxY - minY) * 0.5);
++  const idleGate = 0.14 + 0.86 * sim.playMix;
 +
-+  layers.forEach((layer, idx) => {
-+    const rgb = samplePalette(layer.colorIdx + waveShift, isDark);
-+    const pts: Array<[number, number]> = [];
++  ctx.save();
++  for (const pass of passes) {
++    const upper: Array<[number, number]> = [];
++    const lower: Array<[number, number]> = [];
 +    for (let x = 0; x <= w + step; x += step) {
 +      const nx = Math.min(1, x / Math.max(1, w));
-+      const env = Math.pow(Math.sin(nx * Math.PI), 0.72);
-+      const bandVal = sampleBand(sim.smoothedBands, Math.abs(nx - 0.5) * 2);
-+      const boost = 0.5 + bandVal * 0.95;
-+      const rawY =
-+        layer.yBase +
-+        Math.sin(x * layer.freq + sim.simTime * layer.speed + layer.phase) *
-+          layer.amp *
-+          env *
-+          boost +
-+        Math.cos(x * layer.freq * 1.75 - sim.simTime * layer.speed * 0.65 + idx * 1.15) *
-+          (layer.amp * 0.32) *
-+          env;
-+      const y = midY + halfSpan * Math.tanh((rawY - midY) / halfSpan);
-+      pts.push([x, y]);
++      const distCenter = Math.abs(nx - 0.5) * 2;
++      const env = Math.pow(Math.sin(nx * Math.PI), 1.45);
++      const b = sampleBand(sim.smoothedBands, distCenter * 0.88);
++      const mod =
++        0.62 +
++        0.38 *
++          Math.sin(nx * 26 + sim.simTime * pass.speed + pass.phase) *
++          Math.cos(nx * 11 - sim.simTime * (pass.speed * 0.45));
++      const amp =
++        maxAmp * env * (0.03 * sim.playMix + (b * 0.98 + sim.flux * 0.24) * pass.scale * mod);
++      upper.push([x, cy - amp]);
++      lower.push([x, cy + amp * 0.88]);
 +    }
-+    if (pts.length < 2) return;
-+    const first = pts[0]!;
-+    const last = pts[pts.length - 1]!;
++    if (upper.length < 2 || lower.length < 2) continue;
 +
-+    ctx.save();
-+    const tiers = [
-+      { depth: layer.ribbonDepth, alpha: layer.fillA * 0.14 },
-+      { depth: layer.ribbonDepth * 0.7, alpha: layer.fillA * 0.2 },
-+      { depth: layer.ribbonDepth * 0.45, alpha: layer.fillA * 0.26 },
-+      { depth: layer.ribbonDepth * 0.24, alpha: layer.fillA * 0.32 },
-+    ];
-+    for (const tier of tiers) {
++    if (pass.fill) {
 +      ctx.beginPath();
-+      ctx.moveTo(first[0], first[1]);
-+      for (let i = 1; i < pts.length - 1; i++) {
-+        const cur = pts[i]!;
-+        const next = pts[i + 1]!;
-+        ctx.quadraticCurveTo(cur[0], cur[1], (cur[0] + next[0]) * 0.5, (cur[1] + next[1]) * 0.5);
++      ctx.moveTo(upper[0]![0], upper[0]![1]);
++      for (let i = 1; i < upper.length; i++) {
++        ctx.lineTo(upper[i]![0], upper[i]![1]);
 +      }
-+      ctx.lineTo(last[0], last[1]);
-+      for (let i = pts.length - 1; i >= 0; i--) {
-+        const pt = pts[i]!;
-+        ctx.lineTo(pt[0], Math.min(h, pt[1] + tier.depth));
++      for (let i = lower.length - 1; i >= 0; i--) {
++        ctx.lineTo(lower[i]![0], lower[i]![1]);
 +      }
 +      ctx.closePath();
-+      ctx.fillStyle = rgba(rgb, tier.alpha);
++      ctx.globalAlpha = pass.alpha * idleGate;
++      ctx.fillStyle = gradX;
 +      ctx.fill();
 +    }
++    if (pass.lw > 0) {
++      ctx.globalAlpha = (pass.fill ? Math.min(1, pass.alpha * 2.1) : pass.alpha) * idleGate;
++      ctx.strokeStyle = gradX;
++      ctx.lineWidth = pass.lw;
++      ctx.lineCap = "round";
++      ctx.beginPath();
++      ctx.moveTo(upper[0]![0], upper[0]![1]);
++      for (let i = 1; i < upper.length; i++) {
++        ctx.lineTo(upper[i]![0], upper[i]![1]);
++      }
++      ctx.stroke();
 +
-+    ctx.beginPath();
-+    ctx.moveTo(first[0], first[1]);
-+    for (let i = 1; i < pts.length - 1; i++) {
-+      const cur = pts[i]!;
-+      const next = pts[i + 1]!;
-+      ctx.quadraticCurveTo(cur[0], cur[1], (cur[0] + next[0]) * 0.5, (cur[1] + next[1]) * 0.5);
++      ctx.beginPath();
++      ctx.moveTo(lower[0]![0], lower[0]![1]);
++      for (let i = 1; i < lower.length; i++) {
++        ctx.lineTo(lower[i]![0], lower[i]![1]);
++      }
++      ctx.stroke();
 +    }
-+    ctx.lineTo(last[0], last[1]);
-+    ctx.strokeStyle = rgba(rgb, layer.strokeA);
-+    ctx.lineWidth = layer.lw;
-+    ctx.lineCap = "round";
-+    if (layer.glow > 0 && sim.playMix > 0.05) {
-+      ctx.shadowColor = rgba(rgb, isDark ? 0.55 : 0.36);
-+      ctx.shadowBlur = layer.glow;
-+    }
-+    ctx.stroke();
-+    ctx.restore();
-+  });
++  }
++  ctx.restore();
 +
 +  applyUpperTextFade(ctx, w, h, safeTop);
 +}
 +
++/**
++ * Aura (Supernova A): incandescent stellar core, swirling plasma corona filaments, expanding
++ * bass shockwave rings, shimmering ember sparks on highs, and an anamorphic starburst flare.
++ */
 +function renderAura({
 +  ctx,
 +  width: w,
@@ -2016,87 +2179,298 @@ index 0000000000000000000000000000000000000000..c66851ba0302a3d683d5d7d0abb8ddaa
 +  isDark,
 +  sim,
 +}: VisualizerRenderContext): void {
-+  const bandH = Math.min(MAX_VIZ_BAND_PX + 14, Math.max(60, h - safeTop + 26));
-+  const baseA = isDark ? 0.48 : 0.42;
-+  const shift = 0.03 + 0.03 * Math.sin(sim.simTime * 0.42);
-+  const idleFade = 0.2 + 0.8 * sim.playMix;
++  const cx = w * 0.5;
++  const cy = h * 0.54;
++  const energy = Math.min(1, sim.beatEnergy * 0.58 + sim.midEnergy * 0.52 + sim.flux * 0.45);
++  const active = 0.16 + 0.84 * sim.playMix;
++  const coreR = Math.min(w * 0.085, h * 0.28) * (0.72 + energy * 0.44);
 +
-+  const curtains = [
++  ctx.save();
++  if (isDark) ctx.globalCompositeOperation = "lighter";
++
++  // 1. Wide cosmic nebula outer bloom
++  const nebR = coreR * (4.4 + energy * 1.4);
++  const neb = ctx.createRadialGradient(cx, cy, coreR * 0.2, cx, cy, nebR);
++  if (isDark) {
++    neb.addColorStop(0.0, `rgba(255,240,200,${((0.52 + energy * 0.36) * active).toFixed(4)})`);
++    neb.addColorStop(0.18, `rgba(251,146,60,${((0.4 + energy * 0.3) * active).toFixed(4)})`);
++    neb.addColorStop(
++      0.42,
++      `rgba(217,70,239,${((0.26 + sim.midEnergy * 0.24) * active).toFixed(4)})`,
++    );
++    neb.addColorStop(
++      0.7,
++      `rgba(56,189,248,${((0.15 + sim.highEnergy * 0.18) * active).toFixed(4)})`,
++    );
++    neb.addColorStop(1.0, "rgba(30,27,75,0)");
++  } else {
++    neb.addColorStop(0.0, `rgba(255,247,237,${((0.72 + energy * 0.2) * active).toFixed(4)})`);
++    neb.addColorStop(0.22, `rgba(249,115,22,${((0.44 + energy * 0.25) * active).toFixed(4)})`);
++    neb.addColorStop(
++      0.48,
++      `rgba(192,38,211,${((0.25 + sim.midEnergy * 0.2) * active).toFixed(4)})`,
++    );
++    neb.addColorStop(
++      0.75,
++      `rgba(2,132,199,${((0.13 + sim.highEnergy * 0.14) * active).toFixed(4)})`,
++    );
++    neb.addColorStop(1.0, "rgba(2,132,199,0)");
++  }
++  ctx.fillStyle = neb;
++  ctx.beginPath();
++  ctx.ellipse(cx, cy, nebR * 1.45, nebR * 0.85, 0, 0, Math.PI * 2);
++  ctx.fill();
++
++  // 2. Swirling plasma corona flares
++  const arms = 10;
++  for (let i = 0; i < arms; i++) {
++    const baseAng = (i / arms) * Math.PI * 2 + sim.simTime * (i % 2 === 0 ? 0.55 : -0.42);
++    const len = coreR * (1.75 + 1.35 * energy + 0.52 * Math.sin(sim.simTime * 4.5 + i * 1.7));
++    const x1 = cx + Math.cos(baseAng) * coreR * 0.35;
++    const y1 = cy + Math.sin(baseAng) * coreR * 0.28;
++    const ctrlAng = baseAng + 0.42 * (i % 2 === 0 ? 1 : -1);
++    const x2 = cx + Math.cos(ctrlAng) * len * 0.72 * 1.45;
++    const y2 = cy + Math.sin(ctrlAng) * len * 0.52;
++    const x3 = cx + Math.cos(baseAng + 0.18) * len * 1.5;
++    const y3 = cy + Math.sin(baseAng + 0.18) * len * 0.68;
++
++    const fg = ctx.createLinearGradient(x1, y1, x3, y3);
++    if (i % 3 === 0) {
++      fg.addColorStop(0, `rgba(255,248,220,${(0.75 * active).toFixed(4)})`);
++      fg.addColorStop(0.45, `rgba(251,146,60,${(0.46 * active).toFixed(4)})`);
++      fg.addColorStop(1, "rgba(244,63,94,0)");
++    } else if (i % 3 === 1) {
++      fg.addColorStop(0, `rgba(255,240,255,${(0.7 * active).toFixed(4)})`);
++      fg.addColorStop(0.45, `rgba(217,70,239,${(0.44 * active).toFixed(4)})`);
++      fg.addColorStop(1, "rgba(99,102,241,0)");
++    } else {
++      fg.addColorStop(0, `rgba(224,242,254,${(0.72 * active).toFixed(4)})`);
++      fg.addColorStop(0.45, `rgba(56,189,248,${(0.42 * active).toFixed(4)})`);
++      fg.addColorStop(1, "rgba(56,189,248,0)");
++    }
++    ctx.strokeStyle = fg;
++    ctx.lineWidth = 2.0 + energy * 2.2;
++    ctx.lineCap = "round";
++    ctx.beginPath();
++    ctx.moveTo(x1, y1);
++    ctx.quadraticCurveTo(x2, y2, x3, y3);
++    ctx.stroke();
++  }
++
++  // 3. Expanding bass shockwave rings
++  for (const ring of sim.shockwaves) {
++    const p = Math.min(1, ring.age / 1.05);
++    const rx = coreR * (1.1 + p * 5.8);
++    const ry = coreR * (0.75 + p * 3.1);
++    const alpha = Math.pow(1 - p, 1.8) * ring.strength * (isDark ? 0.62 : 0.46);
++    ctx.strokeStyle = isDark
++      ? `rgba(186,230,253,${alpha.toFixed(4)})`
++      : `rgba(147,51,234,${alpha.toFixed(4)})`;
++    ctx.lineWidth = 2.4 * (1 - p) + 0.6;
++    ctx.beginPath();
++    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
++    ctx.stroke();
++  }
++
++  // 4. Shimmering supernova ember particles on highs
++  for (const spark of sim.sparks) {
++    const px = cx + Math.cos(spark.ang) * coreR * spark.dist * 3.8;
++    const py = cy + Math.sin(spark.ang) * coreR * spark.dist * 1.9;
++    const fade = Math.sin(Math.min(1, spark.dist / 1.35) * Math.PI);
++    const a = fade * (0.26 + sim.highEnergy * 0.68) * sim.playMix;
++    if (a <= 0.004) continue;
++    const col = spark.hue === 0 ? "255,237,213" : spark.hue === 1 ? "186,230,253" : "245,208,254";
++    ctx.fillStyle = `rgba(${col},${a.toFixed(4)})`;
++    ctx.beginPath();
++    ctx.arc(px, py, spark.size * (0.85 + sim.highEnergy * 0.6), 0, Math.PI * 2);
++    ctx.fill();
++  }
++
++  // 5. Horizontal anamorphic starburst flare + blinding incandescent core
++  const flareW = w * (0.2 + energy * 0.32);
++  const fl = ctx.createLinearGradient(cx - flareW, cy, cx + flareW, cy);
++  fl.addColorStop(0, "rgba(56,189,248,0)");
++  fl.addColorStop(0.32, `rgba(186,230,253,${((0.2 + energy * 0.25) * active).toFixed(4)})`);
++  fl.addColorStop(0.5, `rgba(255,255,255,${((0.7 + energy * 0.26) * active).toFixed(4)})`);
++  fl.addColorStop(0.68, `rgba(253,186,116,${((0.2 + energy * 0.25) * active).toFixed(4)})`);
++  fl.addColorStop(1, "rgba(251,146,60,0)");
++  ctx.fillStyle = fl;
++  ctx.fillRect(cx - flareW, cy - 1.6, flareW * 2, 3.2);
++
++  const coreG = ctx.createRadialGradient(cx, cy, 0, cx, cy, coreR * 1.35);
++  coreG.addColorStop(0, `rgba(255,255,255,${(0.96 * active).toFixed(4)})`);
++  coreG.addColorStop(0.35, `rgba(254,243,199,${(0.85 * active).toFixed(4)})`);
++  coreG.addColorStop(0.68, `rgba(251,146,60,${(0.42 * active).toFixed(4)})`);
++  coreG.addColorStop(1, "rgba(217,70,239,0)");
++  ctx.fillStyle = coreG;
++  ctx.beginPath();
++  ctx.arc(cx, cy, coreR * 1.35, 0, Math.PI * 2);
++  ctx.fill();
++
++  ctx.restore();
++  applyUpperTextFade(ctx, w, h, safeTop);
++}
++
++/**
++ * Mic (Siri Harmonic Voice Ribbons — Waves A): 5 jewel-toned translucent harmonic waves pinched
++ * cleanly to the edges. Snaps open when you speak and settles to stillness during silence.
++ */
++function renderMic({
++  ctx,
++  width: w,
++  height: h,
++  safeTop,
++  isDark,
++  sim,
++}: VisualizerRenderContext): void {
++  const cy = h * 0.52;
++  const maxAmp = Math.max(28, h * 0.45);
++  const active = sim.playMix;
++
++  const palette: readonly RgbTuple[] = isDark
++    ? [
++        [56, 189, 248],
++        [99, 102, 241],
++        [192, 132, 252],
++        [244, 114, 182],
++        [45, 212, 191],
++      ]
++    : [
++        [2, 132, 199],
++        [79, 70, 229],
++        [147, 51, 234],
++        [219, 39, 119],
++        [13, 148, 136],
++      ];
++
++  const waves = [
 +    {
-+      cx: w * (0.2 + Math.sin(sim.simTime * 0.72) * 0.08),
-+      cy: h - bandH * (0.1 + sim.beatPulse * 0.42),
-+      rx: w * (isDark ? 0.32 + sim.beatPulse * 0.1 : 0.23 + sim.beatPulse * 0.09),
-+      ry: bandH * (0.44 + sim.beatPulse * 0.52),
-+      rgb: samplePalette(0.02 + shift, isDark),
-+      a: baseA * (0.36 * sim.playMix + sim.beatEnergy * 0.72 + sim.beatPulse * 0.5),
++      color: palette[0]!,
++      freq: 1.8,
++      speed: 6.4,
++      phase: 0.0,
++      bandCenter: 0.22,
++      gain: 1.05,
++      fillA: isDark ? 0.34 : 0.24,
++      strokeA: isDark ? 0.92 : 0.85,
++      lw: 2.0,
 +    },
 +    {
-+      cx: w * (0.5 + Math.cos(sim.simTime * 0.6) * 0.09),
-+      cy: h - bandH * (0.14 + sim.midEnergy * 0.34 + sim.beatPulse * 0.22),
-+      rx: w * (isDark ? 0.34 + sim.midEnergy * 0.1 : 0.25 + sim.midEnergy * 0.09),
-+      ry: bandH * (0.42 + sim.midEnergy * 0.44 + sim.beatPulse * 0.18),
-+      rgb: samplePalette(0.22 + shift, isDark),
-+      a: baseA * (0.36 * sim.playMix + sim.midEnergy * 0.68 + sim.beatPulse * 0.36),
++      color: palette[1]!,
++      freq: 2.4,
++      speed: -7.6,
++      phase: 1.4,
++      bandCenter: 0.38,
++      gain: 0.95,
++      fillA: isDark ? 0.3 : 0.22,
++      strokeA: isDark ? 0.88 : 0.8,
++      lw: 1.8,
 +    },
 +    {
-+      cx: w * (0.8 + Math.sin(sim.simTime * 0.78 + 1.4) * 0.08),
-+      cy: h - bandH * (0.12 + sim.highEnergy * 0.32),
-+      rx: w * (isDark ? 0.32 + sim.highEnergy * 0.1 : 0.24 + sim.highEnergy * 0.09),
-+      ry: bandH * (0.4 + sim.highEnergy * 0.42),
-+      rgb: samplePalette(0.42 + shift, isDark),
-+      a: baseA * (0.36 * sim.playMix + sim.highEnergy * 0.66 + sim.beatPulse * 0.24),
++      color: palette[2]!,
++      freq: 3.1,
++      speed: 8.8,
++      phase: 2.7,
++      bandCenter: 0.52,
++      gain: 0.88,
++      fillA: isDark ? 0.28 : 0.2,
++      strokeA: isDark ? 0.85 : 0.78,
++      lw: 1.6,
++    },
++    {
++      color: palette[3]!,
++      freq: 3.8,
++      speed: -9.5,
++      phase: 4.1,
++      bandCenter: 0.66,
++      gain: 0.74,
++      fillA: isDark ? 0.24 : 0.18,
++      strokeA: isDark ? 0.82 : 0.74,
++      lw: 1.4,
++    },
++    {
++      color: palette[4]!,
++      freq: 2.1,
++      speed: 5.2,
++      phase: 5.3,
++      bandCenter: 0.14,
++      gain: 0.82,
++      fillA: isDark ? 0.22 : 0.16,
++      strokeA: isDark ? 0.78 : 0.7,
++      lw: 1.4,
 +    },
 +  ];
 +
 +  ctx.save();
-+  if (isDark) ctx.globalCompositeOperation = "lighter";
-+  for (const c of curtains) {
-+    ctx.save();
-+    ctx.translate(c.cx, c.cy);
-+    ctx.scale(1, c.ry / Math.max(1, c.rx));
-+    const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, c.rx);
-+    grad.addColorStop(0, rgba(c.rgb, Math.min(0.85, c.a)));
-+    grad.addColorStop(0.55, rgba(c.rgb, Math.min(0.5, c.a * 0.42)));
-+    grad.addColorStop(1, rgba(c.rgb, 0));
-+    ctx.fillStyle = grad;
-+    ctx.beginPath();
-+    ctx.arc(0, 0, c.rx, 0, Math.PI * 2);
-+    ctx.fill();
-+    ctx.restore();
++  if (isDark) ctx.globalCompositeOperation = "screen";
++
++  const step = 3;
++  if (active > 0.01) {
++    for (let wi = 0; wi < waves.length; wi++) {
++      const wv = waves[wi]!;
++      const bandE = sampleBand(sim.smoothedBands, wv.bandCenter);
++      const dynamicAmp =
++        maxAmp * (0.03 * active + (bandE * 0.74 + sim.vocalEnv * 0.44 + sim.flux * 0.32) * wv.gain);
++
++      ctx.beginPath();
++      ctx.moveTo(0, cy);
++      for (let x = 0; x <= w; x += step) {
++        const nx = x / Math.max(1, w);
++        const env = Math.pow(Math.sin(nx * Math.PI), 2.1);
++        const localBand = sampleBand(sim.smoothedBands, Math.abs(nx - 0.5) * 1.85);
++        const carrier =
++          Math.sin(nx * Math.PI * 2 * wv.freq + sim.simTime * wv.speed + wv.phase) * 0.72 +
++          Math.sin(nx * Math.PI * 2 * (wv.freq * 1.65) - sim.simTime * (wv.speed * 0.8) + wi) *
++            0.28;
++        const yOff = Math.abs(carrier) * dynamicAmp * env * (0.45 + localBand * 1.05);
++        ctx.lineTo(x, cy - yOff);
++      }
++      for (let x = w; x >= 0; x -= step) {
++        const nx = x / Math.max(1, w);
++        const env = Math.pow(Math.sin(nx * Math.PI), 2.1);
++        const localBand = sampleBand(sim.smoothedBands, Math.abs(nx - 0.5) * 1.85);
++        const carrier =
++          Math.sin(nx * Math.PI * 2 * wv.freq + sim.simTime * wv.speed + wv.phase + 0.45) * 0.72 +
++          Math.sin(
++            nx * Math.PI * 2 * (wv.freq * 1.65) - sim.simTime * (wv.speed * 0.8) + wi + 0.4,
++          ) *
++            0.28;
++        const yOff = Math.abs(carrier) * dynamicAmp * env * (0.45 + localBand * 1.05) * 0.82;
++        ctx.lineTo(x, cy + yOff);
++      }
++      ctx.closePath();
++
++      const grad = ctx.createLinearGradient(0, cy - maxAmp, 0, cy + maxAmp);
++      grad.addColorStop(0, rgba(wv.color, wv.fillA * 0.45 * active));
++      grad.addColorStop(0.5, rgba(wv.color, wv.fillA * active));
++      grad.addColorStop(1, rgba(wv.color, wv.fillA * 0.4 * active));
++      ctx.fillStyle = grad;
++      ctx.fill();
++
++      ctx.strokeStyle = rgba(wv.color, wv.strokeA * active);
++      ctx.lineWidth = wv.lw;
++      ctx.stroke();
++    }
 +  }
 +
-+  if (sim.beatPulse > 0.001) {
-+    const pulseRgb = samplePalette(0.28 + shift, isDark);
-+    const pulseH = bandH * (0.45 + sim.beatPulse * 0.55);
-+    const pGrad = ctx.createLinearGradient(0, h, 0, h - pulseH);
-+    pGrad.addColorStop(0, rgba(pulseRgb, (isDark ? 0.36 : 0.26) * sim.beatPulse));
-+    pGrad.addColorStop(
-+      0.5,
-+      rgba(samplePalette(0.1 + shift, isDark), (isDark ? 0.16 : 0.12) * sim.beatPulse),
-+    );
-+    pGrad.addColorStop(1, rgba(pulseRgb, 0));
-+    ctx.fillStyle = pGrad;
-+    ctx.fillRect(0, h - pulseH, w, pulseH);
-+  }
++  // Calm translucent baseline filament (faint when waiting, bright when speaking)
++  const lineG = ctx.createLinearGradient(0, cy, w, cy);
++  const coreColor: RgbTuple = isDark ? [224, 242, 254] : [37, 99, 235];
++  const lineA = (isDark ? 0.52 : 0.4) * (0.14 + 0.86 * Math.max(sim.vocalEnv, active * 0.5));
++  lineG.addColorStop(0, rgba(coreColor, 0));
++  lineG.addColorStop(0.2, rgba(coreColor, lineA * 0.6));
++  lineG.addColorStop(0.5, rgba(coreColor, lineA));
++  lineG.addColorStop(0.8, rgba(coreColor, lineA * 0.6));
++  lineG.addColorStop(1, rgba(coreColor, 0));
++  ctx.strokeStyle = lineG;
++  ctx.lineWidth = 1.4;
++  ctx.beginPath();
++  ctx.moveTo(w * 0.06, cy);
++  ctx.lineTo(w * 0.94, cy);
++  ctx.stroke();
++
 +  ctx.restore();
-+
 +  applyUpperTextFade(ctx, w, h, safeTop);
-+
-+  const meterW = w * (0.24 + (0.18 * sim.playMix + sim.beatPulse * 0.42 + sim.midEnergy * 0.16));
-+  const sx = (w - meterW) / 2;
-+  const lg = ctx.createLinearGradient(sx, 0, sx + meterW, 0);
-+  const c0 = samplePalette(0.02 + shift, isDark);
-+  const c1 = samplePalette(0.18 + shift, isDark);
-+  const c2 = samplePalette(0.34 + shift, isDark);
-+  const c3 = samplePalette(0.48 + shift, isDark);
-+  lg.addColorStop(0, rgba(c0, 0));
-+  lg.addColorStop(0.18, rgba(c0, 0.92 * idleFade));
-+  lg.addColorStop(0.45, rgba(c1, 0.95 * idleFade));
-+  lg.addColorStop(0.72, rgba(c2, 0.95 * idleFade));
-+  lg.addColorStop(0.88, rgba(c3, 0.9 * idleFade));
-+  lg.addColorStop(1, rgba(c3, 0));
-+  ctx.fillStyle = lg;
-+  ctx.fillRect(sx, h - 3.5, meterW, 3.5);
 +}
 +
 +function renderMatrix({
@@ -2108,10 +2482,10 @@ index 0000000000000000000000000000000000000000..c66851ba0302a3d683d5d7d0abb8ddaa
 +  sim,
 +}: VisualizerRenderContext): void {
 +  const padX = 12;
-+  const bandH = Math.min(MAX_VIZ_BAND_PX - 6, Math.max(46, h - safeTop + 14));
-+  const botY = h - 7;
++  const bandH = Math.max(46, h - 12);
++  const botY = h - 6;
 +  const topY = botY - bandH;
-+  const rows = 8;
++  const rows = Math.max(8, Math.min(16, Math.round(bandH / 10)));
 +  const cellH = bandH / rows;
 +  const targetCellW = cellH * 1.28;
 +  const cols = Math.max(24, Math.min(72, Math.floor((w - padX * 2) / Math.max(1, targetCellW))));
@@ -2190,17 +2564,27 @@ index 0000000000000000000000000000000000000000..c66851ba0302a3d683d5d7d0abb8ddaa
 +    case "matrix":
 +      renderMatrix(renderCtx);
 +      return;
++    case "mic":
++      renderMic(renderCtx);
++      return;
 +    case "off":
 +      return;
 +  }
 +}
 diff --git a/apps/web/src/components/chat/musicVisualizer/musicVisualizerTypes.ts b/apps/web/src/components/chat/musicVisualizer/musicVisualizerTypes.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..73dbf373c426e179db78c88d49436d1797a97127
+index 0000000000000000000000000000000000000000..d7edcdd9e9bb35db1ab2f8e26b6f24c361c71bf5
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/musicVisualizerTypes.ts
-@@ -0,0 +1,64 @@
-+export const MUSIC_VISUALIZER_MODES = ["spectrum", "waves", "aura", "matrix", "off"] as const;
+@@ -0,0 +1,72 @@
++export const MUSIC_VISUALIZER_MODES = [
++  "spectrum",
++  "waves",
++  "aura",
++  "matrix",
++  "mic",
++  "off",
++] as const;
 +
 +export type MusicVisualizerMode = (typeof MUSIC_VISUALIZER_MODES)[number];
 +
@@ -2209,6 +2593,7 @@ index 0000000000000000000000000000000000000000..73dbf373c426e179db78c88d49436d17
 +  waves: "Waves",
 +  aura: "Aura",
 +  matrix: "Matrix",
++  mic: "Mic",
 +  off: "Off",
 +};
 +
@@ -2416,6 +2801,218 @@ index 0000000000000000000000000000000000000000..38829348d53bdf12979ae75748b5d0af
 +
 +  return ref;
 +}
+diff --git a/apps/web/src/components/chat/musicVisualizer/useMusicMicStream.ts b/apps/web/src/components/chat/musicVisualizer/useMusicMicStream.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..cf1f8d32cdb535c113a99163ca9e693a883e8e71
+--- /dev/null
++++ b/apps/web/src/components/chat/musicVisualizer/useMusicMicStream.ts
+@@ -0,0 +1,206 @@
++import { useEffect, useEffectEvent, useRef } from "react";
++
++import { BANDS } from "./musicVisualizerEngine";
++
++export type MicStreamStatus = "idle" | "listening" | "speaking" | "unavailable";
++
++export interface LiveMicBufferRef {
++  readonly bands: Float32Array;
++  rms: number;
++  speaking: boolean;
++  lastFrameAtMs: number;
++  status: MicStreamStatus;
++}
++
++const VOICE_MIN_HZ = 85;
++const VOICE_MAX_HZ = 4200;
++const VAD_HANGOVER_MS = 260;
++
++/**
++ * Pure helper to fold raw linear FFT magnitude bytes (0..255) from a Web Audio AnalyserNode into
++ * 32 logarithmic vocal bands (85 Hz - 4.2 kHz) and compute vocal RMS.
++ */
++export function extractVoiceBands(
++  freqBytes: Uint8Array,
++  sampleRate: number,
++  fftSize: number,
++  outBands: Float32Array,
++): number {
++  const binHz = sampleRate / Math.max(1, fftSize);
++  const maxBin = freqBytes.length - 1;
++  const logMin = Math.log(VOICE_MIN_HZ);
++  const logSpan = Math.log(VOICE_MAX_HZ) - logMin;
++
++  let energySum = 0;
++  for (let b = 0; b < BANDS; b++) {
++    const fLo = Math.exp(logMin + (b / BANDS) * logSpan);
++    const fHi = Math.exp(logMin + ((b + 1) / BANDS) * logSpan);
++    const iLo = Math.max(1, Math.min(maxBin, Math.floor(fLo / binHz)));
++    const iHi = Math.max(iLo, Math.min(maxBin, Math.ceil(fHi / binHz)));
++
++    let sum = 0;
++    for (let i = iLo; i <= iHi; i++) {
++      sum += (freqBytes[i] ?? 0) / 255;
++    }
++    const avg = sum / Math.max(1, iHi - iLo + 1);
++    // Gentle voice presence curve so spoken fundamentals & formants pop cleanly.
++    const shaped = Math.min(1, Math.pow(Math.max(0, (avg - 0.08) / 0.82), 1.15));
++    outBands[b] = shaped;
++    energySum += shaped * shaped;
++  }
++
++  return Math.sqrt(energySum / BANDS);
++}
++
++/**
++ * Opens the user's microphone via Web Audio AnalyserNode ONLY while `enabled` is true (`mode === "mic"`),
++ * applying an adaptive noise-floor + voice-activity gate so background noise / remote Zoom audio
++ * stays silent and waves animate only when the user is speaking.
++ */
++export function useMusicMicStream(
++  enabled: boolean,
++  onFrame?: () => void,
++): React.RefObject<LiveMicBufferRef> {
++  const notifyFrame = useEffectEvent(() => {
++    onFrame?.();
++  });
++
++  const ref = useRef<LiveMicBufferRef>({
++    bands: new Float32Array(BANDS),
++    rms: 0,
++    speaking: false,
++    lastFrameAtMs: 0,
++    status: "idle",
++  });
++
++  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- manages Web Audio mic stream and rAF polling lifecycle while mic visualizer mode is active
++  useEffect(() => {
++    const buf = ref.current;
++    if (!enabled) {
++      buf.bands.fill(0);
++      buf.rms = 0;
++      buf.speaking = false;
++      buf.lastFrameAtMs = 0;
++      buf.status = "idle";
++      return;
++    }
++
++    if (
++      typeof navigator === "undefined" ||
++      !navigator.mediaDevices ||
++      typeof navigator.mediaDevices.getUserMedia !== "function" ||
++      typeof AudioContext === "undefined"
++    ) {
++      buf.status = "unavailable";
++      return;
++    }
++
++    let disposed = false;
++    let stream: MediaStream | null = null;
++    let audioCtx: AudioContext | null = null;
++    let pollTimer: ReturnType<typeof setInterval> | null = null;
++
++    const cleanup = () => {
++      if (pollTimer !== null) {
++        clearInterval(pollTimer);
++        pollTimer = null;
++      }
++      if (stream) {
++        for (const track of stream.getTracks()) {
++          track.stop();
++        }
++        stream = null;
++      }
++      if (audioCtx) {
++        void audioCtx.close().catch(() => {});
++        audioCtx = null;
++      }
++      buf.bands.fill(0);
++      buf.rms = 0;
++      buf.speaking = false;
++      buf.lastFrameAtMs = 0;
++      buf.status = "idle";
++    };
++
++    const startMic = async () => {
++      try {
++        const mediaStream = await navigator.mediaDevices.getUserMedia({
++          audio: {
++            echoCancellation: true,
++            noiseSuppression: true,
++            autoGainControl: true,
++          },
++        });
++        if (disposed) {
++          for (const track of mediaStream.getTracks()) track.stop();
++          return;
++        }
++        stream = mediaStream;
++        const ctx = new AudioContext();
++        audioCtx = ctx;
++        const source = ctx.createMediaStreamSource(mediaStream);
++        const analyser = ctx.createAnalyser();
++        analyser.fftSize = 1024;
++        analyser.smoothingTimeConstant = 0.45;
++        source.connect(analyser);
++
++        const freqBytes = new Uint8Array(analyser.frequencyBinCount);
++        const rawBands = new Float32Array(BANDS);
++        let noiseFloor = 0.014;
++        let lastSpeechAtMs = 0;
++        buf.status = "listening";
++
++        // Poll at ~30 Hz (matching the native FFT stream cadence) with zero React re-renders.
++        pollTimer = setInterval(() => {
++          if (disposed || document.hidden) return;
++          analyser.getByteFrequencyData(freqBytes);
++          const rawRms = extractVoiceBands(freqBytes, ctx.sampleRate, analyser.fftSize, rawBands);
++          const now = performance.now();
++
++          // Adaptive background noise floor: tracks slow ambient room level when not speaking.
++          const speechThreshold = Math.max(0.028, noiseFloor * 2.35 + 0.012);
++          if (rawRms > speechThreshold) {
++            lastSpeechAtMs = now;
++            noiseFloor += (rawRms - noiseFloor) * 0.004;
++          } else {
++            noiseFloor += (rawRms - noiseFloor) * 0.04;
++            noiseFloor = Math.max(0.006, Math.min(0.14, noiseFloor));
++          }
++
++          const isSpeaking = rawRms > speechThreshold || now - lastSpeechAtMs < VAD_HANGOVER_MS;
++          buf.speaking = isSpeaking;
++          buf.status = isSpeaking ? "speaking" : "listening";
++          buf.lastFrameAtMs = now;
++
++          if (isSpeaking) {
++            // Normalize above noise floor so normal speaking volume drives full expressive ribbons.
++            const gain = Math.min(2.2, 0.72 / Math.max(0.16, rawRms + 0.14));
++            for (let i = 0; i < BANDS; i++) {
++              const v = Math.max(0, (rawBands[i] ?? 0) - noiseFloor * 0.9);
++              buf.bands[i] = Math.min(1, v * gain);
++            }
++            buf.rms = Math.min(1, Math.max(0, rawRms - noiseFloor * 0.6) * gain);
++          } else {
++            buf.bands.fill(0);
++            buf.rms = 0;
++          }
++
++          notifyFrame();
++        }, 33);
++      } catch {
++        if (!disposed) {
++          buf.status = "unavailable";
++        }
++      }
++    };
++
++    void startMic();
++
++    return () => {
++      disposed = true;
++      cleanup();
++    };
++  }, [enabled]);
++
++  return ref;
++}
 diff --git a/apps/web/src/components/chat/musicVisualizer/useMusicNowPlaying.ts b/apps/web/src/components/chat/musicVisualizer/useMusicNowPlaying.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..0abf57bd9f639846322bf4d299d54090bda93550
@@ -2514,6 +3111,19 @@ index 0000000000000000000000000000000000000000..0abf57bd9f639846322bf4d299d54090
 +
 +  return enabled ? snapshot : DEFAULT_NOW_PLAYING;
 +}
+diff --git a/apps/web/src/components/ui/button.tsx b/apps/web/src/components/ui/button.tsx
+index d3b0c79bab55edb9bac59bb324683fd2d541f0d2..0743b72991feb36d7219d4ee17432890f371309c 100644
+--- a/apps/web/src/components/ui/button.tsx
++++ b/apps/web/src/components/ui/button.tsx
+@@ -53,7 +53,7 @@ const buttonVariants = cva(
+         "destructive-outline":
+           "border-input bg-popover not-dark:bg-clip-padding text-destructive-foreground shadow-xs/5 not-disabled:not-active:not-data-pressed:before:shadow-[0_1px_--theme(--color-black/4%)] dark:bg-input/32 dark:not-disabled:before:shadow-[0_-1px_--theme(--color-white/2%)] dark:not-disabled:not-active:not-data-pressed:before:shadow-[0_-1px_--theme(--color-white/6%)] [:disabled,:active,[data-pressed]]:shadow-none [:hover,[data-pressed]]:border-destructive/32 [:hover,[data-pressed]]:bg-destructive/4",
+         ghost:
+-          "[--control-icon-color:var(--contrast-muted-foreground)] border-transparent text-foreground data-pressed:bg-accent [:hover,[data-pressed]]:bg-accent",
++          "[--control-icon-color:var(--contrast-muted-foreground)] border-transparent text-foreground data-pressed:bg-accent [:hover,[data-pressed]]:bg-accent in-data-[music-visualizer-active=true]:rounded-full in-data-[music-visualizer-active=true]:before:rounded-full in-data-[music-visualizer-active=true]:border-border/45 in-data-[music-visualizer-active=true]:bg-background/35 in-data-[music-visualizer-active=true]:backdrop-blur-md in-data-[music-visualizer-active=true]:hover:bg-background/55",
+         "ghost-muted":
+           "[--control-icon-color:currentColor] border-transparent text-muted-foreground data-pressed:bg-accent [:hover,[data-pressed]]:bg-accent [:hover,[data-pressed]]:text-foreground",
+         "ghost-destructive":
 diff --git a/native/audio-tap/AudioTapFft.swift b/native/audio-tap/AudioTapFft.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..bc35a600b315c406b467c8ddfa0de09782063fb8
@@ -2806,12 +3416,13 @@ index 0000000000000000000000000000000000000000..bc35a600b315c406b467c8ddfa0de097
 +}
 diff --git a/patcher/journeys/music-visualizer.mjs b/patcher/journeys/music-visualizer.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..264341561fdd059e2ba8f50acc4158c5ac0c8be0
+index 0000000000000000000000000000000000000000..12ffe6d0ca938d60f3d18093bcd53bab46e55efc
 --- /dev/null
 +++ b/patcher/journeys/music-visualizer.mjs
-@@ -0,0 +1,123 @@
-+// Journey: verifies the composer music visualizer draws live pixels in all 4 modes,
-+// cycles Spectrum -> Waves -> Aura -> Matrix -> Off -> Spectrum, and persists across reload.
+@@ -0,0 +1,138 @@
++// Journey: verifies the composer music visualizer draws live pixels across modes,
++// cycles Spectrum -> Waves -> Aura -> Matrix -> Mic -> Off -> Spectrum, toggles translucent
++// toolbar pill styling via data-music-visualizer-active, and persists across reload.
 +//   T3_PATCHER_APP=<built .app> T3_PATCHER_EVIDENCE=<dir> node patcher/journeys/music-visualizer.mjs
 +import { STEP_TIMEOUT_MS, journey } from "./support.mjs";
 +
@@ -2874,11 +3485,12 @@ index 0000000000000000000000000000000000000000..264341561fdd059e2ba8f50acc4158c5
 +    console.log(await screenshot("music-visualizer-spectrum"));
 +
 +    const expectedCycle = [
-+      { mode: "waves", shot: "music-visualizer-waves" },
-+      { mode: "aura", shot: "music-visualizer-aura" },
-+      { mode: "matrix", shot: "music-visualizer-matrix" },
-+      { mode: "off", shot: null },
-+      { mode: "spectrum", shot: null },
++      { mode: "waves", shot: "music-visualizer-waves", minPx: 10 },
++      { mode: "aura", shot: "music-visualizer-aura", minPx: 10 },
++      { mode: "matrix", shot: "music-visualizer-matrix", minPx: 10 },
++      { mode: "mic", shot: "music-visualizer-mic", minPx: 0 },
++      { mode: "off", shot: null, minPx: 0 },
++      { mode: "spectrum", shot: null, minPx: 10 },
 +    ];
 +
 +    for (const next of expectedCycle) {
@@ -2893,12 +3505,25 @@ index 0000000000000000000000000000000000000000..264341561fdd059e2ba8f50acc4158c5
 +        { timeout: STEP_TIMEOUT_MS },
 +      );
 +      await page.waitForTimeout(420);
++
++      const activeAttr = await page.evaluate(() =>
++        document
++          .querySelector('[data-chat-composer-surface="true"]')
++          ?.getAttribute("data-music-visualizer-active"),
++      );
++      const expectedActive = next.mode === "off" ? "false" : "true";
++      if (activeAttr !== expectedActive) {
++        throw new Error(
++          `expected data-music-visualizer-active="${expectedActive}" for ${next.mode}, got ${activeAttr}`,
++        );
++      }
++
 +      const px = await readNonEmptyCanvasPixels();
 +      if (next.mode === "off") {
 +        if (px !== 0) {
 +          throw new Error(`expected Off mode to clear canvas, got ${px} non-zero pixels`);
 +        }
-+      } else if (px < 10) {
++      } else if (px < next.minPx) {
 +        throw new Error(`expected ${next.mode} mode to render visible pixels, got ${px}`);
 +      }
 +      if (next.shot) {
