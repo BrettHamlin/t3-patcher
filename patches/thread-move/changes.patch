@@ -1367,7 +1367,7 @@ index 121a4370fa4dd89422ad7d45b71f78979a661147..19cc1fa78a213d4e5b874d7320e3fa02
    QueueTool,
    SubmitOutputTool,
 diff --git a/apps/server/src/orchestration-v2/Orchestrator.ts b/apps/server/src/orchestration-v2/Orchestrator.ts
-index 594e31a25805455015847e3ce1f37a3553cb18e9..b996c6fc6d1a3073ff9e45e61ca54684808c67c4 100644
+index 594e31a25805455015847e3ce1f37a3553cb18e9..a26807e720f7ff515877bec4a8e029baee5e60c9 100644
 --- a/apps/server/src/orchestration-v2/Orchestrator.ts
 +++ b/apps/server/src/orchestration-v2/Orchestrator.ts
 @@ -207,7 +207,10 @@ import * as ProviderContinuationRequests from "@t3tools/provider-core/server/Pro
@@ -1453,7 +1453,7 @@ index 594e31a25805455015847e3ce1f37a3553cb18e9..b996c6fc6d1a3073ff9e45e61ca54684
      if (command.type === "thread.metadata.update" && command.expectedEmpty === true) {
        const records = yield* projectionStore
          .getThreadRecords(command.threadId, ["runs"])
-@@ -6038,6 +6030,261 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -6038,6 +6030,262 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
      });
    });
  
@@ -1495,7 +1495,8 @@ index 594e31a25805455015847e3ce1f37a3553cb18e9..b996c6fc6d1a3073ff9e45e61ca54684
 +    workspaceRoot: string,
 +  ) {
 +    const saved = yield* fileSystem.stat(worktreePath).pipe(Effect.option);
-+    if (Option.isNone(saved) || saved.value.type !== "Directory") return Option.none<string | null>();
++    if (Option.isNone(saved) || saved.value.type !== "Directory")
++      return Option.none<string | null>();
 +    const worktree = yield* checkoutOf(worktreePath);
 +    const root = yield* checkoutOf(workspaceRoot);
 +    if (Option.isNone(worktree) || Option.isNone(root)) return Option.none<string | null>();
@@ -1715,7 +1716,7 @@ index 594e31a25805455015847e3ce1f37a3553cb18e9..b996c6fc6d1a3073ff9e45e61ca54684
    // A turn keeps the modes it started with, so a thread lowered since can hold a broader one.
    // A turn that recorded none is taken as unrestricted.
    const turnStartedModes = (
-@@ -16659,6 +16906,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -16659,6 +16907,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
        case "thread.project.adopt-folder":
          yield* dispatchThreadProjectAdoptFolder(command, events);
          break;
@@ -1725,7 +1726,7 @@ index 594e31a25805455015847e3ce1f37a3553cb18e9..b996c6fc6d1a3073ff9e45e61ca54684
        case "message.dispatch": {
          const thread = yield* refuseNativeSubagentMessage(command);
          const guestSend =
-@@ -17040,6 +17290,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -17040,6 +17291,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
            command.type === "subagent.stop" ||
            // Closing a share again, or after it ended, is not an error.
            command.type === "thread.guest-share.close" ||
@@ -1734,7 +1735,7 @@ index 594e31a25805455015847e3ce1f37a3553cb18e9..b996c6fc6d1a3073ff9e45e61ca54684
            (command.type === "thread.delete" && command.onlyIfUnused === true),
          (_planned) =>
            new OrchestratorDispatchError({
-@@ -17050,10 +17302,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -17050,10 +17303,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
        ),
        Effect.catch((cause) =>
          Effect.gen(function* () {
