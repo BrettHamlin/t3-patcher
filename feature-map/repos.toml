@@ -1,0 +1,7 @@
+id = "repos"
+summary = "Patch repositories in settings: updates pull every repository that's on, in order (the first's patch wins a name two share). BrettHamlin/t3-patcher is there and on by default; any repository can be added, turned off and on, or removed, the default included."
+modules = ["repos"]
+
+[[journeys]]
+name = "repos_changes_are_saved"
+proves = "The default repository is listed and on; adding another (with its branch) lists it on, adding it again is refused in words, turning the default off and then removing it update the list, and the list is the same after a relaunch."

@@ -3,15 +3,16 @@ import { Progress } from "@app/apply";
 import {
   Answer,
   CaptureRequest,
-  FEED_URL,
   LibraryView,
   PatchManifest,
+  PatchRepo,
   PatcherChannel,
   RunReport,
   type Settings,
   Stack,
 } from "@app/contracts";
-import { loadReport } from "@app/files";
+import { loadReport, saveFeeds, saveSettings } from "@app/files";
+import { checkedRepos, recordedFeeds } from "@app/repos";
 import { library } from "@app/stack";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Config from "effect/Config";
@@ -67,6 +68,8 @@ const respond = <A, I>(
 
 const decodeStack = Schema.decodeUnknownEffect(Stack);
 const decodeCapture = Schema.decodeUnknownEffect(CaptureRequest);
+const Repos = Schema.Array(PatchRepo);
+const decodeRepos = Schema.decodeUnknownEffect(Repos);
 const encodeReport = Schema.encodeEffect(RunReport);
 
 const node = <A, E>(effect: Effect.Effect<A, E, NodeServices.NodeServices>) =>
@@ -75,7 +78,7 @@ const node = <A, E>(effect: Effect.Effect<A, E, NodeServices.NodeServices>) =>
 /** How an install from the window records `update`: from the checkout holding the settings' patches, if any. */
 const recordSource = Effect.fn("recordSource")(function* (settings: Settings, userdata: string) {
   const searchPath = yield* Config.String("PATH").pipe(Config.withDefault(""));
-  return { feed: FEED_URL, update: yield* updateSource(settings, userdata, searchPath) };
+  return { feeds: recordedFeeds(settings.repos), update: yield* updateSource(settings, userdata, searchPath) };
 });
 
 const serve = (window: BrowserWindow, userdata: string, running: Ref.Ref<boolean>): void => {
@@ -105,6 +108,22 @@ const serve = (window: BrowserWindow, userdata: string, running: Ref.Ref<boolean
         const stack = yield* decodeStack(data).pipe(Effect.mapError(() => new BadRequest({ what: "not a stack" })));
         const found = yield* settings;
         return yield* changeStack(found.work, stack).pipe(Effect.provide(Layer.merge(stackServices(userdata, found), NodeServices.layer)));
+      }),
+    ),
+  );
+
+  ipcMain.handle(PatcherChannel.repos, () => respond(Repos, Effect.map(settings, (found) => found.repos)));
+
+  ipcMain.handle(PatcherChannel.saveRepos, (_event, data: unknown) =>
+    respond(
+      Repos,
+      Effect.gen(function* () {
+        const given = yield* decodeRepos(data).pipe(Effect.mapError(() => new BadRequest({ what: "not a list of repositories" })));
+        const repos = yield* checkedRepos(given);
+        const found = yield* settings;
+        yield* node(saveSettings(userdata, { ...found, repos }));
+        yield* node(saveFeeds(userdata, { feeds: recordedFeeds(repos) }));
+        return repos;
       }),
     ),
   );

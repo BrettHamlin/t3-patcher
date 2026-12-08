@@ -1,6 +1,8 @@
 import {
+  DEFAULT_PATCH_REPO,
   Feed,
   InstalledRecord,
+  PatchFeeds,
   PatchManifest,
   RunReport,
   Settings,
@@ -39,6 +41,7 @@ const settingsJson = jsonFile(Settings);
 const reportJson = jsonFile(RunReport);
 const feedJson = jsonFile(Feed);
 const installedJson = jsonFile(InstalledRecord);
+const feedsJson = jsonFile(PatchFeeds);
 
 const io = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
@@ -197,6 +200,25 @@ export const saveInstalled = (
     yield* save(path.join(userdata, "installed.json"), installedJson, record, "the installed record");
   });
 
+/** Save `<userdata>/feeds.json`: the feeds the patched app checks, as the repositories that are on change. */
+export const saveFeeds = (
+  userdata: string,
+  feeds: PatchFeeds,
+): Effect.Effect<void, StorageFailed, FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const { path, save } = yield* io;
+    yield* save(path.join(userdata, "feeds.json"), feedsJson, feeds, "the feeds");
+  });
+
+/** `<userdata>/feeds.json`, if saved. */
+export const loadFeeds = (
+  userdata: string,
+): Effect.Effect<Option.Option<PatchFeeds>, StorageFailed, FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const { path, load } = yield* io;
+    return yield* load(path.join(userdata, "feeds.json"), feedsJson, "the feeds");
+  });
+
 const desktopArtifact =
   "node scripts/build-desktop-artifact.ts --platform mac --target dir --arch arm64 --build-version {version}";
 const splitBuild = `grep -q '"bundles-only"' scripts/build-desktop-artifact.ts`;
@@ -205,6 +227,7 @@ export const defaultSettings = (input: { readonly patches: string; readonly work
   patches: input.patches,
   work: input.work,
   resolver: `claude -p "$(cat "$T3_PATCHER_PROMPT")" --permission-mode acceptEdits`,
+  repos: [DEFAULT_PATCH_REPO],
   target: {
     name: "T3 Code",
     repository: "https://github.com/pingdotgg/t3code.git",

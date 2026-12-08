@@ -14,10 +14,11 @@ const start = async (): Promise<void> => {
     return;
   }
   const patcher = bridgePatcher(bridge);
-  const [view, report] = await Effect.runPromise(
+  const [view, report, repos] = await Effect.runPromise(
     Effect.all([
       patcher.library.pipe(Effect.result),
       patcher.lastReport.pipe(Effect.orElseSucceed(() => null)),
+      patcher.repos.pipe(Effect.result),
     ]),
   );
   createRoot(root).render(
@@ -26,6 +27,8 @@ const start = async (): Promise<void> => {
       view={view._tag === "Success" ? view.success : undefined}
       problem={view._tag === "Failure" ? view.failure.message : ""}
       report={report ?? undefined}
+      repos={repos._tag === "Success" ? repos.success : []}
+      reposProblem={repos._tag === "Failure" ? repos.failure.message : ""}
     />,
   );
 };

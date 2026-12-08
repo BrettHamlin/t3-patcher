@@ -879,11 +879,18 @@ describe("installedRecord", () => {
         { id: "b", title: "Title b", summary: "Summary b", version: 1 },
       ];
       expect([
-        installedRecord("0.1.12", patches, "2026-11-24T10:00:00.000Z", "https://feed", update),
-        installedRecord("0.1.12", patches, "2026-11-24T10:00:00.000Z", "https://feed", undefined),
+        installedRecord("0.1.12", patches, "2026-11-24T10:00:00.000Z", ["https://feed", "https://other"], update),
+        installedRecord("0.1.12", patches, "2026-11-24T10:00:00.000Z", [], undefined),
       ]).toEqual([
-        { t3Version: "0.1.12", patches: installed, installedAt: "2026-11-24T10:00:00.000Z", feed: "https://feed", update },
-        { t3Version: "0.1.12", patches: installed, installedAt: "2026-11-24T10:00:00.000Z", feed: "https://feed" },
+        {
+          t3Version: "0.1.12",
+          patches: installed,
+          installedAt: "2026-11-24T10:00:00.000Z",
+          feed: "https://feed",
+          feeds: ["https://feed", "https://other"],
+          update,
+        },
+        { t3Version: "0.1.12", patches: installed, installedAt: "2026-11-24T10:00:00.000Z", feed: "", feeds: [] },
       ]);
     }));
 

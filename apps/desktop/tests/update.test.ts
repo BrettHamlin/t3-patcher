@@ -1,8 +1,9 @@
 import { Progress } from "@app/apply";
-import type { InstalledRecord, RunReport, Step } from "@app/contracts";
+import type { InstalledRecord, PatchRepo, RunReport, Step } from "@app/contracts";
 import { defaultSettings, loadInstalled, loadReport, loadSettings, saveSettings } from "@app/files";
 import { commitUnpublished, gitIn, headOf, installedFile, publish, publishedWorld, type World } from "@app/fixtures";
 import { library, saveStack, StackStore } from "@app/stack";
+import { cloneName } from "@app/system";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -16,7 +17,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   applyStack,
   consumePrePulledEnv,
-  decodePrePulled,
+  decodeHandoff,
   PREPULLED_ENV,
   runPublishedUpdate,
   type RecordSource,
@@ -31,7 +32,7 @@ import {
 const line = (step: Step): string => `${step.status} ${step.kind} ${step.name} — ${step.note}`;
 
 const sourceFor = (data: string): RecordSource => ({
-  feed: "https://feed.example/patches/index.json",
+  feeds: ["https://feed.example/patches/index.json", "https://other.example/patches/index.json"],
   update: {
     command: ["/usr/bin/python3", "/repo/scripts/patcher.py", "update", "--userdata", data],
     cwd: "/repo",
@@ -112,8 +113,20 @@ const setOn = (data: string, id: string, on: boolean): Promise<void> =>
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 
-/** The published clone `update` keeps in the world's work folder. */
-const cloneOf = (data: string): string => `${data}/work/published`;
+/** The clone `update` keeps of the world's published repository, in its work folder. */
+const cloneOf = (data: string): string => `${data}/work/repos/${cloneName(`${data}/published.git`)}`;
+
+/** The pull step's line for the world's published repository. */
+const pulled = (data: string, note: string): string => `passed pull ${data}/published.git — ${note}`;
+
+/** Set the world's patch repositories, as the patcher's window would. */
+const setRepos = (data: string, repos: ReadonlyArray<PatchRepo>): Promise<void> =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const settings = yield* loadSettings(data);
+      yield* saveSettings(data, { ...settings, repos });
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
 
 /** A file in the published clone, or "(missing)". */
 const cloneFile = async (data: string, file: string): Promise<string> =>
@@ -139,7 +152,7 @@ describe("update", () => {
       const published = await headOf(`${data}/published.git`);
       const seen = await runIn(data, "update");
       expect(seen.report.steps.map(line)).toEqual([
-        `passed pull patches — cloned ${data}/published.git at ${short(published)}`,
+        pulled(data, `cloned ${data}/published.git at ${short(published)}`),
         "passed source Fixture source — 1.0.0 (v1.0.0)",
         "passed patch notes-one — applied",
         "passed patch red-color — applied",
@@ -155,7 +168,7 @@ describe("update", () => {
       expect([seen.lastRun, seen.reports.at(-1), seen.reports[0]]).toEqual([
         Option.some(seen.report),
         seen.report,
-        { version: "", install: true, steps: [{ kind: "pull", name: "patches", status: "running", note: "" }] },
+        { version: "", install: true, steps: [{ kind: "pull", name: `${data}/published.git`, status: "running", note: "" }] },
       ]);
       expect(seen.stack).toEqual(["notes-one on", "red-color on"]);
       expect(timeless(seen.installed)).toEqual(
@@ -166,6 +179,7 @@ describe("update", () => {
             { id: "red-color", title: "Red color", summary: "Makes the app red.", version: 1 },
           ],
           feed: "https://feed.example/patches/index.json",
+          feeds: ["https://feed.example/patches/index.json", "https://other.example/patches/index.json"],
           update: sourceFor(data).update,
           timed: true,
         }),
@@ -180,7 +194,7 @@ describe("update", () => {
       const again = await runIn(data, "update");
       expect(again.report.steps[0]).toEqual({
         kind: "pull",
-        name: "patches",
+        name: `${data}/published.git`,
         status: "passed",
         note: `up to date at ${short(published)}`,
       });
@@ -193,7 +207,7 @@ describe("update", () => {
       const before = await cloneFile(data, "patches/notes-one/patch.json");
       const seen = await runIn(data, "update", { t3: "1.1.0" });
       expect(seen.report.steps.map(line)).toEqual([
-        `passed pull patches — cloned ${data}/published.git at ${short(head)}`,
+        pulled(data, `cloned ${data}/published.git at ${short(head)}`),
         "passed source Fixture source — 1.1.0 (v1.1.0)",
         "passed patch notes-one — applied; rebased for 1.1.0",
         "passed check plist — ",
@@ -263,9 +277,9 @@ describe("update", () => {
     });
   });
 
-  it("fails at the pull, building and installing nothing, when the patches repository has no origin", async () => {
+  it("fails at the pull, building and installing nothing, when no patch repository is on", async () => {
     await inWorld(notesOnly(), async (data) => {
-      await gitIn(`${data}/repo`, "remote", "remove", "origin");
+      await setRepos(data, [{ url: `${data}/published.git`, branch: "main", enabled: false }]);
       const seen = await runIn(data, "update");
       const refused: RunReport = {
         version: "",
@@ -275,7 +289,7 @@ describe("update", () => {
             kind: "pull",
             name: "patches",
             status: "failed",
-            note: `the patches repository at ${data}/repo/patches has no origin: updates come from its origin's main`,
+            note: "no patch repository is on: add one, or turn one on, under Repositories in T3 Patcher",
           },
         ],
       };
@@ -300,7 +314,7 @@ describe("update", () => {
       const published = await headOf(`${data}/published.git`);
       const seen = await runIn(data, "update", { t3: "1.1.0", relaunch: 99_999_999 });
       expect(seen.report.steps.map(line)).toEqual([
-        `passed pull patches — cloned ${data}/published.git at ${short(published)}`,
+        pulled(data, `cloned ${data}/published.git at ${short(published)}`),
         "passed source Fixture source — 1.1.0 (v1.1.0)",
         "passed patch notes-one — applied; rebased for 1.1.0",
         "passed check plist — ",
@@ -427,6 +441,7 @@ describe("apply --install", () => {
         t3Version: "1.0.0",
         patches: [{ id: "notes-one", title: "Add notes", summary: "Adds a notes file.", version: 1 }],
         feed: "https://feed.example/patches/index.json",
+        feeds: ["https://feed.example/patches/index.json", "https://other.example/patches/index.json"],
         update: sourceFor(data).update,
         timed: true,
       }),
@@ -443,7 +458,7 @@ const HandoffCapture = Schema.Struct({
   cliBundleExists: Schema.Boolean,
   prePulled: Schema.String,
 });
-const decodeHandoff = Schema.decodeUnknownEffect(Schema.fromJsonString(HandoffCapture));
+const decodeCaptured = Schema.decodeUnknownEffect(Schema.fromJsonString(HandoffCapture));
 
 const commitPublishedScript = async (data: string, scriptBody: string): Promise<string> => {
   const scratch = await Effect.runPromise(
@@ -531,7 +546,7 @@ describe("runPublishedUpdate self-handoff", () => {
 
       const captured = await Effect.runPromise(
         FileSystem.FileSystem.use((fs) => fs.readFileString(capturePath)).pipe(
-          Effect.flatMap(decodeHandoff),
+          Effect.flatMap(decodeCaptured),
           Effect.provide(NodeServices.layer),
         ),
       );
@@ -539,7 +554,8 @@ describe("runPublishedUpdate self-handoff", () => {
       const consumedOnce = consumePrePulledEnv();
       const consumedTwice = consumePrePulledEnv();
       expect([consumedOnce, consumedTwice]).toEqual([captured.prePulled, undefined]);
-      const prePulled = await Effect.runPromise(decodePrePulled(consumedOnce ?? ""));
+      const handoff = await Effect.runPromise(decodeHandoff(consumedOnce ?? ""));
+      const prePulled = "prePulled" in handoff ? handoff.prePulled : undefined;
 
       expect([
         parentOutcome,
@@ -549,7 +565,7 @@ describe("runPublishedUpdate self-handoff", () => {
         captured.argv,
         captured.path,
         captured.lockHolder,
-        prePulled.lockPid,
+        prePulled?.lockPid,
         await headOf(`${data}/repo`),
       ]).toEqual([
         { kind: "handed-off", code: 0 },
@@ -570,7 +586,7 @@ describe("runPublishedUpdate self-handoff", () => {
         runPublishedUpdate({
           userdata: data,
           settings,
-          request: { prePulled },
+          request: prePulled === undefined ? {} : { prePulled },
           source: sourceFor(data),
           runningRepository: cloneOf(data),
           searchPath: "/opt/homebrew/bin:/usr/bin:/bin",
@@ -590,7 +606,7 @@ describe("runPublishedUpdate self-handoff", () => {
         savedStack.entries.map((entry) => `${entry.id} ${entry.enabled ? "on" : "off"}`),
       ]).toEqual([
         [
-          `passed pull patches — cloned ${data}/published.git at ${short(firstHead)}`,
+          pulled(data, `cloned ${data}/published.git at ${short(firstHead)}`),
           "passed source Fixture source — 1.0.0 (v1.0.0)",
           "passed patch notes-one — applied",
           "passed check plist — ",
@@ -625,7 +641,7 @@ describe("runPublishedUpdate self-handoff", () => {
       );
       const secondCaptured = await Effect.runPromise(
         FileSystem.FileSystem.use((fs) => fs.readFileString(capturePath)).pipe(
-          Effect.flatMap(decodeHandoff),
+          Effect.flatMap(decodeCaptured),
           Effect.provide(NodeServices.layer),
         ),
       );
@@ -684,7 +700,7 @@ describe("runPublishedUpdate self-handoff", () => {
       const expectedReport: RunReport = {
         version: "",
         install: true,
-        steps: [{ kind: "pull", name: "patches", status: "failed", note: "Cache folder is not available" }],
+        steps: [{ kind: "pull", name: `${data}/published.git`, status: "failed", note: "Cache folder is not available" }],
       };
       const saved = await Effect.runPromise(loadReport(data).pipe(Effect.provide(NodeServices.layer)));
       expect([scriptFailed, stderr.join(""), saved]).toEqual([
