@@ -668,12 +668,15 @@ export const capture: (
   },
 );
 
-/** The installed record of `patches` installed at app `version`; without `update` when there's no command for it. */
+/**
+ * The installed record of `patches` installed at app `version`, with the patch repositories' `feeds` (and the first
+ * as `feed`, for patched apps that read one); without `update` when there's no command for it.
+ */
 export const installedRecord = (
   version: string,
   patches: ReadonlyArray<Patch>,
   installedAt: string,
-  feed: string,
+  feeds: ReadonlyArray<string>,
   update: InstalledRecord["update"],
 ): InstalledRecord => ({
   t3Version: version,
@@ -684,7 +687,8 @@ export const installedRecord = (
     version: manifest.version,
   })),
   installedAt,
-  feed,
+  feed: feeds[0] ?? "",
+  feeds,
   ...(update === undefined ? {} : { update }),
 });
 

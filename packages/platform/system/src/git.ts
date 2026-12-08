@@ -1,5 +1,6 @@
 import { Commit, StepFailed } from "@app/contracts";
 import { PublishedPatches, Source, type Workspace } from "@app/apply";
+import { isBranchName } from "@app/repos";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -495,20 +496,38 @@ export const gitSource = (input: {
     }),
   );
 
-/**
- * The published patches in `clone`: a clone of the `origin` of the repository `source` (a patches folder) is in, at
- * the same place in it as `source`.
- */
+/** The folder a repository's clone gets under the root: readable, and distinct for each URL. */
+export const cloneName = (url: string): string => {
+  let hash = 2166136261;
+  for (let i = 0; i < url.length; i += 1) {
+    hash ^= url.charCodeAt(i);
+    hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  const stem = url
+    .replace(/\.git\/?$/i, "")
+    .replace(/^[a-z]+:\/\//i, "")
+    .replace(/^git@/, "")
+    .replace(/[^A-Za-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .toLowerCase()
+    .slice(-40)
+    .replace(/^-+/, "");
+  const hex = hash.toString(16).padStart(8, "0");
+  return stem === "" ? hex : `${stem}-${hex}`;
+};
+
+/** The published patches: each patch repository cloned to `<root>/<cloneName(url)>`, with its patches in `patches/`. */
 export const gitPublishedPatches = (input: {
-  readonly source: string;
-  readonly clone: string;
+  readonly root: string;
 }): Layer.Layer<PublishedPatches, never, ChildProcessSpawner | FileSystem.FileSystem | Path.Path> =>
   Layer.effect(PublishedPatches)(
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner;
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const attempt = (cwd: string, args: ReadonlyArray<string>) => run(spawner, "git", args, { cwd, env: ENV });
+      // Patch repositories are reached over these alone: never a remote helper a URL names.
+      const env = { ...ENV, GIT_ALLOW_PROTOCOL: "https:ssh:file" };
+      const attempt = (cwd: string, args: ReadonlyArray<string>) => run(spawner, "git", args, { cwd, env });
       const git = (cwd: string, args: ReadonlyArray<string>): Effect.Effect<string, StepFailed> =>
         attempt(cwd, args).pipe(
           Effect.flatMap((output) =>
@@ -521,39 +540,54 @@ export const gitPublishedPatches = (input: {
                 ),
           ),
         );
-      const folder = git(input.source, ["rev-parse", "--show-prefix"]).pipe(
-        Effect.map((prefix) => path.join(input.clone, prefix)),
-        Effect.mapError(() => stepFailed(`${input.source} isn't in a git repository: updates come from its origin`)),
-      );
+      const cloneOf = (url: string) => path.join(input.root, cloneName(url));
+      // Fetch the branch, and make sure what came is that branch: git can resolve refs/heads/<name> to a tag called
+      // "refs/heads/<name>" when there's no such branch, so the fetched commit must be the remote's exact branch ref.
+      const fetchBranch = Effect.fn("fetchBranch")(function* (clone: string, branch: string) {
+        const ref = `refs/heads/${branch}`;
+        yield* git(clone, ["fetch", "--quiet", "origin", ref]);
+        const fetched = yield* git(clone, ["rev-parse", "FETCH_HEAD"]);
+        const listed = (yield* git(clone, ["ls-remote", "origin", ref]))
+          .split("\n")
+          .map((line) => line.split("\t"))
+          .find(([, name]) => name === ref);
+        if (listed?.[0] !== fetched) return yield* stepFailed(`the repository has no branch ${branch}`);
+      });
       return {
-        folder,
-        sync: Effect.fn("PublishedPatches.sync")(function* (branch: string) {
-          const origin = yield* attempt(input.source, ["remote", "get-url", "origin"]);
-          if (origin.code !== 0) {
-            return yield* stepFailed(`the patches repository at ${input.source} has no origin: updates come from its origin's ${branch}`);
-          }
-          const url = origin.stdout.trim();
-          const cloned = yield* fs.exists(path.join(input.clone, ".git")).pipe(Effect.mapError(couldnt(`read ${input.clone}`)));
+        folder: (repo) => path.join(cloneOf(repo.url), "patches"),
+        sync: Effect.fn("PublishedPatches.sync")(function* (repo) {
+          const { url, branch } = repo;
+          if (!isBranchName(branch)) return yield* stepFailed(`not a branch name: ${branch}`);
+          if (url.startsWith("-")) return yield* stepFailed(`not a repository URL: ${url}`);
+          const clone = cloneOf(url);
+          const cloned = yield* fs.exists(path.join(clone, ".git")).pipe(Effect.mapError(couldnt(`read ${clone}`)));
           if (!cloned) {
-            yield* fs.remove(input.clone, { recursive: true, force: true }).pipe(Effect.mapError(couldnt(`remove ${input.clone}`)));
-            yield* fs.makeDirectory(path.dirname(input.clone), { recursive: true }).pipe(Effect.mapError(couldnt(`make ${input.clone}`)));
-            yield* git(path.dirname(input.clone), ["clone", "--quiet", "--branch", branch, url, input.clone]);
-            return { url, from: null, to: yield* git(input.clone, ["rev-parse", "HEAD"]), reset: false };
+            // A new clone takes exactly the branch (refs/heads/<branch>), as every later fetch does: never a tag.
+            yield* fs.remove(clone, { recursive: true, force: true }).pipe(Effect.mapError(couldnt(`remove ${clone}`)));
+            yield* fs.makeDirectory(clone, { recursive: true }).pipe(Effect.mapError(couldnt(`make ${clone}`)));
+            const made = yield* Effect.gen(function* () {
+              yield* git(clone, ["init", "--quiet"]);
+              yield* git(clone, ["remote", "add", "origin", url]);
+              yield* fetchBranch(clone, branch);
+              yield* git(clone, ["checkout", "--quiet", "-B", "published", "FETCH_HEAD"]);
+              return yield* git(clone, ["rev-parse", "HEAD"]);
+            }).pipe(Effect.tapError(() => fs.remove(clone, { recursive: true, force: true }).pipe(Effect.ignore)));
+            return { url, from: null, to: made, reset: false };
           }
-          yield* git(input.clone, ["remote", "set-url", "origin", url]);
-          yield* git(input.clone, ["fetch", "--quiet", "origin", branch]);
-          const from = (yield* attempt(input.clone, ["rev-parse", "--verify", "--quiet", "HEAD"])).stdout.trim();
-          const forward = yield* attempt(input.clone, ["merge", "--ff-only", "--quiet", "FETCH_HEAD"]);
+          yield* git(clone, ["remote", "set-url", "origin", url]);
+          yield* fetchBranch(clone, branch);
+          const from = (yield* attempt(clone, ["rev-parse", "--verify", "--quiet", "HEAD"])).stdout.trim();
+          const forward = yield* attempt(clone, ["merge", "--ff-only", "--quiet", "FETCH_HEAD"]);
           // It's a cache: when it can't fast-forward, is ahead of the published branch (a fast-forward "succeeds"
           // then), or has changes, it becomes the published branch again.
-          const dirty = (yield* git(input.clone, ["status", "--porcelain"])) !== "";
-          const ahead = (yield* git(input.clone, ["rev-parse", "HEAD"])) !== (yield* git(input.clone, ["rev-parse", "FETCH_HEAD"]));
+          const dirty = (yield* git(clone, ["status", "--porcelain"])) !== "";
+          const ahead = (yield* git(clone, ["rev-parse", "HEAD"])) !== (yield* git(clone, ["rev-parse", "FETCH_HEAD"]));
           const reset = forward.code !== 0 || dirty || ahead;
           if (reset) {
-            yield* git(input.clone, ["reset", "--quiet", "--hard", "FETCH_HEAD"]);
-            yield* git(input.clone, ["clean", "-ffdxq"]);
+            yield* git(clone, ["reset", "--quiet", "--hard", "FETCH_HEAD"]);
+            yield* git(clone, ["clean", "-ffdxq"]);
           }
-          return { url, from: from === "" ? null : from, to: yield* git(input.clone, ["rev-parse", "HEAD"]), reset };
+          return { url, from: from === "" ? null : from, to: yield* git(clone, ["rev-parse", "HEAD"]), reset };
         }),
       };
     }),

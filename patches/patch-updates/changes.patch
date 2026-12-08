@@ -187,10 +187,10 @@ index ab472baabe623f8da2eb9637e291092b4aceba32..a57c262da1262d89e74b36ad6fcfe7c0
      install: () => ipcRenderer.invoke(IpcChannels.CLI_COMMAND_INSTALL_CHANNEL),
 diff --git a/apps/desktop/src/updates/DesktopPatchUpdates.test.ts b/apps/desktop/src/updates/DesktopPatchUpdates.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ba6b69454303460f215c3dc455f05bc11edf29e4
+index 0000000000000000000000000000000000000000..63714bc70cbc436d3292333fd1a1ab9f0a8f4c90
 --- /dev/null
 +++ b/apps/desktop/src/updates/DesktopPatchUpdates.test.ts
-@@ -0,0 +1,759 @@
+@@ -0,0 +1,918 @@
 +import * as NodeServices from "@effect/platform-node/NodeServices";
 +import { assert, describe, it } from "@effect/vitest";
 +import type { DesktopPatchUpdateState, DesktopPatchUpdateStep } from "@t3tools/contracts";
@@ -273,7 +273,10 @@ index 0000000000000000000000000000000000000000..ba6b69454303460f215c3dc455f05bc1
 +  readonly stack?: {
 +    readonly entries: ReadonlyArray<{ readonly id: string; readonly enabled: boolean }>;
 +  };
-+  readonly feed?: () => Response;
++  /** The patcher's feeds.json: the feeds of the patch repositories that are on now. */
++  readonly feeds?: ReadonlyArray<string>;
++  /** The response for each feed URL read. */
++  readonly feed?: (url: string) => Response;
 +  /** When given, reading the feed waits for it. */
 +  readonly feedGate?: Deferred.Deferred<void>;
 +  /** The patcher can't be started. */
@@ -288,6 +291,9 @@ index 0000000000000000000000000000000000000000..ba6b69454303460f215c3dc455f05bc1
 +  }
 +  if (options.stack !== undefined) {
 +    files.set(`${USERDATA}/stack.json`, JSON.stringify(options.stack));
++  }
++  if (options.feeds !== undefined) {
++    files.set(`${USERDATA}/feeds.json`, JSON.stringify({ feeds: options.feeds }));
 +  }
 +  const fetched: string[] = [];
 +  const launches: Launch[] = [];
@@ -323,7 +329,8 @@ index 0000000000000000000000000000000000000000..ba6b69454303460f215c3dc455f05bc1
 +                fetched.push(request.url);
 +                return HttpClientResponse.fromWeb(
 +                  request,
-+                  options.feed?.() ?? Response.json(feedOf({ "journey-kit": 1, picks: 1 })),
++                  options.feed?.(request.url) ??
++                    Response.json(feedOf({ "journey-kit": 1, picks: 1 })),
 +                );
 +              }),
 +            ),
@@ -484,6 +491,158 @@ index 0000000000000000000000000000000000000000..ba6b69454303460f215c3dc455f05bc1
 +            checked: { ...idle, status: "up-to-date" },
 +            fetched: ["http://127.0.0.1:9/index.json"],
 +          },
++        );
++      }),
++  );
++
++  it.effect(
++    "reads every patch repository's feed, from feeds.json before the record: the first's version wins a patch two list, and the env's feed replaces them all",
++    () =>
++      Effect.gen(function* () {
++        const OTHER = "https://raw.githubusercontent.com/alice/patches/dev/patches/index.json";
++        const feeds = (url: string) =>
++          Response.json(
++            url === FEED
++              ? feedOf({ "journey-kit": 1, picks: 2 })
++              : feedOf({ picks: 9, "alice-only": 3 }),
++          );
++        const both = yield* setup({
++          installed: { ...installedRecord, feeds: [FEED, OTHER] },
++          feed: feeds,
++        });
++        const overridden = yield* setup({
++          installed: { ...installedRecord, feeds: [FEED, OTHER] },
++          feed: feeds,
++          env: { T3CODE_PATCH_UPDATE_FEED: OTHER },
++        });
++        const current = yield* setup({
++          installed: { ...installedRecord, feeds: [FEED] },
++          feeds: [OTHER, FEED],
++          feed: feeds,
++        });
++        const none = yield* setup({ installed: { ...installedRecord, feed: "", feeds: [] } });
++        assert.deepStrictEqual(
++          {
++            both: withoutTime(yield* both.service.check("web-ui")),
++            bothFetched: both.fetched,
++            overridden: withoutTime(yield* overridden.service.check("web-ui")).updates,
++            overriddenFetched: overridden.fetched,
++            current: withoutTime(yield* current.service.check("web-ui")).updates,
++            currentFetched: current.fetched,
++            none: yield* none.service.check("web-ui"),
++            noneFetched: none.fetched,
++          },
++          {
++            both: {
++              ...idle,
++              status: "available",
++              updates: [
++                { id: "picks", title: "Title picks", installedVersion: 1, availableVersion: 2 },
++                {
++                  id: "alice-only",
++                  title: "Title alice-only",
++                  installedVersion: null,
++                  availableVersion: 3,
++                },
++              ],
++            },
++            bothFetched: [FEED, OTHER],
++            overridden: [
++              { id: "picks", title: "Title picks", installedVersion: 1, availableVersion: 9 },
++              {
++                id: "alice-only",
++                title: "Title alice-only",
++                installedVersion: null,
++                availableVersion: 3,
++              },
++            ],
++            overriddenFetched: [OTHER],
++            current: [
++              { id: "picks", title: "Title picks", installedVersion: 1, availableVersion: 9 },
++              {
++                id: "alice-only",
++                title: "Title alice-only",
++                installedVersion: null,
++                availableVersion: 3,
++              },
++            ],
++            currentFetched: [OTHER, FEED],
++            none: idle,
++            noneFetched: [],
++          },
++        );
++      }),
++  );
++
++  it.effect(
++    "leaves out a feed it can't read, or a repository's with no feed, and every later one, and fails the check when the first can't be read",
++    () =>
++      Effect.gen(function* () {
++        const OTHER = "https://raw.githubusercontent.com/alice/patches/dev/patches/index.json";
++        const LATER = "https://raw.githubusercontent.com/bob/patches/main/patches/index.json";
++        const oneDown = yield* setup({
++          installed: { ...installedRecord, feeds: [FEED, OTHER, LATER] },
++          feed: (url) =>
++            url === OTHER
++              ? new Response("nope", { status: 500 })
++              : url === FEED
++                ? Response.json(feedOf({ "journey-kit": 2, picks: 1 }))
++                : Response.json(feedOf({ picks: 7 })),
++        });
++        const feedless = yield* setup({
++          installed: { ...installedRecord, feeds: [FEED, "", LATER] },
++          feed: (url) =>
++            url === FEED
++              ? Response.json(feedOf({ "journey-kit": 2, picks: 1 }))
++              : Response.json(feedOf({ picks: 7 })),
++        });
++        const firstDown = yield* setup({
++          installed: { ...installedRecord, feeds: [FEED, OTHER] },
++          feed: (url) =>
++            url === FEED
++              ? new Response("nope", { status: 500 })
++              : Response.json(feedOf({ "journey-kit": 2, picks: 1 })),
++        });
++        assert.deepStrictEqual(
++          [
++            withoutTime(yield* oneDown.service.check("web-ui")),
++            withoutTime(yield* feedless.service.check("web-ui")),
++            feedless.fetched,
++            withoutTime(yield* firstDown.service.check("web-ui")),
++          ],
++          [
++            {
++              ...idle,
++              status: "available",
++              updates: [
++                {
++                  id: "journey-kit",
++                  title: "Title journey-kit",
++                  installedVersion: 1,
++                  availableVersion: 2,
++                },
++              ],
++            },
++            {
++              ...idle,
++              status: "available",
++              updates: [
++                {
++                  id: "journey-kit",
++                  title: "Title journey-kit",
++                  installedVersion: 1,
++                  availableVersion: 2,
++                },
++              ],
++            },
++            [FEED, LATER],
++            {
++              ...idle,
++              status: "error",
++              message: "Could not check for patch updates.",
++              errorContext: "check",
++            },
++          ],
 +        );
 +      }),
 +  );
@@ -952,10 +1111,10 @@ index 0000000000000000000000000000000000000000..ba6b69454303460f215c3dc455f05bc1
 +});
 diff --git a/apps/desktop/src/updates/DesktopPatchUpdates.ts b/apps/desktop/src/updates/DesktopPatchUpdates.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..e4396c715edb8d39e8f5fd28d86c87049e1cf6ec
+index 0000000000000000000000000000000000000000..3e5c311b98822a622f551b7cf8db9b39fad29493
 --- /dev/null
 +++ b/apps/desktop/src/updates/DesktopPatchUpdates.ts
-@@ -0,0 +1,500 @@
+@@ -0,0 +1,573 @@
 +// Patch updates on a build made by T3 Patcher, which writes <T3 home>/userdata/patcher/installed.json. Only then
 +// are the feed's newer versions of the installed patches offered; the patcher's update rebuilds and installs the
 +// app, quitting it first and opening it again after.
@@ -997,6 +1156,8 @@ index 0000000000000000000000000000000000000000..e4396c715edb8d39e8f5fd28d86c8704
 +  patches: Schema.Array(Schema.Struct({ id: Schema.String, version: Schema.Number })),
 +  installedAt: Schema.String,
 +  feed: Schema.String,
++  /** Every patch repository's feed, in the patcher's order; missing from older patchers, which have only `feed`. */
++  feeds: Schema.optionalKey(Schema.Array(Schema.String)),
 +  /** Missing when the patcher was installed without a command to update it: update from the command line. */
 +  update: Schema.optionalKey(
 +    Schema.Struct({
@@ -1036,6 +1197,9 @@ index 0000000000000000000000000000000000000000..e4396c715edb8d39e8f5fd28d86c8704
 +});
 +const decodeInstalledRecord = Schema.decodeUnknownEffect(Schema.fromJsonString(InstalledRecord));
 +const decodeSavedStack = Schema.decodeUnknownEffect(Schema.fromJsonString(SavedStack));
++/** <userdata>/feeds.json: the feeds of the patch repositories that are on now, saved by the patcher as they change. */
++const SavedFeeds = Schema.Struct({ feeds: Schema.Array(Schema.String) });
++const decodeSavedFeeds = Schema.decodeUnknownEffect(Schema.fromJsonString(SavedFeeds));
 +const decodeRunReport = Schema.decodeUnknownEffect(Schema.fromJsonString(RunReport));
 +
 +export class PatcherLaunchError extends Schema.TaggedError<PatcherLaunchError>()(
@@ -1147,6 +1311,37 @@ index 0000000000000000000000000000000000000000..e4396c715edb8d39e8f5fd28d86c8704
 +  checkedAt: null,
 +};
 +
++/** The feeds of several patch repositories as one: where two list a patch of the same id, the first's is kept. */
++function mergedFeed(feeds: ReadonlyArray<PatchFeed>): PatchFeed {
++  const seen = new Set<string>();
++  return {
++    patches: feeds.flatMap((feed) =>
++      feed.patches.filter((entry) => {
++        if (seen.has(entry.id)) return false;
++        seen.add(entry.id);
++        return true;
++      }),
++    ),
++  };
++}
++
++/**
++ * The feeds a check reads, in order: the one the env names, else the patcher's feeds.json (the repositories on now),
++ * else every feed the record lists (or its one `feed`, from older patchers). "" stands for a repository with no feed:
++ * it keeps its place, as a feed that can't be read. None when no repository has a feed.
++ */
++function feedUrlsOf(
++  record: InstalledRecord,
++  override: Option.Option<string>,
++  saved: Option.Option<ReadonlyArray<string>>,
++): ReadonlyArray<string> {
++  const urls = Option.match(override, {
++    onNone: () => Option.getOrElse(saved, () => record.feeds ?? [record.feed]),
++    onSome: (url) => [url],
++  });
++  return urls.some((url) => url !== "") ? urls : [];
++}
++
 +/**
 + * Newer versions of installed patches, plus newly published patches not yet installed, except any patch explicitly
 + * turned off in `stack.json`.
@@ -1224,9 +1419,6 @@ index 0000000000000000000000000000000000000000..e4396c715edb8d39e8f5fd28d86c8704
 +  const installed = yield* fileSystem
 +    .readFileString(path.join(userdata, "installed.json"))
 +    .pipe(Effect.flatMap(decodeInstalledRecord), Effect.option);
-+  const feedUrl = Option.map(installed, (record) =>
-+    Option.getOrElse(config.patchUpdateFeed, () => record.feed),
-+  );
 +  const reportPath = path.join(userdata, "last-run.json");
 +  const logPath = path.join(userdata, "update.log");
 +
@@ -1242,8 +1434,8 @@ index 0000000000000000000000000000000000000000..e4396c715edb8d39e8f5fd28d86c8704
 +          status: "idle",
 +          runnable: installed.value.update !== undefined,
 +        };
-+  // The state, and its generation: each update run starts a new one, and a check started in an earlier one is out of
-+  // date when it ends. One Ref, so a run's reservation and a check's start or result are each one atomic step.
++  // The state, and its generation: each update run and each check starts a new one, and a check started in an earlier
++  // one is out of date when it ends (only the latest check's result stands). One Ref, so a run's reservation and a check's start or result are each one atomic step.
 +  const core = yield* Ref.make({ state: initial, generation: 0 });
 +  const getState = Ref.get(core).pipe(Effect.map(({ state }) => state));
 +  const publish = (state: DesktopPatchUpdateState) =>
@@ -1253,31 +1445,70 @@ index 0000000000000000000000000000000000000000..e4396c715edb8d39e8f5fd28d86c8704
 +  const now = DateTime.now.pipe(Effect.map(DateTime.formatIso));
 +
 +  const check = Effect.fn("desktop.patchUpdates.check")(function* (reason: string) {
-+    if (Option.isNone(installed) || Option.isNone(feedUrl)) return yield* getState;
++    if (Option.isNone(installed)) return yield* getState;
++    const saved = yield* fileSystem.readFileString(path.join(userdata, "feeds.json")).pipe(
++      Effect.flatMap(decodeSavedFeeds),
++      Effect.map((file) => file.feeds),
++      Effect.option,
++    );
++    const feedUrls = feedUrlsOf(installed.value, config.patchUpdateFeed, saved);
++    if (feedUrls.length === 0) {
++      // No repository to check: offers from an earlier check no longer stand.
++      const cleared = yield* Ref.modify(core, (held) => {
++        if (held.state.status === "disabled" || held.state.status === "updating")
++          return [undefined, held];
++        const generation = held.generation + 1;
++        if (held.state.updates.length === 0) return [undefined, { ...held, generation }];
++        const state: DesktopPatchUpdateState = { ...held.state, status: "idle", updates: [] };
++        return [state, { state, generation }];
++      });
++      if (cleared !== undefined) yield* publish(cleared);
++      return yield* getState;
++    }
 +    // Not while a run is reserved or going; otherwise "checking", in this generation.
 +    const started = yield* Ref.modify(core, (held) => {
 +      if (held.state.status === "disabled" || held.state.status === "updating")
 +        return [undefined, held];
 +      const checking: DesktopPatchUpdateState = { ...held.state, status: "checking" };
++      const generation = held.generation + 1;
 +      return [
-+        { generation: held.generation, state: checking },
-+        { ...held, state: checking },
++        { generation, state: checking },
++        { state: checking, generation },
 +      ];
 +    });
 +    if (started === undefined) return yield* getState;
 +    yield* publish(started.state);
 +    yield* logInfo("checking for patch updates", { reason });
-+    const fetched = yield* httpClient
-+      .get(feedUrl.value)
-+      .pipe(
-+        Effect.flatMap(HttpClientResponse.filterStatusOk),
-+        Effect.flatMap(HttpClientResponse.schemaBodyJson(PatchFeed)),
-+        Effect.timeout(FEED_TIMEOUT),
-+        Effect.result,
-+      );
++    // Every repository's feed, in order. Once one can't be read, the later ones are left out too: a patch the unread
++    // one also lists would be installed from it, so a later feed's version of it can't be offered.
++    const results = yield* Effect.forEach(
++      feedUrls,
++      (url) =>
++        url === ""
++          ? Effect.succeed(Option.none<PatchFeed>())
++          : httpClient
++              .get(url)
++              .pipe(
++                Effect.flatMap(HttpClientResponse.filterStatusOk),
++                Effect.flatMap(HttpClientResponse.schemaBodyJson(PatchFeed)),
++                Effect.timeout(FEED_TIMEOUT),
++                Effect.option,
++              ),
++      { concurrency: "unbounded" },
++    );
++    const unread = results.findIndex(Option.isNone);
++    const read = (unread === -1 ? results : results.slice(0, unread)).flatMap((each) =>
++      Option.isSome(each) ? [each.value] : [],
++    );
 +    const checkedAt = yield* now;
-+    if (fetched._tag === "Failure")
-+      yield* logWarning("could not read the patch update feed", { reason });
++    for (const [index, each] of results.entries()) {
++      if (Option.isNone(each) && feedUrls[index] !== "")
++        yield* logWarning("could not read the patch update feed", {
++          reason,
++          feed: feedUrls[index],
++        });
++    }
++    const fetched = read.length === 0 ? undefined : mergedFeed(read);
 +    const disabled = yield* fileSystem.readFileString(path.join(userdata, "stack.json")).pipe(
 +      Effect.flatMap(decodeSavedStack),
 +      Effect.map(
@@ -1288,16 +1519,17 @@ index 0000000000000000000000000000000000000000..e4396c715edb8d39e8f5fd28d86c8704
 +    );
 +    const record = installed.value;
 +    const result = (current: DesktopPatchUpdateState): DesktopPatchUpdateState => {
-+      if (fetched._tag === "Failure") {
++      if (fetched === undefined) {
 +        return {
 +          ...current,
 +          status: "error",
++          updates: [],
 +          message: "Could not check for patch updates.",
 +          errorContext: "check",
 +          checkedAt,
 +        };
 +      }
-+      const updates = patchUpdatesFrom(record, fetched.success, disabled);
++      const updates = patchUpdatesFrom(record, fetched, disabled);
 +      return {
 +        ...current,
 +        status: updates.length > 0 ? "available" : "up-to-date",
@@ -1307,7 +1539,7 @@ index 0000000000000000000000000000000000000000..e4396c715edb8d39e8f5fd28d86c8704
 +        checkedAt,
 +      };
 +    };
-+    // Published only if no run started since this check did (reserved, going, failed or done): its state stands.
++    // Published only if no run or other check started since this check did: their state stands.
 +    const next = yield* Ref.modify(core, (held) => {
 +      if (held.generation !== started.generation) return [undefined, held];
 +      const checked = result(held.state);
