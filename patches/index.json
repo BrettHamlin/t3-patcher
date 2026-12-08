@@ -16,7 +16,7 @@
       "id": "model-routing",
       "title": "Model routing",
       "summary": "Adds dynamic, eval-driven, quota-aware per-stage model routing and the full Settings -> Model Routing UI (/settings/model-routing) to T3 Code under <T3 home>/userdata/patches/model-routing/: canonical model catalog + catalog-additions.json, v1 harness profiles, git-backed cross-machine eval ledger with append-only runs/<evalSessionId>.json history and Skip-vs-Pass conflict rules, route inventory with opaque ECPA pools and fail-closed 3-checkbox proxy attestation, tri-state health with TTL-independent exhaustion holds and trip clearing, per-request requestEvidence turn verification gate, server-owned eval runner with target/grader tokens and server-computed evalDigest, 7-tier deterministic CSP solver with quota-only earliestResetAt, MCP tools (t3_resolve_models, t3_validate_assignment, t3_report_route_health), split route-vs-qualification admission, sidebar Model Evals pill/popover with Open Settings link and defensive Notification Center hook, and the 4-tab Settings -> Model Routing view (Rankings with SVG score trend + driver-scoped bans, Benchmarks with auto-version-bumping form, Evals with New Eval Run + Eval History, and Setup with unmapped catalog mapping, route/proxy trust, and git ledger sync).",
-      "version": 3
+      "version": 4
     },
     {
       "id": "notification-center",
