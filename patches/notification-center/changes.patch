@@ -279,7 +279,7 @@ index b31a4cc99f19aec17a72c848550a563d43ad302f..eec872e937638778f3f975a7da2d681e
          // Its trailing inset clips the old rail as soon as Android fits the workspace to a cover display.
          <View
 diff --git a/apps/mobile/src/features/layout/workspace/AndroidWorkspaceNavigation.android.tsx b/apps/mobile/src/features/layout/workspace/AndroidWorkspaceNavigation.android.tsx
-index 0792cd3e1556d133dfeec44392f63a045cc07454..39c041a8cb1a152ca8c25d97cb322c04027dbe99 100644
+index 0792cd3e1556d133dfeec44392f63a045cc07454..effbb233777c1cdc57d2ee18975c528d9ad055a4 100644
 --- a/apps/mobile/src/features/layout/workspace/AndroidWorkspaceNavigation.android.tsx
 +++ b/apps/mobile/src/features/layout/workspace/AndroidWorkspaceNavigation.android.tsx
 @@ -1,3 +1,8 @@
@@ -320,7 +320,7 @@ index 0792cd3e1556d133dfeec44392f63a045cc07454..39c041a8cb1a152ca8c25d97cb322c04
          unselectedColor={nativeColor(unselectedColor)}
          actionColor={nativeColor(colors["--color-primary"])}
          actionContentColor={nativeColor(colors["--color-primary-foreground"])}
-+        notificationsTitle={gt("Notifications")}
++        notificationsTitle={gt`Notifications`}
 +        notificationsUnreadCount={unreadNotificationCount}
 +        notificationsSelected={notificationsOpen}
          onTabSelected={(event) => {
@@ -2169,375 +2169,478 @@ index 0000000000000000000000000000000000000000..38aa60030c929390be324a4051c26020
 +  );
 +}
 diff --git a/apps/mobile/src/i18n/translations/de.json b/apps/mobile/src/i18n/translations/de.json
-index 5eb8b7337075d4a737815d11dbf01ba43e0635d9..d2c8ccb805f2c69e116ed07cac9523a2a9f3e0fc 100644
+index 5eb8b7337075d4a737815d11dbf01ba43e0635d9..e7bcef993c4a6c501f3a317b34f0cc3ea9db3aa2 100644
 --- a/apps/mobile/src/i18n/translations/de.json
 +++ b/apps/mobile/src/i18n/translations/de.json
-@@ -13941,5 +13941,31 @@
-   "ee904ce2d9eb12e8": "Dieses Bild konnte nicht geladen werden.",
-   "3b4425712658dc07": "Erlaube T3 Code in den Einstellungen, Fotos hinzuzufügen.",
-   "9cbfb8fc9be6b579": ["Pull Requests ", ["references"], " werden beobachtet"],
--  "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung."
-+  "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung.",
-+  "adb5e112c1f39cdc": "Notifications, {count} unread",
-+  "dd52ffa80d5eff97": "Thread completed",
-+  "fd1316b1f627872b": "Approval needed",
-+  "a3178769f8308cbc": "Thread failed",
-+  "89b5e8f3887812da": "Guest request",
-+  "62e626804919b294": "Input needed",
-+  "27d76249d09eb69f": "Review guide ready",
-+  "faa3bb26abb39c93": "Review guide failed",
-+  "ddc1610bf9a193bd": "Picks requested",
-+  "dea3a2118378111b": "Dismiss notification",
-+  "4329f001c677d5cd": "{count} unread",
-+  "df8cec3d87f13f5f": "Mark all read",
-+  "737f8ca94c376680": "Read all",
-+  "ce4ddc84d2146f5a": "Clear all",
-+  "5473a000cf549725": "Close notifications",
-+  "a0595175abd21469": "All ({count})",
-+  "37082f014a64b712": "Unread ({count})",
-+  "14bda026ea1f92fb": "Needs action ({count})",
-+  "8c0f6e0f0b94470c": "No notifications yet",
-+  "5c8355c1b8581221": "All caught up",
-+  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
-+  "edc92d6eeca81785": "No notifications match this filter.",
-+  "5717fb8ba7e64068": "Today",
-+  "978ef7f2bcbed965": "Earlier",
-+  "f347f040b1e260a3": "Cleared all notifications",
-+  "98967be3fed274c4": "Notification dismissed"
- }
+@@ -11014,6 +11014,7 @@
+   "a1a79b14515e8dba": "Dieses Video konnte nicht geladen werden. Prüfe die Verbindung und versuch es erneut.",
+   "df9802dc2391f80d": "Video konnte nicht geöffnet werden",
+   "1f38fd1449f594cc": "Dieses Video konnte nicht geladen oder abgespielt werden. Prüfe die Verbindung oder halte das Video gedrückt, um das Original zu speichern oder zu teilen.",
++  "0818d0cb1b06cc40": ["Benachrichtigungen, ", ["count"], " ungelesen"],
+   "25d449961765212f": "Benachrichtigungsberechtigungen konnten nicht gelesen werden.",
+   "e2609c7786505d7f": "Benachrichtigungsberechtigungen konnten nicht angefordert werden.",
+   "6a23e2b2e563f467": "Agenten-Benachrichtigungen",
+@@ -11396,6 +11397,30 @@
+   "94085cbbb38a0351": "Bereich verbreitern",
+   "d80ba0b64baf79e6": "Bereich verschmälern",
+   "8451b629b604f32b": [["width"], " Punkte breit"],
++  "957f597e50409e51": "Thread abgeschlossen",
++  "c49b9856256d0529": "Thread fehlgeschlagen",
++  "3cfff9baf0809826": "Gastanfrage",
++  "fdfb7966ab932a7c": "Eingabe nötig",
++  "8a7fde7c3ead39fc": "Review-Leitfaden bereit",
++  "6d7f7e9d1c304fbf": "Review-Leitfaden fehlgeschlagen",
++  "b4d739ae2f709d72": "Auswahl angefordert",
++  "d714369829c86fd6": "Benachrichtigung schließen",
++  "13540218591f694b": [["count"], " ungelesen"],
++  "403e285c3f647471": "Alle als gelesen markieren",
++  "cf6d8977457c10eb": "Alle lesen",
++  "cdaab21b8bdf92d7": "Alle löschen",
++  "054e82e6bda5944c": "Benachrichtigungen schließen",
++  "46694a7bc1cbc864": ["Alle (", ["count"], ")"],
++  "f9af88ac98cfbbd0": ["Ungelesen (", ["count"], ")"],
++  "a59bcfa7187567c4": ["Aktion erforderlich (", ["count"], ")"],
++  "e38595df95200a8a": "Noch keine Benachrichtigungen",
++  "274d58df44f692d0": "Alles erledigt",
++  "7abbc4e3f283cefd": "Hinweise erscheinen hier, wenn ein anderer Thread fertig wird, fehlschlägt oder eine Eingabe benötigt.",
++  "a66b5707334b3113": "Keine Benachrichtigungen für diesen Filter.",
++  "449d7c48b8113f6a": "Heute",
++  "6df1ea6bc820ea5f": "Früher",
++  "d69ef10730ed7136": "Alle Benachrichtigungen gelöscht",
++  "42d85ed7e49b903a": "Benachrichtigung verworfen",
+   "f5e7433b460e2114": "Projekt nicht hinzugefügt",
+   "3b89afbe41e33667": "Ordnerpfad",
+   "d9d9a3d7a0cf8739": ["PR #", ["number"]],
 diff --git a/apps/mobile/src/i18n/translations/en.json b/apps/mobile/src/i18n/translations/en.json
-index 1f5c21ee415784ba83727a628d570fb3cc286981..f6279ce1a33a43829cfed3b8d839c5fa8e9cafbf 100644
+index 1f5c21ee415784ba83727a628d570fb3cc286981..3ad89d7c8ffe9a926c1d29b342e83d9146c58d76 100644
 --- a/apps/mobile/src/i18n/translations/en.json
 +++ b/apps/mobile/src/i18n/translations/en.json
-@@ -13688,5 +13688,31 @@
-   "ee904ce2d9eb12e8": "This image could not be loaded.",
-   "3b4425712658dc07": "Allow T3 Code to add photos in Settings.",
-   "9cbfb8fc9be6b579": ["Watching pull requests ", ["references"]],
--  "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment."
-+  "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment.",
-+  "adb5e112c1f39cdc": "Notifications, {count} unread",
-+  "dd52ffa80d5eff97": "Thread completed",
-+  "fd1316b1f627872b": "Approval needed",
-+  "a3178769f8308cbc": "Thread failed",
-+  "89b5e8f3887812da": "Guest request",
-+  "62e626804919b294": "Input needed",
-+  "27d76249d09eb69f": "Review guide ready",
-+  "faa3bb26abb39c93": "Review guide failed",
-+  "ddc1610bf9a193bd": "Picks requested",
-+  "dea3a2118378111b": "Dismiss notification",
-+  "4329f001c677d5cd": "{count} unread",
-+  "df8cec3d87f13f5f": "Mark all read",
-+  "737f8ca94c376680": "Read all",
-+  "ce4ddc84d2146f5a": "Clear all",
-+  "5473a000cf549725": "Close notifications",
-+  "a0595175abd21469": "All ({count})",
-+  "37082f014a64b712": "Unread ({count})",
-+  "14bda026ea1f92fb": "Needs action ({count})",
-+  "8c0f6e0f0b94470c": "No notifications yet",
-+  "5c8355c1b8581221": "All caught up",
-+  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
-+  "edc92d6eeca81785": "No notifications match this filter.",
-+  "5717fb8ba7e64068": "Today",
-+  "978ef7f2bcbed965": "Earlier",
-+  "f347f040b1e260a3": "Cleared all notifications",
-+  "98967be3fed274c4": "Notification dismissed"
- }
+@@ -10795,6 +10795,7 @@
+   "a1a79b14515e8dba": "Could not load this video. Check the connection and try again.",
+   "df9802dc2391f80d": "Could not open video",
+   "1f38fd1449f594cc": "This video couldn't be loaded or played. Check the connection, or touch and hold the video to save or share the original.",
++  "0818d0cb1b06cc40": ["Notifications, ", ["count"], " unread"],
+   "25d449961765212f": "Failed to read notification permissions.",
+   "e2609c7786505d7f": "Failed to request notification permissions.",
+   "6a23e2b2e563f467": "Agent alerts",
+@@ -11173,6 +11174,30 @@
+   "94085cbbb38a0351": "Make pane wider",
+   "d80ba0b64baf79e6": "Make pane narrower",
+   "8451b629b604f32b": [["width"], " points wide"],
++  "957f597e50409e51": "Thread completed",
++  "c49b9856256d0529": "Thread failed",
++  "3cfff9baf0809826": "Guest request",
++  "fdfb7966ab932a7c": "Input needed",
++  "8a7fde7c3ead39fc": "Review guide ready",
++  "6d7f7e9d1c304fbf": "Review guide failed",
++  "b4d739ae2f709d72": "Picks requested",
++  "d714369829c86fd6": "Dismiss notification",
++  "13540218591f694b": [["count"], " unread"],
++  "403e285c3f647471": "Mark all read",
++  "cf6d8977457c10eb": "Read all",
++  "cdaab21b8bdf92d7": "Clear all",
++  "054e82e6bda5944c": "Close notifications",
++  "46694a7bc1cbc864": ["All (", ["count"], ")"],
++  "f9af88ac98cfbbd0": ["Unread (", ["count"], ")"],
++  "a59bcfa7187567c4": ["Needs action (", ["count"], ")"],
++  "e38595df95200a8a": "No notifications yet",
++  "274d58df44f692d0": "All caught up",
++  "7abbc4e3f283cefd": "Alerts appear here when another thread finishes, fails, or needs input.",
++  "a66b5707334b3113": "No notifications match this filter.",
++  "449d7c48b8113f6a": "Today",
++  "6df1ea6bc820ea5f": "Earlier",
++  "d69ef10730ed7136": "Cleared all notifications",
++  "42d85ed7e49b903a": "Notification dismissed",
+   "f5e7433b460e2114": "Project not added",
+   "3b89afbe41e33667": "Folder path",
+   "d9d9a3d7a0cf8739": ["PR #", ["number"]],
 diff --git a/apps/mobile/src/i18n/translations/es.json b/apps/mobile/src/i18n/translations/es.json
-index 5b1825561473fd27fc01d269f6a258115ba1b7d9..1ce52b7227892b2da613771f826558e2de816ab8 100644
+index 5b1825561473fd27fc01d269f6a258115ba1b7d9..cde7fc316b69106e67f52fe8a0db252cbd9bc5e4 100644
 --- a/apps/mobile/src/i18n/translations/es.json
 +++ b/apps/mobile/src/i18n/translations/es.json
-@@ -13903,5 +13903,31 @@
-   "ee904ce2d9eb12e8": "No se pudo cargar esta imagen.",
-   "3b4425712658dc07": "Permite que T3 Code añada fotos en Ajustes.",
-   "9cbfb8fc9be6b579": ["Siguiendo las solicitudes de incorporación ", ["references"]],
--  "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno."
-+  "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno.",
-+  "adb5e112c1f39cdc": "Notifications, {count} unread",
-+  "dd52ffa80d5eff97": "Thread completed",
-+  "fd1316b1f627872b": "Approval needed",
-+  "a3178769f8308cbc": "Thread failed",
-+  "89b5e8f3887812da": "Guest request",
-+  "62e626804919b294": "Input needed",
-+  "27d76249d09eb69f": "Review guide ready",
-+  "faa3bb26abb39c93": "Review guide failed",
-+  "ddc1610bf9a193bd": "Picks requested",
-+  "dea3a2118378111b": "Dismiss notification",
-+  "4329f001c677d5cd": "{count} unread",
-+  "df8cec3d87f13f5f": "Mark all read",
-+  "737f8ca94c376680": "Read all",
-+  "ce4ddc84d2146f5a": "Clear all",
-+  "5473a000cf549725": "Close notifications",
-+  "a0595175abd21469": "All ({count})",
-+  "37082f014a64b712": "Unread ({count})",
-+  "14bda026ea1f92fb": "Needs action ({count})",
-+  "8c0f6e0f0b94470c": "No notifications yet",
-+  "5c8355c1b8581221": "All caught up",
-+  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
-+  "edc92d6eeca81785": "No notifications match this filter.",
-+  "5717fb8ba7e64068": "Today",
-+  "978ef7f2bcbed965": "Earlier",
-+  "f347f040b1e260a3": "Cleared all notifications",
-+  "98967be3fed274c4": "Notification dismissed"
- }
+@@ -10987,6 +10987,7 @@
+   "a1a79b14515e8dba": "No se pudo cargar este vídeo. Revisa la conexión e inténtalo de nuevo.",
+   "df9802dc2391f80d": "No se pudo abrir el vídeo",
+   "1f38fd1449f594cc": "No se pudo cargar ni reproducir este vídeo. Revisa la conexión o mantén pulsado el vídeo para guardar o compartir el original.",
++  "0818d0cb1b06cc40": ["Notificaciones, ", ["count"], " sin leer"],
+   "25d449961765212f": "No se pudieron leer los permisos de notificaciones.",
+   "e2609c7786505d7f": "No se pudieron solicitar los permisos de notificaciones.",
+   "6a23e2b2e563f467": "Alertas de agentes",
+@@ -11366,6 +11367,30 @@
+   "94085cbbb38a0351": "Ensanchar panel",
+   "d80ba0b64baf79e6": "Estrechar panel",
+   "8451b629b604f32b": [["width"], " puntos de ancho"],
++  "957f597e50409e51": "Hilo completado",
++  "c49b9856256d0529": "El hilo falló",
++  "3cfff9baf0809826": "Solicitud de invitado",
++  "fdfb7966ab932a7c": "Se necesita una respuesta",
++  "8a7fde7c3ead39fc": "Guía de revisión lista",
++  "6d7f7e9d1c304fbf": "Falló la guía de revisión",
++  "b4d739ae2f709d72": "Selecciones solicitadas",
++  "d714369829c86fd6": "Descartar notificación",
++  "13540218591f694b": [["count"], " sin leer"],
++  "403e285c3f647471": "Marcar todo como leído",
++  "cf6d8977457c10eb": "Leer todo",
++  "cdaab21b8bdf92d7": "Borrar todo",
++  "054e82e6bda5944c": "Cerrar notificaciones",
++  "46694a7bc1cbc864": ["Todas (", ["count"], ")"],
++  "f9af88ac98cfbbd0": ["Sin leer (", ["count"], ")"],
++  "a59bcfa7187567c4": ["Requiere acción (", ["count"], ")"],
++  "e38595df95200a8a": "Aún no hay notificaciones",
++  "274d58df44f692d0": "Todo al día",
++  "7abbc4e3f283cefd": "Las alertas aparecen aquí cuando otro hilo termina, falla o necesita respuesta.",
++  "a66b5707334b3113": "Ninguna notificación coincide con este filtro.",
++  "449d7c48b8113f6a": "Hoy",
++  "6df1ea6bc820ea5f": "Anteriores",
++  "d69ef10730ed7136": "Todas las notificaciones borradas",
++  "42d85ed7e49b903a": "Notificación descartada",
+   "f5e7433b460e2114": "No se añadió el proyecto",
+   "3b89afbe41e33667": "Ruta de la carpeta",
+   "d9d9a3d7a0cf8739": ["PR #", ["number"]],
 diff --git a/apps/mobile/src/i18n/translations/fr.json b/apps/mobile/src/i18n/translations/fr.json
-index 1745976b01d85f95ac20afa7e19ab65df4682a12..4f8232517f8b8e91b20f07bc4c4c3285411482a0 100644
+index 1745976b01d85f95ac20afa7e19ab65df4682a12..0ffdcc51dae57efd441db6dfe4b0614e595c8dad 100644
 --- a/apps/mobile/src/i18n/translations/fr.json
 +++ b/apps/mobile/src/i18n/translations/fr.json
-@@ -13948,5 +13948,31 @@
-   "ee904ce2d9eb12e8": "Impossible de charger cette image.",
-   "3b4425712658dc07": "Autorisez T3 Code à ajouter des photos dans Réglages.",
-   "9cbfb8fc9be6b579": ["Suivi des demandes de fusion ", ["references"]],
--  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement."
-+  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement.",
-+  "adb5e112c1f39cdc": "Notifications, {count} unread",
-+  "dd52ffa80d5eff97": "Thread completed",
-+  "fd1316b1f627872b": "Approval needed",
-+  "a3178769f8308cbc": "Thread failed",
-+  "89b5e8f3887812da": "Guest request",
-+  "62e626804919b294": "Input needed",
-+  "27d76249d09eb69f": "Review guide ready",
-+  "faa3bb26abb39c93": "Review guide failed",
-+  "ddc1610bf9a193bd": "Picks requested",
-+  "dea3a2118378111b": "Dismiss notification",
-+  "4329f001c677d5cd": "{count} unread",
-+  "df8cec3d87f13f5f": "Mark all read",
-+  "737f8ca94c376680": "Read all",
-+  "ce4ddc84d2146f5a": "Clear all",
-+  "5473a000cf549725": "Close notifications",
-+  "a0595175abd21469": "All ({count})",
-+  "37082f014a64b712": "Unread ({count})",
-+  "14bda026ea1f92fb": "Needs action ({count})",
-+  "8c0f6e0f0b94470c": "No notifications yet",
-+  "5c8355c1b8581221": "All caught up",
-+  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
-+  "edc92d6eeca81785": "No notifications match this filter.",
-+  "5717fb8ba7e64068": "Today",
-+  "978ef7f2bcbed965": "Earlier",
-+  "f347f040b1e260a3": "Cleared all notifications",
-+  "98967be3fed274c4": "Notification dismissed"
- }
+@@ -11038,6 +11038,7 @@
+   "a1a79b14515e8dba": "Impossible de charger cette vidéo. Vérifiez la connexion et réessayez.",
+   "df9802dc2391f80d": "Impossible d’ouvrir la vidéo",
+   "1f38fd1449f594cc": "Cette vidéo n’a pas pu être chargée ou lue. Vérifiez la connexion, ou appuyez longuement sur la vidéo pour enregistrer ou partager l’original.",
++  "0818d0cb1b06cc40": ["Notifications, ", ["count"], " non lues"],
+   "25d449961765212f": "Impossible de lire les autorisations de notification.",
+   "e2609c7786505d7f": "Impossible de demander les autorisations de notification.",
+   "6a23e2b2e563f467": "Alertes des agents",
+@@ -11416,6 +11417,30 @@
+   "94085cbbb38a0351": "Élargir le volet",
+   "d80ba0b64baf79e6": "Rétrécir le volet",
+   "8451b629b604f32b": [["width"], " points de large"],
++  "957f597e50409e51": "Fil terminé",
++  "c49b9856256d0529": "Échec du fil",
++  "3cfff9baf0809826": "Demande d’invité",
++  "fdfb7966ab932a7c": "Réponse requise",
++  "8a7fde7c3ead39fc": "Guide de revue prêt",
++  "6d7f7e9d1c304fbf": "Échec du guide de revue",
++  "b4d739ae2f709d72": "Choix demandés",
++  "d714369829c86fd6": "Ignorer la notification",
++  "13540218591f694b": [["count"], " non lu(s)"],
++  "403e285c3f647471": "Tout marquer comme lu",
++  "cf6d8977457c10eb": "Tout lire",
++  "cdaab21b8bdf92d7": "Tout effacer",
++  "054e82e6bda5944c": "Fermer les notifications",
++  "46694a7bc1cbc864": ["Toutes (", ["count"], ")"],
++  "f9af88ac98cfbbd0": ["Non lues (", ["count"], ")"],
++  "a59bcfa7187567c4": ["Action requise (", ["count"], ")"],
++  "e38595df95200a8a": "Aucune notification pour le moment",
++  "274d58df44f692d0": "Tout est à jour",
++  "7abbc4e3f283cefd": "Les alertes s’affichent ici lorsqu’un autre fil se termine, échoue ou attend une réponse.",
++  "a66b5707334b3113": "Aucune notification ne correspond à ce filtre.",
++  "449d7c48b8113f6a": "Aujourd’hui",
++  "6df1ea6bc820ea5f": "Plus tôt",
++  "d69ef10730ed7136": "Toutes les notifications effacées",
++  "42d85ed7e49b903a": "Notification ignorée",
+   "f5e7433b460e2114": "Projet non ajouté",
+   "3b89afbe41e33667": "Chemin du dossier",
+   "d9d9a3d7a0cf8739": ["PR #", ["number"]],
 diff --git a/apps/mobile/src/i18n/translations/ja.json b/apps/mobile/src/i18n/translations/ja.json
-index 54d52c254f44f27ac39e5877db5bde0bf124aa99..823a01c38dab2782a8f0211c6b3c30597263b28f 100644
+index 54d52c254f44f27ac39e5877db5bde0bf124aa99..6527586d95453b3eb0073b657fe4ba60c2cca1e6 100644
 --- a/apps/mobile/src/i18n/translations/ja.json
 +++ b/apps/mobile/src/i18n/translations/ja.json
-@@ -13132,5 +13132,31 @@
-   "ee904ce2d9eb12e8": "この画像を読み込めませんでした。",
-   "3b4425712658dc07": "設定で T3 Code に写真の追加を許可してください。",
-   "9cbfb8fc9be6b579": ["プルリクエスト ", ["references"], " を監視中"],
--  "8aa9ad39cfb09049": "リレーがこの環境からのエージェントアクティビティの更新を制限しています。"
-+  "8aa9ad39cfb09049": "リレーがこの環境からのエージェントアクティビティの更新を制限しています。",
-+  "adb5e112c1f39cdc": "Notifications, {count} unread",
-+  "dd52ffa80d5eff97": "Thread completed",
-+  "fd1316b1f627872b": "Approval needed",
-+  "a3178769f8308cbc": "Thread failed",
-+  "89b5e8f3887812da": "Guest request",
-+  "62e626804919b294": "Input needed",
-+  "27d76249d09eb69f": "Review guide ready",
-+  "faa3bb26abb39c93": "Review guide failed",
-+  "ddc1610bf9a193bd": "Picks requested",
-+  "dea3a2118378111b": "Dismiss notification",
-+  "4329f001c677d5cd": "{count} unread",
-+  "df8cec3d87f13f5f": "Mark all read",
-+  "737f8ca94c376680": "Read all",
-+  "ce4ddc84d2146f5a": "Clear all",
-+  "5473a000cf549725": "Close notifications",
-+  "a0595175abd21469": "All ({count})",
-+  "37082f014a64b712": "Unread ({count})",
-+  "14bda026ea1f92fb": "Needs action ({count})",
-+  "8c0f6e0f0b94470c": "No notifications yet",
-+  "5c8355c1b8581221": "All caught up",
-+  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
-+  "edc92d6eeca81785": "No notifications match this filter.",
-+  "5717fb8ba7e64068": "Today",
-+  "978ef7f2bcbed965": "Earlier",
-+  "f347f040b1e260a3": "Cleared all notifications",
-+  "98967be3fed274c4": "Notification dismissed"
- }
+@@ -10419,6 +10419,7 @@
+   "a1a79b14515e8dba": "この動画を読み込めませんでした。接続を確認して、もう一度お試しください。",
+   "df9802dc2391f80d": "動画を開けませんでした",
+   "1f38fd1449f594cc": "この動画を読み込みまたは再生できませんでした。接続を確認するか、動画を長押ししてオリジナルを保存または共有してください。",
++  "0818d0cb1b06cc40": ["通知（未読 ", ["count"], " 件）"],
+   "25d449961765212f": "通知の権限を読み取れませんでした。",
+   "e2609c7786505d7f": "通知の権限をリクエストできませんでした。",
+   "6a23e2b2e563f467": "エージェントのアラート",
+@@ -10784,6 +10785,30 @@
+   "94085cbbb38a0351": "ペインを広げる",
+   "d80ba0b64baf79e6": "ペインを狭める",
+   "8451b629b604f32b": ["幅 ", ["width"], " ポイント"],
++  "957f597e50409e51": "スレッドが完了しました",
++  "c49b9856256d0529": "スレッドが失敗しました",
++  "3cfff9baf0809826": "ゲストのリクエスト",
++  "fdfb7966ab932a7c": "入力が必要です",
++  "8a7fde7c3ead39fc": "レビューガイドの準備ができました",
++  "6d7f7e9d1c304fbf": "レビューガイドの作成に失敗しました",
++  "b4d739ae2f709d72": "選択リクエスト",
++  "d714369829c86fd6": "通知を閉じる",
++  "13540218591f694b": ["未読 ", ["count"], " 件"],
++  "403e285c3f647471": "すべて既読にする",
++  "cf6d8977457c10eb": "すべて既読にする",
++  "cdaab21b8bdf92d7": "すべて消去",
++  "054e82e6bda5944c": "通知を閉じる",
++  "46694a7bc1cbc864": ["すべて（", ["count"], "）"],
++  "f9af88ac98cfbbd0": ["未読（", ["count"], "）"],
++  "a59bcfa7187567c4": ["要対応（", ["count"], "）"],
++  "e38595df95200a8a": "通知はまだありません",
++  "274d58df44f692d0": "すべて確認済み",
++  "7abbc4e3f283cefd": "別のスレッドが完了・失敗したときや入力が必要なときにここへ表示されます。",
++  "a66b5707334b3113": "このフィルターに一致する通知はありません。",
++  "449d7c48b8113f6a": "今日",
++  "6df1ea6bc820ea5f": "以前",
++  "d69ef10730ed7136": "すべての通知を消去しました",
++  "42d85ed7e49b903a": "通知を閉じました",
+   "f5e7433b460e2114": "プロジェクトは追加されませんでした",
+   "3b89afbe41e33667": "フォルダーのパス",
+   "d9d9a3d7a0cf8739": ["PR #", ["number"]],
 diff --git a/apps/mobile/src/i18n/translations/ko.json b/apps/mobile/src/i18n/translations/ko.json
-index bb2add8c2816f0d05b5066681c1dd20e1e9a2721..499394a39736d867061292276c528e340ee17adb 100644
+index bb2add8c2816f0d05b5066681c1dd20e1e9a2721..bd5b3a999d2b166388a2e6b9c95a2565ef33b5d0 100644
 --- a/apps/mobile/src/i18n/translations/ko.json
 +++ b/apps/mobile/src/i18n/translations/ko.json
-@@ -13051,5 +13051,31 @@
-   "ee904ce2d9eb12e8": "이 이미지를 불러올 수 없습니다.",
-   "3b4425712658dc07": "설정에서 T3 Code가 사진을 추가하도록 허용하세요.",
-   "9cbfb8fc9be6b579": ["풀 리퀘스트 ", ["references"], " 감시 중"],
--  "8aa9ad39cfb09049": "릴레이가 이 환경의 에이전트 활동 업데이트를 제한하고 있습니다."
-+  "8aa9ad39cfb09049": "릴레이가 이 환경의 에이전트 활동 업데이트를 제한하고 있습니다.",
-+  "adb5e112c1f39cdc": "Notifications, {count} unread",
-+  "dd52ffa80d5eff97": "Thread completed",
-+  "fd1316b1f627872b": "Approval needed",
-+  "a3178769f8308cbc": "Thread failed",
-+  "89b5e8f3887812da": "Guest request",
-+  "62e626804919b294": "Input needed",
-+  "27d76249d09eb69f": "Review guide ready",
-+  "faa3bb26abb39c93": "Review guide failed",
-+  "ddc1610bf9a193bd": "Picks requested",
-+  "dea3a2118378111b": "Dismiss notification",
-+  "4329f001c677d5cd": "{count} unread",
-+  "df8cec3d87f13f5f": "Mark all read",
-+  "737f8ca94c376680": "Read all",
-+  "ce4ddc84d2146f5a": "Clear all",
-+  "5473a000cf549725": "Close notifications",
-+  "a0595175abd21469": "All ({count})",
-+  "37082f014a64b712": "Unread ({count})",
-+  "14bda026ea1f92fb": "Needs action ({count})",
-+  "8c0f6e0f0b94470c": "No notifications yet",
-+  "5c8355c1b8581221": "All caught up",
-+  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
-+  "edc92d6eeca81785": "No notifications match this filter.",
-+  "5717fb8ba7e64068": "Today",
-+  "978ef7f2bcbed965": "Earlier",
-+  "f347f040b1e260a3": "Cleared all notifications",
-+  "98967be3fed274c4": "Notification dismissed"
- }
+@@ -10319,6 +10319,7 @@
+   "a1a79b14515e8dba": "이 동영상을 불러올 수 없습니다. 연결을 확인하고 다시 시도하세요.",
+   "df9802dc2391f80d": "동영상을 열 수 없습니다",
+   "1f38fd1449f594cc": "이 동영상을 불러오거나 재생할 수 없습니다. 연결을 확인하거나, 동영상을 길게 눌러 원본을 저장하거나 공유하세요.",
++  "0818d0cb1b06cc40": ["알림, 읽지 않음 ", ["count"], "개"],
+   "25d449961765212f": "알림 권한을 읽지 못했습니다.",
+   "e2609c7786505d7f": "알림 권한을 요청하지 못했습니다.",
+   "6a23e2b2e563f467": "에이전트 알림",
+@@ -10688,6 +10689,30 @@
+   "94085cbbb38a0351": "창 넓히기",
+   "d80ba0b64baf79e6": "창 좁히기",
+   "8451b629b604f32b": ["너비 ", ["width"], "포인트"],
++  "957f597e50409e51": "스레드 완료됨",
++  "c49b9856256d0529": "스레드 실패",
++  "3cfff9baf0809826": "게스트 요청",
++  "fdfb7966ab932a7c": "입력 필요",
++  "8a7fde7c3ead39fc": "검토 가이드 준비됨",
++  "6d7f7e9d1c304fbf": "검토 가이드 실패",
++  "b4d739ae2f709d72": "선택 요청됨",
++  "d714369829c86fd6": "알림 닫기",
++  "13540218591f694b": ["읽지 않음 ", ["count"], "개"],
++  "403e285c3f647471": "모두 읽음으로 표시",
++  "cf6d8977457c10eb": "모두 읽음",
++  "cdaab21b8bdf92d7": "모두 지우기",
++  "054e82e6bda5944c": "알림 닫기",
++  "46694a7bc1cbc864": ["전체 (", ["count"], ")"],
++  "f9af88ac98cfbbd0": ["읽지 않음 (", ["count"], ")"],
++  "a59bcfa7187567c4": ["조치 필요 (", ["count"], ")"],
++  "e38595df95200a8a": "아직 알림이 없습니다",
++  "274d58df44f692d0": "모두 확인함",
++  "7abbc4e3f283cefd": "다른 스레드가 완료되거나 실패하거나 입력이 필요할 때 여기에 알림이 표시됩니다.",
++  "a66b5707334b3113": "이 필터와 일치하는 알림이 없습니다.",
++  "449d7c48b8113f6a": "오늘",
++  "6df1ea6bc820ea5f": "이전",
++  "d69ef10730ed7136": "모든 알림을 지웠습니다",
++  "42d85ed7e49b903a": "알림을 닫았습니다",
+   "f5e7433b460e2114": "프로젝트가 추가되지 않았습니다",
+   "3b89afbe41e33667": "폴더 경로",
+   "d9d9a3d7a0cf8739": ["PR #", ["number"]],
+diff --git a/apps/mobile/src/i18n/translations/pl.json b/apps/mobile/src/i18n/translations/pl.json
+index 564ecb9088e008482840d056bf9630d8173c305f..06ad1d4be804e52e7ebf60a7a66716043e662bb5 100644
+--- a/apps/mobile/src/i18n/translations/pl.json
++++ b/apps/mobile/src/i18n/translations/pl.json
+@@ -11952,6 +11952,7 @@
+   "a1a79b14515e8dba": "Nie udało się wczytać tego wideo. Sprawdź połączenie i spróbuj ponownie.",
+   "df9802dc2391f80d": "Nie udało się otworzyć wideo",
+   "1f38fd1449f594cc": "Nie udało się wczytać lub odtworzyć tego wideo. Sprawdź połączenie albo dotknij i przytrzymaj wideo, aby zapisać lub udostępnić oryginał.",
++  "0818d0cb1b06cc40": ["Powiadomienia, ", ["count"], " nieprzeczytanych"],
+   "25d449961765212f": "Nie udało się odczytać uprawnień do powiadomień.",
+   "e2609c7786505d7f": "Nie udało się poprosić o uprawnienia do powiadomień.",
+   "6a23e2b2e563f467": "Alerty agentów",
+@@ -12336,6 +12337,30 @@
+   "94085cbbb38a0351": "Poszerz panel",
+   "d80ba0b64baf79e6": "Zwęż panel",
+   "8451b629b604f32b": ["Szerokość: ", ["width"], " pkt"],
++  "957f597e50409e51": "Wątek ukończony",
++  "c49b9856256d0529": "Wątek nie powiódł się",
++  "3cfff9baf0809826": "Prośba gościa",
++  "fdfb7966ab932a7c": "Wymagane dane",
++  "8a7fde7c3ead39fc": "Przewodnik przeglądu gotowy",
++  "6d7f7e9d1c304fbf": "Przewodnik przeglądu nie powiódł się",
++  "b4d739ae2f709d72": "Prośba o wybory",
++  "d714369829c86fd6": "Ukryj powiadomienie",
++  "13540218591f694b": [["count"], " nieprzeczytanych"],
++  "403e285c3f647471": "Oznacz wszystkie jako przeczytane",
++  "cf6d8977457c10eb": "Przeczytaj wszystkie",
++  "cdaab21b8bdf92d7": "Wyczyść wszystko",
++  "054e82e6bda5944c": "Zamknij powiadomienia",
++  "46694a7bc1cbc864": ["Wszystkie (", ["count"], ")"],
++  "f9af88ac98cfbbd0": ["Nieprzeczytane (", ["count"], ")"],
++  "a59bcfa7187567c4": ["Wymagają działania (", ["count"], ")"],
++  "e38595df95200a8a": "Brak powiadomień",
++  "274d58df44f692d0": "Wszystko na bieżąco",
++  "7abbc4e3f283cefd": "Alerty pojawiają się tutaj, gdy inny wątek zakończy pracę, napotka błąd lub będzie wymagał Twojej reakcji.",
++  "a66b5707334b3113": "Żadne powiadomienia nie pasują do tego filtra.",
++  "449d7c48b8113f6a": "Dzisiaj",
++  "6df1ea6bc820ea5f": "Wcześniejsze",
++  "d69ef10730ed7136": "Wyczyszczono wszystkie powiadomienia",
++  "42d85ed7e49b903a": "Powiadomienie odrzucone",
+   "f5e7433b460e2114": "Projekt nie został dodany",
+   "3b89afbe41e33667": "Ścieżka folderu",
+   "d9d9a3d7a0cf8739": ["PR #", ["number"]],
 diff --git a/apps/mobile/src/i18n/translations/pt-BR.json b/apps/mobile/src/i18n/translations/pt-BR.json
-index 9fe08c84704e734d4af83c8db6333d42a561ba0f..f929fb0f63d97e4066335b9665ac2b4f5faea624 100644
+index 9fe08c84704e734d4af83c8db6333d42a561ba0f..c099043139d9c1f1a389eab0e577f778cdbf8f08 100644
 --- a/apps/mobile/src/i18n/translations/pt-BR.json
 +++ b/apps/mobile/src/i18n/translations/pt-BR.json
-@@ -13891,5 +13891,31 @@
-   "ee904ce2d9eb12e8": "Não foi possível carregar esta imagem.",
-   "3b4425712658dc07": "Permita que o T3 Code adicione fotos nos Ajustes.",
-   "9cbfb8fc9be6b579": ["Monitorando os pull requests ", ["references"]],
--  "8aa9ad39cfb09049": "O relay está limitando as atualizações de atividade do agente deste ambiente."
-+  "8aa9ad39cfb09049": "O relay está limitando as atualizações de atividade do agente deste ambiente.",
-+  "adb5e112c1f39cdc": "Notifications, {count} unread",
-+  "dd52ffa80d5eff97": "Thread completed",
-+  "fd1316b1f627872b": "Approval needed",
-+  "a3178769f8308cbc": "Thread failed",
-+  "89b5e8f3887812da": "Guest request",
-+  "62e626804919b294": "Input needed",
-+  "27d76249d09eb69f": "Review guide ready",
-+  "faa3bb26abb39c93": "Review guide failed",
-+  "ddc1610bf9a193bd": "Picks requested",
-+  "dea3a2118378111b": "Dismiss notification",
-+  "4329f001c677d5cd": "{count} unread",
-+  "df8cec3d87f13f5f": "Mark all read",
-+  "737f8ca94c376680": "Read all",
-+  "ce4ddc84d2146f5a": "Clear all",
-+  "5473a000cf549725": "Close notifications",
-+  "a0595175abd21469": "All ({count})",
-+  "37082f014a64b712": "Unread ({count})",
-+  "14bda026ea1f92fb": "Needs action ({count})",
-+  "8c0f6e0f0b94470c": "No notifications yet",
-+  "5c8355c1b8581221": "All caught up",
-+  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
-+  "edc92d6eeca81785": "No notifications match this filter.",
-+  "5717fb8ba7e64068": "Today",
-+  "978ef7f2bcbed965": "Earlier",
-+  "f347f040b1e260a3": "Cleared all notifications",
-+  "98967be3fed274c4": "Notification dismissed"
- }
+@@ -10971,6 +10971,7 @@
+   "a1a79b14515e8dba": "Não foi possível carregar este vídeo. Verifique a conexão e tente novamente.",
+   "df9802dc2391f80d": "Não foi possível abrir o vídeo",
+   "1f38fd1449f594cc": "Não foi possível carregar ou reproduzir este vídeo. Verifique a conexão ou toque e segure o vídeo para salvar ou compartilhar o original.",
++  "0818d0cb1b06cc40": ["Notificações, ", ["count"], " não lidas"],
+   "25d449961765212f": "Falha ao ler as permissões de notificação.",
+   "e2609c7786505d7f": "Falha ao solicitar as permissões de notificação.",
+   "6a23e2b2e563f467": "Alertas de agentes",
+@@ -11349,6 +11350,30 @@
+   "94085cbbb38a0351": "Alargar painel",
+   "d80ba0b64baf79e6": "Estreitar painel",
+   "8451b629b604f32b": [["width"], " pontos de largura"],
++  "957f597e50409e51": "Thread concluída",
++  "c49b9856256d0529": "A thread falhou",
++  "3cfff9baf0809826": "Pedido de convidado",
++  "fdfb7966ab932a7c": "Resposta necessária",
++  "8a7fde7c3ead39fc": "Guia de revisão pronto",
++  "6d7f7e9d1c304fbf": "O guia de revisão falhou",
++  "b4d739ae2f709d72": "Escolhas solicitadas",
++  "d714369829c86fd6": "Dispensar notificação",
++  "13540218591f694b": [["count"], " não lidas"],
++  "403e285c3f647471": "Marcar todas como lidas",
++  "cf6d8977457c10eb": "Ler todas",
++  "cdaab21b8bdf92d7": "Limpar tudo",
++  "054e82e6bda5944c": "Fechar notificações",
++  "46694a7bc1cbc864": ["Todas (", ["count"], ")"],
++  "f9af88ac98cfbbd0": ["Não lidas (", ["count"], ")"],
++  "a59bcfa7187567c4": ["Requer ação (", ["count"], ")"],
++  "e38595df95200a8a": "Nenhuma notificação ainda",
++  "274d58df44f692d0": "Tudo em dia",
++  "7abbc4e3f283cefd": "Os alertas aparecem aqui quando outra conversa termina, falha ou precisa de resposta.",
++  "a66b5707334b3113": "Nenhuma notificação corresponde a este filtro.",
++  "449d7c48b8113f6a": "Hoje",
++  "6df1ea6bc820ea5f": "Anteriores",
++  "d69ef10730ed7136": "Todas as notificações limpas",
++  "42d85ed7e49b903a": "Notificação dispensada",
+   "f5e7433b460e2114": "Projeto não adicionado",
+   "3b89afbe41e33667": "Caminho da pasta",
+   "d9d9a3d7a0cf8739": ["PR #", ["number"]],
 diff --git a/apps/mobile/src/i18n/translations/ru.json b/apps/mobile/src/i18n/translations/ru.json
-index f6202da82f23bcae5bea09e5dcaf1e914aa0ca23..7abea7adfd04cc19dbe356a4474b3a75643ed612 100644
+index f6202da82f23bcae5bea09e5dcaf1e914aa0ca23..33f9125c31f268a44c55e5cb2409ef3eb7b02d8e 100644
 --- a/apps/mobile/src/i18n/translations/ru.json
 +++ b/apps/mobile/src/i18n/translations/ru.json
-@@ -14765,5 +14765,31 @@
-   "ee904ce2d9eb12e8": "Не удалось загрузить это изображение.",
-   "3b4425712658dc07": "Разрешите T3 Code добавлять фото в Настройках.",
-   "9cbfb8fc9be6b579": ["Отслеживание пул-реквестов ", ["references"]],
--  "8aa9ad39cfb09049": "Relay ограничивает обновления активности агента из этой среды."
-+  "8aa9ad39cfb09049": "Relay ограничивает обновления активности агента из этой среды.",
-+  "adb5e112c1f39cdc": "Notifications, {count} unread",
-+  "dd52ffa80d5eff97": "Thread completed",
-+  "fd1316b1f627872b": "Approval needed",
-+  "a3178769f8308cbc": "Thread failed",
-+  "89b5e8f3887812da": "Guest request",
-+  "62e626804919b294": "Input needed",
-+  "27d76249d09eb69f": "Review guide ready",
-+  "faa3bb26abb39c93": "Review guide failed",
-+  "ddc1610bf9a193bd": "Picks requested",
-+  "dea3a2118378111b": "Dismiss notification",
-+  "4329f001c677d5cd": "{count} unread",
-+  "df8cec3d87f13f5f": "Mark all read",
-+  "737f8ca94c376680": "Read all",
-+  "ce4ddc84d2146f5a": "Clear all",
-+  "5473a000cf549725": "Close notifications",
-+  "a0595175abd21469": "All ({count})",
-+  "37082f014a64b712": "Unread ({count})",
-+  "14bda026ea1f92fb": "Needs action ({count})",
-+  "8c0f6e0f0b94470c": "No notifications yet",
-+  "5c8355c1b8581221": "All caught up",
-+  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
-+  "edc92d6eeca81785": "No notifications match this filter.",
-+  "5717fb8ba7e64068": "Today",
-+  "978ef7f2bcbed965": "Earlier",
-+  "f347f040b1e260a3": "Cleared all notifications",
-+  "98967be3fed274c4": "Notification dismissed"
- }
+@@ -11772,6 +11772,7 @@
+   "a1a79b14515e8dba": "Не удалось загрузить это видео. Проверьте подключение и попробуйте ещё раз.",
+   "df9802dc2391f80d": "Не удалось открыть видео",
+   "1f38fd1449f594cc": "Это видео не удалось загрузить или воспроизвести. Проверьте подключение или нажмите и удерживайте видео, чтобы сохранить оригинал или поделиться им.",
++  "0818d0cb1b06cc40": ["Уведомления, непрочитанных: ", ["count"]],
+   "25d449961765212f": "Не удалось прочитать разрешения на уведомления.",
+   "e2609c7786505d7f": "Не удалось запросить разрешения на уведомления.",
+   "6a23e2b2e563f467": "Оповещения агентов",
+@@ -12173,6 +12174,30 @@
+   "94085cbbb38a0351": "Сделать панель шире",
+   "d80ba0b64baf79e6": "Сделать панель уже",
+   "8451b629b604f32b": ["Ширина ", ["width"], " pt"],
++  "957f597e50409e51": "Тред завершён",
++  "c49b9856256d0529": "Ошибка в треде",
++  "3cfff9baf0809826": "Запрос гостя",
++  "fdfb7966ab932a7c": "Нужен ввод",
++  "8a7fde7c3ead39fc": "Гид по ревью готов",
++  "6d7f7e9d1c304fbf": "Не удалось создать гид по ревью",
++  "b4d739ae2f709d72": "Запрошен выбор",
++  "d714369829c86fd6": "Скрыть уведомление",
++  "13540218591f694b": ["Непрочитано: ", ["count"]],
++  "403e285c3f647471": "Отметить все как прочитанные",
++  "cf6d8977457c10eb": "Прочитать все",
++  "cdaab21b8bdf92d7": "Очистить все",
++  "054e82e6bda5944c": "Закрыть уведомления",
++  "46694a7bc1cbc864": ["Все (", ["count"], ")"],
++  "f9af88ac98cfbbd0": ["Непрочитанные (", ["count"], ")"],
++  "a59bcfa7187567c4": ["Требуют действия (", ["count"], ")"],
++  "e38595df95200a8a": "Уведомлений пока нет",
++  "274d58df44f692d0": "Всё прочитано",
++  "7abbc4e3f283cefd": "Оповещения появляются здесь, когда другой тред завершается, завершается с ошибкой или ждёт ввода.",
++  "a66b5707334b3113": "Нет уведомлений по этому фильтру.",
++  "449d7c48b8113f6a": "Сегодня",
++  "6df1ea6bc820ea5f": "Ранее",
++  "d69ef10730ed7136": "Все уведомления очищены",
++  "42d85ed7e49b903a": "Уведомление скрыто",
+   "f5e7433b460e2114": "Проект не добавлен",
+   "3b89afbe41e33667": "Путь к папке",
+   "d9d9a3d7a0cf8739": ["PR #", ["number"]],
 diff --git a/apps/mobile/src/i18n/translations/sv.json b/apps/mobile/src/i18n/translations/sv.json
-index 1c690b549e774787af41534aae734cfbb5f0fd01..1cc46b3b532dadee2b61da3b9a01b8e7e1c0ceee 100644
+index 1c690b549e774787af41534aae734cfbb5f0fd01..c55abb11ec2dfb787bc79845b93e19478f268f15 100644
 --- a/apps/mobile/src/i18n/translations/sv.json
 +++ b/apps/mobile/src/i18n/translations/sv.json
-@@ -13753,5 +13753,31 @@
-   "ee904ce2d9eb12e8": "Det gick inte att läsa in den här bilden.",
-   "3b4425712658dc07": "Tillåt T3 Code att lägga till bilder i Inställningar.",
-   "9cbfb8fc9be6b579": ["Bevakar pull requests ", ["references"]],
--  "8aa9ad39cfb09049": "Reläet begränsar uppdateringar av agentaktivitet från den här miljön."
-+  "8aa9ad39cfb09049": "Reläet begränsar uppdateringar av agentaktivitet från den här miljön.",
-+  "adb5e112c1f39cdc": "Notifications, {count} unread",
-+  "dd52ffa80d5eff97": "Thread completed",
-+  "fd1316b1f627872b": "Approval needed",
-+  "a3178769f8308cbc": "Thread failed",
-+  "89b5e8f3887812da": "Guest request",
-+  "62e626804919b294": "Input needed",
-+  "27d76249d09eb69f": "Review guide ready",
-+  "faa3bb26abb39c93": "Review guide failed",
-+  "ddc1610bf9a193bd": "Picks requested",
-+  "dea3a2118378111b": "Dismiss notification",
-+  "4329f001c677d5cd": "{count} unread",
-+  "df8cec3d87f13f5f": "Mark all read",
-+  "737f8ca94c376680": "Read all",
-+  "ce4ddc84d2146f5a": "Clear all",
-+  "5473a000cf549725": "Close notifications",
-+  "a0595175abd21469": "All ({count})",
-+  "37082f014a64b712": "Unread ({count})",
-+  "14bda026ea1f92fb": "Needs action ({count})",
-+  "8c0f6e0f0b94470c": "No notifications yet",
-+  "5c8355c1b8581221": "All caught up",
-+  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
-+  "edc92d6eeca81785": "No notifications match this filter.",
-+  "5717fb8ba7e64068": "Today",
-+  "978ef7f2bcbed965": "Earlier",
-+  "f347f040b1e260a3": "Cleared all notifications",
-+  "98967be3fed274c4": "Notification dismissed"
- }
+@@ -10906,6 +10906,7 @@
+   "a1a79b14515e8dba": "Kunde inte läsa in videon. Kontrollera anslutningen och försök igen.",
+   "df9802dc2391f80d": "Kunde inte öppna videon",
+   "1f38fd1449f594cc": "Videon kunde inte läsas in eller spelas upp. Kontrollera anslutningen, eller tryck och håll på videon för att spara eller dela originalet.",
++  "0818d0cb1b06cc40": ["Aviseringar, ", ["count"], " olästa"],
+   "25d449961765212f": "Kunde inte läsa aviseringsbehörigheter.",
+   "e2609c7786505d7f": "Kunde inte begära aviseringsbehörigheter.",
+   "6a23e2b2e563f467": "Agentaviseringar",
+@@ -11285,6 +11286,30 @@
+   "94085cbbb38a0351": "Gör panelen bredare",
+   "d80ba0b64baf79e6": "Gör panelen smalare",
+   "8451b629b604f32b": [["width"], " punkter bred"],
++  "957f597e50409e51": "Tråden slutfördes",
++  "c49b9856256d0529": "Tråden misslyckades",
++  "3cfff9baf0809826": "Gästbegäran",
++  "fdfb7966ab932a7c": "Input behövs",
++  "8a7fde7c3ead39fc": "Granskningsguiden är klar",
++  "6d7f7e9d1c304fbf": "Granskningsguiden misslyckades",
++  "b4d739ae2f709d72": "Val begärda",
++  "d714369829c86fd6": "Stäng aviseringen",
++  "13540218591f694b": [["count"], " olästa"],
++  "403e285c3f647471": "Markera alla som lästa",
++  "cf6d8977457c10eb": "Läs alla",
++  "cdaab21b8bdf92d7": "Rensa alla",
++  "054e82e6bda5944c": "Stäng aviseringar",
++  "46694a7bc1cbc864": ["Alla (", ["count"], ")"],
++  "f9af88ac98cfbbd0": ["Olästa (", ["count"], ")"],
++  "a59bcfa7187567c4": ["Kräver åtgärd (", ["count"], ")"],
++  "e38595df95200a8a": "Inga aviseringar ännu",
++  "274d58df44f692d0": "Allt är ikapp",
++  "7abbc4e3f283cefd": "Notiser visas här när en annan tråd blir klar, misslyckas eller behöver indata.",
++  "a66b5707334b3113": "Inga aviseringar matchar det här filtret.",
++  "449d7c48b8113f6a": "I dag",
++  "6df1ea6bc820ea5f": "Tidigare",
++  "d69ef10730ed7136": "Rensade alla aviseringar",
++  "42d85ed7e49b903a": "Avisering avfärdad",
+   "f5e7433b460e2114": "Projektet lades inte till",
+   "3b89afbe41e33667": "Sökväg till mappen",
+   "d9d9a3d7a0cf8739": ["PR #", ["number"]],
 diff --git a/apps/mobile/src/i18n/translations/zh.json b/apps/mobile/src/i18n/translations/zh.json
-index 728b8f2f33bf2a0f8c011aeae7bf50688384cdf3..1d85056793db972373b09effc3507264d88638ad 100644
+index 728b8f2f33bf2a0f8c011aeae7bf50688384cdf3..9043bd9f68c9523d89bdd9e670422b0b5eb411c6 100644
 --- a/apps/mobile/src/i18n/translations/zh.json
 +++ b/apps/mobile/src/i18n/translations/zh.json
-@@ -12743,5 +12743,31 @@
-   "ee904ce2d9eb12e8": "无法加载此图片。",
-   "3b4425712658dc07": "请在“设置”中允许 T3 Code 添加照片。",
-   "9cbfb8fc9be6b579": ["正在监视拉取请求 ", ["references"]],
--  "8aa9ad39cfb09049": "中继正在限制来自此环境的智能体活动更新。"
-+  "8aa9ad39cfb09049": "中继正在限制来自此环境的智能体活动更新。",
-+  "adb5e112c1f39cdc": "Notifications, {count} unread",
-+  "dd52ffa80d5eff97": "Thread completed",
-+  "fd1316b1f627872b": "Approval needed",
-+  "a3178769f8308cbc": "Thread failed",
-+  "89b5e8f3887812da": "Guest request",
-+  "62e626804919b294": "Input needed",
-+  "27d76249d09eb69f": "Review guide ready",
-+  "faa3bb26abb39c93": "Review guide failed",
-+  "ddc1610bf9a193bd": "Picks requested",
-+  "dea3a2118378111b": "Dismiss notification",
-+  "4329f001c677d5cd": "{count} unread",
-+  "df8cec3d87f13f5f": "Mark all read",
-+  "737f8ca94c376680": "Read all",
-+  "ce4ddc84d2146f5a": "Clear all",
-+  "5473a000cf549725": "Close notifications",
-+  "a0595175abd21469": "All ({count})",
-+  "37082f014a64b712": "Unread ({count})",
-+  "14bda026ea1f92fb": "Needs action ({count})",
-+  "8c0f6e0f0b94470c": "No notifications yet",
-+  "5c8355c1b8581221": "All caught up",
-+  "fa8ffbe7598ba162": "Alerts appear here when another thread finishes, fails, or needs input.",
-+  "edc92d6eeca81785": "No notifications match this filter.",
-+  "5717fb8ba7e64068": "Today",
-+  "978ef7f2bcbed965": "Earlier",
-+  "f347f040b1e260a3": "Cleared all notifications",
-+  "98967be3fed274c4": "Notification dismissed"
- }
+@@ -10038,6 +10038,7 @@
+   "a1a79b14515e8dba": "无法加载此视频。请检查连接后重试。",
+   "df9802dc2391f80d": "无法打开视频",
+   "1f38fd1449f594cc": "无法加载或播放此视频。请检查连接，或长按视频以保存或分享原始文件。",
++  "0818d0cb1b06cc40": ["通知，", ["count"], " 条未读"],
+   "25d449961765212f": "无法读取通知权限。",
+   "e2609c7786505d7f": "无法请求通知权限。",
+   "6a23e2b2e563f467": "智能体提醒",
+@@ -10397,6 +10398,30 @@
+   "94085cbbb38a0351": "加宽窗格",
+   "d80ba0b64baf79e6": "缩窄窗格",
+   "8451b629b604f32b": ["宽 ", ["width"], " 点"],
++  "957f597e50409e51": "会话已完成",
++  "c49b9856256d0529": "会话失败",
++  "3cfff9baf0809826": "访客请求",
++  "fdfb7966ab932a7c": "需要输入",
++  "8a7fde7c3ead39fc": "审查导览已就绪",
++  "6d7f7e9d1c304fbf": "审查导览生成失败",
++  "b4d739ae2f709d72": "已请求选择",
++  "d714369829c86fd6": "关闭通知",
++  "13540218591f694b": [["count"], " 条未读"],
++  "403e285c3f647471": "全部标为已读",
++  "cf6d8977457c10eb": "全部已读",
++  "cdaab21b8bdf92d7": "全部清除",
++  "054e82e6bda5944c": "关闭通知",
++  "46694a7bc1cbc864": ["全部（", ["count"], "）"],
++  "f9af88ac98cfbbd0": ["未读（", ["count"], "）"],
++  "a59bcfa7187567c4": ["待处理（", ["count"], "）"],
++  "e38595df95200a8a": "暂无通知",
++  "274d58df44f692d0": "已全部查看",
++  "7abbc4e3f283cefd": "当其他会话完成、失败或需要输入时，提醒会显示在这里。",
++  "a66b5707334b3113": "没有符合此筛选条件的通知。",
++  "449d7c48b8113f6a": "今天",
++  "6df1ea6bc820ea5f": "更早",
++  "d69ef10730ed7136": "已清除所有通知",
++  "42d85ed7e49b903a": "已关闭通知",
+   "f5e7433b460e2114": "项目未添加",
+   "3b89afbe41e33667": "文件夹路径",
+   "d9d9a3d7a0cf8739": ["PR #", ["number"]],
 diff --git a/apps/web/src/appInit.tsx b/apps/web/src/appInit.tsx
 index 14ef2777a71a8dff628d7a2d318138f2f997741e..83d1c9646fd652def32d0b25b09de76d54f3e572 100644
 --- a/apps/web/src/appInit.tsx
@@ -4330,245 +4433,280 @@ index 87b63ada2c32c29dbe1176524507290532c27ade..9e0b755dd6fa272d4ee3dc6a566fe408
      </div>
    );
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index bea40888415988069702a7ad17e2daaede2765d4..a2e7a708ab87ce75bc01235a3205491560e45680 100644
+index 34881aecc2a57c26d65ce4238ba3b1f65bd447e0..9541d9a22647727416e7b0bb9adf26bb340f81fb 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
-@@ -23199,5 +23199,18 @@
-   "2c13ce6f2dd29c6e": "Sync Across Machines",
-   "1bb42d428fcb6392": "Sync now",
-   "d84925ca89693166": "Git Ledger Remote",
--  "9031e7500b4a95fe": "Save remote"
-+  "9031e7500b4a95fe": "Save remote",
-+  "dd52ffa80d5eff97": "Thread abgeschlossen",
-+  "fd1316b1f627872b": "Genehmigung erforderlich",
-+  "a3178769f8308cbc": "Thread fehlgeschlagen",
-+  "89b5e8f3887812da": "Gastanfrage",
-+  "62e626804919b294": "Eingabe nötig",
-+  "ddc1610bf9a193bd": "Auswahl angefordert",
-+  "adb5e112c1f39cdc": "Benachrichtigungen, {count} ungelesen",
+@@ -12223,6 +12223,12 @@
+   "64e05c99a5b244fa": "Erinnerungen",
+   "737973f21881169b": "Standort",
+   "09c824c2dfe2fb8c": "Benachrichtigungen",
++  "0818d0cb1b06cc40": ["Benachrichtigungen, ", ["count"], " ungelesen"],
 +  "87ff2a59e13f8485": "Benachrichtigungen",
 +  "01e0499110394de2": "Alle als gelesen markieren",
 +  "7f485d3cbfd284c9": "Alle löschen",
 +  "43818b2cd4cc9e86": "Noch keine Benachrichtigungen",
 +  "5d84e5d629a61e37": "Hinweise erscheinen hier, wenn ein anderer Thread fertig wird, fehlschlägt oder eine Eingabe benötigt.",
-+  "c6196d99000642b4": "Thread öffnen"
- }
+   "c4ef799443971ddd": "Bewegung",
+   "da8bd88d16c6e986": "Mediathek",
+   "8e95ce5ae72c41cc": "Face ID",
+@@ -22897,6 +22903,7 @@
+   "b30e4bab74bac872": "Diese Änderung hat keine Dateien für eine Tour.",
+   "8a7fde7c3ead39fc": "Review-Leitfaden bereit",
+   "6d7f7e9d1c304fbf": "Review-Leitfaden fehlgeschlagen",
++  "b4d739ae2f709d72": "Auswahl angefordert",
+   "3c0251c48f1b09b1": "Leitfaden öffnen",
+   "f105ebba00bd4f07": "Review-Leitfaden konnte nicht gestartet werden",
+   "5637e6fb9fcedd85": ["Score-Verlauf: ", ["name"], " v", ["version"]],
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index f9f986570775730805dcf7a3b1888770c4db5b2e..435d80788033bf67721c66a7758469e3a1c16f22 100644
+index 8a95efba23a1591c67d57f3854faf2a65bc54339..631a89f87847656bdc77516c85b6d9a050d50e89 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
-@@ -22838,5 +22838,18 @@
-   "2c13ce6f2dd29c6e": "Sync Across Machines",
-   "1bb42d428fcb6392": "Sync now",
-   "d84925ca89693166": "Git Ledger Remote",
--  "9031e7500b4a95fe": "Save remote"
-+  "9031e7500b4a95fe": "Save remote",
-+  "dd52ffa80d5eff97": "Thread completed",
-+  "fd1316b1f627872b": "Approval needed",
-+  "a3178769f8308cbc": "Thread failed",
-+  "89b5e8f3887812da": "Guest request",
-+  "62e626804919b294": "Input needed",
-+  "ddc1610bf9a193bd": "Picks requested",
-+  "adb5e112c1f39cdc": "Notifications, {count} unread",
+@@ -11903,6 +11903,12 @@
+   "64e05c99a5b244fa": "Reminders",
+   "737973f21881169b": "Location",
+   "09c824c2dfe2fb8c": "Notifications",
++  "0818d0cb1b06cc40": ["Notifications, ", ["count"], " unread"],
 +  "87ff2a59e13f8485": "Notifications",
 +  "01e0499110394de2": "Mark all read",
 +  "7f485d3cbfd284c9": "Clear all",
 +  "43818b2cd4cc9e86": "No notifications yet",
 +  "5d84e5d629a61e37": "Alerts appear here when another thread finishes, fails, or needs input.",
-+  "c6196d99000642b4": "Open thread"
- }
+   "c4ef799443971ddd": "Motion",
+   "da8bd88d16c6e986": "Media library",
+   "8e95ce5ae72c41cc": "Face ID",
+@@ -22531,6 +22537,7 @@
+   "b30e4bab74bac872": "This change has no files to tour.",
+   "8a7fde7c3ead39fc": "Review guide ready",
+   "6d7f7e9d1c304fbf": "Review guide failed",
++  "b4d739ae2f709d72": "Picks requested",
+   "3c0251c48f1b09b1": "Open guide",
+   "f105ebba00bd4f07": "Could not start a review guide",
+   "5637e6fb9fcedd85": ["Score Trend: ", ["name"], " v", ["version"]],
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index 7adbe80194aed385e277f83912e3248ad3c6e951..7dfce8d9497ae413f1d4989f43219c150dd2b0b3 100644
+index 3a51633085e16a9892788e05add5406dc1c38840..4a41b6c7ad75a77d4cf97b8684facd7dff504bee 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
-@@ -23124,5 +23124,18 @@
-   "2c13ce6f2dd29c6e": "Sync Across Machines",
-   "1bb42d428fcb6392": "Sync now",
-   "d84925ca89693166": "Git Ledger Remote",
--  "9031e7500b4a95fe": "Save remote"
-+  "9031e7500b4a95fe": "Save remote",
-+  "dd52ffa80d5eff97": "Hilo completado",
-+  "fd1316b1f627872b": "Se necesita aprobación",
-+  "a3178769f8308cbc": "El hilo falló",
-+  "89b5e8f3887812da": "Solicitud de invitado",
-+  "62e626804919b294": "Se necesita una respuesta",
-+  "ddc1610bf9a193bd": "Selecciones solicitadas",
-+  "adb5e112c1f39cdc": "Notificaciones, {count} sin leer",
+@@ -12096,6 +12096,12 @@
+   "64e05c99a5b244fa": "Recordatorios",
+   "737973f21881169b": "Ubicación",
+   "09c824c2dfe2fb8c": "Notificaciones",
++  "0818d0cb1b06cc40": ["Notificaciones, ", ["count"], " sin leer"],
 +  "87ff2a59e13f8485": "Notificaciones",
 +  "01e0499110394de2": "Marcar todo como leído",
 +  "7f485d3cbfd284c9": "Borrar todo",
 +  "43818b2cd4cc9e86": "Aún no hay notificaciones",
 +  "5d84e5d629a61e37": "Las alertas aparecen aquí cuando otro hilo termina, falla o necesita respuesta.",
-+  "c6196d99000642b4": "Abrir hilo"
- }
+   "c4ef799443971ddd": "Movimiento",
+   "da8bd88d16c6e986": "Biblioteca multimedia",
+   "8e95ce5ae72c41cc": "Face ID",
+@@ -22823,6 +22829,7 @@
+   "b30e4bab74bac872": "Este cambio no tiene archivos que recorrer.",
+   "8a7fde7c3ead39fc": "Guía de revisión lista",
+   "6d7f7e9d1c304fbf": "Falló la guía de revisión",
++  "b4d739ae2f709d72": "Selecciones solicitadas",
+   "3c0251c48f1b09b1": "Abrir guía",
+   "f105ebba00bd4f07": "No se pudo iniciar una guía de revisión",
+   "5637e6fb9fcedd85": ["Tendencia de puntuación: ", ["name"], " v", ["version"]],
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index 9c7ec7e4450802315390f67e6a50d63fbd8ba1eb..a7596156d93d679be009ec63825a3a420549c774 100644
+index 040212cd5fd8887c8f9200ebb533832aac4f8cfe..2a776b8349355eba1256fadf2d2cd2c54ac37052 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
-@@ -23235,5 +23235,18 @@
-   "2c13ce6f2dd29c6e": "Sync Across Machines",
-   "1bb42d428fcb6392": "Sync now",
-   "d84925ca89693166": "Git Ledger Remote",
--  "9031e7500b4a95fe": "Save remote"
-+  "9031e7500b4a95fe": "Save remote",
-+  "dd52ffa80d5eff97": "Fil terminé",
-+  "fd1316b1f627872b": "Approbation requise",
-+  "a3178769f8308cbc": "Échec du fil",
-+  "89b5e8f3887812da": "Demande d’invité",
-+  "62e626804919b294": "Réponse requise",
-+  "ddc1610bf9a193bd": "Choix demandés",
-+  "adb5e112c1f39cdc": "Notifications, {count} non lues",
+@@ -12176,6 +12176,12 @@
+   "64e05c99a5b244fa": "Rappels",
+   "737973f21881169b": "Localisation",
+   "09c824c2dfe2fb8c": "Notifications",
++  "0818d0cb1b06cc40": ["Notifications, ", ["count"], " non lues"],
 +  "87ff2a59e13f8485": "Notifications",
 +  "01e0499110394de2": "Tout marquer comme lu",
 +  "7f485d3cbfd284c9": "Tout effacer",
 +  "43818b2cd4cc9e86": "Aucune notification pour le moment",
 +  "5d84e5d629a61e37": "Les alertes s’affichent ici lorsqu’un autre fil se termine, échoue ou attend une réponse.",
-+  "c6196d99000642b4": "Ouvrir le fil"
- }
+   "c4ef799443971ddd": "Mouvements",
+   "da8bd88d16c6e986": "Médiathèque",
+   "8e95ce5ae72c41cc": "Face ID",
+@@ -22934,6 +22940,7 @@
+   "b30e4bab74bac872": "Cette modification n’a aucun fichier à parcourir.",
+   "8a7fde7c3ead39fc": "Guide de revue prêt",
+   "6d7f7e9d1c304fbf": "Échec du guide de revue",
++  "b4d739ae2f709d72": "Choix demandés",
+   "3c0251c48f1b09b1": "Ouvrir le guide",
+   "f105ebba00bd4f07": "Impossible de démarrer un guide de revue",
+   "5637e6fb9fcedd85": ["Tendance des scores : ", ["name"], " v", ["version"]],
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index bcf2d11019557efefd0e0c3dcb4ba44d369f6609..2d1875c98e2f1d3ac806a6764c5fa41516120d53 100644
+index 332416aafa78d2b16ab253f01cce1f979cdd4c63..0e6faf11d30ee5bf198439baa7e3c982a1b97650 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
-@@ -22113,5 +22113,18 @@
-   "2c13ce6f2dd29c6e": "Sync Across Machines",
-   "1bb42d428fcb6392": "Sync now",
-   "d84925ca89693166": "Git Ledger Remote",
--  "9031e7500b4a95fe": "Save remote"
-+  "9031e7500b4a95fe": "Save remote",
-+  "dd52ffa80d5eff97": "スレッドが完了しました",
-+  "fd1316b1f627872b": "承認が必要です",
-+  "a3178769f8308cbc": "スレッドが失敗しました",
-+  "89b5e8f3887812da": "ゲストのリクエスト",
-+  "62e626804919b294": "入力が必要です",
-+  "ddc1610bf9a193bd": "選択リクエスト",
-+  "adb5e112c1f39cdc": "通知（未読 {count} 件）",
+@@ -11571,6 +11571,12 @@
+   "64e05c99a5b244fa": "リマインダー",
+   "737973f21881169b": "位置情報",
+   "09c824c2dfe2fb8c": "通知",
++  "0818d0cb1b06cc40": ["通知（未読 ", ["count"], " 件）"],
 +  "87ff2a59e13f8485": "通知",
 +  "01e0499110394de2": "すべて既読にする",
 +  "7f485d3cbfd284c9": "すべて消去",
 +  "43818b2cd4cc9e86": "通知はまだありません",
 +  "5d84e5d629a61e37": "別のスレッドが完了・失敗したときや入力が必要なときにここへ表示されます。",
-+  "c6196d99000642b4": "スレッドを開く"
- }
+   "c4ef799443971ddd": "モーション",
+   "da8bd88d16c6e986": "メディアライブラリ",
+   "8e95ce5ae72c41cc": "Face ID",
+@@ -21823,6 +21829,7 @@
+   "b30e4bab74bac872": "この変更にはツアーするファイルがありません。",
+   "8a7fde7c3ead39fc": "レビューガイドの準備ができました",
+   "6d7f7e9d1c304fbf": "レビューガイドの作成に失敗しました",
++  "b4d739ae2f709d72": "選択リクエスト",
+   "3c0251c48f1b09b1": "ガイドを開く",
+   "f105ebba00bd4f07": "レビューガイドを開始できませんでした",
+   "5637e6fb9fcedd85": ["スコア推移: ", ["name"], " v", ["version"]],
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index e2216d09313a803b30d83a4c9afbe891e46df7b6..b8b166e2eae59fb0a566582fbb9459143d4fa23d 100644
+index 0dc703a807fff78b943109a9f7dd9ce06a88d454..fcf6146c831097dbc056f332f8f163bd0369e14a 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
-@@ -21946,5 +21946,18 @@
-   "2c13ce6f2dd29c6e": "Sync Across Machines",
-   "1bb42d428fcb6392": "Sync now",
-   "d84925ca89693166": "Git Ledger Remote",
--  "9031e7500b4a95fe": "Save remote"
-+  "9031e7500b4a95fe": "Save remote",
-+  "dd52ffa80d5eff97": "스레드 완료됨",
-+  "fd1316b1f627872b": "승인 필요",
-+  "a3178769f8308cbc": "스레드 실패",
-+  "89b5e8f3887812da": "게스트 요청",
-+  "62e626804919b294": "입력 필요",
-+  "ddc1610bf9a193bd": "선택 요청됨",
-+  "adb5e112c1f39cdc": "알림, 읽지 않음 {count}개",
+@@ -11422,6 +11422,12 @@
+   "64e05c99a5b244fa": "미리 알림",
+   "737973f21881169b": "위치",
+   "09c824c2dfe2fb8c": "알림",
++  "0818d0cb1b06cc40": ["알림, 읽지 않음 ", ["count"], "개"],
 +  "87ff2a59e13f8485": "알림",
 +  "01e0499110394de2": "모두 읽음으로 표시",
 +  "7f485d3cbfd284c9": "모두 지우기",
 +  "43818b2cd4cc9e86": "아직 알림이 없습니다",
 +  "5d84e5d629a61e37": "다른 스레드가 완료되거나 실패하거나 입력이 필요할 때 여기에 알림이 표시됩니다.",
-+  "c6196d99000642b4": "스레드 열기"
- }
+   "c4ef799443971ddd": "동작",
+   "da8bd88d16c6e986": "미디어 보관함",
+   "8e95ce5ae72c41cc": "Face ID",
+@@ -21661,6 +21667,7 @@
+   "b30e4bab74bac872": "이 변경에는 둘러볼 파일이 없습니다.",
+   "8a7fde7c3ead39fc": "검토 가이드 준비됨",
+   "6d7f7e9d1c304fbf": "검토 가이드 실패",
++  "b4d739ae2f709d72": "선택 요청됨",
+   "3c0251c48f1b09b1": "가이드 열기",
+   "f105ebba00bd4f07": "검토 가이드를 시작할 수 없습니다",
+   "5637e6fb9fcedd85": ["점수 추이: ", ["name"], " v", ["version"]],
+diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
+index e75d6c063054ef4887e87b6e2b15caba9ebd328c..b1f80a10bd2d1b354c54b5d06cb7d4c84724c7a8 100644
+--- a/apps/web/src/i18n/translations/pl.json
++++ b/apps/web/src/i18n/translations/pl.json
+@@ -13144,6 +13144,12 @@
+   "64e05c99a5b244fa": "Przypomnienia",
+   "737973f21881169b": "Lokalizacja",
+   "09c824c2dfe2fb8c": "Powiadomienia",
++  "0818d0cb1b06cc40": ["Powiadomienia, ", ["count"], " nieprzeczytanych"],
++  "87ff2a59e13f8485": "Powiadomienia",
++  "01e0499110394de2": "Oznacz wszystkie jako przeczytane",
++  "7f485d3cbfd284c9": "Wyczyść wszystko",
++  "43818b2cd4cc9e86": "Brak powiadomień",
++  "5d84e5d629a61e37": "Alerty pojawiają się tutaj, gdy inny wątek zakończy pracę, napotka błąd lub będzie wymagał Twojej reakcji.",
+   "c4ef799443971ddd": "Ruch",
+   "da8bd88d16c6e986": "Biblioteka multimediów",
+   "8e95ce5ae72c41cc": "Face ID",
+@@ -24464,6 +24470,7 @@
+   "b30e4bab74bac872": "Ta zmiana nie ma plików do oprowadzania.",
+   "8a7fde7c3ead39fc": "Przewodnik przeglądu gotowy",
+   "6d7f7e9d1c304fbf": "Przewodnik przeglądu nie powiódł się",
++  "b4d739ae2f709d72": "Prośba o wybory",
+   "3c0251c48f1b09b1": "Otwórz przewodnik",
+   "f105ebba00bd4f07": "Nie udało się rozpocząć przewodnika przeglądu",
+   "5637e6fb9fcedd85": ["Trend wyników: ", ["name"], " v", ["version"]],
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index 11d85b3fd3ec6b8eef61a2488819991817db1d3b..3809305da2a642407e0aa816836e51b47e4ab1b7 100644
+index f77db5c8af8f5f3a38c91cd70fcec7868f03ed3b..ba9063ee81028bccc99a15b8d8d8335c6da7ceba 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
-@@ -23140,5 +23140,18 @@
-   "2c13ce6f2dd29c6e": "Sync Across Machines",
-   "1bb42d428fcb6392": "Sync now",
-   "d84925ca89693166": "Git Ledger Remote",
--  "9031e7500b4a95fe": "Save remote"
-+  "9031e7500b4a95fe": "Save remote",
-+  "dd52ffa80d5eff97": "Thread concluída",
-+  "fd1316b1f627872b": "Aprovação necessária",
-+  "a3178769f8308cbc": "A thread falhou",
-+  "89b5e8f3887812da": "Pedido de convidado",
-+  "62e626804919b294": "Resposta necessária",
-+  "ddc1610bf9a193bd": "Escolhas solicitadas",
-+  "adb5e112c1f39cdc": "Notificações, {count} não lidas",
+@@ -12130,6 +12130,12 @@
+   "64e05c99a5b244fa": "Lembretes",
+   "737973f21881169b": "Localização",
+   "09c824c2dfe2fb8c": "Notificações",
++  "0818d0cb1b06cc40": ["Notificações, ", ["count"], " não lidas"],
 +  "87ff2a59e13f8485": "Notificações",
 +  "01e0499110394de2": "Marcar todas como lidas",
 +  "7f485d3cbfd284c9": "Limpar tudo",
 +  "43818b2cd4cc9e86": "Nenhuma notificação ainda",
 +  "5d84e5d629a61e37": "Os alertas aparecem aqui quando outra conversa termina, falha ou precisa de resposta.",
-+  "c6196d99000642b4": "Abrir thread"
- }
+   "c4ef799443971ddd": "Movimento",
+   "da8bd88d16c6e986": "Biblioteca de mídia",
+   "8e95ce5ae72c41cc": "Face ID",
+@@ -22839,6 +22845,7 @@
+   "b30e4bab74bac872": "Esta alteração não tem arquivos para o tour.",
+   "8a7fde7c3ead39fc": "Guia de revisão pronto",
+   "6d7f7e9d1c304fbf": "O guia de revisão falhou",
++  "b4d739ae2f709d72": "Escolhas solicitadas",
+   "3c0251c48f1b09b1": "Abrir guia",
+   "f105ebba00bd4f07": "Não foi possível iniciar um guia de revisão",
+   "5637e6fb9fcedd85": ["Tendência de pontuação: ", ["name"], " v", ["version"]],
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index 3c15955bc898f9341e4ccc364770454f43ad5f23..a76e3242a0dce532423d646cd1c16ed7891ad81c 100644
+index 933e1deb791a89f165cb708585d7e8a2b27b3945..4ff1f24b086be1fb22626a9b520c8ad6805ed742 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
-@@ -24605,5 +24605,18 @@
-   "2c13ce6f2dd29c6e": "Sync Across Machines",
-   "1bb42d428fcb6392": "Sync now",
-   "d84925ca89693166": "Git Ledger Remote",
--  "9031e7500b4a95fe": "Save remote"
-+  "9031e7500b4a95fe": "Save remote",
-+  "dd52ffa80d5eff97": "Тред завершён",
-+  "fd1316b1f627872b": "Нужно подтверждение",
-+  "a3178769f8308cbc": "Ошибка в треде",
-+  "89b5e8f3887812da": "Запрос гостя",
-+  "62e626804919b294": "Нужен ввод",
-+  "ddc1610bf9a193bd": "Запрошен выбор",
-+  "adb5e112c1f39cdc": "Уведомления, непрочитанных: {count}",
+@@ -13068,6 +13068,12 @@
+   "64e05c99a5b244fa": "Напоминания",
+   "737973f21881169b": "Геопозиция",
+   "09c824c2dfe2fb8c": "Уведомления",
++  "0818d0cb1b06cc40": ["Уведомления, непрочитанных: ", ["count"]],
 +  "87ff2a59e13f8485": "Уведомления",
 +  "01e0499110394de2": "Отметить все как прочитанные",
 +  "7f485d3cbfd284c9": "Очистить все",
 +  "43818b2cd4cc9e86": "Уведомлений пока нет",
 +  "5d84e5d629a61e37": "Оповещения появляются здесь, когда другой тред завершается, завершается с ошибкой или ждёт ввода.",
-+  "c6196d99000642b4": "Открыть тред"
- }
+   "c4ef799443971ddd": "Движение",
+   "da8bd88d16c6e986": "Медиатека",
+   "8e95ce5ae72c41cc": "Face ID",
+@@ -24300,6 +24306,7 @@
+   "b30e4bab74bac872": "В этом изменении нет файлов для обзора.",
+   "8a7fde7c3ead39fc": "Гид по ревью готов",
+   "6d7f7e9d1c304fbf": "Не удалось создать гид по ревью",
++  "b4d739ae2f709d72": "Запрошен выбор",
+   "3c0251c48f1b09b1": "Открыть гид",
+   "f105ebba00bd4f07": "Не удалось запустить гид по ревью",
+   "5637e6fb9fcedd85": ["Динамика оценок: ", ["name"], " v", ["version"]],
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index dcbd9e88afe4076c2aab2f14650cf3a321d1fc53..639d645b0af73191119c0962fc3e431289eaa5ce 100644
+index 40e7a1b9d564efc5a3b63c57570ebabe8ce79fef..dd6650debfd4e6abe526b84646dc197011749ee7 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
-@@ -22973,5 +22973,18 @@
-   "2c13ce6f2dd29c6e": "Sync Across Machines",
-   "1bb42d428fcb6392": "Sync now",
-   "d84925ca89693166": "Git Ledger Remote",
--  "9031e7500b4a95fe": "Save remote"
-+  "9031e7500b4a95fe": "Save remote",
-+  "dd52ffa80d5eff97": "Tråden slutfördes",
-+  "fd1316b1f627872b": "Godkännande behövs",
-+  "a3178769f8308cbc": "Tråden misslyckades",
-+  "89b5e8f3887812da": "Gästbegäran",
-+  "62e626804919b294": "Input behövs",
-+  "ddc1610bf9a193bd": "Val begärda",
-+  "adb5e112c1f39cdc": "Aviseringar, {count} olästa",
+@@ -12042,6 +12042,12 @@
+   "64e05c99a5b244fa": "Påminnelser",
+   "737973f21881169b": "Plats",
+   "09c824c2dfe2fb8c": "Aviseringar",
++  "0818d0cb1b06cc40": ["Aviseringar, ", ["count"], " olästa"],
 +  "87ff2a59e13f8485": "Aviseringar",
 +  "01e0499110394de2": "Markera alla som lästa",
 +  "7f485d3cbfd284c9": "Rensa alla",
 +  "43818b2cd4cc9e86": "Inga aviseringar ännu",
 +  "5d84e5d629a61e37": "Notiser visas här när en annan tråd blir klar, misslyckas eller behöver indata.",
-+  "c6196d99000642b4": "Öppna tråd"
- }
+   "c4ef799443971ddd": "Rörelse",
+   "da8bd88d16c6e986": "Mediebibliotek",
+   "8e95ce5ae72c41cc": "Face ID",
+@@ -22672,6 +22678,7 @@
+   "b30e4bab74bac872": "Ändringen har inga filer att visa.",
+   "8a7fde7c3ead39fc": "Granskningsguiden är klar",
+   "6d7f7e9d1c304fbf": "Granskningsguiden misslyckades",
++  "b4d739ae2f709d72": "Val begärda",
+   "3c0251c48f1b09b1": "Öppna guiden",
+   "f105ebba00bd4f07": "Kunde inte starta en granskningsguide",
+   "5637e6fb9fcedd85": ["Poängtrend: ", ["name"], " v", ["version"]],
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index 41b3f1850aada1fdd74b96a78dd5e1661da315c2..04c1ced0ee33049d8db8aa3f5e70682c98ff0c66 100644
+index 803c5d96317ffb2398ea92869fd9081c9c49facc..6d1df78af1b088c96e1eb7ae46d80e553826272e 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
-@@ -21565,5 +21565,18 @@
-   "2c13ce6f2dd29c6e": "Sync Across Machines",
-   "1bb42d428fcb6392": "Sync now",
-   "d84925ca89693166": "Git Ledger Remote",
--  "9031e7500b4a95fe": "Save remote"
-+  "9031e7500b4a95fe": "Save remote",
-+  "dd52ffa80d5eff97": "会话已完成",
-+  "fd1316b1f627872b": "需要批准",
-+  "a3178769f8308cbc": "会话失败",
-+  "89b5e8f3887812da": "访客请求",
-+  "62e626804919b294": "需要输入",
-+  "ddc1610bf9a193bd": "已请求选择",
-+  "adb5e112c1f39cdc": "通知，{count} 条未读",
+@@ -11159,6 +11159,12 @@
+   "64e05c99a5b244fa": "提醒事项",
+   "737973f21881169b": "位置",
+   "09c824c2dfe2fb8c": "通知",
++  "0818d0cb1b06cc40": ["通知，", ["count"], " 条未读"],
 +  "87ff2a59e13f8485": "通知",
 +  "01e0499110394de2": "全部标为已读",
 +  "7f485d3cbfd284c9": "全部清除",
 +  "43818b2cd4cc9e86": "暂无通知",
 +  "5d84e5d629a61e37": "当其他会话完成、失败或需要输入时，提醒会显示在这里。",
-+  "c6196d99000642b4": "打开会话"
- }
+   "c4ef799443971ddd": "运动与健身",
+   "da8bd88d16c6e986": "媒体库",
+   "8e95ce5ae72c41cc": "面容 ID",
+@@ -21283,6 +21289,7 @@
+   "b30e4bab74bac872": "此更改没有可导览的文件。",
+   "8a7fde7c3ead39fc": "审查导览已就绪",
+   "6d7f7e9d1c304fbf": "审查导览生成失败",
++  "b4d739ae2f709d72": "已请求选择",
+   "3c0251c48f1b09b1": "打开导览",
+   "f105ebba00bd4f07": "无法开始生成审查导览",
+   "5637e6fb9fcedd85": ["得分趋势：", ["name"], " v", ["version"]],
 diff --git a/apps/web/src/notificationCenter.test.ts b/apps/web/src/notificationCenter.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..be5b7b2ef64d7b871fa53140364596811db03c3c

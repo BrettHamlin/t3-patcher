@@ -703,6 +703,7 @@ describe("commandResolver", () => {
         "- Remove every conflict marker, and delete the `.rej` files once their changes are in.",
         "- Don't run package installs, codegen, builds, typechecks, linters, or test suites: the patcher runs setup, checks, build, and journeys automatically once all patches are applied.",
         "- Don't change unrelated files, and don't commit.",
+        "- Only edit files. Don't install packages, build, run tests or type checks, or open apps, browsers or computer use: the patcher runs every check after you finish.",
       ]);
       expect(lines.filter((line) => line === "Adds a dark theme to the settings.")).toEqual(["Adds a dark theme to the settings."]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
