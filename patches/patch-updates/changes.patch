@@ -187,10 +187,10 @@ index ab472baabe623f8da2eb9637e291092b4aceba32..a57c262da1262d89e74b36ad6fcfe7c0
      install: () => ipcRenderer.invoke(IpcChannels.CLI_COMMAND_INSTALL_CHANNEL),
 diff --git a/apps/desktop/src/updates/DesktopPatchUpdates.test.ts b/apps/desktop/src/updates/DesktopPatchUpdates.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ba6b69454303460f215c3dc455f05bc11edf29e4
+index 0000000000000000000000000000000000000000..3331b644a7e354aa8895e74f1dcc6992533487a3
 --- /dev/null
 +++ b/apps/desktop/src/updates/DesktopPatchUpdates.test.ts
-@@ -0,0 +1,759 @@
+@@ -0,0 +1,868 @@
 +import * as NodeServices from "@effect/platform-node/NodeServices";
 +import { assert, describe, it } from "@effect/vitest";
 +import type { DesktopPatchUpdateState, DesktopPatchUpdateStep } from "@t3tools/contracts";
@@ -273,7 +273,8 @@ index 0000000000000000000000000000000000000000..ba6b69454303460f215c3dc455f05bc1
 +  readonly stack?: {
 +    readonly entries: ReadonlyArray<{ readonly id: string; readonly enabled: boolean }>;
 +  };
-+  readonly feed?: () => Response;
++  /** The response for each feed URL read. */
++  readonly feed?: (url: string) => Response;
 +  /** When given, reading the feed waits for it. */
 +  readonly feedGate?: Deferred.Deferred<void>;
 +  /** The patcher can't be started. */
@@ -323,7 +324,8 @@ index 0000000000000000000000000000000000000000..ba6b69454303460f215c3dc455f05bc1
 +                fetched.push(request.url);
 +                return HttpClientResponse.fromWeb(
 +                  request,
-+                  options.feed?.() ?? Response.json(feedOf({ "journey-kit": 1, picks: 1 })),
++                  options.feed?.(request.url) ??
++                    Response.json(feedOf({ "journey-kit": 1, picks: 1 })),
 +                );
 +              }),
 +            ),
@@ -484,6 +486,113 @@ index 0000000000000000000000000000000000000000..ba6b69454303460f215c3dc455f05bc1
 +            checked: { ...idle, status: "up-to-date" },
 +            fetched: ["http://127.0.0.1:9/index.json"],
 +          },
++        );
++      }),
++  );
++
++  it.effect(
++    "reads every patch repository's feed: the first's version wins a patch two list, and the env's feed replaces them all",
++    () =>
++      Effect.gen(function* () {
++        const OTHER = "https://raw.githubusercontent.com/alice/patches/dev/patches/index.json";
++        const feeds = (url: string) =>
++          Response.json(
++            url === FEED
++              ? feedOf({ "journey-kit": 1, picks: 2 })
++              : feedOf({ picks: 9, "alice-only": 3 }),
++          );
++        const both = yield* setup({
++          installed: { ...installedRecord, feeds: [FEED, OTHER] },
++          feed: feeds,
++        });
++        const overridden = yield* setup({
++          installed: { ...installedRecord, feeds: [FEED, OTHER] },
++          feed: feeds,
++          env: { T3CODE_PATCH_UPDATE_FEED: OTHER },
++        });
++        const none = yield* setup({ installed: { ...installedRecord, feed: "", feeds: [] } });
++        assert.deepStrictEqual(
++          {
++            both: withoutTime(yield* both.service.check("web-ui")),
++            bothFetched: both.fetched,
++            overridden: withoutTime(yield* overridden.service.check("web-ui")).updates,
++            overriddenFetched: overridden.fetched,
++            none: yield* none.service.check("web-ui"),
++            noneFetched: none.fetched,
++          },
++          {
++            both: {
++              ...idle,
++              status: "available",
++              updates: [
++                { id: "picks", title: "Title picks", installedVersion: 1, availableVersion: 2 },
++                {
++                  id: "alice-only",
++                  title: "Title alice-only",
++                  installedVersion: null,
++                  availableVersion: 3,
++                },
++              ],
++            },
++            bothFetched: [FEED, OTHER],
++            overridden: [
++              { id: "picks", title: "Title picks", installedVersion: 1, availableVersion: 9 },
++              {
++                id: "alice-only",
++                title: "Title alice-only",
++                installedVersion: null,
++                availableVersion: 3,
++              },
++            ],
++            overriddenFetched: [OTHER],
++            none: idle,
++            noneFetched: [],
++          },
++        );
++      }),
++  );
++
++  it.effect(
++    "leaves out a repository's feed it can't read, and fails the check only when it can read none",
++    () =>
++      Effect.gen(function* () {
++        const OTHER = "https://raw.githubusercontent.com/alice/patches/dev/patches/index.json";
++        const oneDown = yield* setup({
++          installed: { ...installedRecord, feeds: [FEED, OTHER] },
++          feed: (url) =>
++            url === FEED
++              ? new Response("nope", { status: 500 })
++              : Response.json(feedOf({ "journey-kit": 2, picks: 1 })),
++        });
++        const allDown = yield* setup({
++          installed: { ...installedRecord, feeds: [FEED, OTHER] },
++          feed: () => new Response("nope", { status: 500 }),
++        });
++        assert.deepStrictEqual(
++          [
++            withoutTime(yield* oneDown.service.check("web-ui")),
++            withoutTime(yield* allDown.service.check("web-ui")),
++          ],
++          [
++            {
++              ...idle,
++              status: "available",
++              updates: [
++                {
++                  id: "journey-kit",
++                  title: "Title journey-kit",
++                  installedVersion: 1,
++                  availableVersion: 2,
++                },
++              ],
++            },
++            {
++              ...idle,
++              status: "error",
++              message: "Could not check for patch updates.",
++              errorContext: "check",
++            },
++          ],
 +        );
 +      }),
 +  );
@@ -952,10 +1061,10 @@ index 0000000000000000000000000000000000000000..ba6b69454303460f215c3dc455f05bc1
 +});
 diff --git a/apps/desktop/src/updates/DesktopPatchUpdates.ts b/apps/desktop/src/updates/DesktopPatchUpdates.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..e4396c715edb8d39e8f5fd28d86c87049e1cf6ec
+index 0000000000000000000000000000000000000000..21bb979a659b0024fddc0a87c00c7b8c28ecc8f9
 --- /dev/null
 +++ b/apps/desktop/src/updates/DesktopPatchUpdates.ts
-@@ -0,0 +1,500 @@
+@@ -0,0 +1,542 @@
 +// Patch updates on a build made by T3 Patcher, which writes <T3 home>/userdata/patcher/installed.json. Only then
 +// are the feed's newer versions of the installed patches offered; the patcher's update rebuilds and installs the
 +// app, quitting it first and opening it again after.
@@ -997,6 +1106,8 @@ index 0000000000000000000000000000000000000000..e4396c715edb8d39e8f5fd28d86c8704
 +  patches: Schema.Array(Schema.Struct({ id: Schema.String, version: Schema.Number })),
 +  installedAt: Schema.String,
 +  feed: Schema.String,
++  /** Every patch repository's feed, in the patcher's order; missing from older patchers, which have only `feed`. */
++  feeds: Schema.optionalKey(Schema.Array(Schema.String)),
 +  /** Missing when the patcher was installed without a command to update it: update from the command line. */
 +  update: Schema.optionalKey(
 +    Schema.Struct({
@@ -1147,6 +1258,32 @@ index 0000000000000000000000000000000000000000..e4396c715edb8d39e8f5fd28d86c8704
 +  checkedAt: null,
 +};
 +
++/** The feeds of several patch repositories as one: where two list a patch of the same id, the first's is kept. */
++function mergedFeed(feeds: ReadonlyArray<PatchFeed>): PatchFeed {
++  const seen = new Set<string>();
++  return {
++    patches: feeds.flatMap((feed) =>
++      feed.patches.filter((entry) => {
++        if (seen.has(entry.id)) return false;
++        seen.add(entry.id);
++        return true;
++      }),
++    ),
++  };
++}
++
++/** The feeds a check reads: the one the env names, else every feed the record lists (or its one `feed`). */
++function feedUrlsOf(
++  record: InstalledRecord,
++  override: Option.Option<string>,
++): ReadonlyArray<string> {
++  const urls = Option.match(override, {
++    onNone: () => record.feeds ?? [record.feed],
++    onSome: (url) => [url],
++  });
++  return [...new Set(urls.filter((url) => url !== ""))];
++}
++
 +/**
 + * Newer versions of installed patches, plus newly published patches not yet installed, except any patch explicitly
 + * turned off in `stack.json`.
@@ -1224,9 +1361,10 @@ index 0000000000000000000000000000000000000000..e4396c715edb8d39e8f5fd28d86c8704
 +  const installed = yield* fileSystem
 +    .readFileString(path.join(userdata, "installed.json"))
 +    .pipe(Effect.flatMap(decodeInstalledRecord), Effect.option);
-+  const feedUrl = Option.map(installed, (record) =>
-+    Option.getOrElse(config.patchUpdateFeed, () => record.feed),
-+  );
++  const feedUrls = Option.match(installed, {
++    onNone: () => [],
++    onSome: (record) => feedUrlsOf(record, config.patchUpdateFeed),
++  });
 +  const reportPath = path.join(userdata, "last-run.json");
 +  const logPath = path.join(userdata, "update.log");
 +
@@ -1253,7 +1391,7 @@ index 0000000000000000000000000000000000000000..e4396c715edb8d39e8f5fd28d86c8704
 +  const now = DateTime.now.pipe(Effect.map(DateTime.formatIso));
 +
 +  const check = Effect.fn("desktop.patchUpdates.check")(function* (reason: string) {
-+    if (Option.isNone(installed) || Option.isNone(feedUrl)) return yield* getState;
++    if (Option.isNone(installed) || feedUrls.length === 0) return yield* getState;
 +    // Not while a run is reserved or going; otherwise "checking", in this generation.
 +    const started = yield* Ref.modify(core, (held) => {
 +      if (held.state.status === "disabled" || held.state.status === "updating")
@@ -1267,17 +1405,30 @@ index 0000000000000000000000000000000000000000..e4396c715edb8d39e8f5fd28d86c8704
 +    if (started === undefined) return yield* getState;
 +    yield* publish(started.state);
 +    yield* logInfo("checking for patch updates", { reason });
-+    const fetched = yield* httpClient
-+      .get(feedUrl.value)
-+      .pipe(
-+        Effect.flatMap(HttpClientResponse.filterStatusOk),
-+        Effect.flatMap(HttpClientResponse.schemaBodyJson(PatchFeed)),
-+        Effect.timeout(FEED_TIMEOUT),
-+        Effect.result,
-+      );
++    // Every repository's feed; one that can't be read is left out, and the check fails only when none can be.
++    const results = yield* Effect.forEach(
++      feedUrls,
++      (url) =>
++        httpClient
++          .get(url)
++          .pipe(
++            Effect.flatMap(HttpClientResponse.filterStatusOk),
++            Effect.flatMap(HttpClientResponse.schemaBodyJson(PatchFeed)),
++            Effect.timeout(FEED_TIMEOUT),
++            Effect.result,
++          ),
++      { concurrency: "unbounded" },
++    );
++    const read = results.flatMap((each) => (each._tag === "Success" ? [each.success] : []));
 +    const checkedAt = yield* now;
-+    if (fetched._tag === "Failure")
-+      yield* logWarning("could not read the patch update feed", { reason });
++    for (const [index, each] of results.entries()) {
++      if (each._tag === "Failure")
++        yield* logWarning("could not read the patch update feed", {
++          reason,
++          feed: feedUrls[index],
++        });
++    }
++    const fetched = read.length === 0 ? undefined : mergedFeed(read);
 +    const disabled = yield* fileSystem.readFileString(path.join(userdata, "stack.json")).pipe(
 +      Effect.flatMap(decodeSavedStack),
 +      Effect.map(
@@ -1288,7 +1439,7 @@ index 0000000000000000000000000000000000000000..e4396c715edb8d39e8f5fd28d86c8704
 +    );
 +    const record = installed.value;
 +    const result = (current: DesktopPatchUpdateState): DesktopPatchUpdateState => {
-+      if (fetched._tag === "Failure") {
++      if (fetched === undefined) {
 +        return {
 +          ...current,
 +          status: "error",
@@ -1297,7 +1448,7 @@ index 0000000000000000000000000000000000000000..e4396c715edb8d39e8f5fd28d86c8704
 +          checkedAt,
 +        };
 +      }
-+      const updates = patchUpdatesFrom(record, fetched.success, disabled);
++      const updates = patchUpdatesFrom(record, fetched, disabled);
 +      return {
 +        ...current,
 +        status: updates.length > 0 ? "available" : "up-to-date",

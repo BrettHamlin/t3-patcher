@@ -11,7 +11,7 @@ import {
   type UpdateItem,
 } from "@app/contracts";
 import { defaultSettings, fileLibrary, loadReport, saveFeed, saveSettings } from "@app/files";
-import { recordedFeed } from "@app/repos";
+import { recordedFeeds } from "@app/repos";
 import { feedIndex, Library, library, moved, parsePatchId, toggled } from "@app/stack";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Config from "effect/Config";
@@ -184,14 +184,14 @@ const repository = Effect.gen(function* () {
 const recordSource = Effect.fn("recordSource")(function* (settings: Settings, userdata: string) {
   const repo = yield* repository;
   const update = yield* updateSource(settings, userdata, yield* Config.String("PATH"));
-  const feed = recordedFeed(settings.repos);
-  if (update === undefined || update.cwd === repo) return { feed, update };
+  const feeds = recordedFeeds(settings.repos);
+  if (update === undefined || update.cwd === repo) return { feeds, update };
   const localBin = `${repo}/node_modules/.bin`;
   const keptPath = update.path
     .split(":")
     .filter((entry) => entry !== localBin)
     .join(":");
-  return { feed, update: { ...update, path: keptPath } };
+  return { feeds, update: { ...update, path: keptPath } };
 });
 
 /** Write patches/index.json (the feed) from the patches folder: this repository's, or --patches. */

@@ -249,7 +249,7 @@ export const changeStack = Effect.fn("changeStack")(function* (work: string, sta
  * the patcher wasn't run from a checkout with scripts/patcher.py).
  */
 export interface RecordSource {
-  readonly feed: string;
+  readonly feeds: ReadonlyArray<string>;
   readonly update: InstalledRecord["update"];
 }
 
@@ -259,7 +259,7 @@ const recorder =
   (version: string, patches: ReadonlyArray<Patch>): Effect.Effect<void, StepFailed> =>
     Effect.gen(function* () {
       const now = DateTime.formatIso(yield* DateTime.now);
-      yield* saveInstalled(userdata, installedRecord(version, patches, now, source.feed, source.update));
+      yield* saveInstalled(userdata, installedRecord(version, patches, now, source.feeds, source.update));
     }).pipe(
       Effect.provide(NodeServices.layer),
       Effect.mapError((failure) => new StepFailed({ reason: failure.message })),

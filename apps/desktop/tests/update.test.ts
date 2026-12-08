@@ -32,7 +32,7 @@ import {
 const line = (step: Step): string => `${step.status} ${step.kind} ${step.name} — ${step.note}`;
 
 const sourceFor = (data: string): RecordSource => ({
-  feed: "https://feed.example/patches/index.json",
+  feeds: ["https://feed.example/patches/index.json", "https://other.example/patches/index.json"],
   update: {
     command: ["/usr/bin/python3", "/repo/scripts/patcher.py", "update", "--userdata", data],
     cwd: "/repo",
@@ -179,6 +179,7 @@ describe("update", () => {
             { id: "red-color", title: "Red color", summary: "Makes the app red.", version: 1 },
           ],
           feed: "https://feed.example/patches/index.json",
+          feeds: ["https://feed.example/patches/index.json", "https://other.example/patches/index.json"],
           update: sourceFor(data).update,
           timed: true,
         }),
@@ -501,6 +502,7 @@ describe("apply --install", () => {
         t3Version: "1.0.0",
         patches: [{ id: "notes-one", title: "Add notes", summary: "Adds a notes file.", version: 1 }],
         feed: "https://feed.example/patches/index.json",
+        feeds: ["https://feed.example/patches/index.json", "https://other.example/patches/index.json"],
         update: sourceFor(data).update,
         timed: true,
       }),

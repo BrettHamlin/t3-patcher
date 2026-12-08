@@ -106,11 +106,12 @@ export const repoFeedUrl = (repo: PatchRepo): string | undefined => {
   return `https://raw.githubusercontent.com/${match[1] ?? ""}/${match[2] ?? ""}/${repo.branch}/patches/index.json`;
 };
 
-/** The feed an install records for the patched app's update checks: the first repository on that has one, else "". */
-export const recordedFeed = (repos: ReadonlyArray<PatchRepo>): string =>
-  enabledRepos(repos)
-    .map(repoFeedUrl)
-    .find((feed) => feed !== undefined) ?? "";
+/** The feeds an install records for the patched app's update checks: each repository that's on and has one, in order. */
+export const recordedFeeds = (repos: ReadonlyArray<PatchRepo>): ReadonlyArray<string> =>
+  enabledRepos(repos).flatMap((repo) => {
+    const feed = repoFeedUrl(repo);
+    return feed === undefined ? [] : [feed];
+  });
 
 /** The patches of several repositories, in the list's order: where two have a patch of the same name, the first's is kept. */
 export const mergePatches = (sources: ReadonlyArray<ReadonlyArray<Patch>>): ReadonlyArray<Patch> => {

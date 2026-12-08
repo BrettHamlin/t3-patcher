@@ -12,7 +12,7 @@ import {
   Stack,
 } from "@app/contracts";
 import { loadReport, saveSettings } from "@app/files";
-import { checkedRepos, recordedFeed } from "@app/repos";
+import { checkedRepos, recordedFeeds } from "@app/repos";
 import { library } from "@app/stack";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Config from "effect/Config";
@@ -78,7 +78,7 @@ const node = <A, E>(effect: Effect.Effect<A, E, NodeServices.NodeServices>) =>
 /** How an install from the window records `update`: from the checkout holding the settings' patches, if any. */
 const recordSource = Effect.fn("recordSource")(function* (settings: Settings, userdata: string) {
   const searchPath = yield* Config.String("PATH").pipe(Config.withDefault(""));
-  return { feed: recordedFeed(settings.repos), update: yield* updateSource(settings, userdata, searchPath) };
+  return { feeds: recordedFeeds(settings.repos), update: yield* updateSource(settings, userdata, searchPath) };
 });
 
 const serve = (window: BrowserWindow, userdata: string, running: Ref.Ref<boolean>): void => {

@@ -15,7 +15,7 @@ import {
   checkedRepos,
   enabledRepos,
   mergePatches,
-  recordedFeed,
+  recordedFeeds,
   removeRepo,
   repoFeedUrl,
   repoName,
@@ -96,7 +96,7 @@ describe("patch repositories", () => {
     }),
   );
 
-  it("names repositories and finds the feed of the first GitHub repository that's on", () => {
+  it("names repositories and lists the feed of each GitHub repository that's on, in order", () => {
     const repos: ReadonlyArray<PatchRepo> = [
       { url: "/local/bare/patches.git", branch: "main", enabled: true },
       { ...DEFAULT_PATCH_REPO, enabled: false },
@@ -104,9 +104,9 @@ describe("patch repositories", () => {
     ];
     expect({
       enabled: enabledRepos(repos),
-      recorded: recordedFeed(repos),
-      byDefault: recordedFeed([DEFAULT_PATCH_REPO]),
-      none: recordedFeed([{ ...DEFAULT_PATCH_REPO, enabled: false }]),
+      recorded: recordedFeeds([...repos, DEFAULT_PATCH_REPO]),
+      byDefault: recordedFeeds([DEFAULT_PATCH_REPO]),
+      none: recordedFeeds([{ ...DEFAULT_PATCH_REPO, enabled: false }]),
       ssh: repoFeedUrl({ url: "ssh://git@github.com/org/repo.git", branch: "v2", enabled: true }),
       local: repoFeedUrl({ url: "/tmp/repo.git", branch: "main", enabled: true }),
       names: [repoName(DEFAULT_REPO_URL), repoName("git@github.com:alice/custom-patches.git"), repoName("/tmp/repo.git")],
@@ -115,9 +115,9 @@ describe("patch repositories", () => {
         { url: "/local/bare/patches.git", branch: "main", enabled: true },
         { url: "git@github.com:alice/custom-patches.git", branch: "release", enabled: true },
       ],
-      recorded: "https://raw.githubusercontent.com/alice/custom-patches/release/patches/index.json",
-      byDefault: FEED_URL,
-      none: "",
+      recorded: ["https://raw.githubusercontent.com/alice/custom-patches/release/patches/index.json", FEED_URL],
+      byDefault: [FEED_URL],
+      none: [],
       ssh: "https://raw.githubusercontent.com/org/repo/v2/patches/index.json",
       local: undefined,
       names: ["BrettHamlin/t3-patcher", "alice/custom-patches", "/tmp/repo.git"],

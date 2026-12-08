@@ -202,6 +202,7 @@ describe("installed record", () => {
         patches: [{ id: (yield* manifest("a")).id, title: "Patch a", summary: "Changes a", version: 2 }],
         installedAt: "2026-11-24T10:00:00.000Z",
         feed: FEED_URL,
+        feeds: [FEED_URL, "https://raw.githubusercontent.com/alice/patches/dev/patches/index.json"],
         update: {
           command: ["/usr/bin/python3", "/repo/scripts/patcher.py", "update"],
           cwd: "/repo",

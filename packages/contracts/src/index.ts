@@ -195,8 +195,10 @@ export const InstalledRecord = Schema.Struct({
   t3Version: Text,
   patches: Schema.Array(InstalledPatch),
   installedAt: Text,
-  /** The patch feed the patched app checks for updates; empty when no repository that's on publishes one. */
+  /** The first of `feeds`, or empty: patched apps from before `feeds` check only this one. */
   feed: Schema.String,
+  /** The feed of each patch repository that's on and publishes one, in order: the patched app checks them all. */
+  feeds: Schema.optionalKey(Schema.Array(Schema.String)),
   /** Missing when the install wasn't run from a checkout with scripts/patcher.py: update from the command line. */
   update: Schema.optionalKey(
     Schema.Struct({
