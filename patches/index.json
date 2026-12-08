@@ -45,7 +45,7 @@
     {
       "id": "thread-visibility",
       "title": "Hidden automation threads",
-      "summary": "Adds an optional hidden boolean parameter to MCP t3_thread_launch and an optional includeHidden boolean parameter to MCP t3_thread_list so external automation drivers can launch background worker threads without cluttering the desktop sidebar, mobile thread list, search, OS/toast/push notifications, or desktop and mobile notification centers. Hidden threads remain directly accessible by threadId and t3-thread:// links via t3_thread_read, t3_thread_wait, t3_thread_send, and direct routes, preserve clientRequestId idempotent replay, leave ordinary launches unchanged regardless of title, and participate in t3_project_delete non-empty guards and force cascade deletion.",
+      "summary": "Adds an optional hidden boolean parameter to MCP t3_thread_launch and an optional includeHidden boolean parameter to MCP t3_thread_list so external automation drivers can launch background worker threads without cluttering the desktop sidebar, mobile thread list, search, Link to thread pickers, archived thread lists, OS/toast/push notifications, or desktop and mobile notification centers. Hidden threads remain directly accessible by threadId and t3-thread:// links via t3_thread_read, t3_thread_wait, t3_thread_send, and direct routes, preserve clientRequestId idempotent replay, leave ordinary launches unchanged regardless of title, and participate in t3_project_delete non-empty guards and force cascade deletion.",
       "version": 1
     },
     {

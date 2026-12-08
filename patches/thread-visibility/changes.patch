@@ -991,6 +991,19 @@ index a81755f7a20471d03766c85f48edc8c42ea5ad04..625f63dba0501b3da9e5fab1380de4e3
 +    ).toEqual(expectedBudget);
    }).pipe(Effect.provide(layerAdvertisedTools)),
  );
+diff --git a/apps/server/src/ws.ts b/apps/server/src/ws.ts
+index adaba5014d000a629f8ed515985a007211d0c66a..26259c28a2723d0879c55417c3dbb457b7db9f8a 100644
+--- a/apps/server/src/ws.ts
++++ b/apps/server/src/ws.ts
+@@ -2001,7 +2001,7 @@ export const layerWsRpc = (
+           schemaVersion: threads.schemaVersion,
+           snapshotSequence,
+           projects,
+-          threads: threads.archivedThreads,
++          threads: threads.archivedThreads.filter((thread) => thread.lineage.hidden !== true),
+         } as const;
+       }).pipe(
+         Effect.flatMap((snapshot) =>
 diff --git a/apps/web/src/components/Sidebar.logic.test.ts b/apps/web/src/components/Sidebar.logic.test.ts
 index 685d865c4e9adfce47a13d25bd843244815c04cf..45e9e3c4603dbbaeccd288ce25a5f8c81906bcc2 100644
 --- a/apps/web/src/components/Sidebar.logic.test.ts
@@ -1055,6 +1068,18 @@ index 685d865c4e9adfce47a13d25bd843244815c04cf..45e9e3c4603dbbaeccd288ce25a5f8c8
 +    ).toBeNull();
 +  });
 +});
+diff --git a/apps/web/src/components/ThreadLinkPicker.tsx b/apps/web/src/components/ThreadLinkPicker.tsx
+index ffbdf9216c330d6d00f83a569b689073cdc43b93..8b835ca590ad9be5bdb8946016813408b3506a13 100644
+--- a/apps/web/src/components/ThreadLinkPicker.tsx
++++ b/apps/web/src/components/ThreadLinkPicker.tsx
+@@ -40,6 +40,7 @@ export function ThreadLinkPicker({
+       (thread) =>
+         thread.environmentId === environmentId &&
+         thread.archivedAt === null &&
++        thread.lineage.hidden !== true &&
+         matches(`${thread.title} ${projectNames.get(thread.projectId) ?? ""}`),
+     )
+     .toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 diff --git a/apps/web/src/components/ThreadNotificationCoordinator.visibility.browser.test.ts b/apps/web/src/components/ThreadNotificationCoordinator.visibility.browser.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..d4df2f4046c35c2b4993941585ad05523ff7da2a
@@ -1438,10 +1463,10 @@ index 280184496a380a847cb349f4cdafa9a746bed44b..2f837e45215a3029f9395cdce562d37b
    runCount: NonNegativeInt,
 diff --git a/patcher/journeys/fixtures/thread-visibility-agent.mjs b/patcher/journeys/fixtures/thread-visibility-agent.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..9f31fd40f628459910de8d7525a5d9d4e9cc83d1
+index 0000000000000000000000000000000000000000..0179eaa0de1726dc1d4063b04b2c47630ed2ac73
 --- /dev/null
 +++ b/patcher/journeys/fixtures/thread-visibility-agent.mjs
-@@ -0,0 +1,244 @@
+@@ -0,0 +1,249 @@
 +// Minimal ACP agent for the thread-visibility journey.
 +// Runs MCP DRIVER_JSON sequences, fails "[fail-turn]" prompts, and completes other turns.
 +import * as NodeCrypto from "node:crypto";
@@ -1579,6 +1604,10 @@ index 0000000000000000000000000000000000000000..9f31fd40f628459910de8d7525a5d9d4
 +    projectId: alphaProject.id,
 +    includeHidden: true,
 +  });
++  const archiveFail = await callTool("t3_thread_organize", {
++    threadId: failId,
++    action: "archive",
++  });
 +
 +  const deleteBetaNoForce = await callTool("t3_project_delete", { projectId: betaProject.id });
 +  const deleteBetaForce = await callTool("t3_project_delete", {
@@ -1603,6 +1632,7 @@ index 0000000000000000000000000000000000000000..9f31fd40f628459910de8d7525a5d9d4
 +    readTexts: (readHidden?.structuredContent?.items ?? []).map((item) => item.text),
 +    defaultListIds: (defaultList?.structuredContent?.threads ?? []).map((t) => t.threadId),
 +    includedListIds: (includedList?.structuredContent?.threads ?? []).map((t) => t.threadId),
++    archiveFailOk: archiveFail?.isError === false,
 +    deleteBetaNoForceFailed: deleteBetaNoForce?.isError === true,
 +    deleteBetaForceOk: deleteBetaForce?.isError === false,
 +    betaThreadDeleted: readBetaAfterDelete?.isError === true,
@@ -1688,10 +1718,10 @@ index 0000000000000000000000000000000000000000..9f31fd40f628459910de8d7525a5d9d4
 +});
 diff --git a/patcher/journeys/thread-visibility.mjs b/patcher/journeys/thread-visibility.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..ebf4567582acaaab479506e4d4c559927777ddfb
+index 0000000000000000000000000000000000000000..42d3bfb44e708739e9c548e2e3b0195c9ec49af0
 --- /dev/null
 +++ b/patcher/journeys/thread-visibility.mjs
-@@ -0,0 +1,290 @@
+@@ -0,0 +1,298 @@
 +// Journey: hidden t3_thread_launch threads stay out of the sidebar and Notification Center,
 +// remain directly accessible via MCP and direct links, and respect t3_project_delete guards.
 +//   T3_PATCHER_APP=<built .app> T3_PATCHER_EVIDENCE=<dir> node patcher/journeys/thread-visibility.mjs
@@ -1888,6 +1918,7 @@ index 0000000000000000000000000000000000000000..ebf4567582acaaab479506e4d4c55992
 +        report.defaultListIds.includes(report.failId) ||
 +        !report.includedListIds.includes(report.buildId) ||
 +        !report.includedListIds.includes(report.failId) ||
++        report.archiveFailOk !== true ||
 +        report.deleteBetaNoForceFailed !== true ||
 +        report.deleteBetaForceOk !== true ||
 +        report.betaThreadDeleted !== true
@@ -1962,13 +1993,20 @@ index 0000000000000000000000000000000000000000..ebf4567582acaaab479506e4d4c55992
 +        );
 +      }
 +
-+      step("opening the hidden thread by its direct route and verifying its messages render");
 +      const currentUrl = new URL(page.url());
 +      const hashPath = currentUrl.hash.replace(/^#/, "");
 +      const envSegment = hashPath.split("/").filter(Boolean)[0];
 +      if (!envSegment) {
 +        throw new Error(`Could not determine environmentId segment from ${page.url()}`);
 +      }
++
++      step("opening Settings > Archived threads and asserting the archived hidden thread is absent");
++      currentUrl.hash = "#/settings/archived";
++      await page.goto(currentUrl.toString(), { waitUntil: "domcontentloaded" });
++      await page.getByText("No archived threads").first().waitFor({ timeout: STEP_TIMEOUT_MS });
++      console.log(await screenshot("archived-hidden-thread-absent"));
++
++      step("opening the hidden thread by its direct route and verifying its messages render");
 +      currentUrl.hash = `#/${envSegment}/${encodeURIComponent(report.buildId)}`;
 +      await page.goto(currentUrl.toString(), { waitUntil: "domcontentloaded" });
 +      await page

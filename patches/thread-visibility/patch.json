@@ -1,7 +1,7 @@
 {
   "id": "thread-visibility",
   "title": "Hidden automation threads",
-  "summary": "Adds an optional hidden boolean parameter to MCP t3_thread_launch and an optional includeHidden boolean parameter to MCP t3_thread_list so external automation drivers can launch background worker threads without cluttering the desktop sidebar, mobile thread list, search, OS/toast/push notifications, or desktop and mobile notification centers. Hidden threads remain directly accessible by threadId and t3-thread:// links via t3_thread_read, t3_thread_wait, t3_thread_send, and direct routes, preserve clientRequestId idempotent replay, leave ordinary launches unchanged regardless of title, and participate in t3_project_delete non-empty guards and force cascade deletion.",
+  "summary": "Adds an optional hidden boolean parameter to MCP t3_thread_launch and an optional includeHidden boolean parameter to MCP t3_thread_list so external automation drivers can launch background worker threads without cluttering the desktop sidebar, mobile thread list, search, Link to thread pickers, archived thread lists, OS/toast/push notifications, or desktop and mobile notification centers. Hidden threads remain directly accessible by threadId and t3-thread:// links via t3_thread_read, t3_thread_wait, t3_thread_send, and direct routes, preserve clientRequestId idempotent replay, leave ordinary launches unchanged regardless of title, and participate in t3_project_delete non-empty guards and force cascade deletion.",
   "version": 1,
   "base": {
     "version": "0.1.13",
@@ -24,7 +24,7 @@
   "journeys": [
     {
       "name": "thread_visibility",
-      "proves": "Launches hidden automation threads via MCP t3_thread_launch (with clientRequestId replay, completion, failure, follow-up send, settlement, and t3_project_delete guard/cascade) alongside an ordinary visible thread; verifies hidden threads never appear in the desktop sidebar (even after reload) or Notification Center badge/popover while remaining openable via direct thread link with full message history.",
+      "proves": "Launches hidden automation threads via MCP t3_thread_launch (with clientRequestId replay, completion, failure, follow-up send, settlement, and t3_project_delete guard/cascade) alongside an ordinary visible thread; verifies hidden threads never appear in the desktop sidebar (even after reload), Notification Center badge/popover, or Settings > Archived threads once archived, while remaining openable via direct thread link with full message history.",
       "run": ". \"$T3_PATCHER_ENV\" && node patcher/journeys/thread-visibility.mjs"
     }
   ]

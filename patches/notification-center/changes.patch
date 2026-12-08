@@ -824,10 +824,10 @@ index 0000000000000000000000000000000000000000..e56ff8b5e0f20521a94f602b29307cea
 +}
 diff --git a/apps/mobile/src/features/notifications/NotificationCenterCoordinator.tsx b/apps/mobile/src/features/notifications/NotificationCenterCoordinator.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..f0358faf6d10b6f5882bddad20b13370a580c932
+index 0000000000000000000000000000000000000000..d29b8d342f45266c1f6c9ec728bf21dbf980b54a
 --- /dev/null
 +++ b/apps/mobile/src/features/notifications/NotificationCenterCoordinator.tsx
-@@ -0,0 +1,478 @@
+@@ -0,0 +1,477 @@
 +import { StackActions } from "@react-navigation/native";
 +import {
 +  type EnvironmentThreadShell,
@@ -838,7 +838,6 @@ index 0000000000000000000000000000000000000000..f0358faf6d10b6f5882bddad20b13370
 +import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
 +import {
 +  EnvironmentId,
-+  isListedThreadLineage,
 +  type OrchestrationV2ThreadShell,
 +  ThreadId,
 +  TurnItemId,
@@ -1231,7 +1230,7 @@ index 0000000000000000000000000000000000000000..f0358faf6d10b6f5882bddad20b13370
 +            continue;
 +          }
 +          const askingThread = threads?.find((thread) => thread.id === batch.threadId);
-+          if (!askingThread || !isListedThreadLineage(askingThread.lineage)) continue;
++          if (!askingThread || Reflect.get(askingThread.lineage, "hidden") === true) continue;
 +          knownPickBatchIds.add(batch.batchId);
 +          const viewingBatch =
 +            activePickBatchRef?.environmentId === environmentId &&
@@ -3467,12 +3466,12 @@ index 0000000000000000000000000000000000000000..e618fe65bbee9623cadf00fd60f6a4dc
 +});
 diff --git a/apps/web/src/components/PicksNotificationCoordinator.ts b/apps/web/src/components/PicksNotificationCoordinator.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..a62a9d1aa0215cbd2c9cf77521e12906ecb2d586
+index 0000000000000000000000000000000000000000..7f29cd27d85e7e33a1817c05f81ddb8962c7c2cd
 --- /dev/null
 +++ b/apps/web/src/components/PicksNotificationCoordinator.ts
 @@ -0,0 +1,225 @@
 +import type { AnyRouter } from "@tanstack/react-router";
-+import { EnvironmentId, isListedThreadLineage, ThreadId, TurnItemId } from "@t3tools/contracts";
++import { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts";
 +import * as DateTime from "effect/DateTime";
 +import * as Option from "effect/Option";
 +import { AsyncResult, type Atom, type AtomRegistry } from "effect/reactivity";
@@ -3586,7 +3585,7 @@ index 0000000000000000000000000000000000000000..a62a9d1aa0215cbd2c9cf77521e12906
 +          continue;
 +        }
 +        const askingThread = threads?.find((thread) => thread.id === batch.threadId);
-+        if (!askingThread || !isListedThreadLineage(askingThread.lineage)) continue;
++        if (!askingThread || Reflect.get(askingThread.lineage, "hidden") === true) continue;
 +        knownBatchIds.add(batch.batchId);
 +        const viewingBatch =
 +          windowFocusedAndVisible &&
