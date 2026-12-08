@@ -47,7 +47,7 @@ index 9d8268c5f228b26b8657ef52bdb90c0eeb148bca..f329f31fc2f456429e2c2c8f98abfdf2
          Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
          Layer.provide(NodeCrypto.layer),
 diff --git a/apps/server/src/mcp/toolkits/thread/handlers.ts b/apps/server/src/mcp/toolkits/thread/handlers.ts
-index 92220a4742c75fb7f37c7910111b24725296a031..69ee03550ffdbd50154a5a0e0d054bc04a4399ca 100644
+index 92220a4742c75fb7f37c7910111b24725296a031..fdd5ffddc5ce6b6de0866b21936da293fe2e77e4 100644
 --- a/apps/server/src/mcp/toolkits/thread/handlers.ts
 +++ b/apps/server/src/mcp/toolkits/thread/handlers.ts
 @@ -1,5 +1,5 @@
@@ -77,7 +77,7 @@ index 92220a4742c75fb7f37c7910111b24725296a031..69ee03550ffdbd50154a5a0e0d054bc0
  import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
  import type * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
  import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
-@@ -454,4 +457,82 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
+@@ -454,4 +457,78 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
        return { sequence: result.sequence };
      }),
    ),
@@ -143,12 +143,8 @@ index 92220a4742c75fb7f37c7910111b24725296a031..69ee03550ffdbd50154a5a0e0d054bc0
 +        movedEvent.event.previousProjectId !== undefined
 +          ? movedEvent.event.previousProjectId
 +          : targetProject.id;
-+      const worktreePath =
-+        movedEvent?.event.type === "thread.metadata-updated"
-+          ? movedEvent.event.payload.worktreePath
-+          : projection.thread.projectId === targetProject.id
-+            ? projection.thread.worktreePath
-+            : null;
++      const landed = yield* threads.getThreadShell(threadId).pipe(Effect.mapError(unavailable));
++      const worktreePath = landed?.projectId === targetProject.id ? landed.worktreePath : null;
 +      return {
 +        threadId,
 +        projectId: targetProject.id,
@@ -162,10 +158,10 @@ index 92220a4742c75fb7f37c7910111b24725296a031..69ee03550ffdbd50154a5a0e0d054bc0
  });
 diff --git a/apps/server/src/mcp/toolkits/thread/move.test.ts b/apps/server/src/mcp/toolkits/thread/move.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..b61ee00e6e459d0212140aa9a86e5b45c9db0f32
+index 0000000000000000000000000000000000000000..398f64c55932a38a0cc81948653d279b0da923b3
 --- /dev/null
 +++ b/apps/server/src/mcp/toolkits/thread/move.test.ts
-@@ -0,0 +1,999 @@
+@@ -0,0 +1,1040 @@
 +import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 +import * as NodeServices from "@effect/platform-node/NodeServices";
 +import { expect, it } from "@effect/vitest";
@@ -751,7 +747,20 @@ index 0000000000000000000000000000000000000000..b61ee00e6e459d0212140aa9a86e5b45
 +    const threads = yield* ThreadManagementService.ThreadManagementService;
 +    const mcp = yield* McpServer.McpServer;
 +    const fileSystem = yield* FileSystem.FileSystem;
-+    const worktree = yield* fileSystem.makeTempDirectoryScoped({ prefix: "thread-move-worktree-" });
++    const scratch = yield* fileSystem.realPath(
++      yield* fileSystem.makeTempDirectoryScoped({ prefix: "thread-move-" }),
++    );
++    const worktreeOf = Effect.fn("worktreeOf")(function* (root: string, name: string) {
++      const gitDir = `${root}/.git/worktrees/${name}`;
++      const worktree = `${scratch}/${name}`;
++      yield* fileSystem.makeDirectory(gitDir, { recursive: true });
++      yield* fileSystem.makeDirectory(worktree, { recursive: true });
++      yield* fileSystem.writeFileString(`${worktree}/.git`, `gitdir: ${gitDir}\n`);
++      return worktree;
++    });
++    const alphaRoot = `${scratch}/alpha`;
++    const ownWorktree = yield* worktreeOf(alphaRoot, "own");
++    const foreignWorktree = yield* worktreeOf(`${scratch}/elsewhere`, "foreign");
 +
 +    const projAlpha = ProjectId.make("proj-alpha");
 +    const projBeta = ProjectId.make("proj-beta");
@@ -759,7 +768,7 @@ index 0000000000000000000000000000000000000000..b61ee00e6e459d0212140aa9a86e5b45
 +      commandId: CommandId.make("seed:proj-alpha-restore"),
 +      projectId: projAlpha,
 +      title: "Alpha",
-+      workspaceRoot: "/workspaces/alpha",
++      workspaceRoot: alphaRoot,
 +    });
 +    yield* projects.create({
 +      commandId: CommandId.make("seed:proj-beta-restore"),
@@ -767,24 +776,33 @@ index 0000000000000000000000000000000000000000..b61ee00e6e459d0212140aa9a86e5b45
 +      title: "Beta",
 +      workspaceRoot: "/workspaces/beta",
 +    });
-+    const threadId = ThreadId.make("thread-round-trip");
++    const roundTrip = ThreadId.make("thread-round-trip");
++    const foreign = ThreadId.make("thread-foreign");
 +    yield* seedThread({
-+      threadId,
++      threadId: roundTrip,
 +      projectId: projAlpha,
 +      title: "Round trip",
 +      messages: ["Start here"],
 +      branch: "feat/round-trip",
-+      worktreePath: worktree,
++      worktreePath: ownWorktree,
++    });
++    yield* seedThread({
++      threadId: foreign,
++      projectId: projAlpha,
++      title: "Foreign worktree",
++      messages: ["Start there"],
++      branch: "feat/foreign",
++      worktreePath: foreignWorktree,
 +    });
 +
-+    const callMove = (projectId: ProjectId) =>
++    const callMove = (threadId: ThreadId, projectId: ProjectId) =>
 +      mcp
 +        .callTool({ name: "t3_thread_move", arguments: { threadId, projectId } })
 +        .pipe(
 +          Effect.provideService(McpInvocationContext.McpInvocationContext, clientScope),
 +          Effect.provideService(McpSchema.McpServerClient, client),
 +        );
-+    const workspaceOf = Effect.fn("workspaceOf")(function* () {
++    const workspaceOf = Effect.fn("workspaceOf")(function* (threadId: ThreadId) {
 +      const records = yield* threads.getThreadRecords(threadId, []);
 +      return {
 +        projectId: records.thread.projectId,
@@ -793,30 +811,49 @@ index 0000000000000000000000000000000000000000..b61ee00e6e459d0212140aa9a86e5b45
 +      };
 +    });
 +
-+    const away = yield* callMove(projBeta);
-+    expect(away.isError).toBe(false);
-+    expect(yield* workspaceOf()).toEqual({ projectId: projBeta, worktreePath: null, branch: null });
++    expect((yield* callMove(roundTrip, projBeta)).isError).toBe(false);
++    expect(yield* workspaceOf(roundTrip)).toEqual({
++      projectId: projBeta,
++      worktreePath: null,
++      branch: null,
++    });
 +
-+    const back = yield* callMove(projAlpha);
++    const back = yield* callMove(roundTrip, projAlpha);
 +    expect(back.isError).toBe(false);
 +    expect(back.structuredContent).toEqual({
-+      threadId,
++      threadId: roundTrip,
 +      projectId: projAlpha,
 +      previousProjectId: projBeta,
-+      workspaceRoot: worktree,
++      workspaceRoot: ownWorktree,
 +      sequence: expect.any(Number),
 +      link: expect.any(String),
 +    });
-+    expect(yield* workspaceOf()).toEqual({
++    expect(yield* workspaceOf(roundTrip)).toEqual({
 +      projectId: projAlpha,
-+      worktreePath: worktree,
++      worktreePath: ownWorktree,
 +      branch: "feat/round-trip",
 +    });
 +
-+    expect((yield* callMove(projBeta)).isError).toBe(false);
-+    yield* fileSystem.remove(worktree, { recursive: true });
-+    expect((yield* callMove(projAlpha)).isError).toBe(false);
-+    expect(yield* workspaceOf()).toEqual({
++    expect((yield* callMove(roundTrip, projBeta)).isError).toBe(false);
++    yield* fileSystem.remove(ownWorktree, { recursive: true });
++    expect((yield* callMove(roundTrip, projAlpha)).isError).toBe(false);
++    expect(yield* workspaceOf(roundTrip)).toEqual({
++      projectId: projAlpha,
++      worktreePath: null,
++      branch: null,
++    });
++
++    expect((yield* callMove(foreign, projBeta)).isError).toBe(false);
++    const foreignBack = yield* callMove(foreign, projAlpha);
++    expect(foreignBack.structuredContent).toEqual({
++      threadId: foreign,
++      projectId: projAlpha,
++      previousProjectId: projBeta,
++      workspaceRoot: alphaRoot,
++      sequence: expect.any(Number),
++      link: expect.any(String),
++    });
++    expect(yield* workspaceOf(foreign)).toEqual({
 +      projectId: projAlpha,
 +      worktreePath: null,
 +      branch: null,
@@ -1221,7 +1258,7 @@ index 121a4370fa4dd89422ad7d45b71f78979a661147..19cc1fa78a213d4e5b874d7320e3fa02
    QueueTool,
    SubmitOutputTool,
 diff --git a/apps/server/src/orchestration-v2/Orchestrator.ts b/apps/server/src/orchestration-v2/Orchestrator.ts
-index 594e31a25805455015847e3ce1f37a3553cb18e9..6a04b0241c96eb0b5c23aac187d895c501248771 100644
+index 594e31a25805455015847e3ce1f37a3553cb18e9..911d7d9e58359b13d0c1b129f1291a6516b1838e 100644
 --- a/apps/server/src/orchestration-v2/Orchestrator.ts
 +++ b/apps/server/src/orchestration-v2/Orchestrator.ts
 @@ -207,7 +207,10 @@ import * as ProviderContinuationRequests from "@t3tools/provider-core/server/Pro
@@ -1307,38 +1344,25 @@ index 594e31a25805455015847e3ce1f37a3553cb18e9..6a04b0241c96eb0b5c23aac187d895c5
      if (command.type === "thread.metadata.update" && command.expectedEmpty === true) {
        const records = yield* projectionStore
          .getThreadRecords(command.threadId, ["runs"])
-@@ -6038,6 +6030,195 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -6038,6 +6030,201 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
      });
    });
  
-+  // A thread moved back into a project gets the worktree it last had there, if that folder still exists.
-+  const lastWorkspaceInProject = Effect.fn("orchestrationV2.lastWorkspaceInProject")(function* (
-+    threadId: ThreadId,
-+    projectId: ProjectId,
++  // A worktree is restored only while it is still a git worktree of the project's repository.
++  const isWorktreeOf = Effect.fn("orchestrationV2.isWorktreeOf")(function* (
++    worktreePath: string,
++    workspaceRoot: string,
 +  ) {
-+    const none = { worktreePath: null, branch: null };
-+    const latest = yield* eventSink.latestSequence({ threadId });
-+    if (latest === 0) return none;
-+    const last = yield* eventSink.stream({ threadId }).pipe(
-+      Stream.takeUntil((stored) => stored.sequence >= latest),
-+      Stream.runFold(
-+        (): { readonly worktreePath: string | null; readonly branch: string | null } => none,
-+        (found, stored) =>
-+          (stored.event.type === "thread.created" ||
-+            stored.event.type === "thread.metadata-updated") &&
-+          stored.event.payload.projectId === projectId
-+            ? {
-+                worktreePath: stored.event.payload.worktreePath,
-+                branch: stored.event.payload.branch,
-+              }
-+            : found,
-+      ),
-+    );
-+    if (last.worktreePath === null) return none;
-+    const exists = yield* fileSystem
-+      .exists(last.worktreePath)
-+      .pipe(Effect.orElseSucceed(() => false));
-+    return exists ? last : none;
++    const gitFile = yield* fileSystem
++      .readFileString(path.join(worktreePath, ".git"))
++      .pipe(Effect.orElseSucceed(() => ""));
++    const gitDir = /^gitdir:\s*(.+)$/m.exec(gitFile)?.[1]?.trim();
++    if (gitDir === undefined) return false;
++    const real = (target: string) =>
++      fileSystem.realPath(target).pipe(Effect.orElseSucceed(() => target));
++    const resolved = yield* real(path.resolve(worktreePath, gitDir));
++    const worktrees = yield* real(path.join(workspaceRoot, ".git", "worktrees"));
++    return resolved.startsWith(`${worktrees}${path.sep}`);
 +  });
 +
 +  const dispatchThreadProjectMove = Effect.fn("orchestrationV2.dispatch.threadProjectMove")(
@@ -1440,9 +1464,27 @@ index 594e31a25805455015847e3ce1f37a3553cb18e9..6a04b0241c96eb0b5c23aac187d895c5
 +          }
 +        }
 +      }
-+      const workspace = yield* lastWorkspaceInProject(command.threadId, command.projectId).pipe(
-+        mapDispatchError(command),
-+      );
++      const saved = thread.projectWorkspaces ?? [];
++      const candidate = saved.find((entry) => entry.projectId === command.projectId);
++      const restored =
++        candidate !== undefined &&
++        (yield* isWorktreeOf(candidate.worktreePath, target.value.workspaceRoot))
++          ? candidate
++          : undefined;
++      const projectWorkspaces = [
++        ...saved.filter(
++          (entry) => entry.projectId !== command.projectId && entry.projectId !== thread.projectId,
++        ),
++        ...(thread.worktreePath === null
++          ? []
++          : [
++              {
++                projectId: thread.projectId,
++                worktreePath: thread.worktreePath,
++                branch: thread.branch,
++              },
++            ]),
++      ];
 +      const now = yield* DateTime.now;
 +      yield* emit(
 +        events,
@@ -1456,8 +1498,9 @@ index 594e31a25805455015847e3ce1f37a3553cb18e9..6a04b0241c96eb0b5c23aac187d895c5
 +        payload: {
 +          ...thread,
 +          projectId: command.projectId,
-+          worktreePath: workspace.worktreePath,
-+          branch: workspace.branch,
++          worktreePath: restored?.worktreePath ?? null,
++          branch: restored?.branch ?? null,
++          projectWorkspaces,
 +          updatedAt: now,
 +        },
 +      });
@@ -1503,7 +1546,7 @@ index 594e31a25805455015847e3ce1f37a3553cb18e9..6a04b0241c96eb0b5c23aac187d895c5
    // A turn keeps the modes it started with, so a thread lowered since can hold a broader one.
    // A turn that recorded none is taken as unrestricted.
    const turnStartedModes = (
-@@ -16659,6 +16840,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -16659,6 +16846,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
        case "thread.project.adopt-folder":
          yield* dispatchThreadProjectAdoptFolder(command, events);
          break;
@@ -1513,7 +1556,7 @@ index 594e31a25805455015847e3ce1f37a3553cb18e9..6a04b0241c96eb0b5c23aac187d895c5
        case "message.dispatch": {
          const thread = yield* refuseNativeSubagentMessage(command);
          const guestSend =
-@@ -17040,6 +17224,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -17040,6 +17230,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
            command.type === "subagent.stop" ||
            // Closing a share again, or after it ended, is not an error.
            command.type === "thread.guest-share.close" ||
@@ -1522,7 +1565,7 @@ index 594e31a25805455015847e3ce1f37a3553cb18e9..6a04b0241c96eb0b5c23aac187d895c5
            (command.type === "thread.delete" && command.onlyIfUnused === true),
          (_planned) =>
            new OrchestratorDispatchError({
-@@ -17050,10 +17236,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -17050,10 +17242,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
        ),
        Effect.catch((cause) =>
          Effect.gen(function* () {
@@ -2043,10 +2086,27 @@ index b3e4fde23dd9d8304a3585609a0a6be745392c4d..11b90af8f1ee2f66f53b8c5d1ea1bc66
            if (!latest.timedOut && latest.run.ordinal <= quietSince) break;
            quietSince = latest.timedOut ? quietSince : latest.run.ordinal;
 diff --git a/packages/contracts/src/orchestrationV2.ts b/packages/contracts/src/orchestrationV2.ts
-index 926b8abdac55a01b2f2581e0ef02510b6623daef..790ae4f72087413f1317f3b5cc3edcbb1325f05e 100644
+index 926b8abdac55a01b2f2581e0ef02510b6623daef..79d1fc6667095fb8c80fdc5717866ae2c7fe7e9a 100644
 --- a/packages/contracts/src/orchestrationV2.ts
 +++ b/packages/contracts/src/orchestrationV2.ts
-@@ -2239,7 +2239,6 @@ export const OrchestrationV2DomainEvent = Schema.Union([
+@@ -510,6 +510,16 @@ export const OrchestrationV2AppThread = Schema.Struct({
+   interactionMode: ProviderInteractionMode,
+   branch: Schema.NullOr(GitRefName),
+   worktreePath: Schema.NullOr(TrimmedNonEmptyString),
++  /** Worktrees the thread left behind when it moved out of a project, so moving back restores them. */
++  projectWorkspaces: Schema.optional(
++    Schema.Array(
++      Schema.Struct({
++        projectId: ProjectId,
++        worktreePath: TrimmedNonEmptyString,
++        branch: Schema.NullOr(GitRefName),
++      }),
++    ),
++  ),
+   linkedPullRequest: Schema.optional(Schema.NullOr(ThreadLinkedPullRequest)),
+   pullRequests: Schema.optional(Schema.Array(ThreadPullRequestLink)),
+   branchPullRequest: Schema.optional(Schema.NullOr(ThreadLinkedPullRequest)),
+@@ -2239,7 +2249,6 @@ export const OrchestrationV2DomainEvent = Schema.Union([
        "thread.tags-updated",
        "thread.visited",
        "thread.marked-unread",
@@ -2054,7 +2114,7 @@ index 926b8abdac55a01b2f2581e0ef02510b6623daef..790ae4f72087413f1317f3b5cc3edcbb
        "thread.pull-request-synced",
        "thread.issue-synced",
        "thread.runtime-mode-updated",
-@@ -2250,6 +2249,12 @@ export const OrchestrationV2DomainEvent = Schema.Union([
+@@ -2250,6 +2259,12 @@ export const OrchestrationV2DomainEvent = Schema.Union([
      ]),
      payload: OrchestrationV2AppThread,
    }),
@@ -2067,7 +2127,7 @@ index 926b8abdac55a01b2f2581e0ef02510b6623daef..790ae4f72087413f1317f3b5cc3edcbb
    Schema.Struct({
      ...OrchestrationV2EventBase.fields,
      type: Schema.Literal("thread.pull-request-link-updated"),
-@@ -3206,7 +3211,6 @@ export const OrchestrationV2DomainEventJson = Schema.Union([
+@@ -3206,7 +3221,6 @@ export const OrchestrationV2DomainEventJson = Schema.Union([
        "thread.marked-unread",
        "thread.pull-request-synced",
        "thread.issue-synced",
@@ -2075,7 +2135,7 @@ index 926b8abdac55a01b2f2581e0ef02510b6623daef..790ae4f72087413f1317f3b5cc3edcbb
        "thread.runtime-mode-updated",
        "thread.interaction-mode-updated",
        "thread.model-selection-updated",
-@@ -3215,6 +3219,12 @@ export const OrchestrationV2DomainEventJson = Schema.Union([
+@@ -3215,6 +3229,12 @@ export const OrchestrationV2DomainEventJson = Schema.Union([
      ]),
      payload: OrchestrationV2AppThreadJson,
    }),
@@ -2088,7 +2148,7 @@ index 926b8abdac55a01b2f2581e0ef02510b6623daef..790ae4f72087413f1317f3b5cc3edcbb
    Schema.Struct({
      ...OrchestrationV2JsonEventBaseFields,
      type: Schema.Literal("thread.pull-request-link-updated"),
-@@ -3521,6 +3531,8 @@ export const OrchestrationV2Command = Schema.Union([
+@@ -3521,6 +3541,8 @@ export const OrchestrationV2Command = Schema.Union([
      worktreePath: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
      expectedWorktreePath: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
      expectedBranch: Schema.optional(Schema.NullOr(GitRefName)),
@@ -2097,7 +2157,7 @@ index 926b8abdac55a01b2f2581e0ef02510b6623daef..790ae4f72087413f1317f3b5cc3edcbb
      /** A message queued in the same commit, so a workspace change cannot settle the thread first. */
      continuation: Schema.optional(Schema.Struct({ messageId: MessageId, text: Schema.String })),
      /** Reject unless no message or run has landed on this thread. */
-@@ -3917,6 +3929,13 @@ const OrchestrationV2InternalCommand = Schema.Union([
+@@ -3917,6 +3939,13 @@ const OrchestrationV2InternalCommand = Schema.Union([
      threadId: ThreadId,
      projectId: ProjectId,
    }),
