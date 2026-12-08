@@ -786,17 +786,53 @@ index 72e243b11e500a49dde7ca29299f789c5fcbe881..238d6dac8cf6184f7290a6359e0f7c42
      GuestHttp.layer,
      LinkThreadHttp.layer,
      DeviceHubProxy.layer,
+diff --git a/apps/web/src/components/ComposerPromptEditorTiptap.tsx b/apps/web/src/components/ComposerPromptEditorTiptap.tsx
+index dc3f0ec9e6d0f3a5263b50e42be949ae4c15c7bb..1fb0e4a4d0b6d46d4af01da03822ecf91a173978 100644
+--- a/apps/web/src/components/ComposerPromptEditorTiptap.tsx
++++ b/apps/web/src/components/ComposerPromptEditorTiptap.tsx
+@@ -200,6 +200,7 @@ export interface ComposerPromptEditorProps {
+   workspaceUnavailable?: boolean;
+   placeholder: string;
+   /** Rendered after the placeholder text, such as a key hint. */
++  placeholderPrefix?: ReactNode;
+   placeholderSuffix?: ReactNode;
+   ariaLabel?: string | undefined;
+   suggestionListId?: string | undefined;
+@@ -1141,6 +1142,7 @@ function ComposerPromptEditorTiptapInner(
+     containerClassName,
+     className,
+     placeholderClassName,
++    placeholderPrefix,
+     placeholderSuffix,
+     onChange,
+     onVisibleSelectionChange,
+@@ -2316,10 +2318,11 @@ function ComposerPromptEditorTiptapInner(
+               <div
+                 dir="auto"
+                 className={cn(
+-                  "pointer-events-none relative col-start-1 row-start-1 text-start leading-relaxed text-placeholder",
++                  "pointer-events-none relative col-start-1 row-start-1 text-start leading-relaxed text-placeholder in-data-[music-visualizer-active=true]:font-medium in-data-[music-visualizer-active=true]:text-foreground/90",
+                   placeholderClassName,
+                 )}
+               >
++                {placeholderPrefix}
+                 {placeholder}
+                 {placeholderSuffix}
+               </div>
 diff --git a/apps/web/src/components/chat/ChatComposer.tsx b/apps/web/src/components/chat/ChatComposer.tsx
-index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..f27ec9fe0e92765b6881a5fb6de70c8356435efa 100644
+index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..231b8c1528264fe92633ec99bd4bdf727aab0a5a 100644
 --- a/apps/web/src/components/chat/ChatComposer.tsx
 +++ b/apps/web/src/components/chat/ChatComposer.tsx
-@@ -343,6 +343,17 @@ import { ComposerControlsBar } from "./ComposerControlsBar";
+@@ -343,6 +343,20 @@ import { ComposerControlsBar } from "./ComposerControlsBar";
  import { composerCommandKeyHandler } from "./composerCommandKey";
  import { promptSuggestionToAccept, usePromptSuggestion } from "./usePromptSuggestion";
  import { useFreshSessionArmed } from "./freshSessionArms";
 +import {
++  ComposerMusicNowPlayingIcon,
 +  ComposerMusicVisualizerBackground,
 +  ComposerMusicVisualizerButton,
++  formatMusicNowPlayingPlaceholder,
++  getMusicVisualizerTextHaloStyle,
 +} from "./musicVisualizer/ComposerMusicVisualizer";
 +import {
 +  loadMusicVisualizerMode,
@@ -808,7 +844,7 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..f27ec9fe0e92765b6881a5fb6de70c83
  
  function consumePasteAsTextShortcut(deadline: { current: number }): boolean {
    const armed = Date.now() <= deadline.current;
-@@ -1234,6 +1245,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -1234,6 +1248,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
    const composerFormRef = useRef<HTMLFormElement>(null);
    const composerAttachInputRef = useRef<HTMLInputElement>(null);
    const composerSurfaceRef = useRef<HTMLDivElement>(null);
@@ -827,7 +863,7 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..f27ec9fe0e92765b6881a5fb6de70c83
    const providerInputRejectedRef = useRef(false);
    const composerSelectLockRef = useRef(false);
    const composerMenuItemsRef = useRef<ComposerCommandItem[]>([]);
-@@ -4284,15 +4307,22 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4284,15 +4310,22 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
            <div
              ref={composerSurfaceRef}
              data-chat-composer-surface="true"
@@ -851,16 +887,49 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..f27ec9fe0e92765b6881a5fb6de70c83
              {showCollapsedMobilePromptRow ? (
                <div className="flex items-center justify-between gap-2 px-3 py-2">
                  <button
-@@ -4386,7 +4416,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4385,9 +4418,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+                 };
                }}
                data-chat-composer-body="true"
++              style={
++                musicVisualizerMode !== "off"
++                  ? getMusicVisualizerTextHaloStyle(resolvedTheme === "dark")
++                  : undefined
++              }
                className={cn(
 -                "relative px-4 pb-2",
 +                "relative z-10 px-4 pb-2",
                  "pt-3.5 sm:pt-4",
++                musicVisualizerMode !== "off" && "font-medium",
                  isComposerCollapsedMobile && "hidden",
                )}
-@@ -4605,7 +4635,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+             >
+@@ -4517,7 +4556,23 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+                             ? gt`Choose a project above to start a thread`
+                             : showProviderUnavailable
+                               ? gt`Enable a provider in Settings to send a message`
+-                              : (offeredPromptSuggestion ?? m(DEFAULT_COMPOSER_PLACEHOLDER))
++                              : (offeredPromptSuggestion ??
++                                (musicVisualizerMode !== "off" && musicVisualizerMode !== "mic"
++                                  ? formatMusicNowPlayingPlaceholder(musicNowPlaying)
++                                  : null) ??
++                                m(DEFAULT_COMPOSER_PLACEHOLDER))
++                    }
++                    placeholderPrefix={
++                      !isComposerApprovalState &&
++                      !activePendingProgress &&
++                      !projectSelectionRequired &&
++                      !showProviderUnavailable &&
++                      offeredPromptSuggestion === null &&
++                      musicVisualizerMode !== "off" &&
++                      musicVisualizerMode !== "mic" &&
++                      formatMusicNowPlayingPlaceholder(musicNowPlaying) !== null ? (
++                        <ComposerMusicNowPlayingIcon source={musicNowPlaying.source} />
++                      ) : undefined
+                     }
+                     placeholderSuffix={
+                       offeredPromptSuggestion !== null ? (
+@@ -4605,7 +4660,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                <div
                  data-chat-composer-footer="true"
                  className={cn(
@@ -869,7 +938,7 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..f27ec9fe0e92765b6881a5fb6de70c83
                    pendingUserInputs.length > 0 && "pt-2",
                    showMobilePendingAnswerActions &&
                      speechInput.state.phase === "idle" &&
-@@ -4615,6 +4645,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4615,6 +4670,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                  {composerAttachButton && !dictationTakesFooter ? (
                    <div className="me-2">{composerAttachButton}</div>
                  ) : null}
@@ -899,10 +968,10 @@ index 9c1e92d93641fe72f955127a8059c65161a55060..fcacfa6277821e1160049669161ca8be
  }
 diff --git a/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx b/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..f219a93410c3760c69ab8143344bfd26c5ef8a53
+index 0000000000000000000000000000000000000000..7ac5035e9537e53de50fc0d4ce2f92bf7ec1d1f7
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx
-@@ -0,0 +1,470 @@
+@@ -0,0 +1,520 @@
 +import { memo, useEffect, useRef } from "react";
 +
 +import { observeResize } from "~/lib/observeResize";
@@ -1371,6 +1440,56 @@ index 0000000000000000000000000000000000000000..f219a93410c3760c69ab8143344bfd26
 +      </TooltipTrigger>
 +      <TooltipPopup side="top">{tooltipText}</TooltipPopup>
 +    </Tooltip>
++  );
++});
++
++export function formatMusicNowPlayingPlaceholder(nowPlaying: MusicNowPlaying): string | null {
++  if (!nowPlaying.playing || !nowPlaying.trackName) return null;
++  return nowPlaying.artistName
++    ? `${nowPlaying.trackName} - ${nowPlaying.artistName}`
++    : nowPlaying.trackName;
++}
++
++export function getMusicVisualizerTextHaloStyle(isDark: boolean): React.CSSProperties {
++  return {
++    textShadow: isDark
++      ? "0 0 2px rgba(8, 10, 16, 0.95), 0 1px 4px rgba(8, 10, 16, 0.92), 0 0 12px rgba(8, 10, 16, 0.85), 0 0 22px rgba(8, 10, 16, 0.65)"
++      : "0 0 2px rgba(255, 255, 255, 0.98), 0 1px 4px rgba(255, 255, 255, 0.95), 0 0 12px rgba(255, 255, 255, 0.9), 0 0 22px rgba(255, 255, 255, 0.72)",
++  };
++}
++
++export const ComposerMusicNowPlayingIcon = memo(function ComposerMusicNowPlayingIcon({
++  source,
++}: {
++  readonly source: MusicNowPlaying["source"];
++}) {
++  if (source === "apple-music") {
++    return (
++      <svg
++        data-testid="composer-music-now-playing-icon"
++        data-music-source="apple-music"
++        className="me-1.5 inline-block size-3.5 shrink-0 align-[-2px]"
++        style={{ color: "#fa2d48" }}
++        viewBox="0 0 24 24"
++        fill="currentColor"
++        aria-hidden="true"
++      >
++        <path d="M19.5 3.1a1 1 0 0 0-1.15-.12l-9 3.6a1 1 0 0 0-.63.93v8.42a3.25 3.25 0 1 0 2 3V10.2l7-2.8v6.53a3.25 3.25 0 1 0 2 3V4a1 1 0 0 0-.22-.9z" />
++      </svg>
++    );
++  }
++  return (
++    <svg
++      data-testid="composer-music-now-playing-icon"
++      data-music-source="spotify"
++      className="me-1.5 inline-block size-3.5 shrink-0 align-[-2px]"
++      style={{ color: "#1ed760", filter: "drop-shadow(0 0 3px rgba(0, 0, 0, 0.55))" }}
++      viewBox="0 0 24 24"
++      fill="currentColor"
++      aria-hidden="true"
++    >
++      <path d="M12 1.5C6.2 1.5 1.5 6.2 1.5 12S6.2 22.5 12 22.5 22.5 17.8 22.5 12 17.8 1.5 12 1.5zm4.82 15.16a.75.75 0 0 1-1.03.25c-2.82-1.72-6.37-2.11-10.55-1.16a.75.75 0 1 1-.33-1.46c4.58-1.05 8.5-.6 11.66 1.34a.75.75 0 0 1 .25 1.03zm1.29-2.86a.94.94 0 0 1-1.29.31c-3.23-1.99-8.15-2.56-11.97-1.4a.94.94 0 1 1-.55-1.8c4.36-1.32 9.79-.68 13.5 1.6a.94.94 0 0 1 .31 1.29zm.11-2.98C14.35 8.52 8.05 8.31 4.4 9.42a1.12 1.12 0 1 1-.65-2.15c4.19-1.27 11.15-1.03 15.56 1.59a1.12 1.12 0 1 1-1.15 1.93z" />
++    </svg>
 +  );
 +});
 diff --git a/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.test.ts b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.test.ts
@@ -3416,10 +3535,10 @@ index 0000000000000000000000000000000000000000..bc35a600b315c406b467c8ddfa0de097
 +}
 diff --git a/patcher/journeys/music-visualizer.mjs b/patcher/journeys/music-visualizer.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..12ffe6d0ca938d60f3d18093bcd53bab46e55efc
+index 0000000000000000000000000000000000000000..042a680811b7cb92d36d4ce0ce8a135eb91cd6ba
 --- /dev/null
 +++ b/patcher/journeys/music-visualizer.mjs
-@@ -0,0 +1,138 @@
+@@ -0,0 +1,153 @@
 +// Journey: verifies the composer music visualizer draws live pixels across modes,
 +// cycles Spectrum -> Waves -> Aura -> Matrix -> Mic -> Off -> Spectrum, toggles translucent
 +// toolbar pill styling via data-music-visualizer-active, and persists across reload.
@@ -3476,11 +3595,17 @@ index 0000000000000000000000000000000000000000..12ffe6d0ca938d60f3d18093bcd53bab
 +        return nonZero;
 +      });
 +
-+    step("confirming Spectrum draws live pixels and capturing screenshot");
++    step("confirming Spectrum draws live pixels and shows Spotify now-playing placeholder");
 +    await page.waitForTimeout(350);
 +    const spectrumPixels = await readNonEmptyCanvasPixels();
 +    if (spectrumPixels < 20) {
 +      throw new Error(`expected Spectrum canvas to render visible pixels, got ${spectrumPixels}`);
++    }
++    const nowPlayingIcon = page.getByTestId("composer-music-now-playing-icon").first();
++    await nowPlayingIcon.waitFor({ timeout: STEP_TIMEOUT_MS });
++    const bodyText = await page.locator('[data-chat-composer-body="true"]').first().innerText();
++    if (!bodyText.includes("Voyager - Daft Punk")) {
++      throw new Error(`expected now-playing placeholder "Voyager - Daft Punk", got "${bodyText}"`);
 +    }
 +    console.log(await screenshot("music-visualizer-spectrum"));
 +
@@ -3516,6 +3641,15 @@ index 0000000000000000000000000000000000000000..12ffe6d0ca938d60f3d18093bcd53bab
 +        throw new Error(
 +          `expected data-music-visualizer-active="${expectedActive}" for ${next.mode}, got ${activeAttr}`,
 +        );
++      }
++
++      if (next.mode === "mic" || next.mode === "off") {
++        const iconCount = await page.getByTestId("composer-music-now-playing-icon").count();
++        if (iconCount !== 0) {
++          throw new Error(
++            `expected now-playing icon to be hidden in ${next.mode} mode, found ${iconCount}`,
++          );
++        }
 +      }
 +
 +      const px = await readNonEmptyCanvasPixels();
