@@ -10,7 +10,7 @@ const ids = (stack: Stack) => stack.entries.map((entry) => entry.id);
 const three = Effect.all([patch("a"), patch("b"), patch("c")]);
 
 describe("arranged", () => {
-  it.effect("keeps the saved order, drops missing and repeated entries, and adds new patches on, by name", () =>
+  it.effect("keeps the saved order, drops missing and repeated entries, and puts new patches on, in place by name", () =>
     Effect.gen(function* () {
       const [a, b, c] = yield* three;
       const gone = yield* patch("gone");
@@ -23,8 +23,8 @@ describe("arranged", () => {
       };
       expect(arranged([c, a, b], saved)).toEqual({
         entries: [
-          { id: "b", enabled: false },
           { id: "a", enabled: true },
+          { id: "b", enabled: false },
           { id: "c", enabled: true },
         ],
       });
@@ -136,12 +136,12 @@ describe("library", () => {
       expect(view).toEqual({
         stack: {
           entries: [
-            { id: "c", enabled: false },
             { id: "a", enabled: true },
             { id: "b", enabled: true },
+            { id: "c", enabled: false },
           ],
         },
-        patches: [c.manifest, a.manifest, b.manifest],
+        patches: [a.manifest, b.manifest, c.manifest],
       });
     }));
 });
@@ -159,8 +159,8 @@ describe("saveStack", () => {
       }).pipe(Effect.provide(store.layer));
       const expected = {
         entries: [
-          { id: "b", enabled: false },
           { id: "a", enabled: true },
+          { id: "b", enabled: false },
         ],
       };
       expect(next).toEqual(expected);

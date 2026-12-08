@@ -23,8 +23,15 @@ type Operation = "toggle" | "up" | "down" | "add" | "remove" | "update";
 
 /**
  * The spec, when the app saves the stack it shows after every change: new patches (including ones an update brings)
- * join at the end and on, removed ones gone, and existing entries keep their on/off state.
+ * join on, just before the first entry whose id sorts after theirs (or last), removed ones gone, and existing entries
+ * keep their place and on/off state.
  */
+const inserted = (entries: ReadonlyArray<StackEntry>, id: PatchId): ReadonlyArray<StackEntry> => {
+  const after = entries.findIndex((entry) => entry.id > id);
+  const at = after === -1 ? entries.length : after;
+  return [...entries.slice(0, at), { id, enabled: true }, ...entries.slice(at)];
+};
+
 const model = (entries: ReadonlyArray<StackEntry>, operation: Operation, id: PatchId, exists: boolean) => {
   const at = entries.findIndex((entry) => entry.id === id);
   const swap = (other: number) => {
@@ -45,7 +52,7 @@ const model = (entries: ReadonlyArray<StackEntry>, operation: Operation, id: Pat
       return at === -1 ? entries : swap(at + 1);
     case "add":
     case "update":
-      return exists ? entries : [...entries, { id, enabled: true }];
+      return exists ? entries : inserted(entries, id);
     case "remove":
       return entries.filter((entry) => entry.id !== id);
   }
