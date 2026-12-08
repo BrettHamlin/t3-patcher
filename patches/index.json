@@ -10,13 +10,13 @@
       "id": "journey-kit",
       "title": "Journey kit",
       "summary": "patcher/journeys/support.mjs launches the built app for patch journeys without Node inspector flags (which packaged Electron fuses disable): a throwaway HOME and T3CODE_HOME seeded with the release launch fixture, Chromium's mock keychain, --background hooks installed in boot.cjs before app ready so no Dock icon or window is ever shown or focused (verified over a fixed stdio IPC channel on close), Playwright connected over --remote-debugging-port=0, telemetry and auto-update off, logs and screenshots into $T3_PATCHER_EVIDENCE, tearing down Electron's process group under bounded deadlines. patcher/check.mjs deduplicates patch Vitest and parallelized i18n checks against check:changed receipts for the exact git tree digest, and T3's Vitest suites cap worker concurrency from BSTACK_VERIFY_WORKERS.",
-      "version": 5
+      "version": 6
     },
     {
       "id": "model-routing",
       "title": "Model routing",
       "summary": "Adds dynamic, eval-driven, quota-aware per-stage model routing to T3 Code under <T3 home>/userdata/patches/model-routing/: canonical model catalog + catalog-additions.json, v1 harness profiles, git-backed cross-machine eval ledger with Skip-vs-Pass conflict rules, route inventory with opaque ECPA pools and fail-closed attestation, tri-state health with TTL-independent exhaustion holds, per-request requestEvidence turn verification gate, server-owned eval runner with target/grader tokens and server-computed evalDigest, 7-tier deterministic CSP solver with quota-only earliestResetAt, MCP tools (t3_resolve_models, t3_validate_assignment, t3_report_route_health), split route-vs-qualification admission, and the sidebar Model Evals pill/popover with defensive Notification Center hook.",
-      "version": 1
+      "version": 2
     },
     {
       "id": "notification-center",
@@ -40,7 +40,7 @@
       "id": "thread-move",
       "title": "Move thread to project",
       "summary": "Adds the t3_thread_move MCP tool and thread.project.move orchestration command so agents and MCP clients can move an existing thread into another project. Moving preserves the thread's id, title, and message history, points its workspace at the destination project's root (clearing any prior worktree or branch binding), detaches idle provider sessions immediately while allowing active-turn self-moves to finish and detach once the turn and any background agents or commands it left running end (a follow-up turn never reuses a session still draining in the previous workspace), moves bound scheduled tasks in the same commit as the move while rejecting stale clientRequestId replays, keeps local workflow waits following an agent that moves its own thread, allows moves only when every run is terminal or running with an open provider session (rejecting preparing, starting, queued, waiting, or other non-terminal runs) and keeps a preparation that finishes after a move from binding the previous project's worktree, treats moving to the current project as an idempotent no-op, and rejects unknown threads or projects without modifying state.",
-      "version": 2
+      "version": 3
     },
     {
       "id": "work-timestamps",
