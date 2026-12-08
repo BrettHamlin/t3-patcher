@@ -750,6 +750,20 @@ const evaluateCase = (caseInput) => {
       observers.observeAwareness(awareness.threads, projectsById, threadIdToAlias);
     });
 
+    const waitForTurnCount = (threadIdStr, minCount) =>
+      Effect.gen(function* () {
+        const deadline = Date.now() + 15_000;
+        while (fixture.turnCount(threadIdStr) < minCount) {
+          yield* worker.drain();
+          if (fixture.turnCount(threadIdStr) >= minCount) return;
+          if (Date.now() > deadline) {
+            throw new Error("Timed out waiting for turn " + String(minCount) + " on " + threadIdStr);
+          }
+          yield* Effect.sleep("10 millis");
+        }
+        yield* worker.drain();
+      });
+
     // Establish initial baseline before any launches occur (mirrors already-running apps).
     yield* observeAll;
 
@@ -801,6 +815,9 @@ const evaluateCase = (caseInput) => {
         }
         const shell = yield* projections.getThreadShell(ThreadId.make(threadIdStr));
         storedHidden = shell?.lineage.hidden === true;
+        if (launch.message !== undefined && !replayedSameThread) {
+          yield* waitForTurnCount(threadIdStr, 1);
+        }
       }
 
       launchResults.push({
@@ -990,12 +1007,15 @@ const evaluateCase = (caseInput) => {
         if (step === "working") {
           yield* observeAll;
         } else if (step === "completed") {
+          expectedFinalStatusByAlias.set(launch.alias, "completed");
           yield* finishActiveTurn(threadId, "completed", "Initial turn complete.");
           yield* observeAll;
         } else if (step === "failed") {
+          expectedFinalStatusByAlias.set(launch.alias, "failed");
           yield* finishActiveTurn(threadId, "failed", "");
           yield* observeAll;
         } else if (step === "limited") {
+          expectedFinalStatusByAlias.set(launch.alias, "failed");
           yield* finishActiveTurn(threadId, "limited", "");
           yield* observeAll;
         } else if (step === "approval") {
@@ -1014,6 +1034,9 @@ const evaluateCase = (caseInput) => {
             message: FOLLOW_UP_MESSAGE,
             mode: "auto",
           });
+          if (sendExit._tag === "Success" && sendExit.value.isError !== true) {
+            yield* waitForTurnCount(threadIdStr, beforeCount + 1);
+          }
           yield* worker.drain();
           const afterCount = fixture.turnCount(threadIdStr);
           const ok =
@@ -1068,7 +1091,9 @@ const evaluateCase = (caseInput) => {
           const texts = items.map((item) => (typeof item?.text === "string" ? item.text : ""));
           const hasLaunchMsg =
             launch?.message === undefined || texts.some((t) => t.includes(launch.message));
-          const hasFollowUpMsg = texts.some((t) => t.includes(FOLLOW_UP_MESSAGE));
+          const hadFollowUpSend = (launch?.lifecycle ?? []).includes("follow_up_send");
+          const hasFollowUpMsg =
+            !hadFollowUpSend || texts.some((t) => t.includes(FOLLOW_UP_MESSAGE));
           readOk = sc.thread?.threadId === threadIdStr && hasLaunchMsg && hasFollowUpMsg;
         }
 
