@@ -3579,10 +3579,10 @@ index 0000000000000000000000000000000000000000..a60ddf758f3bb9fdcbb29cfeefa83b46
 +} from "./turnVerification.ts";
 diff --git a/apps/server/src/modelRouting/ledgerService.ts b/apps/server/src/modelRouting/ledgerService.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..0741663906cecbbc03f2b11851a46bf712938c13
+index 0000000000000000000000000000000000000000..887a72c80b639485ad6942de996c92649a28f2e5
 --- /dev/null
 +++ b/apps/server/src/modelRouting/ledgerService.ts
-@@ -0,0 +1,2329 @@
+@@ -0,0 +1,2317 @@
 +import {
 +  DEFAULT_MAX_OFFLINE_POLICY_AGE_MS,
 +  MODEL_ROUTING_SYNC_INTERVAL_MS,
@@ -3913,7 +3913,7 @@ index 0000000000000000000000000000000000000000..0741663906cecbbc03f2b11851a46bf7
 +  ): Effect.fn.Return<GitResult> {
 +    return yield* Effect.scoped(
 +      Effect.gen(function* () {
-+        const command = ChildProcess.make("git", [...args], {
++        const command = ChildProcess.make("git", [...GIT_AUTHOR_ARGS, ...args], {
 +          ...(cwd !== undefined ? { cwd } : {}),
 +          env: gitEnv,
 +          extendEnv: true,
@@ -3949,7 +3949,7 @@ index 0000000000000000000000000000000000000000..0741663906cecbbc03f2b11851a46bf7
 +  ): Effect.fn.Return<GitBytesResult> {
 +    return yield* Effect.scoped(
 +      Effect.gen(function* () {
-+        const command = ChildProcess.make("git", [...args], {
++        const command = ChildProcess.make("git", [...GIT_AUTHOR_ARGS, ...args], {
 +          ...(cwd !== undefined ? { cwd } : {}),
 +          env: gitEnv,
 +          extendEnv: true,
@@ -4511,7 +4511,6 @@ index 0000000000000000000000000000000000000000..0741663906cecbbc03f2b11851a46bf7
 +      }
 +
 +      const commitRes = yield* runGit(ledgerDir, [
-+        ...GIT_AUTHOR_ARGS,
 +        "commit",
 +        "-m",
 +        "Bootstrap model routing ledger",
@@ -4723,7 +4722,6 @@ index 0000000000000000000000000000000000000000..0741663906cecbbc03f2b11851a46bf7
 +        }
 +
 +        const commitRes = yield* runGit(ledgerDir, [
-+          ...GIT_AUTHOR_ARGS,
 +          "commit",
 +          "-m",
 +          sortedPaths.length > 0
@@ -5270,12 +5268,7 @@ index 0000000000000000000000000000000000000000..0741663906cecbbc03f2b11851a46bf7
 +
 +      const diffCached = yield* runGit(ledgerDir, ["diff", "--cached", "--quiet"]);
 +      if (diffCached.code !== 0) {
-+        const commitRes = yield* runGit(ledgerDir, [
-+          ...GIT_AUTHOR_ARGS,
-+          "commit",
-+          "-m",
-+          `${commitPrefix} ${recPath}`,
-+        ]);
++        const commitRes = yield* runGit(ledgerDir, ["commit", "-m", `${commitPrefix} ${recPath}`]);
 +        if (commitRes.code !== 0) {
 +          return yield* new ModelRoutingLedgerError({
 +            code: "git_error",
@@ -5538,12 +5531,7 @@ index 0000000000000000000000000000000000000000..0741663906cecbbc03f2b11851a46bf7
 +
 +      const diffCached = yield* runGit(ledgerDir, ["diff", "--cached", "--quiet"]);
 +      if (diffCached.code !== 0) {
-+        const commitRes = yield* runGit(ledgerDir, [
-+          ...GIT_AUTHOR_ARGS,
-+          "commit",
-+          "-m",
-+          commitMessage,
-+        ]);
++        const commitRes = yield* runGit(ledgerDir, ["commit", "-m", commitMessage]);
 +        if (commitRes.code !== 0) {
 +          return yield* new ModelRoutingLedgerError({
 +            code: "git_error",
@@ -7405,10 +7393,10 @@ index 0000000000000000000000000000000000000000..0f7ecc7b5234f99dc0bad977e7a87e51
 +});
 diff --git a/apps/server/src/modelRouting/modelRouting.test.ts b/apps/server/src/modelRouting/modelRouting.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3a35d8f019645264e54f75ef9a2af994cca20bcb
+index 0000000000000000000000000000000000000000..4ab8b8fe045de63f0f5cf2f3ae9b94e87010db04
 --- /dev/null
 +++ b/apps/server/src/modelRouting/modelRouting.test.ts
-@@ -0,0 +1,1325 @@
+@@ -0,0 +1,1488 @@
 +import * as NodeServices from "@effect/platform-node/NodeServices";
 +import { expect, it } from "@effect/vitest";
 +import {
@@ -7482,6 +7470,15 @@ index 0000000000000000000000000000000000000000..3a35d8f019645264e54f75ef9a2af994
 +    Effect.catchCause(() => Effect.succeed("")),
 +  );
 +
++const GIT_AUTHOR = [
++  "-c",
++  "user.name=Test Peer",
++  "-c",
++  "user.email=peer@t3.local",
++  "-c",
++  "commit.gpgsign=false",
++] as const;
++
 +const runGit = Effect.fn("modelRoutingTest.runGit")(function* (
 +  cwd: string | undefined,
 +  args: ReadonlyArray<string>,
@@ -7490,7 +7487,7 @@ index 0000000000000000000000000000000000000000..3a35d8f019645264e54f75ef9a2af994
 +  return yield* Effect.scoped(
 +    Effect.gen(function* () {
 +      const handle = yield* spawner.spawn(
-+        ChildProcess.make("git", [...args], {
++        ChildProcess.make("git", [...GIT_AUTHOR, ...args], {
 +          ...(cwd !== undefined ? { cwd } : {}),
 +          env: { GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "" },
 +          extendEnv: true,
@@ -7507,15 +7504,6 @@ index 0000000000000000000000000000000000000000..3a35d8f019645264e54f75ef9a2af994
 +    }),
 +  );
 +});
-+
-+const GIT_AUTHOR = [
-+  "-c",
-+  "user.name=Test Peer",
-+  "-c",
-+  "user.email=peer@t3.local",
-+  "-c",
-+  "commit.gpgsign=false",
-+] as const;
 +
 +const runGitOk = Effect.fn("modelRoutingTest.runGitOk")(function* (
 +  cwd: string | undefined,
@@ -8733,6 +8721,169 @@ index 0000000000000000000000000000000000000000..3a35d8f019645264e54f75ef9a2af994
 +      });
 +      yield* offHead.close;
 +    }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, TestClock.layer()))),
++);
++
++it.effect("merges divergent ledger updates when the environment has no git identity", () =>
++  Effect.gen(function* () {
++    const fs = yield* FileSystem.FileSystem;
++    const path = yield* Path.Path;
++    const sandbox = yield* fs.makeTempDirectoryScoped({ prefix: "t3-mr-no-ident-" });
++    const emptyHome = path.join(sandbox, "empty-home");
++    yield* fs.makeDirectory(emptyHome, { recursive: true });
++
++    const envKeys = [
++      "HOME",
++      "XDG_CONFIG_HOME",
++      "GIT_CONFIG_NOSYSTEM",
++      "GIT_CONFIG_GLOBAL",
++      "GIT_CONFIG_COUNT",
++      "GIT_CONFIG_KEY_0",
++      "GIT_CONFIG_VALUE_0",
++      "GIT_AUTHOR_NAME",
++      "GIT_AUTHOR_EMAIL",
++      "GIT_AUTHOR_DATE",
++      "GIT_COMMITTER_NAME",
++      "GIT_COMMITTER_EMAIL",
++      "GIT_COMMITTER_DATE",
++    ] as const;
++
++    yield* Effect.acquireRelease(
++      Effect.sync(() => {
++        const saved = new Map<string, string | undefined>();
++        for (const key of envKeys) {
++          saved.set(key, process.env[key]);
++        }
++        process.env.HOME = emptyHome;
++        process.env.XDG_CONFIG_HOME = emptyHome;
++        process.env.GIT_CONFIG_NOSYSTEM = "1";
++        process.env.GIT_CONFIG_GLOBAL = "/dev/null";
++        process.env.GIT_CONFIG_COUNT = "1";
++        process.env.GIT_CONFIG_KEY_0 = "user.useConfigOnly";
++        process.env.GIT_CONFIG_VALUE_0 = "true";
++        delete process.env.GIT_AUTHOR_NAME;
++        delete process.env.GIT_AUTHOR_EMAIL;
++        delete process.env.GIT_AUTHOR_DATE;
++        delete process.env.GIT_COMMITTER_NAME;
++        delete process.env.GIT_COMMITTER_EMAIL;
++        delete process.env.GIT_COMMITTER_DATE;
++        return saved;
++      }),
++      (saved) =>
++        Effect.sync(() => {
++          for (const [key, value] of saved) {
++            if (value === undefined) {
++              delete process.env[key];
++            } else {
++              process.env[key] = value;
++            }
++          }
++        }),
++    );
++
++    const originDir = path.join(sandbox, "origin.git");
++    yield* fs.makeDirectory(originDir, { recursive: true });
++    yield* runGitOk(originDir, ["init", "--bare", "-b", "main"]);
++
++    const homeDir = path.join(sandbox, "home");
++    const mrRoot = path.join(homeDir, "userdata", "patches", "model-routing");
++    yield* fs.makeDirectory(mrRoot, { recursive: true });
++    yield* fs.writeFileString(
++      path.join(mrRoot, "config.json"),
++      JSON.stringify({ ledgerRemoteUrl: originDir }),
++    );
++
++    const ledgerScope = yield* Scope.make();
++    const ctx = yield* Layer.buildWithScope(
++      layerModelRoutingLedgerService.pipe(Layer.provide(ServerConfig.layerTest(sandbox, homeDir))),
++      ledgerScope,
++    );
++    const service = Context.get(ctx, ModelRoutingLedgerService);
++    yield* service.start;
++    yield* service.awaitStartup;
++
++    const peerDir = path.join(sandbox, "peer");
++    yield* runGitOk(undefined, ["clone", originDir, peerDir]);
++    yield* fs.makeDirectory(path.join(peerDir, "evals"), { recursive: true });
++    yield* fs.writeFileString(path.join(peerDir, "evals", "run.mjs"), "console.log('ok');\n");
++    yield* fs.writeFileString(
++      path.join(peerDir, "evals.json"),
++      `${canonicalJson({
++        defaultOptionTargets: [],
++        evals: [
++          {
++            evalId: "coding_eval",
++            evalVersion: 1,
++            name: "Coding Eval",
++            command: ["node", "evals/run.mjs"],
++            inputs: ["evals/run.mjs"],
++            passBar: 0.8,
++            harnessAccess: "read_only",
++            requiresStructuredOutput: false,
++          },
++        ],
++      })}\n`,
++    );
++    yield* runGitOk(peerDir, ["add", "."]);
++    yield* runGitOk(peerDir, ["commit", "-m", "Seed eval"]);
++    yield* runGitOk(peerDir, ["push", "origin", "HEAD:main"]);
++    yield* service.sync;
++
++    const evalDigest = yield* computeEvalDigest(peerDir, {
++      command: ["node", "evals/run.mjs"],
++      inputs: ["evals/run.mjs"],
++    });
++    const localRecord = yield* makeOutcomeRecord({
++      evalDigest,
++      status: "failed",
++      score: 0.4,
++      sampleCount: 1,
++      evaluatedAt: "2026-12-01T00:00:00.000Z",
++      evaluatedOnMachine: "machine-a",
++    });
++    const peerRecord = yield* makeOutcomeRecord({
++      evalDigest,
++      status: "passed",
++      score: 0.95,
++      sampleCount: 3,
++      evaluatedAt: "2026-12-01T01:00:00.000Z",
++      evaluatedOnMachine: "machine-b",
++    });
++    const recordPath = encodeRecordPath(localRecord);
++
++    yield* fs.writeFileString(
++      path.join(service.ledgerDir, recordPath),
++      `${canonicalJson(localRecord)}\n`,
++    );
++    yield* runGitOk(service.ledgerDir, ["add", "--", recordPath]);
++    yield* runGitOk(service.ledgerDir, ["commit", "-m", "Local record"]);
++
++    yield* fs.writeFileString(path.join(peerDir, recordPath), `${canonicalJson(peerRecord)}\n`);
++    yield* runGitOk(peerDir, ["add", "--", recordPath]);
++    yield* runGitOk(peerDir, ["commit", "-m", "Peer pass record"]);
++    yield* runGitOk(peerDir, ["push", "origin", "HEAD:main"]);
++
++    const syncStatus = yield* service.sync;
++    const mergedHead = yield* runGitOk(service.ledgerDir, ["rev-parse", "HEAD"]);
++    const originHead = yield* runGitOk(originDir, ["rev-parse", "refs/heads/main"]);
++    const snapshot = yield* service.getActiveSnapshot;
++
++    expect(syncStatus).toEqual({
++      setupStatus: "configured",
++      policyAvailable: true,
++      lastPulledAt: "1970-01-01T00:00:00.000Z",
++      unpushedCount: 0,
++      lastSyncError: null,
++      policyStale: false,
++      policyDigest: snapshot?.policyDigest ?? null,
++      headCommit: mergedHead,
++      maxOfflinePolicyAgeMs: DEFAULT_MAX_OFFLINE_POLICY_AGE_MS,
++      failClosedOnSnapshotDrift: true,
++    });
++    expect(mergedHead).toEqual(originHead);
++    expect(snapshot?.records[recordPath]?.status).toEqual("passed");
++
++    yield* Scope.close(ledgerScope, Exit.void);
++  }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, TestClock.layer()))),
 +);
 diff --git a/apps/server/src/modelRouting/options.ts b/apps/server/src/modelRouting/options.ts
 new file mode 100644
