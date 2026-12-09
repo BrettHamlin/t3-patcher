@@ -108,7 +108,18 @@ class GitFailed extends Schema.TaggedError<GitFailed>()("GitFailed", { command: 
   }
 }
 
-const IDENTITY = ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.com", "-c", "commit.gpgsign=false"] as const;
+const IDENTITY = [
+  "-c",
+  "user.name=Fixture",
+  "-c",
+  "user.email=fixture@example.com",
+  "-c",
+  "commit.gpgsign=false",
+  "-c",
+  "gc.auto=0",
+  "-c",
+  "core.fsync=none",
+] as const;
 
 /** Run git in `cwd`; its output, or GitFailed. */
 const git = (cwd: string, args: ReadonlyArray<string>) =>
@@ -144,44 +155,42 @@ const tree = (version: FixtureVersion): Readonly<Record<string, string>> => ({
   "Contents/Resources/app.txt": APP_TXT[version],
 });
 
-const makeUpstream = Effect.fn("makeUpstream")(function* (folder: string) {
-  yield* (yield* FileSystem.FileSystem).makeDirectory(folder, { recursive: true });
-  yield* git(folder, ["init", "--quiet", "--initial-branch=main"]);
-  yield* writeAll(folder, { ".gitignore": "out/\n" });
-  for (const version of ["1.0.0", "1.1.0"] as const) {
-    yield* writeAll(folder, tree(version));
-    yield* git(folder, ["add", "--all"]);
-    yield* git(folder, ["commit", "--quiet", "-m", `Release ${version}`]);
-    yield* git(folder, ["tag", `v${version}`]);
-  }
-});
-
-const makePatch = Effect.fn("makePatch")(function* (upstream: string, scratch: string, id: FixturePatch) {
-  const fs = yield* FileSystem.FileSystem;
+const makePatchInPlace = Effect.fn("makePatchInPlace")(function* (
+  repo: string,
+  commit100: string,
+  id: FixturePatch,
+) {
   const spec = PATCHES[id];
-  yield* fs.remove(scratch, { recursive: true, force: true });
-  yield* git(upstream, ["clone", "--quiet", upstream, scratch]);
-  yield* git(scratch, ["checkout", "--quiet", "v1.0.0"]);
-  const commit = (yield* git(scratch, ["rev-parse", "HEAD"])).trim();
   for (const before of spec.after) {
-    yield* writeAll(scratch, PATCHES[before].writes);
-    yield* git(scratch, ["add", "--all"]);
-    yield* git(scratch, ["commit", "--quiet", "-m", before]);
+    yield* writeAll(repo, PATCHES[before].writes);
+    yield* git(repo, ["add", "--all"]);
+    yield* git(repo, ["commit", "--quiet", "-m", before]);
   }
-  yield* writeAll(scratch, spec.writes);
-  yield* git(scratch, ["add", "--all"]);
-  const diff = yield* git(scratch, ["diff", "--cached", "--binary", "--full-index"]);
+  yield* writeAll(repo, spec.writes);
+  yield* git(repo, ["add", "--all"]);
+  const diff = yield* git(repo, ["diff", "--cached", "--binary", "--full-index"]);
+  yield* git(repo, ["reset", "--quiet", "--hard", commit100]);
+  yield* git(repo, ["clean", "-ffdq"]);
   const manifest: PatchManifest = {
     id: yield* Schema.decodeEffect(PatchManifest.fields.id)(id),
     title: spec.title,
     summary: spec.summary,
     version: 1,
-    base: { version: "1.0.0", commit: yield* Schema.decodeEffect(Commit)(commit) },
+    base: { version: "1.0.0", commit: yield* Schema.decodeEffect(Commit)(commit100) },
     checks: [{ name: "check", run: spec.check }],
     journeys: [{ name: "built", proves: `the built app has ${id}`, run: spec.journey }],
   };
   const patch: Patch = { manifest, diff };
   return patch;
+});
+
+const makePatch = Effect.fn("makePatch")(function* (upstream: string, scratch: string, id: FixturePatch) {
+  const fs = yield* FileSystem.FileSystem;
+  yield* fs.remove(scratch, { recursive: true, force: true });
+  yield* git(upstream, ["clone", "--quiet", "--shared", upstream, scratch]);
+  yield* git(scratch, ["checkout", "--quiet", "v1.0.0"]);
+  const commit = (yield* git(scratch, ["rev-parse", "HEAD"])).trim();
+  return yield* makePatchInPlace(scratch, commit, id);
 });
 
 const writePatch = Effect.fn("writePatch")(function* (folder: string, patch: Patch) {
@@ -197,17 +206,37 @@ const RESOLVERS = {
   stubborn: "#!/bin/sh\nexit 0\n",
 } as const satisfies Readonly<Record<FixtureResolver, string>>;
 
+const makeUpstreamWithPatches = Effect.fn("makeUpstreamWithPatches")(function* (
+  folder: string,
+  patchesFolder: string,
+  patchIds: ReadonlyArray<FixturePatch>,
+  extraBaseFiles?: Readonly<Record<string, string>>,
+) {
+  yield* (yield* FileSystem.FileSystem).makeDirectory(folder, { recursive: true });
+  yield* git(folder, ["init", "--quiet", "--initial-branch=main"]);
+  yield* writeAll(folder, { ".gitignore": "out/\n", ...extraBaseFiles, ...tree("1.0.0") });
+  yield* git(folder, ["add", "--all"]);
+  yield* git(folder, ["commit", "--quiet", "-m", "Release 1.0.0"]);
+  yield* git(folder, ["tag", "v1.0.0"]);
+  if (patchIds.length > 0) {
+    const commit100 = (yield* git(folder, ["rev-parse", "HEAD"])).trim();
+    for (const id of patchIds) {
+      yield* writePatch(patchesFolder, yield* makePatchInPlace(folder, commit100, id));
+    }
+  }
+  yield* writeAll(folder, tree("1.1.0"));
+  yield* git(folder, ["add", "--all"]);
+  yield* git(folder, ["commit", "--quiet", "-m", "Release 1.1.0"]);
+  yield* git(folder, ["tag", "v1.1.0"]);
+});
+
 const build = Effect.fn("build")(function* (data: string, world: World) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const upstream = path.join(data, "upstream");
   const patches = path.join(data, "patches");
-  yield* makeUpstream(upstream);
+  yield* makeUpstreamWithPatches(upstream, patches, world.patches);
   yield* writeAll(path.join(data, "Installed.app"), tree(world.installed));
-  for (const id of world.patches) {
-    yield* writePatch(patches, yield* makePatch(upstream, path.join(data, "scratch"), id));
-  }
-  yield* fs.remove(path.join(data, "scratch"), { recursive: true, force: true });
   const resolver = path.join(data, "resolve.sh");
   yield* fs.writeFileString(resolver, RESOLVERS[world.resolver]);
   yield* fs.chmod(resolver, 0o755);
@@ -274,13 +303,6 @@ export const workspaceFile = (folder: string, file: string): Promise<string> =>
     }),
   );
 
-/** Commit everything in `folder` and push it to origin's main. */
-const pushAll = Effect.fn("pushAll")(function* (folder: string, message: string) {
-  yield* git(folder, ["add", "--all"]);
-  yield* git(folder, ["commit", "--quiet", "-m", message]);
-  yield* git(folder, ["push", "--quiet", "origin", "HEAD:main"]);
-});
-
 const buildPublished = Effect.fn("buildPublished")(function* (data: string, world: World) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -295,7 +317,7 @@ const buildPublished = Effect.fn("buildPublished")(function* (data: string, worl
   yield* git(repo, ["commit", "--quiet", "-m", "Patches"]);
   yield* git(data, ["clone", "--quiet", "--bare", repo, published]);
   yield* git(repo, ["remote", "add", "origin", published]);
-  yield* git(repo, ["fetch", "--quiet", "origin"]);
+  yield* git(repo, ["update-ref", "refs/remotes/origin/main", "HEAD"]);
   yield* git(repo, ["branch", "--quiet", "--set-upstream-to=origin/main", "main"]);
   const settings = yield* loadSettings(data);
   yield* saveSettings(data, {
@@ -311,25 +333,30 @@ export type Publication =
   | { readonly kind: "add"; readonly id: FixturePatch }
   | { readonly kind: "remove"; readonly id: FixturePatch };
 
-const publishOne = Effect.fn("publishOne")(function* (data: string, change: Publication) {
+const publishAll = Effect.fn("publishAll")(function* (data: string, changes: ReadonlyArray<Publication>) {
+  if (changes.length === 0) return;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const clone = path.join(data, "publishing");
   yield* fs.remove(clone, { recursive: true, force: true });
-  yield* git(data, ["clone", "--quiet", path.join(data, "published.git"), clone]);
+  yield* git(data, ["clone", "--quiet", "--shared", path.join(data, "published.git"), clone]);
   const patches = path.join(clone, "patches");
-  if (change.kind === "remove") {
-    yield* fs.remove(path.join(patches, change.id), { recursive: true });
-  } else if (change.kind === "add") {
-    yield* writePatch(patches, yield* makePatch(path.join(data, "upstream"), path.join(data, "scratch"), change.id));
-    yield* fs.remove(path.join(data, "scratch"), { recursive: true, force: true });
-  } else {
-    const file = path.join(patches, change.id, "patch.json");
-    const json = Schema.fromJsonString(PatchManifest);
-    const manifest = yield* Schema.decodeEffect(json)(yield* fs.readFileString(file));
-    yield* fs.writeFileString(file, `${yield* Schema.encodeEffect(json)({ ...manifest, version: change.version })}\n`);
+  for (const change of changes) {
+    if (change.kind === "remove") {
+      yield* fs.remove(path.join(patches, change.id), { recursive: true });
+    } else if (change.kind === "add") {
+      yield* writePatch(patches, yield* makePatch(path.join(data, "upstream"), path.join(data, "scratch"), change.id));
+      yield* fs.remove(path.join(data, "scratch"), { recursive: true, force: true });
+    } else {
+      const file = path.join(patches, change.id, "patch.json");
+      const json = Schema.fromJsonString(PatchManifest);
+      const manifest = yield* Schema.decodeEffect(json)(yield* fs.readFileString(file));
+      yield* fs.writeFileString(file, `${yield* Schema.encodeEffect(json)({ ...manifest, version: change.version })}\n`);
+    }
+    yield* git(clone, ["add", "--all"]);
+    yield* git(clone, ["commit", "--quiet", "-m", `${change.kind} ${change.id}`]);
   }
-  yield* pushAll(clone, `${change.kind} ${change.id}`);
+  yield* git(clone, ["push", "--quiet", "origin", "HEAD:main"]);
   yield* fs.remove(clone, { recursive: true, force: true });
 });
 
@@ -338,7 +365,7 @@ export const publishedWorld = (data: string, world: World): Promise<void> => nod
 
 /** Publish `changes` to the world's published repository, one commit each. */
 export const publish = (data: string, changes: ReadonlyArray<Publication>): Promise<void> =>
-  node(Effect.forEach(changes, (change) => publishOne(data, change), { discard: true }));
+  node(publishAll(data, changes));
 
 /** Commit a new file in the git repository at `folder`, so it has a commit its origin doesn't. */
 export const commitUnpublished = (folder: string): Promise<void> =>
@@ -389,24 +416,11 @@ const buildDevWorld = Effect.fn("buildDevWorld")(function* (data: string, world:
   const path = yield* Path.Path;
   const upstream = path.join(data, "upstream");
   const patches = path.join(data, "patches");
-  yield* fs.makeDirectory(upstream, { recursive: true });
-  yield* git(upstream, ["init", "--quiet", "--initial-branch=main"]);
-  yield* writeAll(upstream, {
-    ".gitignore": "out/\n",
+  yield* makeUpstreamWithPatches(upstream, patches, world.patches, {
     "package.json": '{\n  "name": "fixture-app",\n  "private": true,\n  "type": "module",\n  "scripts": {\n    "dev:desktop": "node scripts/dev-runner.ts dev:desktop"\n  }\n}\n',
     "scripts/dev-runner.ts": `${DEV_RECORDER_SOURCE}\n`,
   });
-  for (const version of ["1.0.0", "1.1.0"] as const) {
-    yield* writeAll(upstream, tree(version));
-    yield* git(upstream, ["add", "--all"]);
-    yield* git(upstream, ["commit", "--quiet", "-m", `Release ${version}`]);
-    yield* git(upstream, ["tag", `v${version}`]);
-  }
   yield* writeAll(path.join(data, "Installed.app"), tree(world.installed));
-  for (const id of world.patches) {
-    yield* writePatch(patches, yield* makePatch(upstream, path.join(data, "scratch"), id));
-  }
-  yield* fs.remove(path.join(data, "scratch"), { recursive: true, force: true });
   const resolver = path.join(data, "resolve.sh");
   yield* fs.writeFileString(resolver, RESOLVERS[world.resolver]);
   yield* fs.chmod(resolver, 0o755);
