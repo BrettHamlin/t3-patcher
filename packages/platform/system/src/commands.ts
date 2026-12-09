@@ -1,5 +1,5 @@
 import type { PatchManifest } from "@app/contracts";
-import { type Attempt, Resolver, Shell } from "@app/apply";
+import { type Attempt, Resolver, RunLog, Shell } from "@app/apply";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -31,6 +31,28 @@ export const commandShell = (
           if (result.code !== 0) {
             return yield* stepFailed(`${command.name} failed (exit ${result.code}; log ${log}): ${failureSummary(result.output)}`);
           }
+        }),
+      };
+    }),
+  );
+
+/** Writes run-level diagnostics to `<logs>/patcher/run.log`, cleared at the start of each run; command logs are files directly in `<logs>`, so no command name can reach it. */
+export const runLog = (
+  logs: string,
+): Layer.Layer<RunLog, never, FileSystem.FileSystem | Path.Path> =>
+  Layer.effect(RunLog)(
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const folder = path.join(logs, "patcher");
+      const file = path.join(folder, "run.log");
+      return {
+        reset: fs.remove(file, { force: true }).pipe(Effect.ignore),
+        write: Effect.fn("RunLog.write")(function* (line: string) {
+          yield* Effect.gen(function* () {
+            yield* fs.makeDirectory(folder, { recursive: true });
+            yield* fs.writeFileString(file, `${line}\n`, { flag: "a" });
+          }).pipe(Effect.ignore);
         }),
       };
     }),

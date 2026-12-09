@@ -13,6 +13,7 @@ import {
   type PatchWriter,
   type RunOptions,
   Resolver,
+  type RunLog,
   type Shell,
   Source,
 } from "@app/apply";
@@ -70,6 +71,7 @@ import {
   hostLoad,
   macInstallation,
   processDevRunner,
+  runLog,
 } from "@app/system";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Config from "effect/Config";
@@ -215,7 +217,8 @@ export type Services =
   | Resolver
   | Installation
   | PublishedPatches
-  | HostLoad;
+  | HostLoad
+  | RunLog;
 
 const hostVerifyWorkers = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -274,6 +277,7 @@ export const servicesFor = (userdata: string, settings: Settings): Layer.Layer<S
         macInstallation({ installed: settings.target.installed, backups: path.join(settings.work, "backups") }),
         gitPublishedPatches({ root: path.join(settings.work, "repos") }),
         hostLoad,
+        runLog(logs),
       );
     }),
   ).pipe(Layer.provide(NodeServices.layer), Layer.merge(stackServices(userdata, settings)));

@@ -1,7 +1,34 @@
-import { Commit, type LibraryView, PatchId, type PatchManifest, type RunReport } from "@app/contracts";
+import {
+  concurrencyLine,
+  HostLoad,
+  type HostLoadSnapshot,
+  Installation,
+  PatchWriter,
+  Resolver,
+  run,
+  RunLog,
+  Shell,
+  Source,
+  type Workspace,
+} from "@app/apply";
+import {
+  Commit,
+  type LibraryView,
+  type Patch,
+  PatchId,
+  type PatchManifest,
+  type RunReport,
+  StepFailed,
+  type Target,
+} from "@app/contracts";
+import * as Console from "effect/Console";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
+import { printer } from "../src/cliProgram.ts";
 import { defaultUserdata, userdataFolder } from "../src/services.ts";
 import {
   buildEnv,
@@ -11,12 +38,14 @@ import {
   parseVerifyWorkers,
   refreshBuildEnv,
   stackLines,
-  concurrencyLine,
   stepLine,
   updatingLine,
 } from "../src/text.ts";
 
 const id = Schema.decodeSync(PatchId);
+const noop = (): void => {};
+const yields = (count: number) =>
+  Effect.forEach(Array.from({ length: count }), () => Effect.yieldNow, { discard: true });
 
 const manifest = (name: string, title: string): PatchManifest => ({
   id: id(name),
@@ -171,6 +200,191 @@ describe("text", () => {
       stepLine({ kind: "patch", name: "aa", status: "passed", note: "applied" }),
       stepLine({ kind: "build", name: "copy", status: "skipped", note: "" }),
     ]).toEqual(["[passed] patch aa — applied", "[skipped] build copy"]);
+  });
+
+  it("prints identical canonical stdout across idle and saturated host loads with concurrent setup and journeys", async () => {
+    const baseCommit = Schema.decodeSync(Commit)("b".repeat(40));
+    const makePatch = (name: string, journeyName: string): Patch => ({
+      manifest: {
+        id: id(name),
+        title: `Title ${name}`,
+        summary: `Summary ${name}`,
+        version: 1,
+        base: { version: "1.0.0", commit: baseCommit },
+        checks: [],
+        journeys: [{ name: journeyName, proves: "it works", run: journeyName }],
+      },
+      diff: `diff:${name}`,
+    });
+    const patches = [makePatch("a", "journey-a"), makePatch("b", "journey-b")];
+    const target: Target = {
+      name: "T3 Code",
+      repository: "https://example.com/t3code.git",
+      tag: "v{version}",
+      installed: "/Applications/T3 Code.app",
+      built: "release/T3 Code.app",
+      setup: [{ name: "deps", run: "deps" }],
+      checks: [{ name: "typecheck", run: "typecheck" }],
+      build: [{ name: "build", run: "build" }],
+      env: {},
+    };
+
+    const runWithLoad = (snapshot: HostLoadSnapshot) =>
+      Effect.runPromise(
+        Effect.gen(function* () {
+          const lines: Array<string> = [];
+          const runLogs = yield* Ref.make<ReadonlyArray<string>>([]);
+          const activeJourneys = yield* Ref.make(0);
+          const peakJourneys = yield* Ref.make(0);
+          const order = yield* Ref.make<ReadonlyArray<string>>([]);
+          const captureConsole: Console.Console = {
+            assert: noop,
+            clear: noop,
+            count: noop,
+            countReset: noop,
+            debug: noop,
+            dir: noop,
+            dirxml: noop,
+            error: noop,
+            group: noop,
+            groupCollapsed: noop,
+            groupEnd: noop,
+            info: noop,
+            log: (...args: ReadonlyArray<unknown>) => {
+              lines.push(args.map((arg) => (typeof arg === "string" ? arg : String(arg))).join(" "));
+            },
+            table: noop,
+            time: noop,
+            timeEnd: noop,
+            timeLog: noop,
+            trace: noop,
+            warn: noop,
+          };
+          const workspace: Workspace = {
+            path: "/work/stack",
+            base: baseCommit,
+            apply: () => Effect.succeed([]),
+            conflicts: Effect.succeed([]),
+            commit: (message) => Effect.succeed(`diff:${message.split(":")[0] ?? ""}`),
+            pending: Effect.succeed(""),
+            markReady: () => Effect.void,
+          };
+          const services = Layer.mergeAll(
+            Layer.succeed(Installation)({
+              version: Effect.succeed("1.0.0"),
+              install: () => Effect.fail(new StepFailed({ reason: "not installing" })),
+            }),
+            Layer.succeed(Source)({
+              open: () => Effect.succeed(workspace),
+              existing: () => Effect.fail(new StepFailed({ reason: "unused" })),
+            }),
+            Layer.succeed(Resolver)({ resolve: () => Effect.void }),
+            Layer.succeed(PatchWriter)({ write: () => Effect.void }),
+            Layer.succeed(HostLoad)({ snapshot: Effect.succeed(snapshot) }),
+            Layer.succeed(RunLog)({
+              reset: Ref.set(runLogs, []),
+              write: (line) => Ref.update(runLogs, (all) => [...all, line]),
+            }),
+            Layer.succeed(Shell)({
+              run: Effect.fn("test.shell")(function* (_folder, cmd) {
+                yield* Ref.update(order, (all) => [...all, `start:${cmd.name}`]);
+                if (cmd.name === "typecheck") {
+                  yield* yields(15);
+                } else if (cmd.name === "journey-a" || cmd.name === "journey-b") {
+                  const now = yield* Ref.updateAndGet(activeJourneys, (n) => n + 1);
+                  yield* Ref.update(peakJourneys, (best) => Math.max(best, now));
+                  yield* yields(cmd.name === "journey-a" ? 10 : 1);
+                  yield* Ref.update(activeJourneys, (n) => n - 1);
+                }
+                yield* Ref.update(order, (all) => [...all, `end:${cmd.name}`]);
+              }),
+            }),
+            printer,
+          );
+          const finished = yield* run(target, patches, false, { evidence: "/e" }).pipe(
+            Effect.provide(services),
+            Effect.provideService(Console.Console, captureConsole),
+          );
+          const events = yield* Ref.get(order);
+          const checkEnd = events.indexOf("end:typecheck");
+          const firstJourneyStart = Math.min(events.indexOf("start:journey-a"), events.indexOf("start:journey-b"));
+          return {
+            stdout: `${lines.join("\n")}\n`,
+            report: finished,
+            peakJourneys: yield* Ref.get(peakJourneys),
+            journeysStartedBeforeCheckEnd: firstJourneyStart < checkEnd,
+            runLog: yield* Ref.get(runLogs),
+          };
+        }),
+      );
+
+    const idle = await runWithLoad({ cores: 12, load: 0 });
+    const saturated = await runWithLoad({ cores: 12, load: 36 });
+
+    const expectedStdout = [
+      "[passed] source T3 Code source — 1.0.0 (v1.0.0)",
+      "[passed] patch a — applied",
+      "[passed] patch b — applied",
+      "[passed] setup deps",
+      "[passed] check typecheck",
+      "[passed] build build",
+      "[passed] journey a: journey-a",
+      "[passed] journey b: journey-b",
+      "[passed] save save patches — nothing to save",
+      "",
+    ].join("\n");
+
+    expect({
+      idleStdout: idle.stdout,
+      saturatedStdout: saturated.stdout,
+      sameReport: idle.report,
+      saturatedReport: saturated.report,
+      idlePeak: idle.peakJourneys,
+      saturatedPeak: saturated.peakJourneys,
+      idleOverlap: idle.journeysStartedBeforeCheckEnd,
+      saturatedOverlap: saturated.journeysStartedBeforeCheckEnd,
+      idleRunLog: idle.runLog,
+      saturatedRunLog: saturated.runLog,
+    }).toEqual({
+      idleStdout: expectedStdout,
+      saturatedStdout: expectedStdout,
+      sameReport: {
+        version: "1.0.0",
+        install: false,
+        steps: [
+          { kind: "source", name: "T3 Code source", status: "passed", note: "1.0.0 (v1.0.0)" },
+          { kind: "patch", name: "a", status: "passed", note: "applied" },
+          { kind: "patch", name: "b", status: "passed", note: "applied" },
+          { kind: "setup", name: "deps", status: "passed", note: "" },
+          { kind: "check", name: "typecheck", status: "passed", note: "" },
+          { kind: "build", name: "build", status: "passed", note: "" },
+          { kind: "journey", name: "a: journey-a", status: "passed", note: "" },
+          { kind: "journey", name: "b: journey-b", status: "passed", note: "" },
+          { kind: "save", name: "save patches", status: "passed", note: "nothing to save" },
+        ],
+      },
+      saturatedReport: {
+        version: "1.0.0",
+        install: false,
+        steps: [
+          { kind: "source", name: "T3 Code source", status: "passed", note: "1.0.0 (v1.0.0)" },
+          { kind: "patch", name: "a", status: "passed", note: "applied" },
+          { kind: "patch", name: "b", status: "passed", note: "applied" },
+          { kind: "setup", name: "deps", status: "passed", note: "" },
+          { kind: "check", name: "typecheck", status: "passed", note: "" },
+          { kind: "build", name: "build", status: "passed", note: "" },
+          { kind: "journey", name: "a: journey-a", status: "passed", note: "" },
+          { kind: "journey", name: "b: journey-b", status: "passed", note: "" },
+          { kind: "save", name: "save patches", status: "passed", note: "nothing to save" },
+        ],
+      },
+      idlePeak: 2,
+      saturatedPeak: 1,
+      idleOverlap: true,
+      saturatedOverlap: false,
+      idleRunLog: ["journeys: 6 at once (load 0.00 on 12 cores)"],
+      saturatedRunLog: ["journeys: 1 at once (load 36.00 on 12 cores, serialized after checks)"],
+    });
   });
 });
 

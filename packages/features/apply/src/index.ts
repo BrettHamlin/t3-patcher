@@ -4,7 +4,6 @@ import {
   type Command,
   type InstalledRecord,
   type Journey,
-  type JourneyConcurrency,
   type MobileTarget,
   type Patch,
   type PatchManifest,
@@ -26,6 +25,7 @@ import {
   PatchWriter,
   Progress,
   Resolver,
+  RunLog,
   Shell,
   Source,
   type Workspace,
@@ -304,6 +304,18 @@ const CHECKS_AT_ONCE = 8;
 /** Each journey drives its own app; up to eight at once finishes an 8-patch stack in a single wave. */
 const JOURNEYS_AT_ONCE = 8;
 
+/** Chosen journey concurrency and the host load snapshot it was derived from. */
+export interface JourneyConcurrency {
+  readonly atOnce: number;
+  readonly cores: number;
+  readonly load: number;
+  readonly alongsideChecks: boolean;
+}
+
+/** "journeys: <n> at once (load <x> on <cores> cores[, serialized after checks])". */
+export const concurrencyLine = (concurrency: JourneyConcurrency): string =>
+  `journeys: ${concurrency.atOnce} at once (load ${concurrency.load.toFixed(2)} on ${concurrency.cores} cores${concurrency.alongsideChecks ? "" : ", serialized after checks"})`;
+
 /**
  * Derives journey concurrency from the host's core count and 1-minute load average:
  * never below 1, never above 8, and avoids running patch checks beside journeys when the host is saturated.
@@ -456,9 +468,12 @@ export const run: (
   install: boolean,
   folders: RunFolders,
   options?: RunOptions,
-) => Effect.Effect<RunReport, never, Installation | Source | Resolver | Shell | PatchWriter | Progress | HostLoad> = Effect.fn("run")(
+) => Effect.Effect<RunReport, never, Installation | Source | Resolver | Shell | PatchWriter | Progress | HostLoad | RunLog> =
+  Effect.fn("run")(
   function* (target, patches, install, folders, options = {}) {
     const progress = yield* Progress;
+    const runLog = yield* RunLog;
+    yield* runLog.reset;
     const platform = options.platform ?? "desktop";
     const mobileTarget = platform === "desktop" ? undefined : target.mobile?.[platform];
     const mobileError =
@@ -630,7 +645,7 @@ export const run: (
           const sampled = planJourneyConcurrency(yield* hostLoad.snapshot);
           const recorded: JourneyConcurrency =
             alongsideChecks === undefined ? sampled : { ...sampled, alongsideChecks };
-          yield* Ref.update(report, (current) => ({ ...current, journeyConcurrency: recorded }));
+          yield* runLog.write(concurrencyLine(recorded));
           if (atOnce > 1) atOnce = sampled.atOnce;
         }
         if (atOnce === 1) {

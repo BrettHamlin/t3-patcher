@@ -16,6 +16,7 @@ import {
   PatchWriter,
   Progress,
   Resolver,
+  RunLog,
   Shell,
   Source,
   type Workspace,
@@ -126,6 +127,7 @@ export const fakes = Effect.fn("fakes")(function* (options: FakeOptions = {}) {
   const shellCalls = yield* Ref.make<ReadonlyArray<ShellCall>>([]);
   const written = yield* Ref.make<ReadonlyArray<Patch>>([]);
   const reports = yield* Ref.make<ReadonlyArray<RunReport>>([]);
+  const runLog = yield* Ref.make<ReadonlyArray<string>>([]);
   const installed = yield* Ref.make<ReadonlyArray<string>>([]);
   const versionRead = yield* Ref.make(false);
   const log = (event: string) => Ref.update(events, (all) => [...all, event]);
@@ -247,6 +249,10 @@ export const fakes = Effect.fn("fakes")(function* (options: FakeOptions = {}) {
         typeof options.hostLoad === "function" ? options.hostLoad() : (options.hostLoad ?? { cores: 12, load: 0 }),
       ),
     }),
+    Layer.succeed(RunLog)({
+      reset: Ref.set(runLog, []),
+      write: (line) => Ref.update(runLog, (all) => [...all, line]),
+    }),
   );
-  return { layer, events, shellCalls, written, reports, installed, baseCommit };
+  return { layer, events, shellCalls, written, reports, runLog, installed, baseCommit };
 });
