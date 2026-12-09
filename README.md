@@ -131,4 +131,55 @@ When asked to apply the presets from this README on a T3 Code instance, do both 
    - Confirm `<userdata>/keybindings.json` is in place and valid JSON, and `t3_theme_read` reports `"current": "sidebar-status-colors"`.
    - Mention if T3 Code needs a reload/restart for keybindings to take effect.
 
+## Model Routing & Evals
+
+The `model-routing` patch adds eval-driven, quota-aware model routing (`t3_resolve_models`), the **Settings → Model Routing** UI, and the eval runner. It is **100% Git-backed** (no ClickHouse or external database required): benchmarks, catalog mappings, and eval records live in a Git ledger cloned to `<userdata>/patches/model-routing/ledger/` and configured in `<userdata>/patches/model-routing/config.json`.
+
+On a fresh install, `model-routing` starts in unconfigured mode (no ledger directory created and no evals shown) until a ledger remote is configured. (Note: the patcher install steps above target Apple Silicon macOS; the steps below assume T3 Code is already running with the `model-routing` patch installed.)
+
+### Instructions for a T3 Code agent
+
+When asked to set up Model Routing and Evals on a T3 Code instance, do the following:
+
+1. **Check current status**
+   - Call `t3_model_routing_status` (discover it via `tool_search` if deferred) to see whether a ledger remote is already configured and which provider models are discovered on this machine.
+
+2. **Configure the ledger remote**
+   - Decide which Git repository to use as the eval ledger (ask the user if not specified):
+     - **Shared ledger:** `https://github.com/BrettHamlin/t3-eval-ledger.git` (shares all benchmark definitions and recorded model scores across machines; requires Git access to that private repo).
+     - **Isolated / work ledger:** Create a new private Git repository with:
+       - `overrides.json` containing `{"bans":[]}` (required schema; `{}` is rejected).
+       - `catalog-additions.json` containing `{"additions":[]}` (required schema; or copied from an existing ledger).
+       - Either copy `evals.json` and `evals/` from an existing ledger checkout you have access to, **or** start with `evals.json` containing `{"defaultOptionTargets":[{}],"evals":[]}` and register benchmarks afterward via `t3_model_routing_save_benchmark`.
+       - Commit and push to `main`, then use that repo's URL.
+   - Call `t3_model_routing_update_config` with `{ "ledgerRemoteUrl": "<repo-url>" }`.
+
+3. **Sync the ledger**
+   - Call `t3_model_routing_sync` to clone (or pull) the ledger into `<userdata>/patches/model-routing/ledger/`.
+
+4. **Check routes, catalog mappings, and unevaluated models**
+   - Call `t3_model_routing_status` again.
+   - Verify prerequisites before running any evals: the target providers must be signed in on this machine, benchmark runtimes (e.g. `node` for `node evals/.../run.mjs`) must be on `PATH`, and any proxy-backed routes must be attested via `t3_model_routing_set_route_trust` (official direct drivers are trusted automatically).
+   - If any discovered provider model IDs are uncataloged, map them with `t3_model_routing_map_catalog`.
+   - If `unevaluatedModels` is non-empty for the models the user wants routed on this machine, offer to run evals via `t3_model_routing_run_eval` (pass `wait: false` for long runs and check progress with `t3_model_routing_status`), or skip unwanted models with `t3_model_routing_skip_eval`.
+
+5. **Verify live routing**
+   - Pick an `evalId` that exists in the synced ledger (from `t3_model_routing_status`'s `evals` list, e.g. `"code-review"`) and has at least one passing record for an available route, then call `t3_resolve_models` with a full slot request:
+     ```json
+     {
+       "slots": [
+         {
+           "slot": "reviewer",
+           "access": "read_only",
+           "structuredOutput": false,
+           "weight": "heavy",
+           "requiresEvals": ["code-review"]
+         }
+       ]
+     }
+     ```
+   - Confirm it returns `status: "ok"` with an assignment (if the ledger is brand new and has no passing records yet, run at least one eval first).
+   - Note for `tstack` skills: `sol-loop` calls `t3_resolve_models` automatically; `full-send` enables dynamic routing when `FULLSEND_DYNAMIC_ROUTING=1` is set in the environment.
+
+
 
