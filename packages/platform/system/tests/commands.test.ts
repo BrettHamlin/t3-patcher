@@ -110,7 +110,7 @@ describe("commandShell", () => {
         firstContent: "first-attempt\n",
         rerunContent: "solo-rerun\n",
       });
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
 
   it.live("surfaces earlier failing sub-check sections ahead of a long trailing log", () =>
     Effect.gen(function* () {
