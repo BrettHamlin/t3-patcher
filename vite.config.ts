@@ -119,6 +119,8 @@ export default defineConfig({
           allowOnly: false,
           // Flaky tests are fixed, not retried (T3 Code's setting).
           retry: 0,
+          // A safety net for a hung test, never what decides a pass: tests run real git and processes on busy machines.
+          testTimeout: 30_000,
           fakeTimers: {
             toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate", "Date", "performance"],
           },

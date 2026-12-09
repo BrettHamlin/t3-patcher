@@ -58,8 +58,6 @@ const model = (entries: ReadonlyArray<StackEntry>, operation: Operation, id: Pat
   }
 };
 
-const PROPERTY_TEST_TIMEOUT_MS = 30_000;
-
 it.effect("matches the model over 200 random sequences", () =>
   Effect.gen(function* () {
     const operations: ReadonlyArray<Operation> = ["toggle", "up", "down", "add", "remove", "update"];
@@ -105,4 +103,4 @@ it.effect("matches the model over 200 random sequences", () =>
         });
       }
     }
-  }), PROPERTY_TEST_TIMEOUT_MS);
+  }));

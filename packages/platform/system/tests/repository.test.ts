@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 
-import { exists, git, PROCESS_TEST_TIMEOUT_MS, read, temporary, write } from "./support/repo.ts";
+import { exists, git, read, temporary, write } from "./support/repo.ts";
 
 const head = (folder: string) => git(folder, "rev-parse", "HEAD").pipe(Effect.map((sha) => sha.trim()));
 
@@ -61,7 +61,7 @@ describe("gitPublishedPatches", () => {
         { url: origin, from: first, to: second, reset: false },
         '{"v":2}\n',
       ]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("never minds the author's checkout: another branch, local changes or local commits", () =>
     Effect.gen(function* () {
@@ -76,7 +76,7 @@ describe("gitPublishedPatches", () => {
         { url: origin, from: first, to: second, reset: false },
         '{"v":2}\n',
       ]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("resets a clone that can't fast-forward, or was changed, to the published branch", () =>
     Effect.gen(function* () {
@@ -96,7 +96,7 @@ describe("gitPublishedPatches", () => {
         '{"v":2}\n',
         false,
       ]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("resets a clone that is ahead of the published branch, though a fast-forward would succeed", () =>
     Effect.gen(function* () {
@@ -110,5 +110,5 @@ describe("gitPublishedPatches", () => {
         first,
         "{}\n",
       ]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 });
