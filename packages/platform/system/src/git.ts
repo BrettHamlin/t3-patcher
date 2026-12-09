@@ -239,6 +239,8 @@ const sha256Hex = (text: string): Effect.Effect<string> =>
 
 const rebaseCacheKey = (headSha: string, diff: string): Effect.Effect<string> => sha256Hex(`${headSha}\0${diff}`);
 
+const formatCacheMarker = (tree: Commit): string => `${JSON.stringify({ tree })}\n`;
+
 const isSafeRelativePath = (name: string): boolean =>
   name !== "" && !name.startsWith("/") && !name.split("/").includes("..");
 
@@ -318,6 +320,7 @@ export const gitSource = (input: {
       const slots = path.join(input.work, "slots");
       const rebaseCache = path.join(input.work, "rebase-cache");
       const verifiedCache = path.join(input.work, "verified-cache");
+      const journeyCache = path.join(input.work, "journey-cache");
       // One open at a time: they share the mirror.
       const opening = yield* Semaphore.make(1);
 
@@ -422,6 +425,16 @@ export const gitSource = (input: {
             remaining.push(name);
           }
           return remaining;
+        });
+        const journeyCacheEntry = Effect.fn("Workspace.journeyCacheEntry")(function* (key: string, journeyId: string) {
+          const currentTree = yield* tree(folder).pipe(Effect.option);
+          if (Option.isNone(currentTree)) return undefined;
+          const digest = yield* sha256Hex(`${currentTree.value}\0${key}\0${journeyId}`);
+          return {
+            tree: currentTree.value,
+            digest,
+            marker: path.join(journeyCache, `${digest}.json`),
+          };
         });
         return {
           path: folder,
@@ -670,6 +683,34 @@ export const gitSource = (input: {
               stamped.sort((a, b) => b.mtime - a.mtime);
               for (const old of stamped.slice(3)) {
                 yield* fs.remove(path.join(verifiedCache, old.name), { recursive: true, force: true }).pipe(Effect.ignore);
+              }
+            }).pipe(Effect.ignore);
+          }),
+          checkJourneyCache: Effect.fn("Workspace.checkJourneyCache")(function* (key: string, journeyId: string) {
+            const entry = yield* journeyCacheEntry(key, journeyId);
+            if (entry === undefined) return undefined;
+            const exists = yield* fs.exists(entry.marker).pipe(Effect.orElseSucceed(() => false));
+            return exists ? entry.digest.slice(0, 12) : undefined;
+          }),
+          saveJourneyCache: Effect.fn("Workspace.saveJourneyCache")(function* (key: string, journeyId: string) {
+            const entry = yield* journeyCacheEntry(key, journeyId);
+            if (entry === undefined) return;
+            yield* Effect.gen(function* () {
+              yield* fs.makeDirectory(journeyCache, { recursive: true });
+              yield* fs.writeFileString(entry.marker, formatCacheMarker(entry.tree));
+              const entries = yield* fs.readDirectory(journeyCache).pipe(Effect.orElseSucceed(() => []));
+              if (entries.length > 128) {
+                const stamped: Array<{ readonly name: string; readonly mtime: number }> = [];
+                for (const name of entries) {
+                  const info = yield* fs.stat(path.join(journeyCache, name)).pipe(Effect.option);
+                  if (Option.isSome(info) && Option.isSome(info.value.mtime)) {
+                    stamped.push({ name, mtime: info.value.mtime.value.getTime() });
+                  }
+                }
+                stamped.sort((a, b) => b.mtime - a.mtime);
+                for (const old of stamped.slice(128)) {
+                  yield* fs.remove(path.join(journeyCache, old.name), { force: true }).pipe(Effect.ignore);
+                }
               }
             }).pipe(Effect.ignore);
           }),

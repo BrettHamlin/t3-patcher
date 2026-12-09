@@ -8,7 +8,17 @@ import {
   StepFailed,
   type Target,
 } from "@app/contracts";
-import { Installation, PatchWriter, Progress, Resolver, Shell, Source, type Workspace } from "@app/apply";
+import {
+  HostLoad,
+  type HostLoadSnapshot,
+  Installation,
+  PatchWriter,
+  Progress,
+  Resolver,
+  Shell,
+  Source,
+  type Workspace,
+} from "@app/apply";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
@@ -31,6 +41,10 @@ export interface FakeOptions {
   readonly installedLater?: string;
   /** Workspaces already in their slots (by slot name), marked ready. */
   readonly existing?: ReadonlyMap<string, ExistingWorkspace>;
+  /** Host CPU count and load average snapshot (defaults to 12 cores, load 0). */
+  readonly hostLoad?: HostLoadSnapshot | (() => HostLoadSnapshot);
+  /** Shared in-memory journey cache across runs, keyed by `<key>\0<journeyId>`. */
+  readonly journeyCache?: Set<string>;
 }
 
 /** A workspace left in its slot by an earlier openWorkspace. */
@@ -149,6 +163,16 @@ export const fakes = Effect.fn("fakes")(function* (options: FakeOptions = {}) {
       yield* log(`ready ${readyFor} in ${path}`);
       yield* setIn(ready, path, readyFor);
     }),
+    ...(options.journeyCache === undefined
+      ? {}
+      : {
+          checkJourneyCache: (key: string, journeyId: string) =>
+            Effect.sync(() => (options.journeyCache?.has(`${key}\0${journeyId}`) === true ? "cached123456" : undefined)),
+          saveJourneyCache: (key: string, journeyId: string) =>
+            Effect.sync(() => {
+              options.journeyCache?.add(`${key}\0${journeyId}`);
+            }),
+        }),
   });
 
   const layer = Layer.mergeAll(
@@ -215,6 +239,11 @@ export const fakes = Effect.fn("fakes")(function* (options: FakeOptions = {}) {
     }),
     Layer.succeed(Progress)({
       report: (report) => Ref.update(reports, (all) => [...all, report]),
+    }),
+    Layer.succeed(HostLoad)({
+      snapshot: Effect.sync(() =>
+        typeof options.hostLoad === "function" ? options.hostLoad() : (options.hostLoad ?? { cores: 12, load: 0 }),
+      ),
     }),
   );
   return { layer, events, shellCalls, written, reports, installed, baseCommit };

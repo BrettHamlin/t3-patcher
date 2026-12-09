@@ -11,6 +11,7 @@ import {
   parseVerifyWorkers,
   refreshBuildEnv,
   stackLines,
+  concurrencyLine,
   stepLine,
   updatingLine,
 } from "../src/text.ts";
@@ -64,6 +65,16 @@ describe("text", () => {
     ]).toEqual([
       "updating: T3 Code 0.1.11 → 0.1.12, picks 1 → 2, notes added, version 3, old 2 → removed",
       "updating: nothing new (rebuilding)",
+    ]);
+  });
+
+  it("formats journey concurrency for update logs", () => {
+    expect([
+      concurrencyLine({ atOnce: 8, cores: 12, load: 1.5, alongsideChecks: true }),
+      concurrencyLine({ atOnce: 1, cores: 12, load: 36.25, alongsideChecks: false }),
+    ]).toEqual([
+      "journeys: 8 at once (load 1.50 on 12 cores)",
+      "journeys: 1 at once (load 36.25 on 12 cores, serialized after checks)",
     ]);
   });
 

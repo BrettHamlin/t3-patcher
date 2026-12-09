@@ -1,5 +1,5 @@
 import { type Patch, type RunReport, type Step, StepFailed } from "@app/contracts";
-import { installedRecord, Progress, run, Shell, updates } from "@app/apply";
+import { installedRecord, planJourneyConcurrency, Progress, run, Shell, Source, updates } from "@app/apply";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -66,6 +66,7 @@ describe("run", () => {
       expect(report).toEqual({
         version: "0.1.11",
         install: true,
+        journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: true },
         steps: [
           { kind: "source", name: "T3 Code source", status: "passed", note: "0.1.11 (v0.1.11)" },
           { kind: "patch", name: "a", status: "passed", note: "applied" },
@@ -137,6 +138,7 @@ describe("run", () => {
       expect(report).toEqual({
         version: "0.1.11",
         install: false,
+        journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: true },
         steps: [
           { kind: "source", name: "T3 Code source", status: "passed", note: "0.1.11 (v0.1.11)" },
           { kind: "patch", name: "b", status: "passed", note: "applied" },
@@ -204,6 +206,7 @@ describe("run", () => {
       expect(report).toEqual({
         version: "0.1.11",
         install: false,
+        journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: true },
         steps: [
           { kind: "source", name: "T3 Code source", status: "passed", note: "0.1.11 (v0.1.11)" },
           {
@@ -307,6 +310,7 @@ describe("run", () => {
       expect(report).toEqual({
         version: "0.1.12",
         install: true,
+        journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: true },
         updating,
         steps: [
           { kind: "source", name: "T3 Code source", status: "passed", note: "0.1.12 (v0.1.12)" },
@@ -378,7 +382,7 @@ describe("run", () => {
       expect(yield* Ref.get(fake.installed)).toEqual([]);
     }));
 
-  it.effect("runs distinct journeys concurrently, serializes matching log keys, and keeps plan-order failure semantics", () =>
+  it.effect("runs distinct journeys concurrently, serializes matching log keys, and reruns failed journeys solo", () =>
     Effect.gen(function* () {
       const fake = yield* fakes();
       const baseCommit = yield* commit("b");
@@ -394,7 +398,7 @@ describe("run", () => {
       });
       const p3 = yield* patch("c", {
         baseCommit,
-        journeys: [{ name: "j-interrupted", proves: "c", run: "j3" }],
+        journeys: [{ name: "j-other-pass", proves: "c", run: "j3" }],
       });
 
       const activeShared = yield* Ref.make(0);
@@ -403,7 +407,8 @@ describe("run", () => {
       const activeJourneys = yield* Ref.make(0);
       const maxJourneys = yield* Ref.make(0);
       const j2Failed = makeLatch();
-      const j3Interrupted = yield* Ref.make(false);
+      const j2Attempts = yield* Ref.make(0);
+      const j2SoloActive = yield* Ref.make(0);
 
       const concurrentShell = Layer.succeed(Shell)({
         run: Effect.fn("concurrentShell.run")(function* (_folder, command) {
@@ -414,24 +419,23 @@ describe("run", () => {
             yield* Ref.update(activeShared, (n) => n - 1);
             return;
           }
-          if (command.name === "j-slow-pass" || command.name === "j-fast-fail" || command.name === "j-interrupted") {
+          if (command.name === "j-slow-pass" || command.name === "j-fast-fail" || command.name === "j-other-pass") {
             const now = yield* Ref.updateAndGet(activeJourneys, (n) => n + 1);
             yield* Ref.update(maxJourneys, (m) => Math.max(m, now));
-            if (command.name === "j-interrupted") {
-              return yield* allThreeStarted.open.pipe(
-                Effect.andThen(Effect.never),
-                Effect.onInterrupt(() =>
-                  Ref.set(j3Interrupted, true).pipe(Effect.andThen(Ref.update(activeJourneys, (n) => n - 1))),
-                ),
-              );
+            if (command.name === "j-fast-fail") {
+              const attempt = yield* Ref.updateAndGet(j2Attempts, (n) => n + 1);
+              if (attempt === 1) {
+                if (now >= 3) yield* allThreeStarted.open;
+                yield* allThreeStarted.wait;
+                yield* Ref.update(activeJourneys, (n) => n - 1);
+                yield* j2Failed.open;
+                return yield* new StepFailed({ reason: "j-fast-fail under load" });
+              }
+              yield* Ref.set(j2SoloActive, now);
+              yield* Ref.update(activeJourneys, (n) => n - 1);
+              return yield* new StepFailed({ reason: "j-fast-fail solo boom" });
             }
             if (now >= 3) yield* allThreeStarted.open;
-            if (command.name === "j-fast-fail") {
-              yield* allThreeStarted.wait;
-              yield* Ref.update(activeJourneys, (n) => n - 1);
-              yield* j2Failed.open;
-              return yield* new StepFailed({ reason: "j-fast-fail boom" });
-            }
             yield* j2Failed.wait;
             yield* Effect.yieldNow;
             yield* Ref.update(activeJourneys, (n) => n - 1);
@@ -448,12 +452,14 @@ describe("run", () => {
       expect([
         yield* Ref.get(maxShared),
         yield* Ref.get(maxJourneys),
-        yield* Ref.get(j3Interrupted),
+        yield* Ref.get(j2Attempts),
+        yield* Ref.get(j2SoloActive),
         report.steps.map((step) => `${step.name}: ${step.status} ${step.note}`),
       ]).toEqual([
         1,
         3,
-        true,
+        2,
+        1,
         [
           "T3 Code source: passed 0.1.11 (v0.1.11)",
           "a: passed applied",
@@ -463,12 +469,54 @@ describe("run", () => {
           "a: shared-check: passed ",
           "b: shared-check: passed ",
           "a: j-slow-pass: passed ",
-          "b: j-fast-fail: failed j-fast-fail boom",
-          "c: j-interrupted: skipped ",
+          "b: j-fast-fail: failed j-fast-fail solo boom",
+          "c: j-other-pass: passed ",
           "save patches: skipped ",
           "install: skipped ",
         ],
       ]);
+    }));
+
+  it.effect("passes a journey that fails under load when its solo rerun succeeds", () =>
+    Effect.gen(function* () {
+      const fake = yield* fakes();
+      const patches = yield* twoPatches();
+      const attempts = yield* Ref.make(0);
+      const flakyShell = Layer.succeed(Shell)({
+        run: Effect.fn("flakyShell.run")(function* (_folder, command) {
+          if (command.name === "a-journey") {
+            const n = yield* Ref.updateAndGet(attempts, (count) => count + 1);
+            if (n === 1) return yield* new StepFailed({ reason: "timeout under load" });
+          }
+        }),
+      });
+      const report = yield* run(
+        target({ setup: [{ name: "deps", run: "bun install" }], checks: [], build: [] }),
+        patches,
+        true,
+        folders,
+      ).pipe(Effect.provide(Layer.merge(fake.layer, flakyShell)));
+      expect({
+        attempts: yield* Ref.get(attempts),
+        installed: yield* Ref.get(fake.installed),
+        aJourney: report.steps.find((step) => step.name === "a: a-journey"),
+        bJourney: report.steps.find((step) => step.name === "b: b-journey"),
+      }).toEqual({
+        attempts: 2,
+        installed: ["/work/stack/release/T3 Code.app"],
+        aJourney: {
+          kind: "journey",
+          name: "a: a-journey",
+          status: "passed",
+          note: "passed on solo rerun; first attempt failed: timeout under load",
+        },
+        bJourney: {
+          kind: "journey",
+          name: "b: b-journey",
+          status: "passed",
+          note: "",
+        },
+      });
     }));
 
   it.effect("with setup, runs it first, then the checks alongside the build and journeys", () =>
@@ -493,6 +541,7 @@ describe("run", () => {
         {
           version: "0.1.11",
           install: true,
+          journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: true },
           steps: [
             { kind: "source", name: "T3 Code source", status: "passed", note: "0.1.11 (v0.1.11)" },
             { kind: "patch", name: "a", status: "passed", note: "applied" },
@@ -947,5 +996,139 @@ describe("updates", () => {
           { name: "b", from: "5", to: "removed" },
         ],
       ]);
+    }));
+
+  it("sizes journey concurrency to free CPU capacity and clamps to 1..8", () => {
+    expect([
+      planJourneyConcurrency({ cores: 20, load: 0 }),
+      planJourneyConcurrency({ cores: 12, load: 0 }),
+      planJourneyConcurrency({ cores: 12, load: 8.4 }),
+      planJourneyConcurrency({ cores: 12, load: 11.2 }),
+      planJourneyConcurrency({ cores: 12, load: 36.125 }),
+      planJourneyConcurrency({ cores: 2, load: 0 }),
+      planJourneyConcurrency({ cores: 1, load: 0 }),
+    ]).toEqual([
+      { atOnce: 8, cores: 20, load: 0, alongsideChecks: true },
+      { atOnce: 6, cores: 12, load: 0, alongsideChecks: true },
+      { atOnce: 1, cores: 12, load: 8.4, alongsideChecks: true },
+      { atOnce: 1, cores: 12, load: 11.2, alongsideChecks: false },
+      { atOnce: 1, cores: 12, load: 36.13, alongsideChecks: false },
+      { atOnce: 1, cores: 2, load: 0, alongsideChecks: true },
+      { atOnce: 1, cores: 1, load: 0, alongsideChecks: false },
+    ]);
+  });
+
+  it.effect("when saturated, runs journeys after checks finish and one at a time", () =>
+    Effect.gen(function* () {
+      const fake = yield* fakes({ hostLoad: { cores: 12, load: 36 } });
+      const patches = yield* twoPatches();
+      const order = yield* Ref.make<ReadonlyArray<string>>([]);
+      const shell = Layer.succeed(Shell)({
+        run: Effect.fn("saturated.run")(function* (_folder, command) {
+          yield* Ref.update(order, (all) => [...all, `start:${command.name}`]);
+          yield* Effect.yieldNow;
+          yield* Ref.update(order, (all) => [...all, `end:${command.name}`]);
+        }),
+      });
+      const report = yield* run(target({ setup: [{ name: "deps", run: "bun install" }] }), patches, false, folders).pipe(
+        Effect.provide(Layer.merge(fake.layer, shell)),
+      );
+      const events = yield* Ref.get(order);
+      const unitEnd = events.indexOf("end:unit");
+      const firstJourneyStart = Math.min(events.indexOf("start:a-journey"), events.indexOf("start:b-journey"));
+      const aEnd = events.indexOf("end:a-journey");
+      const bStart = events.indexOf("start:b-journey");
+      expect({
+        journeyConcurrency: report.journeyConcurrency,
+        journeysAfterPatchChecks: firstJourneyStart > unitEnd,
+        journeysSerialized: bStart > aEnd,
+      }).toEqual({
+        journeyConcurrency: { atOnce: 1, cores: 12, load: 36, alongsideChecks: false },
+        journeysAfterPatchChecks: true,
+        journeysSerialized: true,
+      });
+    }));
+
+  it.effect("samples load immediately before verify for alongsideChecks and before journeys for atOnce", () =>
+    Effect.gen(function* () {
+      let currentLoad = { cores: 12, load: 36 };
+      const fake = yield* fakes({ hostLoad: () => currentLoad });
+      const patches = yield* twoPatches();
+      const active = yield* Ref.make(0);
+      const peak = yield* Ref.make(0);
+      const shell = Layer.succeed(Shell)({
+        run: Effect.fn("changingLoad.run")(function* (_folder, command) {
+          if (command.name === "deps") {
+            currentLoad = { cores: 12, load: 0 };
+          }
+          if (command.name.endsWith("-journey")) {
+            const now = yield* Ref.updateAndGet(active, (n) => n + 1);
+            yield* Ref.update(peak, (best) => Math.max(best, now));
+            yield* Effect.yieldNow;
+            yield* Effect.yieldNow;
+            yield* Ref.update(active, (n) => n - 1);
+          }
+        }),
+      });
+      const report = yield* run(target({ setup: [{ name: "deps", run: "bun install" }] }), patches, false, folders).pipe(
+        Effect.provide(Layer.merge(fake.layer, shell)),
+      );
+      expect({
+        journeyConcurrency: report.journeyConcurrency,
+        peakJourneys: yield* Ref.get(peak),
+      }).toEqual({
+        journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: false },
+        peakJourneys: 2,
+      });
+    }));
+
+  it.effect("caches individual journey results so a rerun skips passed journeys and runs only failed ones", () =>
+    Effect.gen(function* () {
+      const patches = yield* twoPatches();
+      const cache = new Set<string>();
+      const ran = yield* Ref.make<ReadonlyArray<string>>([]);
+      const failB = yield* Ref.make(true);
+      const fake = yield* fakes();
+      const sourceWithCache = Layer.succeed(Source)({
+        open: Effect.fn("cachedSource.open")(function* (tag: string, slot: string) {
+          const base = yield* Source.use((s) => s.open(tag, slot)).pipe(Effect.provide(fake.layer));
+          return {
+            ...base,
+            checkJourneyCache: (key: string, journeyId: string) =>
+              Effect.sync(() => (cache.has(`${key}\0${journeyId}`) ? "cached123456" : undefined)),
+            saveJourneyCache: (key: string, journeyId: string) =>
+              Effect.sync(() => {
+                cache.add(`${key}\0${journeyId}`);
+              }),
+          };
+        }),
+        existing: (slot: string) => Source.use((s) => s.existing(slot)).pipe(Effect.provide(fake.layer)),
+      });
+      const shell = Layer.succeed(Shell)({
+        run: Effect.fn("cachedShell.run")(function* (_folder, command) {
+          yield* Ref.update(ran, (all) => [...all, command.name]);
+          if (command.name === "b-journey" && (yield* Ref.get(failB))) {
+            return yield* new StepFailed({ reason: "b-journey failed" });
+          }
+        }),
+      });
+      const layer = Layer.mergeAll(fake.layer, sourceWithCache, shell);
+      const first = yield* run(target({ checks: [], build: [] }), patches, false, folders).pipe(Effect.provide(layer));
+      yield* Ref.set(ran, []);
+      yield* Ref.set(failB, false);
+      const second = yield* run(target({ checks: [], build: [] }), patches, false, folders).pipe(Effect.provide(layer));
+      expect({
+        firstA: first.steps.find((s) => s.name === "a: a-journey"),
+        firstB: first.steps.find((s) => s.name === "b: b-journey"),
+        secondRan: yield* Ref.get(ran),
+        secondA: second.steps.find((s) => s.name === "a: a-journey"),
+        secondB: second.steps.find((s) => s.name === "b: b-journey"),
+      }).toEqual({
+        firstA: { kind: "journey", name: "a: a-journey", status: "passed", note: "" },
+        firstB: { kind: "journey", name: "b: b-journey", status: "failed", note: "b-journey failed" },
+        secondRan: ["unit", "b-journey"],
+        secondA: { kind: "journey", name: "a: a-journey", status: "passed", note: "cached (cached123456)" },
+        secondB: { kind: "journey", name: "b: b-journey", status: "passed", note: "" },
+      });
     }));
 });

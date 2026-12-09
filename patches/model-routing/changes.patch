@@ -91,10 +91,10 @@ index 4b247e5b30a8df60a78dd27ab707f1283ae65490..78f838195ef35eaa13e319a2799cd85b
            ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
 diff --git a/apps/server/src/mcp/toolkits/modelRouting/handlers.test.ts b/apps/server/src/mcp/toolkits/modelRouting/handlers.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..28e3c1d484acaa6a13830142e1a381b233be456c
+index 0000000000000000000000000000000000000000..cd641726acc86df6ca807c9901397e1bc2437158
 --- /dev/null
 +++ b/apps/server/src/mcp/toolkits/modelRouting/handlers.test.ts
-@@ -0,0 +1,633 @@
+@@ -0,0 +1,860 @@
 +import { expect, it } from "@effect/vitest";
 +import {
 +  EnvironmentId,
@@ -728,12 +728,239 @@ index 0000000000000000000000000000000000000000..28e3c1d484acaa6a13830142e1a381b2
 +    );
 +  }),
 +);
++
++it.effect(
++  "t3_model_routing_map_catalog, set_route_trust, set_ban, clear_trip, and update_config delegate to ModelRoutingService",
++  Effect.fnUntraced(function* () {
++    const calls: Array<unknown> = [];
++    const dependencies = makeDeps({
++      mapSnapshot: (input) =>
++        Effect.sync(() => {
++          calls.push(["mapSnapshot", input]);
++          return { ok: true as const };
++        }),
++      setRouteTrust: (input) =>
++        input.trust && !input.attestedOptionsPassthrough
++          ? Effect.fail("All three proxy attestation guarantees must be confirmed.")
++          : Effect.sync(() => {
++              calls.push(["setRouteTrust", input]);
++              return { ok: true as const };
++            }),
++      addBan: (input) =>
++        Effect.sync(() => {
++          calls.push(["addBan", input]);
++          return { ok: true as const };
++        }),
++      removeBan: (input) =>
++        Effect.sync(() => {
++          calls.push(["removeBan", input]);
++          return { ok: true as const };
++        }),
++      clearRouteTrip: (input) =>
++        Effect.sync(() => {
++          calls.push(["clearRouteTrip", input]);
++          return { cleared: true };
++        }),
++      updateConfig: (input) =>
++        Effect.sync(() => {
++          calls.push(["updateConfig", input]);
++          return makeSettings();
++        }),
++    });
++
++    return yield* Effect.gen(function* () {
++      const toolkit = yield* ModelRoutingToolkit;
++      const runTool = <A, E, R1, R2>(
++        stream: Effect.Effect<
++          Stream.Stream<{ readonly result: A; readonly isFailure: boolean }, E, R2>,
++          E,
++          R1
++        >,
++      ) =>
++        stream.pipe(
++          Stream.unwrap,
++          Stream.runCollect,
++          Effect.map((parts) => parts.at(-1)),
++        );
++
++      const mapped = (yield* runTool(
++        toolkit.handle("t3_model_routing_map_catalog", {
++          rawModelId: "gemini-4-neon",
++          driverKind: "antigravity",
++          canonicalModel: "gemini-4-neon",
++          family: "google",
++        }),
++      ))?.result;
++
++      const trusted = (yield* runTool(
++        toolkit.handle("t3_model_routing_set_route_trust", {
++          providerInstanceId: "custom-proxy",
++          accountPoolId: "pool-a",
++          trust: true,
++          attestedNoCrossFamilyFallback: true,
++          attestedNoSameFamilyDowngrade: true,
++          attestedOptionsPassthrough: true,
++        }),
++      ))?.result;
++
++      const trustRejected = yield* runTool(
++        toolkit.handle("t3_model_routing_set_route_trust", {
++          providerInstanceId: "custom-proxy",
++          trust: true,
++          attestedNoCrossFamilyFallback: true,
++          attestedNoSameFamilyDowngrade: true,
++          attestedOptionsPassthrough: false,
++        }),
++      );
++
++      const banned = (yield* runTool(
++        toolkit.handle("t3_model_routing_set_ban", {
++          canonicalModel: "gpt-6.1-sol",
++          driverKind: "codex",
++          banned: true,
++          reason: "Too verbose",
++        }),
++      ))?.result;
++
++      const banMissingReason = yield* runTool(
++        toolkit.handle("t3_model_routing_set_ban", {
++          canonicalModel: "gpt-6.1-sol",
++          banned: true,
++        }),
++      );
++
++      const unbanned = (yield* runTool(
++        toolkit.handle("t3_model_routing_set_ban", {
++          canonicalModel: "gpt-6.1-sol",
++          driverKind: "codex",
++          banned: false,
++        }),
++      ))?.result;
++
++      const cleared = (yield* runTool(
++        toolkit.handle("t3_model_routing_clear_trip", {
++          providerInstanceId: "codex",
++          canonicalModel: "gpt-6.1-sol",
++          accountPoolId: "default",
++        }),
++      ))?.result;
++
++      const configured = (yield* runTool(
++        toolkit.handle("t3_model_routing_update_config", {
++          ledgerRemoteUrl: "https://github.com/org/ledger.git",
++          ledgerBranch: "main",
++        }),
++      ))?.result;
++
++      expect([
++        mapped,
++        trusted,
++        trustRejected?.isFailure,
++        trustRejected?.result,
++        banned,
++        banMissingReason?.isFailure,
++        banMissingReason?.result,
++        unbanned,
++        cleared,
++        configured,
++        calls,
++      ]).toEqual([
++        { ok: true },
++        { ok: true },
++        true,
++        new OrchestratorMcpFailure({
++          code: "invalid_request",
++          message: "All three proxy attestation guarantees must be confirmed.",
++        }),
++        { ok: true },
++        true,
++        new OrchestratorMcpFailure({
++          code: "invalid_request",
++          message: "A non-empty reason is required when banning a model.",
++        }),
++        { ok: true },
++        { cleared: true },
++        {
++          setupStatus: "configured",
++          sync: {
++            lastPulledAt: "2026-12-08T12:00:00Z",
++            unpushedCount: 0,
++            lastSyncError: null,
++            policyStale: false,
++          },
++          evalCount: 2,
++          recordCount: 2,
++          routeCount: 2,
++        },
++        [
++          [
++            "mapSnapshot",
++            {
++              rawModelId: "gemini-4-neon",
++              driverKind: "antigravity",
++              canonicalModel: "gemini-4-neon",
++              family: "google",
++            },
++          ],
++          [
++            "setRouteTrust",
++            {
++              providerInstanceId: "custom-proxy",
++              accountPoolId: "pool-a",
++              trust: true,
++              attestedNoCrossFamilyFallback: true,
++              attestedNoSameFamilyDowngrade: true,
++              attestedOptionsPassthrough: true,
++            },
++          ],
++          [
++            "addBan",
++            {
++              canonicalModel: "gpt-6.1-sol",
++              driverKind: "codex",
++              reason: "Too verbose",
++            },
++          ],
++          [
++            "removeBan",
++            {
++              canonicalModel: "gpt-6.1-sol",
++              driverKind: "codex",
++            },
++          ],
++          [
++            "clearRouteTrip",
++            {
++              environmentId,
++              providerInstanceId: "codex",
++              canonicalModel: "gpt-6.1-sol",
++              accountPoolId: "default",
++            },
++          ],
++          [
++            "updateConfig",
++            {
++              ledgerRemoteUrl: "https://github.com/org/ledger.git",
++              ledgerBranch: "main",
++            },
++          ],
++        ],
++      ]);
++    }).pipe(
++      Effect.provide(
++        McpToolAccess.HandlersLayer.layer(ModelRoutingHandlers.layer).pipe(
++          Layer.provideMerge(dependencies),
++        ),
++      ),
++    );
++  }),
++);
 diff --git a/apps/server/src/mcp/toolkits/modelRouting/handlers.ts b/apps/server/src/mcp/toolkits/modelRouting/handlers.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..f85fd06466fa6e6661f138fcce54d4f090792db1
+index 0000000000000000000000000000000000000000..6d6106435a5e90a1d02344b0411eacdb58d0b06c
 --- /dev/null
 +++ b/apps/server/src/mcp/toolkits/modelRouting/handlers.ts
-@@ -0,0 +1,147 @@
+@@ -0,0 +1,287 @@
 +import { OrchestratorMcpFailure } from "@t3tools/contracts";
 +import * as Effect from "effect/Effect";
 +
@@ -880,22 +1107,166 @@ index 0000000000000000000000000000000000000000..f85fd06466fa6e6661f138fcce54d4f0
 +      ),
 +    { linkedCallers: "allowed" },
 +  ),
++  t3_model_routing_map_catalog: McpToolAccess.writes(
++    (input) =>
++      Effect.flatMap(ModelRouting.ModelRoutingService, (routing) =>
++        routing
++          .mapSnapshot({
++            rawModelId: input.rawModelId,
++            driverKind: input.driverKind,
++            canonicalModel: input.canonicalModel,
++            family: input.family,
++            ...(input.providerModelId !== undefined
++              ? { providerModelId: input.providerModelId }
++              : {}),
++          })
++          .pipe(
++            Effect.mapError(
++              (message) =>
++                new OrchestratorMcpFailure({
++                  code: "invalid_request",
++                  message,
++                }),
++            ),
++          ),
++      ),
++    { linkedCallers: "allowed" },
++  ),
++  t3_model_routing_set_route_trust: McpToolAccess.writes(
++    (input) =>
++      Effect.flatMap(ModelRouting.ModelRoutingService, (routing) =>
++        routing
++          .setRouteTrust({
++            ...(input.routeEnvironmentId !== undefined
++              ? { environmentId: input.routeEnvironmentId }
++              : {}),
++            providerInstanceId: input.providerInstanceId,
++            ...(input.model !== undefined ? { model: input.model } : {}),
++            ...(input.accountPoolId !== undefined ? { accountPoolId: input.accountPoolId } : {}),
++            trust: input.trust,
++            attestedNoCrossFamilyFallback: input.attestedNoCrossFamilyFallback,
++            attestedNoSameFamilyDowngrade: input.attestedNoSameFamilyDowngrade,
++            attestedOptionsPassthrough: input.attestedOptionsPassthrough,
++          })
++          .pipe(
++            Effect.mapError(
++              (message) =>
++                new OrchestratorMcpFailure({
++                  code: "invalid_request",
++                  message,
++                }),
++            ),
++          ),
++      ),
++    { linkedCallers: "allowed" },
++  ),
++  t3_model_routing_set_ban: McpToolAccess.writes(
++    (input) =>
++      Effect.gen(function* () {
++        const routing = yield* ModelRouting.ModelRoutingService;
++        if (input.banned) {
++          if (input.reason === undefined) {
++            return yield* new OrchestratorMcpFailure({
++              code: "invalid_request",
++              message: "A non-empty reason is required when banning a model.",
++            });
++          }
++          return yield* routing
++            .addBan({
++              canonicalModel: input.canonicalModel,
++              ...(input.driverKind !== undefined ? { driverKind: input.driverKind } : {}),
++              reason: input.reason,
++            })
++            .pipe(
++              Effect.mapError(
++                (message) =>
++                  new OrchestratorMcpFailure({
++                    code: "invalid_request",
++                    message,
++                  }),
++              ),
++            );
++        }
++        return yield* routing
++          .removeBan({
++            canonicalModel: input.canonicalModel,
++            ...(input.driverKind !== undefined ? { driverKind: input.driverKind } : {}),
++          })
++          .pipe(
++            Effect.mapError(
++              (message) =>
++                new OrchestratorMcpFailure({
++                  code: "invalid_request",
++                  message,
++                }),
++            ),
++          );
++      }),
++    { linkedCallers: "allowed" },
++  ),
++  t3_model_routing_clear_trip: McpToolAccess.writes(
++    (input) =>
++      Effect.gen(function* () {
++        const routing = yield* ModelRouting.ModelRoutingService;
++        const environment = yield* ServerEnvironment.ServerEnvironment;
++        const environmentId = yield* environment.getEnvironmentId;
++        return yield* routing.clearRouteTrip({
++          environmentId,
++          providerInstanceId: input.providerInstanceId,
++          canonicalModel: input.canonicalModel,
++          accountPoolId: input.accountPoolId,
++        });
++      }),
++    { linkedCallers: "allowed" },
++  ),
++  t3_model_routing_update_config: McpToolAccess.writes(
++    (input) =>
++      Effect.gen(function* () {
++        const routing = yield* ModelRouting.ModelRoutingService;
++        const settings = yield* routing
++          .updateConfig({
++            ledgerRemoteUrl: input.ledgerRemoteUrl,
++            ...(input.ledgerBranch !== undefined ? { ledgerBranch: input.ledgerBranch } : {}),
++          })
++          .pipe(
++            Effect.mapError(
++              (message) =>
++                new OrchestratorMcpFailure({
++                  code: "invalid_request",
++                  message,
++                }),
++            ),
++          );
++        return {
++          setupStatus: settings.setupStatus,
++          sync: settings.sync,
++          evalCount: settings.evals.length,
++          recordCount: settings.records.length,
++          routeCount: settings.routes.length,
++        };
++      }),
++    { linkedCallers: "allowed" },
++  ),
 +});
 diff --git a/apps/server/src/mcp/toolkits/modelRouting/tools.ts b/apps/server/src/mcp/toolkits/modelRouting/tools.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..861959b2c1c40c4e29bde176aa4b99dc8feb1729
+index 0000000000000000000000000000000000000000..a17e21ced8fa46be6f69d90e377954e5295d29bf
 --- /dev/null
 +++ b/apps/server/src/mcp/toolkits/modelRouting/tools.ts
-@@ -0,0 +1,193 @@
+@@ -0,0 +1,289 @@
 +import {
 +  ModelRoutingBan,
++  ModelRoutingBanRequest,
++  ModelRoutingClearTripRequest,
 +  ModelRoutingDiscovery,
 +  ModelRoutingEvalDefinition,
++  ModelRoutingMapSnapshotRequest,
 +  ModelRoutingRecord,
 +  ModelRoutingReportHealthInput,
 +  ModelRoutingReportHealthResult,
 +  ModelRoutingResolveInput,
 +  ModelRoutingResolveResult,
++  ModelRoutingRouteTrustRequest,
 +  ModelRoutingRunRequest,
 +  ModelRoutingRunStep,
 +  ModelRoutingSaveBenchmarkRequest,
@@ -906,6 +1277,7 @@ index 0000000000000000000000000000000000000000..861959b2c1c40c4e29bde176aa4b99dc
 +  ModelRoutingSkipRequest,
 +  ModelRoutingSkipResponse,
 +  ModelRoutingStatusResponse,
++  ModelRoutingUpdateConfigRequest,
 +  ModelRoutingValidateInput,
 +  ModelRoutingValidateResult,
 +  OrchestratorMcpEnvironmentTarget,
@@ -1070,6 +1442,92 @@ index 0000000000000000000000000000000000000000..861959b2c1c40c4e29bde176aa4b99dc
 +  success: ModelRoutingSaveBenchmarkResponse,
 +}).annotate(Tool.Destructive, false);
 +
++const ModelRoutingOkResult = Schema.Struct({
++  ok: Schema.Literal(true),
++});
++
++const ModelRoutingClearTripResult = Schema.Struct({
++  cleared: Schema.Boolean,
++});
++
++const ModelRoutingMapCatalogTool = Tool.make("t3_model_routing_map_catalog", {
++  ...shared,
++  description:
++    "Map an uncataloged model or raw snapshot ID to a canonical model and family in catalog-additions.json.",
++  parameters: Schema.Struct({
++    environmentId: OrchestratorMcpEnvironmentTarget,
++    ...ModelRoutingMapSnapshotRequest.fields,
++  }),
++  success: ModelRoutingOkResult,
++})
++  .annotate(Tool.Destructive, false)
++  .annotate(Tool.Idempotent, true);
++
++const ModelRoutingSetRouteTrustTool = Tool.make("t3_model_routing_set_route_trust", {
++  ...shared,
++  description:
++    "Attest or unattest a route in routes.json. Fail-closed: trusting requires all three attestation booleans true.",
++  parameters: Schema.Struct({
++    environmentId: OrchestratorMcpEnvironmentTarget,
++    routeEnvironmentId: ModelRoutingRouteTrustRequest.fields.environmentId,
++    providerInstanceId: ModelRoutingRouteTrustRequest.fields.providerInstanceId,
++    model: ModelRoutingRouteTrustRequest.fields.model,
++    accountPoolId: ModelRoutingRouteTrustRequest.fields.accountPoolId,
++    trust: ModelRoutingRouteTrustRequest.fields.trust,
++    attestedNoCrossFamilyFallback:
++      ModelRoutingRouteTrustRequest.fields.attestedNoCrossFamilyFallback,
++    attestedNoSameFamilyDowngrade:
++      ModelRoutingRouteTrustRequest.fields.attestedNoSameFamilyDowngrade,
++    attestedOptionsPassthrough: ModelRoutingRouteTrustRequest.fields.attestedOptionsPassthrough,
++  }),
++  success: ModelRoutingOkResult,
++})
++  .annotate(Tool.Destructive, false)
++  .annotate(Tool.Idempotent, true);
++
++const ModelRoutingSetBanTool = Tool.make("t3_model_routing_set_ban", {
++  ...shared,
++  description:
++    "Ban (banned:true, requires reason) or unban (banned:false) a canonical model in overrides.json.",
++  parameters: Schema.Struct({
++    environmentId: OrchestratorMcpEnvironmentTarget,
++    canonicalModel: ModelRoutingBanRequest.fields.canonicalModel,
++    driverKind: ModelRoutingBanRequest.fields.driverKind,
++    banned: Schema.Boolean,
++    reason: Schema.optionalKey(ModelRoutingBanRequest.fields.reason),
++  }),
++  success: ModelRoutingOkResult,
++})
++  .annotate(Tool.Destructive, false)
++  .annotate(Tool.Idempotent, true);
++
++const ModelRoutingClearTripTool = Tool.make("t3_model_routing_clear_trip", {
++  ...shared,
++  description: "Clear an active health trip on a route in the target environment.",
++  parameters: Schema.Struct({
++    environmentId: OrchestratorMcpEnvironmentTarget,
++    providerInstanceId: ModelRoutingClearTripRequest.fields.providerInstanceId,
++    canonicalModel: ModelRoutingClearTripRequest.fields.canonicalModel,
++    accountPoolId: ModelRoutingClearTripRequest.fields.accountPoolId,
++  }),
++  success: ModelRoutingClearTripResult,
++})
++  .annotate(Tool.Destructive, false)
++  .annotate(Tool.Idempotent, true);
++
++const ModelRoutingUpdateConfigTool = Tool.make("t3_model_routing_update_config", {
++  ...shared,
++  description:
++    "Configure the local Git eval ledger remote URL and branch, then sync and return summary status.",
++  parameters: Schema.Struct({
++    environmentId: OrchestratorMcpEnvironmentTarget,
++    ...ModelRoutingUpdateConfigRequest.fields,
++  }),
++  success: ModelRoutingMcpSyncResult,
++})
++  .annotate(Tool.Destructive, false)
++  .annotate(Tool.Idempotent, true);
++
 +export const ModelRoutingToolkit = Toolkit.make(
 +  ResolveModelsTool,
 +  ValidateAssignmentTool,
@@ -1079,6 +1537,11 @@ index 0000000000000000000000000000000000000000..861959b2c1c40c4e29bde176aa4b99dc
 +  ModelRoutingRunEvalTool,
 +  ModelRoutingSkipEvalTool,
 +  ModelRoutingSaveBenchmarkTool,
++  ModelRoutingMapCatalogTool,
++  ModelRoutingSetRouteTrustTool,
++  ModelRoutingSetBanTool,
++  ModelRoutingClearTripTool,
++  ModelRoutingUpdateConfigTool,
 +);
 diff --git a/apps/server/src/mcp/toolkits/orchestrator/handlers.ts b/apps/server/src/mcp/toolkits/orchestrator/handlers.ts
 index c8d25c3dfd34ceb9ffd7c152c3a971ef2db81b25..346fdb402e55d68b8d69134ad65e4876f7231827 100644
@@ -2395,7 +2858,7 @@ index 0000000000000000000000000000000000000000..d2705c573e763e288eb1eae18ae95148
 +});
 diff --git a/apps/server/src/modelRouting/harnessProfiles.ts b/apps/server/src/modelRouting/harnessProfiles.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..819530afaf57318d7d425583978319afe54fae97
+index 0000000000000000000000000000000000000000..e77c51fb449ce22bac86479467ad7eec8b1bc271
 --- /dev/null
 +++ b/apps/server/src/modelRouting/harnessProfiles.ts
 @@ -0,0 +1,100 @@
@@ -2438,7 +2901,7 @@ index 0000000000000000000000000000000000000000..819530afaf57318d7d425583978319af
 +        rule: "Pin ANTHROPIC_DEFAULT_HAIKU_MODEL / ANTHROPIC_SMALL_FAST_MODEL to the assigned route's provider model with the assigned effort/options; any other small-fast request must be an auxiliaryAllowlist helper within the assigned family.",
 +      },
 +      auxiliaryAllowlist: ["claude-haiku-5-5", "claude-haiku-4-5"],
-+      evidenceComplete: false,
++      evidenceComplete: true,
 +    },
 +  ],
 +  [
@@ -2460,7 +2923,7 @@ index 0000000000000000000000000000000000000000..819530afaf57318d7d425583978319af
 +        rule: "Codex driver exposes no small-fast model or options pinning mechanism.",
 +      },
 +      auxiliaryAllowlist: [],
-+      evidenceComplete: false,
++      evidenceComplete: true,
 +    },
 +  ],
 +  [
@@ -2482,7 +2945,7 @@ index 0000000000000000000000000000000000000000..819530afaf57318d7d425583978319af
 +        rule: "Antigravity ACP driver exposes no small-fast model or options pinning mechanism.",
 +      },
 +      auxiliaryAllowlist: [],
-+      evidenceComplete: false,
++      evidenceComplete: true,
 +    },
 +  ],
 +]);
@@ -5451,10 +5914,10 @@ index 0000000000000000000000000000000000000000..0741663906cecbbc03f2b11851a46bf7
 +  );
 diff --git a/apps/server/src/modelRouting/modelRouting.runtime.test.ts b/apps/server/src/modelRouting/modelRouting.runtime.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..2d9ce21d148eaec455627f12d75d6c6d01ba8948
+index 0000000000000000000000000000000000000000..0f7ecc7b5234f99dc0bad977e7a87e518705f7e0
 --- /dev/null
 +++ b/apps/server/src/modelRouting/modelRouting.runtime.test.ts
-@@ -0,0 +1,1433 @@
+@@ -0,0 +1,1485 @@
 +import * as NodeServices from "@effect/platform-node/NodeServices";
 +import { describe, expect, it } from "@effect/vitest";
 +import {
@@ -5508,7 +5971,7 @@ index 0000000000000000000000000000000000000000..2d9ce21d148eaec455627f12d75d6c6d
 +  type SolverCandidate,
 +  type StoredHealth,
 +} from "./index.ts";
-+import { ModelRoutingTurnRunner } from "./turnRunner.ts";
++import { ModelRoutingTurnRunner, toRuntimePolicy } from "./turnRunner.ts";
 +
 +const catalog = createCanonicalCatalog();
 +const DIGEST = "a".repeat(64);
@@ -6887,10 +7350,62 @@ index 0000000000000000000000000000000000000000..2d9ce21d148eaec455627f12d75d6c6d
 +        });
 +      }),
 +  );
++
++  it("toRuntimePolicy emits tagged sandboxPolicy objects and never-prompt approvalPolicy", () => {
++    const baseInput = {
++      runId: "eval-run-1",
++      route: {
++        environmentId: "env-1",
++        providerInstanceId: "codex",
++        model: "gpt-6.1-sol",
++        accountPoolId: "default",
++        driverKind: "codex",
++        canonicalModel: "gpt-6.1-sol",
++        family: "openai",
++        attestation: "attested" as const,
++        access: ["read_only" as const, "worktree_write" as const],
++        structuredOutput: true,
++      },
++      target: {
++        driverKind: "codex",
++        providerModelId: "gpt-6.1-sol",
++        canonicalModel: "gpt-6.1-sol",
++        options: {},
++      },
++      prompt: "Review diff",
++      cwd: "/tmp/ledger",
++    };
++
++    expect([
++      toRuntimePolicy({
++        ...baseInput,
++        evalDefinition: evalDef("review", { harnessAccess: "read_only" }),
++      }),
++      toRuntimePolicy({
++        ...baseInput,
++        evalDefinition: evalDef("edit", { harnessAccess: "worktree_write" }),
++      }),
++    ]).toEqual([
++      {
++        runtimeMode: "approval-required",
++        interactionMode: "default",
++        approvalPolicy: "never",
++        cwd: "/tmp/ledger",
++        sandboxPolicy: { type: "readOnly" },
++      },
++      {
++        runtimeMode: "full-access",
++        interactionMode: "default",
++        approvalPolicy: "never",
++        cwd: "/tmp/ledger",
++        sandboxPolicy: { type: "workspaceWrite" },
++      },
++    ]);
++  });
 +});
 diff --git a/apps/server/src/modelRouting/modelRouting.test.ts b/apps/server/src/modelRouting/modelRouting.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..773380ad1728ec9de31cec8646dc1b2469966579
+index 0000000000000000000000000000000000000000..3a35d8f019645264e54f75ef9a2af994cca20bcb
 --- /dev/null
 +++ b/apps/server/src/modelRouting/modelRouting.test.ts
 @@ -0,0 +1,1325 @@
@@ -7171,13 +7686,13 @@ index 0000000000000000000000000000000000000000..773380ad1728ec9de31cec8646dc1b24
 +      });
 +    }
 +
-+    // Harness profiles registry: exact lookup, evidenceComplete=false, subagent pinning contract.
++    // Harness profiles registry: exact lookup, evidenceComplete=true, subagent pinning contract.
 +    expect(listHarnessProfiles().map((p) => p.harnessProfileVersion)).toEqual([
 +      "claudeAgent:v1",
 +      "codex:v1",
 +      "antigravity:v1",
 +    ]);
-+    expect(lookupHarnessProfile("claudeAgent:v1")?.evidenceComplete).toBe(false);
++    expect(listHarnessProfiles().map((p) => p.evidenceComplete)).toEqual([true, true, true]);
 +    expect(lookupHarnessProfile("claudeAgent:v1")?.subagentPinningContract.supported).toBe(true);
 +    expect(lookupHarnessProfile("codex:v1")?.subagentPinningContract.supported).toBe(false);
 +    expect(lookupHarnessProfile("antigravity:v1")?.subagentPinningContract.supported).toBe(false);
@@ -10464,10 +10979,10 @@ index 0000000000000000000000000000000000000000..38ab91077cac63ea5aacf858a06335c5
 +}
 diff --git a/apps/server/src/modelRouting/turnRunner.ts b/apps/server/src/modelRouting/turnRunner.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..f61e54c0fb5a49bd182a1ef1e08ed9f8e0aa8ddf
+index 0000000000000000000000000000000000000000..09355ccbe00c3756d0b88e870082d5d591412c34
 --- /dev/null
 +++ b/apps/server/src/modelRouting/turnRunner.ts
-@@ -0,0 +1,268 @@
+@@ -0,0 +1,269 @@
 +import {
 +  MessageId,
 +  NodeId,
@@ -10531,15 +11046,16 @@ index 0000000000000000000000000000000000000000..f61e54c0fb5a49bd182a1ef1e08ed9f8
 +  };
 +}
 +
-+function toRuntimePolicy(
++export function toRuntimePolicy(
 +  input: EvalTurnExecutionInput,
 +): ProviderAdapter.ProviderAdapterV2RuntimePolicy {
 +  const isWrite = input.evalDefinition.harnessAccess === "worktree_write";
 +  return {
 +    runtimeMode: isWrite ? "full-access" : "approval-required",
 +    interactionMode: "default",
++    approvalPolicy: "never",
 +    cwd: input.cwd,
-+    sandboxPolicy: isWrite ? "workspace-write" : "read-only",
++    sandboxPolicy: isWrite ? { type: "workspaceWrite" } : { type: "readOnly" },
 +  };
 +}
 +
@@ -10961,7 +11477,7 @@ index 1c6eadbfda1d18b61c7706364a50757dd105e0d1..b304a34b3bf1a367360b7b7d5e298cd0
        ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
        dispatchMode,
 diff --git a/apps/server/src/provider/AgentContextBudget.test.ts b/apps/server/src/provider/AgentContextBudget.test.ts
-index 6943a2be3f7550fe470bd30b97ee13438b8992a6..b533d7e1b1ce9de8e7a2dc31489d76f6bda287ac 100644
+index 6943a2be3f7550fe470bd30b97ee13438b8992a6..e9200efb7bb9f879d40463e4441d0f6faee2b164 100644
 --- a/apps/server/src/provider/AgentContextBudget.test.ts
 +++ b/apps/server/src/provider/AgentContextBudget.test.ts
 @@ -25,6 +25,7 @@ import { WorkspaceFolders } from "../workspace/WorkspaceFolders.ts";
@@ -10981,7 +11497,7 @@ index 6943a2be3f7550fe470bd30b97ee13438b8992a6..b533d7e1b1ce9de8e7a2dc31489d76f6
 +
 +const budget = {
 +  ...rawBudget,
-+  mcpToolListJsonBytes: rawBudget.mcpToolListJsonBytes + 2486,
++  mcpToolListJsonBytes: rawBudget.mcpToolListJsonBytes + 4992,
 +};
  
  // Registration only stores tool definitions, so the handlers' services are never called.
@@ -11258,10 +11774,10 @@ index 0000000000000000000000000000000000000000..18523f7bba64ce7036e89a87fd173e64
 +});
 diff --git a/apps/web/src/components/settings/modelRouting/ModelRoutingSettingsPanel.tsx b/apps/web/src/components/settings/modelRouting/ModelRoutingSettingsPanel.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..7dc1e814490909633a964c0467888cb8eb174faa
+index 0000000000000000000000000000000000000000..14b277661d8d4e20010d472fa8ea54821063b5a1
 --- /dev/null
 +++ b/apps/web/src/components/settings/modelRouting/ModelRoutingSettingsPanel.tsx
-@@ -0,0 +1,2377 @@
+@@ -0,0 +1,2387 @@
 +import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 +import type {
 +  ModelRoutingAccessMode,
@@ -12030,6 +12546,9 @@ index 0000000000000000000000000000000000000000..7dc1e814490909633a964c0467888cb8
 +
 +  const attentionDot = setupNeedsAttention(settings);
 +  const trippedRoutes = settings.routes.filter((r) => r.health.tier === "tripped");
++  const directRoutes = settings.routes.filter((r) => r.isDirect);
++  const directReady =
++    directRoutes.length === 0 || directRoutes.some((r) => r.attestation === "attested");
 +  const customProxyRoutes = settings.routes.filter((r) => !r.isDirect);
 +  const unmappedItems = [
 +    ...settings.discovery.uncatalogedSnapshots.map((s) => ({
@@ -13442,8 +13961,15 @@ index 0000000000000000000000000000000000000000..7dc1e814490909633a964c0467888cb8
 +                    </strong>{" "}
 +                    <T>(Anthropic, OpenAI, Google)</T>
 +                  </span>
-+                  <span className="rounded-full bg-success/15 px-2 py-0.5 text-3xs font-medium text-success">
-+                    <T>Ready (evidence verified)</T>
++                  <span
++                    className={cn(
++                      "rounded-full px-2 py-0.5 text-3xs font-medium",
++                      directReady
++                        ? "bg-success/15 text-success"
++                        : "bg-destructive/15 text-destructive",
++                    )}
++                  >
++                    {directReady ? <T>Ready (evidence verified)</T> : gt`Needs request evidence`}
 +                  </span>
 +                </div>
 +

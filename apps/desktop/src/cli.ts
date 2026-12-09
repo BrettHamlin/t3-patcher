@@ -67,6 +67,7 @@ import {
 } from "./services.ts";
 import {
   buildEnv,
+  concurrencyLine,
   type Line,
   outcome,
   parse,
@@ -107,10 +108,14 @@ const printer = Layer.effect(Progress)(
   Effect.gen(function* () {
     const seen = yield* Ref.make<ReadonlyArray<Step>>([]);
     const told = yield* Ref.make<ReadonlyArray<UpdateItem> | undefined>(undefined);
+    const toldConcurrency = yield* Ref.make(false);
     return {
       report: Effect.fn("Progress.report")(function* (report: RunReport) {
         if (report.updating !== undefined && (yield* Ref.getAndSet(told, report.updating)) === undefined) {
           yield* Console.log(updatingLine(report.updating));
+        }
+        if (report.journeyConcurrency !== undefined && !(yield* Ref.getAndSet(toldConcurrency, true))) {
+          yield* Console.log(concurrencyLine(report.journeyConcurrency));
         }
         const before = yield* Ref.getAndSet(seen, report.steps);
         for (const [index, step] of report.steps.entries()) {

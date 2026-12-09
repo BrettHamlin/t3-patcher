@@ -45,6 +45,10 @@ export interface Workspace {
   readonly restoreVerified?: (key: string, dest: string) => Effect.Effect<string | undefined>;
   /** Saves a verified built artifact at `built` for the current HEAD + `key` so identical runs can reuse it. */
   readonly saveVerified?: (key: string, built: string) => Effect.Effect<void>;
+  /** Checks whether `journeyId` already passed for the current HEAD + `key`, returning its short digest on hit. */
+  readonly checkJourneyCache?: (key: string, journeyId: string) => Effect.Effect<string | undefined>;
+  /** Records that `journeyId` passed for the current HEAD + `key` so reruns can skip it. */
+  readonly saveJourneyCache?: (key: string, journeyId: string) => Effect.Effect<void>;
 }
 
 export interface SourceShape {
@@ -120,3 +124,15 @@ export interface ProgressShape {
   readonly report: (report: RunReport) => Effect.Effect<void>;
 }
 export class Progress extends Context.Service<Progress, ProgressShape>()("@app/apply/services/Progress") {}
+
+/** A point-in-time snapshot of the host's CPU capacity and 1-minute load average. */
+export interface HostLoadSnapshot {
+  readonly cores: number;
+  readonly load: number;
+}
+
+/** Reports the host's CPU core count and current load average. */
+export interface HostLoadShape {
+  readonly snapshot: Effect.Effect<HostLoadSnapshot>;
+}
+export class HostLoad extends Context.Service<HostLoad, HostLoadShape>()("@app/apply/services/HostLoad") {}
