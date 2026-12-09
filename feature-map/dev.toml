@@ -1,0 +1,7 @@
+id = "dev"
+summary = "Run T3 Code's desktop dev mode inside a patch workspace with an isolated --home-dir under the work folder, opening or reusing the workspace without wiping uncaptured edits."
+modules = ["dev"]
+
+[[journeys]]
+name = "dev_works"
+proves = "Running `dev <id>` opens the workspace with preceding patches applied, launches `scripts/dev-runner.ts dev:desktop` with an isolated `--home-dir` inside `<work>`, prints both folders, leaves real `~/.t3` and the installed app untouched, reuses the workspace preserving uncaptured edits on a second run with pass-through exit status, and allows capturing the edited patch into the stack."

@@ -11,10 +11,16 @@ import {
   updates,
   type PatchWriter,
   type RunOptions,
-  type Resolver,
+  Resolver,
   type Shell,
-  type Source,
+  Source,
 } from "@app/apply";
+import {
+  DevReporter,
+  DevWorkspace,
+  formatAnnouncement,
+  runDev,
+} from "@app/dev";
 import {
   DEFAULT_REPO_URL,
   PatchManifest,
@@ -29,6 +35,7 @@ import {
   type Step,
 } from "@app/contracts";
 import {
+  fileDevHome,
   fileLibrary,
   filePatchWriter,
   fileStackStore,
@@ -52,7 +59,7 @@ import {
   selected,
   StackStore,
 } from "@app/stack";
-import { cloneName, commandResolver, commandShell, gitPublishedPatches, gitSource, macInstallation } from "@app/system";
+import { cloneName, commandResolver, commandShell, gitPublishedPatches, gitSource, macInstallation, processDevRunner } from "@app/system";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Config from "effect/Config";
 import * as DateTime from "effect/DateTime";
@@ -811,6 +818,88 @@ export const workspaceFor = Effect.fn("workspaceFor")(function* (settings: Setti
       return yield* openWorkspace(settings.target, before(stack, patches, id), yield* patchNamed(id), id);
     }),
   );
+});
+
+/**
+ * Open or reuse the workspace for patch `raw` without wiping uncaptured edits, prepare an isolated home under
+ * `settings.work`, print both folders while running, and run T3 Code's desktop dev mode in the foreground.
+ */
+export const devFor = Effect.fn("devFor")(function* (input: {
+  readonly settings: Settings;
+  readonly raw: string;
+  readonly patcherRoot: string;
+}) {
+  const id = yield* parsePatchId(input.raw);
+  const installation = yield* Installation;
+  const source = yield* Source;
+  const resolver = yield* Resolver;
+  const patchesService = yield* Library;
+  const stackStore = yield* StackStore;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
+  const devWorkspaceLayer = Layer.succeed(DevWorkspace)({
+    installedVersion: installation.version,
+    existing: Effect.fn("DevWorkspace.existing")((patchId) =>
+      locked(
+        input.settings.work,
+        source.existing(`workspace-${patchId}`).pipe(
+          Effect.map(({ workspace, version }) => ({ path: workspace.path, version })),
+          Effect.catchTag("StepFailed", () => Effect.undefined),
+        ),
+      ).pipe(
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.provideService(Path.Path, path),
+        Effect.mapError((error) => new StepFailed({ reason: error.message })),
+      ),
+    ),
+    open: Effect.fn("DevWorkspace.open")((patchId) =>
+      locked(
+        input.settings.work,
+        Effect.gen(function* () {
+          const patches = yield* patchesService.patches;
+          const { stack } = yield* library;
+          const existing = patches.find((patch) => patch.manifest.id === patchId);
+          return yield* openWorkspace(input.settings.target, before(stack, patches, patchId), existing, patchId);
+        }),
+      ).pipe(
+        Effect.provideService(Installation, installation),
+        Effect.provideService(Source, source),
+        Effect.provideService(Resolver, resolver),
+        Effect.provideService(Library, patchesService),
+        Effect.provideService(StackStore, stackStore),
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.provideService(Path.Path, path),
+        Effect.mapError((error) => (error._tag === "StepFailed" ? error : new StepFailed({ reason: error.message }))),
+      ),
+    ),
+  });
+
+  const devReporterLayer = Layer.succeed(DevReporter)({
+    announce: Effect.fn("DevReporter.announce")((paths) =>
+      Effect.sync(() => {
+        process.stdout.write(`${formatAnnouncement(paths)}\n`);
+      }),
+    ),
+  });
+
+  const nodeLayer = Layer.mergeAll(
+    Layer.succeed(FileSystem.FileSystem, fs),
+    Layer.succeed(Path.Path, path),
+    Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
+  );
+
+  const layers = Layer.mergeAll(
+    devWorkspaceLayer,
+    devReporterLayer,
+    fileDevHome.pipe(Layer.provide(nodeLayer)),
+    processDevRunner({ targetEnv: input.settings.target.env, patcherRoot: input.patcherRoot }).pipe(
+      Layer.provide(nodeLayer),
+    ),
+  );
+
+  return yield* runDev({ work: input.settings.work, id }).pipe(Effect.provide(layers));
 });
 
 /**

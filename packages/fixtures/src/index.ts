@@ -356,3 +356,140 @@ export const gitIn = (folder: string, ...args: ReadonlyArray<string>): Promise<s
 /** The commit HEAD names in the git repository at `folder`. */
 export const headOf = (folder: string): Promise<string> =>
   node(git(folder, ["rev-parse", "HEAD"]).pipe(Effect.map((sha) => sha.trim())));
+
+const DEV_RECORDER_SOURCE = [
+  'import * as NodeFs from "node:fs";',
+  'import * as NodePath from "node:path";',
+  'const recordFile = process.env.DEV_RECORD_FILE ?? "";',
+  'const readText = (rel) => { const p = NodePath.join(process.cwd(), rel); return NodeFs.existsSync(p) ? NodeFs.readFileSync(p, "utf8") : "(missing)"; };',
+  'if (recordFile !== "") {',
+  '  NodeFs.writeFileSync(recordFile, JSON.stringify({',
+  '    cwd: NodeFs.realpathSync(process.cwd()),',
+  '    args: process.argv.slice(2),',
+  '    t3CodeHome: process.env.T3CODE_HOME ?? "",',
+  '    notesContent: readText("Contents/Resources/notes.txt"),',
+  '    appContent: readText("Contents/Resources/app.txt"),',
+  '  }));',
+  '}',
+  'process.exit(Number.parseInt(process.env.DEV_EXIT_CODE ?? "0", 10));',
+].join("\n");
+
+const DevRecordedSchema = Schema.Struct({
+  cwd: Schema.String,
+  args: Schema.Array(Schema.String),
+  t3CodeHome: Schema.String,
+  notesContent: Schema.String,
+  appContent: Schema.String,
+});
+export type DevRecorded = typeof DevRecordedSchema.Type;
+const decodeDevRecorded = Schema.decodeUnknownEffect(Schema.fromJsonString(DevRecordedSchema));
+
+const buildDevWorld = Effect.fn("buildDevWorld")(function* (data: string, world: World) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const upstream = path.join(data, "upstream");
+  const patches = path.join(data, "patches");
+  yield* fs.makeDirectory(upstream, { recursive: true });
+  yield* git(upstream, ["init", "--quiet", "--initial-branch=main"]);
+  yield* writeAll(upstream, {
+    ".gitignore": "out/\n",
+    "package.json": '{\n  "name": "fixture-app",\n  "private": true,\n  "type": "module",\n  "scripts": {\n    "dev:desktop": "node scripts/dev-runner.ts dev:desktop"\n  }\n}\n',
+    "scripts/dev-runner.ts": `${DEV_RECORDER_SOURCE}\n`,
+  });
+  for (const version of ["1.0.0", "1.1.0"] as const) {
+    yield* writeAll(upstream, tree(version));
+    yield* git(upstream, ["add", "--all"]);
+    yield* git(upstream, ["commit", "--quiet", "-m", `Release ${version}`]);
+    yield* git(upstream, ["tag", `v${version}`]);
+  }
+  yield* writeAll(path.join(data, "Installed.app"), tree(world.installed));
+  for (const id of world.patches) {
+    yield* writePatch(patches, yield* makePatch(upstream, path.join(data, "scratch"), id));
+  }
+  yield* fs.remove(path.join(data, "scratch"), { recursive: true, force: true });
+  const resolver = path.join(data, "resolve.sh");
+  yield* fs.writeFileString(resolver, RESOLVERS[world.resolver]);
+  yield* fs.chmod(resolver, 0o755);
+  const realHome = path.join(data, "real-home");
+  const recordFile = path.join(data, "dev-record.json");
+  yield* writeAll(realHome, { ".t3/sentinel.txt": "real-t3-untouched\n" });
+  const work = path.join(data, "work");
+  const settings: Settings = {
+    patches,
+    work,
+    resolver: `'${resolver}'`,
+    repos: [DEFAULT_PATCH_REPO],
+    target: {
+      name: "Fixture",
+      repository: upstream,
+      tag: "v{version}",
+      installed: path.join(data, "Installed.app"),
+      built: "out/App.app",
+      setup: [],
+      checks: [{ name: "plist", run: "test -f Contents/Info.plist" }],
+      build: [{ name: "copy", run: "rm -rf out && mkdir -p out/App.app && cp -R Contents out/App.app/" }],
+      env: { DEV_RECORD_FILE: recordFile },
+    },
+  };
+  yield* saveSettings(data, settings);
+  return { realHome, work, recordFile };
+});
+
+/** Build a fixture world whose upstream source includes a `scripts/dev-runner.ts` recorder and isolated `real-home/.t3`. */
+export const devWorld = (
+  data: string,
+  world: World,
+): Promise<{ readonly realHome: string; readonly work: string; readonly recordFile: string }> =>
+  node(buildDevWorld(data, world));
+
+/** Run the built CLI's `dev <id>` against `data` with `HOME=realHome` and return stdout, exit code, and recorded launch. */
+export const runDevCli = (
+  data: string,
+  id: string,
+  options: { readonly realHome: string; readonly recordFile: string; readonly exitCode?: number },
+): Promise<{
+  readonly exitCode: number;
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly recorded: DevRecorded | null;
+  readonly sentinel: string;
+  readonly realWorkspace: string;
+}> =>
+  node(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const repoRoot = path.resolve(import.meta.dirname, "../../..");
+        const cliPath = path.join(repoRoot, "apps", "desktop", "dist", "cli.cjs");
+        yield* fs.remove(options.recordFile, { force: true }).pipe(Effect.ignore);
+        const handle = yield* spawner.spawn(
+          ChildProcess.make(process.execPath, [cliPath, "dev", id, "--userdata", data], {
+            cwd: repoRoot,
+            env: {
+              HOME: options.realHome,
+              DEV_EXIT_CODE: String(options.exitCode ?? 0),
+            },
+            extendEnv: true,
+            stdin: "ignore",
+          }),
+        );
+        const [stdout, stderr, exitCode] = yield* Effect.all(
+          [
+            Stream.mkString(Stream.decodeText(handle.stdout)),
+            Stream.mkString(Stream.decodeText(handle.stderr)),
+            handle.exitCode,
+          ],
+          { concurrency: "unbounded" },
+        );
+        const recorded = (yield* fs.exists(options.recordFile))
+          ? yield* decodeDevRecorded(yield* fs.readFileString(options.recordFile))
+          : null;
+        const sentinel = yield* fs.readFileString(path.join(options.realHome, ".t3", "sentinel.txt"));
+        const workspaceDir = path.join(data, "work", "slots", `workspace-${id}`);
+        const realWorkspace = (yield* fs.exists(workspaceDir)) ? yield* fs.realPath(workspaceDir) : "";
+        return { exitCode, stdout, stderr, recorded, sentinel, realWorkspace };
+      }),
+    ),
+  );

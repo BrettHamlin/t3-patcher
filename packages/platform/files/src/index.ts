@@ -12,6 +12,7 @@ import {
   type Patch,
 } from "@app/contracts";
 import { PatchWriter } from "@app/apply";
+import { DevHome, devHomePath } from "@app/dev";
 import { Library, StackStore } from "@app/stack";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -115,6 +116,22 @@ export const filePatchWriter = (folder: string): Layer.Layer<PatchWriter, never,
       };
     }),
   );
+
+/** Prepares `<work>/dev-home/<id>` so `dev` runs with an isolated `--home-dir` strictly inside the work folder. */
+export const fileDevHome: Layer.Layer<DevHome, never, FileSystem.FileSystem | Path.Path> = Layer.effect(DevHome)(
+  Effect.gen(function* () {
+    const { fs, path } = yield* io;
+    return {
+      prepare: Effect.fn("DevHome.prepare")(function* (work, id) {
+        const folder = devHomePath(path.resolve(work), id);
+        yield* fs
+          .makeDirectory(folder, { recursive: true })
+          .pipe(Effect.mapError(() => new StepFailed({ reason: `couldn't make ${folder}` })));
+        return folder;
+      }),
+    };
+  }),
+);
 
 /** The stack in `<userdata>/stack.json`; a missing file is an empty stack. */
 export const fileStackStore = (userdata: string): Layer.Layer<StackStore, never, FileSystem.FileSystem | Path.Path> =>

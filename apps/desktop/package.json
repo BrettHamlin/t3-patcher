@@ -6,6 +6,7 @@
   "dependencies": {
     "@app/apply": "workspace:*",
     "@app/contracts": "workspace:*",
+    "@app/dev": "workspace:*",
     "@app/files": "workspace:*",
     "@app/repos": "workspace:*",
     "@app/stack": "workspace:*",
