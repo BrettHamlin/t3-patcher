@@ -768,12 +768,12 @@ describe("commandResolver", () => {
 });
 
 describe("runLog", () => {
-  it.live("writes diagnostic lines to <logs>/run.log and clears stale output on reset", () =>
+  it.live("writes diagnostic lines to <logs>/patcher/run.log, clears stale output on reset, and survives a command named run", () =>
     Effect.gen(function* () {
       const path = yield* Path.Path;
       const root = yield* temporary;
       const logs = path.join(root, "logs");
-      const file = path.join(logs, "run.log");
+      const file = path.join(logs, "patcher", "run.log");
       const logger = yield* RunLog.useSync((service) => service).pipe(
         Effect.provide(runLog(logs).pipe(Layer.provide(NodeServices.layer))),
       );
@@ -782,11 +782,15 @@ describe("runLog", () => {
       yield* logger.reset;
       const afterReset = yield* exists(file);
       yield* logger.write("journeys: 1 at once (load 36.00 on 12 cores, serialized after checks)");
+      const shell = yield* shellIn(logs);
+      yield* shell.run(root, { name: "run", run: "echo journey-output" }, {});
       const second = yield* read(file);
-      expect({ first, afterReset, second }).toEqual({
+      const commandLog = yield* read(path.join(logs, "run.log"));
+      expect({ first, afterReset, second, commandLog }).toEqual({
         first: "journeys: 6 at once (load 0.00 on 12 cores)\n",
         afterReset: false,
         second: "journeys: 1 at once (load 36.00 on 12 cores, serialized after checks)\n",
+        commandLog: "journey-output\n",
       });
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 });

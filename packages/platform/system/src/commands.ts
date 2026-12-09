@@ -36,7 +36,7 @@ export const commandShell = (
     }),
   );
 
-/** Writes run-level diagnostics to `<logs>/run.log`, cleared at the start of each run. */
+/** Writes run-level diagnostics to `<logs>/patcher/run.log`, cleared at the start of each run; command logs are files directly in `<logs>`, so no command name can reach it. */
 export const runLog = (
   logs: string,
 ): Layer.Layer<RunLog, never, FileSystem.FileSystem | Path.Path> =>
@@ -44,12 +44,13 @@ export const runLog = (
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const file = path.join(logs, "run.log");
+      const folder = path.join(logs, "patcher");
+      const file = path.join(folder, "run.log");
       return {
         reset: fs.remove(file, { force: true }).pipe(Effect.ignore),
         write: Effect.fn("RunLog.write")(function* (line: string) {
           yield* Effect.gen(function* () {
-            yield* fs.makeDirectory(logs, { recursive: true });
+            yield* fs.makeDirectory(folder, { recursive: true });
             yield* fs.writeFileString(file, `${line}\n`, { flag: "a" });
           }).pipe(Effect.ignore);
         }),

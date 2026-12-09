@@ -376,11 +376,13 @@ const readDiagnosticLines = Effect.fn("readDiagnosticLines")(function* (logsDir:
   const path = yield* Path.Path;
   const exists = yield* fs.exists(logsDir).pipe(Effect.orElseSucceed(() => false));
   if (!exists) return [];
-  const entries = yield* fs.readDirectoryEntries(logsDir).pipe(Effect.orElseSucceed(() => []));
+  const entries = yield* fs.readDirectory(logsDir, { recursive: true }).pipe(Effect.orElseSucceed(() => []));
   const found = new Set<string>();
   for (const entry of entries) {
-    if (entry.type !== "File") continue;
-    const text = yield* fs.readFileString(path.join(logsDir, entry.name)).pipe(Effect.orElseSucceed(() => ""));
+    const file = path.join(logsDir, entry);
+    const info = yield* fs.stat(file).pipe(Effect.option);
+    if (Option.isNone(info) || info.value.type !== "File") continue;
+    const text = yield* fs.readFileString(file).pipe(Effect.orElseSucceed(() => ""));
     for (const line of text.split(/\r?\n/)) {
       if (line.startsWith("journeys: ")) {
         found.add(line);
