@@ -8,6 +8,7 @@
   "dependencies": {
     "@app/apply": "workspace:*",
     "@app/contracts": "workspace:*",
+    "@app/dev": "workspace:*",
     "@app/stack": "workspace:*",
     "@effect/platform-node": "4.1.5",
     "effect": "4.1.5"

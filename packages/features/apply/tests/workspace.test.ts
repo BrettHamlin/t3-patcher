@@ -91,6 +91,10 @@ describe("openWorkspace", () => {
         }),
       );
       expect(yield* Ref.get(fake.events)).toEqual(["existing workspace-c"]);
+      expect(
+        yield* openWorkspace(target(), [], c, "c", { keepUncaptured: true }).pipe(Effect.provide(fake.layer)),
+      ).toBe("/work/workspace-c");
+      expect(yield* Ref.get(fake.events)).toEqual(["existing workspace-c", "existing workspace-c"]);
     }));
 
   it.effect("refuses to wipe a draft of a patch that hasn't been captured yet", () =>
@@ -104,6 +108,10 @@ describe("openWorkspace", () => {
         }),
       );
       expect(yield* Ref.get(fake.events)).toEqual(["existing workspace-new"]);
+      expect(
+        yield* openWorkspace(target(), [], undefined, "new", { keepUncaptured: true }).pipe(Effect.provide(fake.layer)),
+      ).toBe("/work/workspace-new");
+      expect(yield* Ref.get(fake.events)).toEqual(["existing workspace-new", "existing workspace-new"]);
     }));
 
   it.effect("reopens a workspace whose changes are all captured", () =>
@@ -114,11 +122,16 @@ describe("openWorkspace", () => {
           ["workspace-d", { version: "0.1.10", pending: "" }],
         ]),
       });
-      const c = yield* patch("c", { baseCommit: yield* commit("b") });
+      const baseCommit = yield* commit("b");
+      const a = yield* patch("a", { baseCommit });
+      const c = yield* patch("c", { baseCommit });
       expect(yield* openWorkspace(target(), [], c, "c").pipe(Effect.provide(fake.layer))).toBe("/work/workspace-c");
       expect(yield* openWorkspace(target(), [], undefined, "d").pipe(Effect.provide(fake.layer))).toBe(
         "/work/workspace-d",
       );
+      expect(
+        yield* openWorkspace(target(), [a], c, "c", { keepUncaptured: true }).pipe(Effect.provide(fake.layer)),
+      ).toBe("/work/workspace-c");
       expect(yield* Ref.get(fake.events)).toEqual([
         "existing workspace-c",
         "open v0.1.11 in workspace-c",
@@ -127,6 +140,12 @@ describe("openWorkspace", () => {
         "existing workspace-d",
         "open v0.1.11 in workspace-d",
         "ready 0.1.11 in /work/workspace-d",
+        "existing workspace-c",
+        "open v0.1.11 in workspace-c",
+        "apply diff:a in /work/workspace-c",
+        "commit a: Title a in /work/workspace-c",
+        "apply diff:c in /work/workspace-c",
+        "ready 0.1.11 in /work/workspace-c",
       ]);
     }));
 });

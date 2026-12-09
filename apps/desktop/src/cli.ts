@@ -47,6 +47,7 @@ import {
   consumePrePulledEnv,
   decodeHandoff,
   defaultUserdata,
+  devFor,
   installedVersion,
   linkElectronCache,
   ownCloneUpdate,
@@ -84,6 +85,7 @@ const USAGE = `usage: t3-patcher <command> [--userdata <folder>]
   update [--t3 <version>] [--relaunch <pid>]
   index [--patches <folder>]
   workspace <id>
+  dev <id>
   capture <id> --title <text> --summary <text>
   enable <id>
   disable <id>
@@ -467,6 +469,14 @@ const command = Effect.fn("command")(function* (argv: ReadonlyArray<string>) {
     case "workspace":
       yield* Console.log(yield* workspaceFor(settings, yield* needId()).pipe(Effect.provide(services)));
       return 0;
+    case "dev": {
+      const result = yield* devFor({
+        settings,
+        raw: yield* needId(),
+        patcherRoot: yield* repository,
+      }).pipe(Effect.provide(services));
+      return result.exitCode;
+    }
     case "capture": {
       const request = yield* Schema.decodeEffect(CaptureRequest)({
         id: yield* needId(),
