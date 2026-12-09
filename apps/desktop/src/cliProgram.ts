@@ -102,23 +102,37 @@ class Refused extends Schema.TaggedError<Refused>()("Refused", { why: Schema.Str
   }
 }
 
-/** Prints what an update changes, when a report first says, and each step when its status or note changes. */
+const isSettled = (step: Step, report: RunReport): boolean => {
+  if (step.status === "passed" || step.status === "skipped") return true;
+  if (step.status !== "failed") return false;
+  if (step.kind !== "journey") return true;
+  return (
+    step.note.includes("; first attempt failed: ") ||
+    report.steps.some((other) => other.kind !== "journey" && other.status === "failed")
+  );
+};
+
+/**
+ * Prints what an update changes, when a report first says, and each step's final line in canonical plan order once
+ * earlier steps have settled so stdout never depends on concurrent scheduling or host load.
+ */
 export const printer = Layer.effect(Progress)(
   Effect.gen(function* () {
-    const seen = yield* Ref.make<ReadonlyArray<Step>>([]);
+    const nextIndex = yield* Ref.make(0);
     const told = yield* Ref.make<ReadonlyArray<UpdateItem> | undefined>(undefined);
     return {
       report: Effect.fn("Progress.report")(function* (report: RunReport) {
         if (report.updating !== undefined && (yield* Ref.getAndSet(told, report.updating)) === undefined) {
           yield* Console.log(updatingLine(report.updating));
         }
-        const before = yield* Ref.getAndSet(seen, report.steps);
-        for (const [index, step] of report.steps.entries()) {
-          const was = before[index];
-          if (was === undefined || was.status !== step.status || was.note !== step.note) {
-            yield* Console.log(stepLine(step));
-          }
+        let cursor = yield* Ref.get(nextIndex);
+        while (cursor < report.steps.length) {
+          const step = report.steps[cursor];
+          if (step === undefined || !isSettled(step, report)) break;
+          yield* Console.log(stepLine(step));
+          cursor += 1;
         }
+        yield* Ref.set(nextIndex, cursor);
       }),
     };
   }),
