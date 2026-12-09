@@ -5902,7 +5902,7 @@ index 0000000000..887a72c80b
 +  );
 diff --git a/apps/server/src/modelRouting/modelRouting.runtime.test.ts b/apps/server/src/modelRouting/modelRouting.runtime.test.ts
 new file mode 100644
-index 0000000000..390152abb7
+index 0000000000..9436a96320
 --- /dev/null
 +++ b/apps/server/src/modelRouting/modelRouting.runtime.test.ts
 @@ -0,0 +1,1677 @@
@@ -6846,16 +6846,16 @@ index 0000000000..390152abb7
 +  it("prefers cheaper candidate within 0.02 score band and keeps higher score outside band", () => {
 +    const expensive = {
 +      ...claude,
-+      evalScores: { code_review: 0.9 },
-+      evalCosts: { code_review: 0.05 },
++      evalScores: { review: 0.9 },
++      evalCosts: { review: 0.05 },
 +    };
 +    const cheaperNearTie = {
 +      ...codex,
-+      evalScores: { code_review: 0.89 },
-+      evalCosts: { code_review: 0.01 },
++      evalScores: { review: 0.89 },
++      evalCosts: { review: 0.01 },
 +    };
 +    const withinBand = solve(
-+      { slots: [slot("review", { requiresEvals: ["code_review"] })] },
++      { slots: [slot("review", { requiresEvals: ["review"] })] },
 +      { candidates: [expensive, cheaperNearTie], evals },
 +    );
 +    expect(withinBand.status).toBe("ok");
@@ -6871,11 +6871,11 @@ index 0000000000..390152abb7
 +
 +    const muchBetterExpensive = {
 +      ...claude,
-+      evalScores: { code_review: 0.95 },
-+      evalCosts: { code_review: 0.05 },
++      evalScores: { review: 0.95 },
++      evalCosts: { review: 0.05 },
 +    };
 +    const outsideBand = solve(
-+      { slots: [slot("review", { requiresEvals: ["code_review"] })] },
++      { slots: [slot("review", { requiresEvals: ["review"] })] },
 +      { candidates: [muchBetterExpensive, cheaperNearTie], evals },
 +    );
 +    expect(outsideBand.status).toBe("ok");
@@ -6891,22 +6891,22 @@ index 0000000000..390152abb7
 +
 +  it("returns ordered backups per slot respecting constraints and cost tie-breaking", () => {
 +    const cheapAlt = {
-+      ...gemini,
-+      evalScores: { code_review: 0.91 },
-+      evalCosts: { code_review: 0.008 },
++      ...antigravity,
++      evalScores: { review: 0.91 },
++      evalCosts: { review: 0.008 },
 +    };
 +    const midAlt = {
 +      ...codex,
-+      evalScores: { code_review: 0.92 },
-+      evalCosts: { code_review: 0.03 },
++      evalScores: { review: 0.92 },
++      evalCosts: { review: 0.03 },
 +    };
 +    const topPrimary = {
 +      ...claude,
-+      evalScores: { code_review: 0.98 },
-+      evalCosts: { code_review: 0.06 },
++      evalScores: { review: 0.98 },
++      evalCosts: { review: 0.06 },
 +    };
 +    const res = solve(
-+      { slots: [slot("review", { requiresEvals: ["code_review"] })] },
++      { slots: [slot("review", { requiresEvals: ["review"] })] },
 +      { candidates: [midAlt, topPrimary, cheapAlt], evals },
 +    );
 +    expect(res.status).toBe("ok");
@@ -9301,7 +9301,7 @@ index 0000000000..cfd6a8a704
 +);
 diff --git a/apps/server/src/modelRouting/pricing.ts b/apps/server/src/modelRouting/pricing.ts
 new file mode 100644
-index 0000000000..032aafee61
+index 0000000000..44d7c5342a
 --- /dev/null
 +++ b/apps/server/src/modelRouting/pricing.ts
 @@ -0,0 +1,180 @@
@@ -9380,7 +9380,7 @@ index 0000000000..032aafee61
 +  };
 +}
 +
-+export function priceEvalTurnUsage(
++function priceEvalTurnUsage(
 +  tables: ModelRoutingPricingTables,
 +  model: string,
 +  canonicalModel: string,
@@ -9806,7 +9806,7 @@ index 0000000000..53890d09b4
 +});
 diff --git a/apps/server/src/modelRouting/service.ts b/apps/server/src/modelRouting/service.ts
 new file mode 100644
-index 0000000000..50a5c8fa16
+index 0000000000..f26f5c9f96
 --- /dev/null
 +++ b/apps/server/src/modelRouting/service.ts
 @@ -0,0 +1,1381 @@
@@ -10464,7 +10464,7 @@ index 0000000000..50a5c8fa16
 +      const evalNow = yield* DateTime.now;
 +      const evaluatedAt = DateTime.formatIso(evalNow);
 +      const pricingTables = yield* loadPricing;
-+      const turnUsages = observedTargetRuns.flatMap((run) =>
++      const turnUsages = observed.flatMap((run) =>
 +        run.tokenUsage !== undefined ? [run.tokenUsage] : [],
 +      );
 +      const usageSummary = summarizeEvalTurnUsages(
