@@ -550,8 +550,6 @@ export const run: (
         Effect.tap((value) => at(index, (step) => ({ ...step, status: "passed", note: note(value) }))),
       );
 
-const SOLO_RERUN_NOTE = "passed on solo rerun after failing under load";
-
 /**
  * Run a phase's lanes side by side. A non-journey step that fails shows it at once and stops every later step in plan
  * order (running ones are stopped); earlier ones still finish. A failing journey does not cancel other journeys; once
@@ -564,7 +562,7 @@ const performConcurrent = Effect.fn("performConcurrent")(function* (
 ) {
   let earliestFailure = Number.MAX_SAFE_INTEGER;
   const failures = new Map<number, StepFailed>();
-  const failedJourneys = new Map<number, IndexedAction>();
+  const failedJourneys = new Map<number, { readonly index: number; readonly action: Action; readonly firstFailure: string }>();
   const waiters = new Set<CancelWaiter>();
 
   const waitEarlierFailure = (index: number) =>
@@ -603,7 +601,7 @@ const performConcurrent = Effect.fn("performConcurrent")(function* (
       return;
     }
     if (action.kind === "journey") {
-      failedJourneys.set(index, { index, action });
+      failedJourneys.set(index, { index, action, firstFailure: outcome.failure.reason });
       yield* at(index, (step) => ({ ...step, status: "failed", note: outcome.failure.reason }));
       return;
     }
@@ -645,11 +643,12 @@ const performConcurrent = Effect.fn("performConcurrent")(function* (
 
   if (failures.size === 0 && failedJourneys.size > 0) {
     const toRetry = [...failedJourneys.values()].toSorted((a, b) => a.index - b.index);
-    for (const { index, action } of toRetry) {
+    for (const { index, action, firstFailure } of toRetry) {
       yield* at(index, (step) => ({ ...step, status: "running", note: "retrying solo" }));
       const outcome = yield* action.perform(opened).pipe(Effect.result);
       if (outcome._tag === "Success") {
-        const note = outcome.success === "" ? SOLO_RERUN_NOTE : `${outcome.success}; ${SOLO_RERUN_NOTE}`;
+        const rerunNote = `passed on solo rerun; first attempt failed: ${firstFailure}`;
+        const note = outcome.success === "" ? rerunNote : `${outcome.success}; ${rerunNote}`;
         yield* at(index, (step) => ({ ...step, status: "passed", note }));
       } else {
         failures.set(index, outcome.failure);

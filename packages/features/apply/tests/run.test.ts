@@ -508,7 +508,7 @@ describe("run", () => {
           kind: "journey",
           name: "a: a-journey",
           status: "passed",
-          note: "passed on solo rerun after failing under load",
+          note: "passed on solo rerun; first attempt failed: timeout under load",
         },
         bJourney: {
           kind: "journey",
