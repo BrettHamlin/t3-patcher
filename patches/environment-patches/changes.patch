@@ -330,10 +330,10 @@ index 7f1434fb3aaaca90ad0568651ff84f2ab9be5ede..ff6f3d9ca1f39211b34c0c3d3f780d6e
      /** Absent from older servers. */
      machine: Schema.optionalKey(Machine),
 diff --git a/apps/server/vite.config.ts b/apps/server/vite.config.ts
-index 9fabc2fe95f7eed9c2bd7d9927cce930b28c88f0..8e635b4eba95b92f241b46c8e8728259c67d5072 100644
+index f51b6ee497d221ff61f875fceda2e4f8aaf48aea..2d9adf937c1c74794314e24b1e36f83050eab3f4 100644
 --- a/apps/server/vite.config.ts
 +++ b/apps/server/vite.config.ts
-@@ -172,6 +172,7 @@ export default mergeConfig(
+@@ -181,6 +181,7 @@ export default mergeConfig(
          __T3CODE_BUILD_RELAY_CLIENT_OTLP_TRACES_TOKEN__: JSON.stringify(
            repoEnv.T3CODE_RELAY_CLIENT_OTLP_TRACES_TOKEN?.trim() ?? "",
          ),

@@ -425,7 +425,7 @@ index 3a1aca93ce39e2ae9f93d21736f8721a387b8b6f..3da99fb1fadd7b1a0f14b8efbe50e68a
        const webDist = path.join(repoRoot, "apps/web/dist");
        const clientTarget = path.join(serverDir, "dist/client");
 diff --git a/apps/server/vite.config.ts b/apps/server/vite.config.ts
-index 8e635b4eba95b92f241b46c8e8728259c67d5072..2d9adf937c1c74794314e24b1e36f83050eab3f4 100644
+index 9fabc2fe95f7eed9c2bd7d9927cce930b28c88f0..f51b6ee497d221ff61f875fceda2e4f8aaf48aea 100644
 --- a/apps/server/vite.config.ts
 +++ b/apps/server/vite.config.ts
 @@ -38,6 +38,11 @@ if (!TELEMETRY_CHANNELS.includes(telemetryChannel)) {
@@ -456,7 +456,7 @@ index 8e635b4eba95b92f241b46c8e8728259c67d5072..2d9adf937c1c74794314e24b1e36f830
            cache: false,
          },
          // A local tsbuildinfo is leftover build state, not a typecheck input.
-@@ -176,8 +185,9 @@ export default mergeConfig(
+@@ -175,8 +184,9 @@ export default mergeConfig(
        },
      },
      test: {
