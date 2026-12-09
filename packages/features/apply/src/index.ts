@@ -4,6 +4,7 @@ import {
   type Command,
   type InstalledRecord,
   type Journey,
+  type JourneyConcurrency,
   type MobileTarget,
   type Patch,
   type PatchManifest,
@@ -17,7 +18,17 @@ import {
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 
-import { Installation, PatchWriter, Progress, Resolver, Shell, Source, type Workspace } from "./services.ts";
+import {
+  HostLoad,
+  type HostLoadSnapshot,
+  Installation,
+  PatchWriter,
+  Progress,
+  Resolver,
+  Shell,
+  Source,
+  type Workspace,
+} from "./services.ts";
 
 export * from "./services.ts";
 
@@ -268,6 +279,20 @@ const CHECKS_AT_ONCE = 8;
 /** Each journey drives its own app; up to eight at once finishes an 8-patch stack in a single wave. */
 const JOURNEYS_AT_ONCE = 8;
 
+/**
+ * Derives journey concurrency from the host's core count and 1-minute load average:
+ * never below 1, never above 8, and avoids running patch checks beside journeys when the host is saturated.
+ */
+export const planJourneyConcurrency = (snapshot: HostLoadSnapshot): JourneyConcurrency => {
+  const cores = Math.max(1, Math.floor(Number.isFinite(snapshot.cores) ? snapshot.cores : 1));
+  const rawLoad = Number.isFinite(snapshot.load) && snapshot.load > 0 ? snapshot.load : 0;
+  const load = Math.round(rawLoad * 100) / 100;
+  const free = cores - rawLoad;
+  const atOnce = Math.max(1, Math.min(JOURNEYS_AT_ONCE, Math.floor(free)));
+  const alongsideChecks = free >= 2;
+  return { atOnce, cores, load, alongsideChecks };
+};
+
 const phaseActions = (phase: Phase): ReadonlyArray<Action> =>
   phase.lanes.flatMap((lane) => lane.flatMap((stage) => stage.actions));
 
@@ -317,6 +342,7 @@ const phases = (
   install: boolean,
   folders: RunFolders,
   options: RunOptions,
+  journeyConcurrency: JourneyConcurrency,
   mobileTarget?: MobileTarget,
 ): ReadonlyArray<Phase> => {
   const platform = options.platform ?? "desktop";
@@ -342,7 +368,7 @@ const phases = (
     actions: (mobileTarget !== undefined ? mobileTarget.build : target.build).map(shell("build")),
   };
   const journeys: Stage = {
-    atOnce: JOURNEYS_AT_ONCE,
+    atOnce: journeyConcurrency.atOnce,
     actions:
       platform !== "desktop"
         ? []
@@ -357,10 +383,16 @@ const phases = (
   const verified: ReadonlyArray<Phase> =
     setupCommands.length === 0
       ? [inTurn([checks, patchChecks, build, journeys].flatMap((stage) => stage.actions), "verify")]
-      : [
-          inTurn(setupCommands.map(shell("setup")), "verify"),
-          { kind: "verify", lanes: [[checks, patchChecks], [build, journeys]] },
-        ];
+      : journeyConcurrency.alongsideChecks
+        ? [
+            inTurn(setupCommands.map(shell("setup")), "verify"),
+            { kind: "verify", lanes: [[checks, patchChecks], [build, journeys]] },
+          ]
+        : [
+            inTurn(setupCommands.map(shell("setup")), "verify"),
+            { kind: "verify", lanes: [[checks, patchChecks], [build]] },
+            { kind: "verify", lanes: [[journeys]] },
+          ];
   const installActions: ReadonlyArray<Action> =
     !install
       ? []
@@ -394,7 +426,7 @@ export const run: (
   install: boolean,
   folders: RunFolders,
   options?: RunOptions,
-) => Effect.Effect<RunReport, never, Installation | Source | Resolver | Shell | PatchWriter | Progress> = Effect.fn("run")(
+) => Effect.Effect<RunReport, never, Installation | Source | Resolver | Shell | PatchWriter | Progress | HostLoad> = Effect.fn("run")(
   function* (target, patches, install, folders, options = {}) {
     const progress = yield* Progress;
     const platform = options.platform ?? "desktop";
@@ -427,13 +459,15 @@ export const run: (
       yield* progress.report(failedReport);
       return failedReport;
     }
-    const planPhases = phases(target, patches, install, folders, options, mobileTarget);
+    const loadSnapshot = yield* (yield* HostLoad).snapshot;
+    const journeyConcurrency = planJourneyConcurrency(loadSnapshot);
+    const planPhases = phases(target, patches, install, folders, options, journeyConcurrency, mobileTarget);
     const rest = planPhases.flatMap(phaseActions);
     const steps = [planned("source", `${target.name} source`), ...rest.map((action) => planned(action.kind, action.name))];
     const report = yield* Ref.make<RunReport>({
       version: "",
       install,
-      ...(platform === "desktop" ? {} : { platform }),
+      ...(platform === "desktop" ? { journeyConcurrency } : { platform }),
       ...(options.updating === undefined ? {} : { updating: options.updating }),
       steps,
     });

@@ -1,6 +1,7 @@
 // What the window and the CLI share: the user data folder, its settings, the real services, and each operation.
 import {
   capture,
+  type HostLoad,
   Installation,
   installedRecord,
   openWorkspace,
@@ -52,7 +53,15 @@ import {
   selected,
   StackStore,
 } from "@app/stack";
-import { cloneName, commandResolver, commandShell, gitPublishedPatches, gitSource, macInstallation } from "@app/system";
+import {
+  cloneName,
+  commandResolver,
+  commandShell,
+  gitPublishedPatches,
+  gitSource,
+  hostLoad,
+  macInstallation,
+} from "@app/system";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Config from "effect/Config";
 import * as DateTime from "effect/DateTime";
@@ -188,7 +197,16 @@ export const stackServices = (userdata: string, settings: Settings): Layer.Layer
     fileStackStore(userdata).pipe(Layer.provide(NodeServices.layer)),
   );
 
-export type Services = Library | StackStore | PatchWriter | Source | Shell | Resolver | Installation | PublishedPatches;
+export type Services =
+  | Library
+  | StackStore
+  | PatchWriter
+  | Source
+  | Shell
+  | Resolver
+  | Installation
+  | PublishedPatches
+  | HostLoad;
 
 const hostVerifyWorkers = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -246,6 +264,7 @@ export const servicesFor = (userdata: string, settings: Settings): Layer.Layer<S
         commandResolver({ command: settings.resolver, logs, defaults: { ...shellDefaults, ...settings.target.env } }),
         macInstallation({ installed: settings.target.installed, backups: path.join(settings.work, "backups") }),
         gitPublishedPatches({ root: path.join(settings.work, "repos") }),
+        hostLoad,
       );
     }),
   ).pipe(Layer.provide(NodeServices.layer), Layer.merge(stackServices(userdata, settings)));

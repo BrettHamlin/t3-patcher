@@ -1,7 +1,7 @@
 // Random stacks with random outcomes for every step, checked against a model of the spec. Seeded, so a failure
 // prints a seed and the stack that reproduces it; no library.
 import type { Command, Patch, StepKind } from "@app/contracts";
-import { run } from "@app/apply";
+import { planJourneyConcurrency, run } from "@app/apply";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
@@ -71,6 +71,10 @@ it.effect("matches the model over 300 random stacks, in turn and with setup", ()
       const install = random() < 0.5;
       const installFails = random() < 0.25;
       const updated = random() < 0.15;
+      const cores = 1 + Math.floor(random() * 16);
+      const load = Math.round(random() * cores * 3 * 100) / 100;
+      const hostLoad = { cores, load };
+      const plannedConcurrency = planJourneyConcurrency(hostLoad);
 
       const plan: ReadonlyArray<Planned> = [
         { kind: "source", name: "T3 Code source", broken: false },
@@ -109,9 +113,20 @@ it.effect("matches the model over 300 random stacks, in turn and with setup", ()
         written: savedAll ? needsSave : [],
         installed: install && firstFailure === -1 ? ["/work/stack/release/T3 Code.app"] : [],
         lastReportIsResult: true,
+        journeyConcurrency: plannedConcurrency,
+        concurrencyInRange:
+          plannedConcurrency.atOnce >= 1 &&
+          plannedConcurrency.atOnce <= 8 &&
+          (load >= cores ? plannedConcurrency.atOnce === 1 && !plannedConcurrency.alongsideChecks : true),
       };
 
-      const fake = yield* fakes({ conflicts, failing, installFails, ...(updated ? { installedLater: "0.1.12" } : {}) });
+      const fake = yield* fakes({
+        conflicts,
+        failing,
+        installFails,
+        hostLoad,
+        ...(updated ? { installedLater: "0.1.12" } : {}),
+      });
       const report = yield* run(target({ setup, checks: targetChecks, build }), patches, install, { evidence: "/e" }).pipe(
         Effect.provide(fake.layer),
       );
@@ -120,6 +135,8 @@ it.effect("matches the model over 300 random stacks, in turn and with setup", ()
         written: (yield* Ref.get(fake.written)).map((saved) => saved.manifest.id),
         installed: yield* Ref.get(fake.installed),
         lastReportIsResult: (yield* Ref.get(fake.reports)).at(-1) === report,
+        journeyConcurrency: report.journeyConcurrency,
+        concurrencyInRange: true,
       };
       expect(actual, `seed ${seed}, setup ${setupLength}: ${story.join(", ")}`).toEqual(expected);
     }

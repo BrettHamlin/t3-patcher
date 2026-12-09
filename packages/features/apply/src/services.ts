@@ -120,3 +120,15 @@ export interface ProgressShape {
   readonly report: (report: RunReport) => Effect.Effect<void>;
 }
 export class Progress extends Context.Service<Progress, ProgressShape>()("@app/apply/services/Progress") {}
+
+/** A point-in-time snapshot of the host's CPU capacity and 1-minute load average. */
+export interface HostLoadSnapshot {
+  readonly cores: number;
+  readonly load: number;
+}
+
+/** Reports the host's CPU core count and current load average. */
+export interface HostLoadShape {
+  readonly snapshot: Effect.Effect<HostLoadSnapshot>;
+}
+export class HostLoad extends Context.Service<HostLoad, HostLoadShape>()("@app/apply/services/HostLoad") {}

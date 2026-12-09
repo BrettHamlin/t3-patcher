@@ -1,5 +1,5 @@
 import { type Patch, type RunReport, type Step, StepFailed } from "@app/contracts";
-import { installedRecord, Progress, run, Shell, updates } from "@app/apply";
+import { installedRecord, planJourneyConcurrency, Progress, run, Shell, updates } from "@app/apply";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -66,6 +66,7 @@ describe("run", () => {
       expect(report).toEqual({
         version: "0.1.11",
         install: true,
+        journeyConcurrency: { atOnce: 8, cores: 12, load: 0, alongsideChecks: true },
         steps: [
           { kind: "source", name: "T3 Code source", status: "passed", note: "0.1.11 (v0.1.11)" },
           { kind: "patch", name: "a", status: "passed", note: "applied" },
@@ -137,6 +138,7 @@ describe("run", () => {
       expect(report).toEqual({
         version: "0.1.11",
         install: false,
+        journeyConcurrency: { atOnce: 8, cores: 12, load: 0, alongsideChecks: true },
         steps: [
           { kind: "source", name: "T3 Code source", status: "passed", note: "0.1.11 (v0.1.11)" },
           { kind: "patch", name: "b", status: "passed", note: "applied" },
@@ -158,6 +160,7 @@ describe("run", () => {
       expect(report).toEqual({
         version: "0.1.11",
         install: true,
+        journeyConcurrency: { atOnce: 8, cores: 12, load: 0, alongsideChecks: true },
         steps: [
           { kind: "source", name: "T3 Code source", status: "passed", note: "0.1.11 (v0.1.11)" },
           { kind: "patch", name: "a", status: "passed", note: "applied" },
@@ -204,6 +207,7 @@ describe("run", () => {
       expect(report).toEqual({
         version: "0.1.11",
         install: false,
+        journeyConcurrency: { atOnce: 8, cores: 12, load: 0, alongsideChecks: true },
         steps: [
           { kind: "source", name: "T3 Code source", status: "passed", note: "0.1.11 (v0.1.11)" },
           {
@@ -307,6 +311,7 @@ describe("run", () => {
       expect(report).toEqual({
         version: "0.1.12",
         install: true,
+        journeyConcurrency: { atOnce: 8, cores: 12, load: 0, alongsideChecks: true },
         updating,
         steps: [
           { kind: "source", name: "T3 Code source", status: "passed", note: "0.1.12 (v0.1.12)" },
@@ -493,6 +498,7 @@ describe("run", () => {
         {
           version: "0.1.11",
           install: true,
+          journeyConcurrency: { atOnce: 8, cores: 12, load: 0, alongsideChecks: true },
           steps: [
             { kind: "source", name: "T3 Code source", status: "passed", note: "0.1.11 (v0.1.11)" },
             { kind: "patch", name: "a", status: "passed", note: "applied" },
@@ -947,5 +953,54 @@ describe("updates", () => {
           { name: "b", from: "5", to: "removed" },
         ],
       ]);
+    }));
+
+  it("sizes journey concurrency to free CPU capacity and clamps to 1..8", () => {
+    expect([
+      planJourneyConcurrency({ cores: 12, load: 0 }),
+      planJourneyConcurrency({ cores: 12, load: 8.4 }),
+      planJourneyConcurrency({ cores: 12, load: 11.2 }),
+      planJourneyConcurrency({ cores: 12, load: 36.125 }),
+      planJourneyConcurrency({ cores: 2, load: 0 }),
+      planJourneyConcurrency({ cores: 1, load: 0 }),
+    ]).toEqual([
+      { atOnce: 8, cores: 12, load: 0, alongsideChecks: true },
+      { atOnce: 3, cores: 12, load: 8.4, alongsideChecks: true },
+      { atOnce: 1, cores: 12, load: 11.2, alongsideChecks: false },
+      { atOnce: 1, cores: 12, load: 36.13, alongsideChecks: false },
+      { atOnce: 2, cores: 2, load: 0, alongsideChecks: true },
+      { atOnce: 1, cores: 1, load: 0, alongsideChecks: false },
+    ]);
+  });
+
+  it.effect("when saturated, runs journeys after checks finish and one at a time", () =>
+    Effect.gen(function* () {
+      const fake = yield* fakes({ hostLoad: { cores: 12, load: 36 } });
+      const patches = yield* twoPatches();
+      const order = yield* Ref.make<ReadonlyArray<string>>([]);
+      const shell = Layer.succeed(Shell)({
+        run: Effect.fn("saturated.run")(function* (_folder, command) {
+          yield* Ref.update(order, (all) => [...all, `start:${command.name}`]);
+          yield* Effect.yieldNow;
+          yield* Ref.update(order, (all) => [...all, `end:${command.name}`]);
+        }),
+      });
+      const report = yield* run(target({ setup: [{ name: "deps", run: "bun install" }] }), patches, false, folders).pipe(
+        Effect.provide(Layer.merge(fake.layer, shell)),
+      );
+      const events = yield* Ref.get(order);
+      const unitEnd = events.indexOf("end:unit");
+      const firstJourneyStart = Math.min(events.indexOf("start:a-journey"), events.indexOf("start:b-journey"));
+      const aEnd = events.indexOf("end:a-journey");
+      const bStart = events.indexOf("start:b-journey");
+      expect({
+        journeyConcurrency: report.journeyConcurrency,
+        journeysAfterPatchChecks: firstJourneyStart > unitEnd,
+        journeysSerialized: bStart > aEnd,
+      }).toEqual({
+        journeyConcurrency: { atOnce: 1, cores: 12, load: 36, alongsideChecks: false },
+        journeysAfterPatchChecks: true,
+        journeysSerialized: true,
+      });
     }));
 });

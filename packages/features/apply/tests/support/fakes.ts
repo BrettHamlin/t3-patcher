@@ -8,7 +8,17 @@ import {
   StepFailed,
   type Target,
 } from "@app/contracts";
-import { Installation, PatchWriter, Progress, Resolver, Shell, Source, type Workspace } from "@app/apply";
+import {
+  HostLoad,
+  type HostLoadSnapshot,
+  Installation,
+  PatchWriter,
+  Progress,
+  Resolver,
+  Shell,
+  Source,
+  type Workspace,
+} from "@app/apply";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
@@ -31,6 +41,8 @@ export interface FakeOptions {
   readonly installedLater?: string;
   /** Workspaces already in their slots (by slot name), marked ready. */
   readonly existing?: ReadonlyMap<string, ExistingWorkspace>;
+  /** Host CPU count and load average snapshot (defaults to 12 cores, load 0). */
+  readonly hostLoad?: HostLoadSnapshot;
 }
 
 /** A workspace left in its slot by an earlier openWorkspace. */
@@ -215,6 +227,9 @@ export const fakes = Effect.fn("fakes")(function* (options: FakeOptions = {}) {
     }),
     Layer.succeed(Progress)({
       report: (report) => Ref.update(reports, (all) => [...all, report]),
+    }),
+    Layer.succeed(HostLoad)({
+      snapshot: Effect.succeed(options.hostLoad ?? { cores: 12, load: 0 }),
     }),
   );
   return { layer, events, shellCalls, written, reports, installed, baseCommit };
