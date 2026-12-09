@@ -16641,7 +16641,7 @@ index 0000000000000000000000000000000000000000..87e3d4cf0d509c6ec2d3f14b676a5988
 +    .catch(() => undefined);
 +}
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index 298471dca136e4da8fc2859207610792ee1cbff7..36591810bb46fba72e0e2d258afe0dc95a8f0ebb 100644
+index 298471dca136e4da8fc2859207610792ee1cbff7..62e96ce57bca9639046b5bd9693046a1cc202a12 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
 @@ -21062,6 +21062,7 @@
@@ -16660,18 +16660,37 @@ index 298471dca136e4da8fc2859207610792ee1cbff7..36591810bb46fba72e0e2d258afe0dc9
    "94f4f71d712505e4": "claude kontext komprimierung inaktiv cache tokens nutzung zusammenfassung fortsetzen",
    "3792d438dd71b999": "pull request merge geschlossen automatisch seitenleiste",
    "6481013eafb34fdb": "pull request inaktivität automatisch erledigen merge schließen seitenleiste",
-@@ -21456,6 +21458,10 @@
+@@ -21456,6 +21458,29 @@
    "615d2fdc0a93bb24": "Aufgeweckt",
    "3289313a9cc92802": "Fertig",
    "915c92ecde05b381": "Ausstehend",
 +  "90ccec40604a0e75": "Bestanden",
 +  "5794e21c84d59917": ["Synchronisierungsfehler: ", ["error"]],
 +  "b6cfbcca8218cf87": "Modellbewertungen",
++  "5bcdc412af5d0682": ["step ", ["current"], "/", ["total"]],
++  "d5cc769c5614df68": ["Pass bar (", ["passBar"], ")"],
++  "3c8d28be1287d142": [["running"], " running · ", ["done"], " done"],
++  "7fc89bebd8408247": [["done"], " done"],
++  "153dca26049e2574": "Finished",
++  "5a8ec626bccfe69d": ["Synced ", ["time"]],
++  "a2d48e8a615ddcd3": "Awaiting evals",
++  "5284bfcd72e18d1d": "Model version changed",
++  "3e51082f5a462ed2": "Unmapped models",
++  "622a159ad0eabdcb": "Running",
++  "24d40be77424ca6c": "Running…",
++  "3c6c746fd9d96b14": "Queued",
++  "496f4b9a48eba645": "Completed",
++  "1168d0b54232a485": "Failed",
++  "af702ec45e05e612": "Model Evals",
++  "fad284df08c956fa": "Sync error",
++  "085d4d972b9261dd": "Not synced yet",
++  "90f9225418d84768": "All models up to date",
++  "f3beeffec8d3851a": "Open Model Routing",
 +  "8fcba43a24626ef0": "Die Modellbewertungen konnten nicht aktualisiert werden.",
    "231c9f85d96ddef0": ["Issue ", ["key"], ": ", ["title"], ", ", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -21684,6 +21690,8 @@
+@@ -21684,6 +21709,8 @@
    "3d9a2f6b9c114039": "Anbieter",
    "f4baf8deafbb227d": "Übersprungen",
    "f938bb483eb3d189": "startet zuletzt neu",
@@ -16680,7 +16699,7 @@ index 298471dca136e4da8fc2859207610792ee1cbff7..36591810bb46fba72e0e2d258afe0dc9
    "c7a96a282279387e": "T3 Code auf diesem Rechner aktualisieren",
    "4a537961b4c9ed6d": "nicht verbunden",
    "b65827a0bb2842d9": "erfordert manuelles Update",
-@@ -22878,6 +22886,212 @@
+@@ -22878,6 +22905,212 @@
    "6d7f7e9d1c304fbf": "Review-Leitfaden fehlgeschlagen",
    "3c0251c48f1b09b1": "Leitfaden öffnen",
    "f105ebba00bd4f07": "Review-Leitfaden konnte nicht gestartet werden",
@@ -16893,34 +16912,8 @@ index 298471dca136e4da8fc2859207610792ee1cbff7..36591810bb46fba72e0e2d258afe0dc9
    "60b223a4ed49fb07": "Der Schlüssel dieses Rechners hat sich geändert. Aktualisiere und vergleiche den Code erneut.",
    "93cd1976850fed52": ["Relay hat die Rechneranfrage abgelehnt (", ["reason"], ")."],
    "2bd26446508bc312": "Diese Rechneranfrage existiert nicht mehr.",
-@@ -23121,5 +23335,24 @@
-   "b04d07a7e53f477b": "Das OpenRouter-Modell, das dein Diktat transkribiert.",
-   "e7099a2abf7a2773": "tts text to speech sprachausgabe vorlesen sprechen stimme wiedergabe Grok OpenRouter ElevenLabs",
-   "9cbfb8fc9be6b579": ["Pull Requests ", ["references"], " werden beobachtet"],
--  "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung."
-+  "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung.",
-+  "5bcdc412af5d0682": ["step ", ["current"], "/", ["total"]],
-+  "d5cc769c5614df68": ["Pass bar (", ["passBar"], ")"],
-+  "3c8d28be1287d142": [["running"], " running · ", ["done"], " done"],
-+  "7fc89bebd8408247": [["done"], " done"],
-+  "153dca26049e2574": "Finished",
-+  "5a8ec626bccfe69d": ["Synced ", ["time"]],
-+  "a2d48e8a615ddcd3": "Awaiting evals",
-+  "5284bfcd72e18d1d": "Model version changed",
-+  "3e51082f5a462ed2": "Unmapped models",
-+  "622a159ad0eabdcb": "Running",
-+  "24d40be77424ca6c": "Running…",
-+  "3c6c746fd9d96b14": "Queued",
-+  "496f4b9a48eba645": "Completed",
-+  "1168d0b54232a485": "Failed",
-+  "af702ec45e05e612": "Model Evals",
-+  "fad284df08c956fa": "Sync error",
-+  "085d4d972b9261dd": "Not synced yet",
-+  "90f9225418d84768": "All models up to date",
-+  "f3beeffec8d3851a": "Open Model Routing"
- }
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index ab09be95b4a25070bd1ceaf47f5c0f1c1ff11b6f..eb71d1d8c351766dcd6c83f23e9751e6b4161bdb 100644
+index ab09be95b4a25070bd1ceaf47f5c0f1c1ff11b6f..2b5a95de318b9b3d54d80272cfa008cea2187b0d 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
 @@ -20728,6 +20728,7 @@
@@ -16939,18 +16932,37 @@ index ab09be95b4a25070bd1ceaf47f5c0f1c1ff11b6f..eb71d1d8c351766dcd6c83f23e9751e6
    "94f4f71d712505e4": "claude context compaction idle cache tokens usage summary resume",
    "3792d438dd71b999": "pull request merge closed automatically sidebar",
    "6481013eafb34fdb": "pull request inactivity auto-settle merge close sidebar",
-@@ -21107,6 +21109,10 @@
+@@ -21107,6 +21109,29 @@
    "615d2fdc0a93bb24": "Woke",
    "3289313a9cc92802": "Done",
    "915c92ecde05b381": "Pending",
 +  "90ccec40604a0e75": "Passed",
 +  "5794e21c84d59917": ["Sync error: ", ["error"]],
 +  "b6cfbcca8218cf87": "Model Evals",
++  "5bcdc412af5d0682": ["step ", ["current"], "/", ["total"]],
++  "d5cc769c5614df68": ["Pass bar (", ["passBar"], ")"],
++  "3c8d28be1287d142": [["running"], " running · ", ["done"], " done"],
++  "7fc89bebd8408247": [["done"], " done"],
++  "153dca26049e2574": "Finished",
++  "5a8ec626bccfe69d": ["Synced ", ["time"]],
++  "a2d48e8a615ddcd3": "Awaiting evals",
++  "5284bfcd72e18d1d": "Model version changed",
++  "3e51082f5a462ed2": "Unmapped models",
++  "622a159ad0eabdcb": "Running",
++  "24d40be77424ca6c": "Running…",
++  "3c6c746fd9d96b14": "Queued",
++  "496f4b9a48eba645": "Completed",
++  "1168d0b54232a485": "Failed",
++  "af702ec45e05e612": "Model Evals",
++  "fad284df08c956fa": "Sync error",
++  "085d4d972b9261dd": "Not synced yet",
++  "90f9225418d84768": "All models up to date",
++  "f3beeffec8d3851a": "Open Model Routing",
 +  "8fcba43a24626ef0": "Could not refresh model evals.",
    "231c9f85d96ddef0": ["Issue ", ["key"], ": ", ["title"], ", ", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -21332,6 +21338,8 @@
+@@ -21332,6 +21357,8 @@
    "3d9a2f6b9c114039": "Providers",
    "f4baf8deafbb227d": "Skipped",
    "f938bb483eb3d189": "restarts last",
@@ -16959,7 +16971,7 @@ index ab09be95b4a25070bd1ceaf47f5c0f1c1ff11b6f..eb71d1d8c351766dcd6c83f23e9751e6
    "c7a96a282279387e": "update T3 Code on that machine",
    "4a537961b4c9ed6d": "not connected",
    "b65827a0bb2842d9": "needs a manual update",
-@@ -22512,6 +22520,206 @@
+@@ -22512,6 +22539,206 @@
    "6d7f7e9d1c304fbf": "Review guide failed",
    "3c0251c48f1b09b1": "Open guide",
    "f105ebba00bd4f07": "Could not start a review guide",
@@ -17166,34 +17178,8 @@ index ab09be95b4a25070bd1ceaf47f5c0f1c1ff11b6f..eb71d1d8c351766dcd6c83f23e9751e6
    "60b223a4ed49fb07": "This machine's key changed. Refresh and compare the code again.",
    "93cd1976850fed52": ["Relay rejected the machine request (", ["reason"], ")."],
    "2bd26446508bc312": "This machine request no longer exists.",
-@@ -22760,5 +22968,24 @@
-   "b04d07a7e53f477b": "The OpenRouter model that transcribes your dictation.",
-   "e7099a2abf7a2773": "tts text to speech speak read aloud Grok OpenRouter ElevenLabs voice playback",
-   "9cbfb8fc9be6b579": ["Watching pull requests ", ["references"]],
--  "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment."
-+  "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment.",
-+  "5bcdc412af5d0682": ["step ", ["current"], "/", ["total"]],
-+  "d5cc769c5614df68": ["Pass bar (", ["passBar"], ")"],
-+  "3c8d28be1287d142": [["running"], " running · ", ["done"], " done"],
-+  "7fc89bebd8408247": [["done"], " done"],
-+  "153dca26049e2574": "Finished",
-+  "5a8ec626bccfe69d": ["Synced ", ["time"]],
-+  "a2d48e8a615ddcd3": "Awaiting evals",
-+  "5284bfcd72e18d1d": "Model version changed",
-+  "3e51082f5a462ed2": "Unmapped models",
-+  "622a159ad0eabdcb": "Running",
-+  "24d40be77424ca6c": "Running…",
-+  "3c6c746fd9d96b14": "Queued",
-+  "496f4b9a48eba645": "Completed",
-+  "1168d0b54232a485": "Failed",
-+  "af702ec45e05e612": "Model Evals",
-+  "fad284df08c956fa": "Sync error",
-+  "085d4d972b9261dd": "Not synced yet",
-+  "90f9225418d84768": "All models up to date",
-+  "f3beeffec8d3851a": "Open Model Routing"
- }
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index c9aea01c4c81a58b99bf7b776f432f7e917b9b69..6826535aea68c57261263221c4aacf82f33630d9 100644
+index c9aea01c4c81a58b99bf7b776f432f7e917b9b69..807f91c7edb95cfb54e8df4fd6ff3cc76bd19f16 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
 @@ -20974,6 +20974,7 @@
@@ -17212,18 +17198,37 @@ index c9aea01c4c81a58b99bf7b776f432f7e917b9b69..6826535aea68c57261263221c4aacf82
    "94f4f71d712505e4": "claude contexto compactación inactivo caché tokens uso resumen reanudar",
    "3792d438dd71b999": "pull request fusionar cerrada automáticamente barra lateral",
    "6481013eafb34fdb": "pull request inactividad resolución automática fusionar cerrar barra lateral",
-@@ -21368,6 +21370,10 @@
+@@ -21368,6 +21370,29 @@
    "615d2fdc0a93bb24": "Reactivado",
    "3289313a9cc92802": "Hecho",
    "915c92ecde05b381": "Pendiente",
 +  "90ccec40604a0e75": "Superada",
 +  "5794e21c84d59917": ["Error de sincronización: ", ["error"]],
 +  "b6cfbcca8218cf87": "Evaluaciones de modelos",
++  "5bcdc412af5d0682": ["step ", ["current"], "/", ["total"]],
++  "d5cc769c5614df68": ["Pass bar (", ["passBar"], ")"],
++  "3c8d28be1287d142": [["running"], " running · ", ["done"], " done"],
++  "7fc89bebd8408247": [["done"], " done"],
++  "153dca26049e2574": "Finished",
++  "5a8ec626bccfe69d": ["Synced ", ["time"]],
++  "a2d48e8a615ddcd3": "Awaiting evals",
++  "5284bfcd72e18d1d": "Model version changed",
++  "3e51082f5a462ed2": "Unmapped models",
++  "622a159ad0eabdcb": "Running",
++  "24d40be77424ca6c": "Running…",
++  "3c6c746fd9d96b14": "Queued",
++  "496f4b9a48eba645": "Completed",
++  "1168d0b54232a485": "Failed",
++  "af702ec45e05e612": "Model Evals",
++  "fad284df08c956fa": "Sync error",
++  "085d4d972b9261dd": "Not synced yet",
++  "90f9225418d84768": "All models up to date",
++  "f3beeffec8d3851a": "Open Model Routing",
 +  "8fcba43a24626ef0": "No se pudieron actualizar las evaluaciones de modelos.",
    "231c9f85d96ddef0": ["Incidencia ", ["key"], ": ", ["title"], ", ", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -21598,6 +21604,8 @@
+@@ -21598,6 +21623,8 @@
    "3d9a2f6b9c114039": "Proveedores",
    "f4baf8deafbb227d": "Omitido",
    "f938bb483eb3d189": "se reinicia el último",
@@ -17232,7 +17237,7 @@ index c9aea01c4c81a58b99bf7b776f432f7e917b9b69..6826535aea68c57261263221c4aacf82
    "c7a96a282279387e": "actualiza T3 Code en ese equipo",
    "4a537961b4c9ed6d": "sin conexión",
    "b65827a0bb2842d9": "requiere una actualización manual",
-@@ -22804,6 +22812,212 @@
+@@ -22804,6 +22831,212 @@
    "6d7f7e9d1c304fbf": "Falló la guía de revisión",
    "3c0251c48f1b09b1": "Abrir guía",
    "f105ebba00bd4f07": "No se pudo iniciar una guía de revisión",
@@ -17445,34 +17450,8 @@ index c9aea01c4c81a58b99bf7b776f432f7e917b9b69..6826535aea68c57261263221c4aacf82
    "60b223a4ed49fb07": "La clave de este equipo cambió. Actualiza y vuelve a comparar el código.",
    "93cd1976850fed52": ["El relay rechazó la solicitud del equipo (", ["reason"], ")."],
    "2bd26446508bc312": "Esta solicitud de equipo ya no existe.",
-@@ -23046,5 +23260,24 @@
-   "b04d07a7e53f477b": "El modelo de OpenRouter que transcribe tu dictado.",
-   "e7099a2abf7a2773": "tts texto a voz hablar leer en voz alta voz reproducción Grok OpenRouter ElevenLabs",
-   "9cbfb8fc9be6b579": ["Siguiendo las solicitudes de incorporación ", ["references"]],
--  "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno."
-+  "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno.",
-+  "5bcdc412af5d0682": ["step ", ["current"], "/", ["total"]],
-+  "d5cc769c5614df68": ["Pass bar (", ["passBar"], ")"],
-+  "3c8d28be1287d142": [["running"], " running · ", ["done"], " done"],
-+  "7fc89bebd8408247": [["done"], " done"],
-+  "153dca26049e2574": "Finished",
-+  "5a8ec626bccfe69d": ["Synced ", ["time"]],
-+  "a2d48e8a615ddcd3": "Awaiting evals",
-+  "5284bfcd72e18d1d": "Model version changed",
-+  "3e51082f5a462ed2": "Unmapped models",
-+  "622a159ad0eabdcb": "Running",
-+  "24d40be77424ca6c": "Running…",
-+  "3c6c746fd9d96b14": "Queued",
-+  "496f4b9a48eba645": "Completed",
-+  "1168d0b54232a485": "Failed",
-+  "af702ec45e05e612": "Model Evals",
-+  "fad284df08c956fa": "Sync error",
-+  "085d4d972b9261dd": "Not synced yet",
-+  "90f9225418d84768": "All models up to date",
-+  "f3beeffec8d3851a": "Open Model Routing"
- }
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index c5f0faf84e330d9f506dcd3a121913b4fd51f069..09376b8e1363dd71d729d850617f6d4fa50044bd 100644
+index c5f0faf84e330d9f506dcd3a121913b4fd51f069..007476096927ba1b591ba837f4fa9047c7d51a51 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
 @@ -21104,6 +21104,7 @@
@@ -17491,18 +17470,37 @@ index c5f0faf84e330d9f506dcd3a121913b4fd51f069..09376b8e1363dd71d729d850617f6d4f
    "94f4f71d712505e4": "claude contexte compactage inactif cache jetons utilisation résumé reprendre",
    "3792d438dd71b999": "pull request fusion fermée automatiquement barre latérale",
    "6481013eafb34fdb": "pull request inactivité clôture automatique fusion fermeture barre latérale",
-@@ -21488,6 +21490,10 @@
+@@ -21488,6 +21490,29 @@
    "615d2fdc0a93bb24": "Réveillé",
    "3289313a9cc92802": "Terminé",
    "915c92ecde05b381": "En attente",
 +  "90ccec40604a0e75": "Réussie",
 +  "5794e21c84d59917": ["Erreur de synchronisation : ", ["error"]],
 +  "b6cfbcca8218cf87": "Évaluations des modèles",
++  "5bcdc412af5d0682": ["step ", ["current"], "/", ["total"]],
++  "d5cc769c5614df68": ["Pass bar (", ["passBar"], ")"],
++  "3c8d28be1287d142": [["running"], " running · ", ["done"], " done"],
++  "7fc89bebd8408247": [["done"], " done"],
++  "153dca26049e2574": "Finished",
++  "5a8ec626bccfe69d": ["Synced ", ["time"]],
++  "a2d48e8a615ddcd3": "Awaiting evals",
++  "5284bfcd72e18d1d": "Model version changed",
++  "3e51082f5a462ed2": "Unmapped models",
++  "622a159ad0eabdcb": "Running",
++  "24d40be77424ca6c": "Running…",
++  "3c6c746fd9d96b14": "Queued",
++  "496f4b9a48eba645": "Completed",
++  "1168d0b54232a485": "Failed",
++  "af702ec45e05e612": "Model Evals",
++  "fad284df08c956fa": "Sync error",
++  "085d4d972b9261dd": "Not synced yet",
++  "90f9225418d84768": "All models up to date",
++  "f3beeffec8d3851a": "Open Model Routing",
 +  "8fcba43a24626ef0": "Impossible d’actualiser les évaluations des modèles.",
    "231c9f85d96ddef0": ["Ticket ", ["key"], " : ", ["title"], ", ", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -21716,6 +21722,8 @@
+@@ -21716,6 +21741,8 @@
    "3d9a2f6b9c114039": "Fournisseurs",
    "f4baf8deafbb227d": "Ignorés",
    "f938bb483eb3d189": "redémarre en dernier",
@@ -17511,7 +17509,7 @@ index c5f0faf84e330d9f506dcd3a121913b4fd51f069..09376b8e1363dd71d729d850617f6d4f
    "c7a96a282279387e": "mettez à jour T3 Code sur cette machine",
    "4a537961b4c9ed6d": "non connecté",
    "b65827a0bb2842d9": "nécessite une mise à jour manuelle",
-@@ -22915,6 +22923,212 @@
+@@ -22915,6 +22942,212 @@
    "6d7f7e9d1c304fbf": "Échec du guide de revue",
    "3c0251c48f1b09b1": "Ouvrir le guide",
    "f105ebba00bd4f07": "Impossible de démarrer un guide de revue",
@@ -17724,34 +17722,8 @@ index c5f0faf84e330d9f506dcd3a121913b4fd51f069..09376b8e1363dd71d729d850617f6d4f
    "60b223a4ed49fb07": "La clé de cette machine a changé. Actualisez et comparez à nouveau le code.",
    "93cd1976850fed52": ["Le relais a refusé la demande de la machine (", ["reason"], ")."],
    "2bd26446508bc312": "Cette demande de machine n'existe plus.",
-@@ -23157,5 +23371,24 @@
-   "b04d07a7e53f477b": "Le modèle OpenRouter qui transcrit votre dictée.",
-   "e7099a2abf7a2773": "tts synthèse vocale parler lecture à voix haute voix lecture Grok OpenRouter ElevenLabs",
-   "9cbfb8fc9be6b579": ["Suivi des demandes de fusion ", ["references"]],
--  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement."
-+  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement.",
-+  "5bcdc412af5d0682": ["step ", ["current"], "/", ["total"]],
-+  "d5cc769c5614df68": ["Pass bar (", ["passBar"], ")"],
-+  "3c8d28be1287d142": [["running"], " running · ", ["done"], " done"],
-+  "7fc89bebd8408247": [["done"], " done"],
-+  "153dca26049e2574": "Finished",
-+  "5a8ec626bccfe69d": ["Synced ", ["time"]],
-+  "a2d48e8a615ddcd3": "Awaiting evals",
-+  "5284bfcd72e18d1d": "Model version changed",
-+  "3e51082f5a462ed2": "Unmapped models",
-+  "622a159ad0eabdcb": "Running",
-+  "24d40be77424ca6c": "Running…",
-+  "3c6c746fd9d96b14": "Queued",
-+  "496f4b9a48eba645": "Completed",
-+  "1168d0b54232a485": "Failed",
-+  "af702ec45e05e612": "Model Evals",
-+  "fad284df08c956fa": "Sync error",
-+  "085d4d972b9261dd": "Not synced yet",
-+  "90f9225418d84768": "All models up to date",
-+  "f3beeffec8d3851a": "Open Model Routing"
- }
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index efe9511d2495cc193773cbe1d95526bdd9b5acd7..0e3dea1056b5390cfbf179f1a662b8c43c900231 100644
+index efe9511d2495cc193773cbe1d95526bdd9b5acd7..daf25d811a9bc9467f96701cd3164037b21452f1 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
 @@ -20091,6 +20091,7 @@
@@ -17770,18 +17742,37 @@ index efe9511d2495cc193773cbe1d95526bdd9b5acd7..0e3dea1056b5390cfbf179f1a662b8c4
    "94f4f71d712505e4": "Claude コンテキスト 圧縮 アイドル キャッシュ トークン 使用量 要約 再開 compaction",
    "3792d438dd71b999": "プルリクエスト マージ クローズ 自動 サイドバー pull request",
    "6481013eafb34fdb": "プルリクエスト 非アクティブ 自動対応済み マージ クローズ サイドバー auto-settle",
-@@ -20467,6 +20469,10 @@
+@@ -20467,6 +20469,29 @@
    "615d2fdc0a93bb24": "再開",
    "3289313a9cc92802": "完了",
    "915c92ecde05b381": "保留中",
 +  "90ccec40604a0e75": "成功",
 +  "5794e21c84d59917": ["同期エラー: ", ["error"]],
 +  "b6cfbcca8218cf87": "モデル評価",
++  "5bcdc412af5d0682": ["step ", ["current"], "/", ["total"]],
++  "d5cc769c5614df68": ["Pass bar (", ["passBar"], ")"],
++  "3c8d28be1287d142": [["running"], " running · ", ["done"], " done"],
++  "7fc89bebd8408247": [["done"], " done"],
++  "153dca26049e2574": "Finished",
++  "5a8ec626bccfe69d": ["Synced ", ["time"]],
++  "a2d48e8a615ddcd3": "Awaiting evals",
++  "5284bfcd72e18d1d": "Model version changed",
++  "3e51082f5a462ed2": "Unmapped models",
++  "622a159ad0eabdcb": "Running",
++  "24d40be77424ca6c": "Running…",
++  "3c6c746fd9d96b14": "Queued",
++  "496f4b9a48eba645": "Completed",
++  "1168d0b54232a485": "Failed",
++  "af702ec45e05e612": "Model Evals",
++  "fad284df08c956fa": "Sync error",
++  "085d4d972b9261dd": "Not synced yet",
++  "90f9225418d84768": "All models up to date",
++  "f3beeffec8d3851a": "Open Model Routing",
 +  "8fcba43a24626ef0": "モデル評価を更新できませんでした。",
    "231c9f85d96ddef0": ["課題 ", ["key"], ": ", ["title"], "、", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -20681,6 +20687,8 @@
+@@ -20681,6 +20706,8 @@
    "3d9a2f6b9c114039": "プロバイダー",
    "f4baf8deafbb227d": "スキップ",
    "f938bb483eb3d189": "最後に再起動",
@@ -17790,7 +17781,7 @@ index efe9511d2495cc193773cbe1d95526bdd9b5acd7..0e3dea1056b5390cfbf179f1a662b8c4
    "c7a96a282279387e": "そのマシンで T3 Code を更新してください",
    "4a537961b4c9ed6d": "未接続",
    "b65827a0bb2842d9": "手動での更新が必要",
-@@ -21804,6 +21812,208 @@
+@@ -21804,6 +21831,208 @@
    "6d7f7e9d1c304fbf": "レビューガイドの作成に失敗しました",
    "3c0251c48f1b09b1": "ガイドを開く",
    "f105ebba00bd4f07": "レビューガイドを開始できませんでした",
@@ -17999,34 +17990,8 @@ index efe9511d2495cc193773cbe1d95526bdd9b5acd7..0e3dea1056b5390cfbf179f1a662b8c4
    "60b223a4ed49fb07": "このマシンのキーが変わりました。更新してコードをもう一度照合してください。",
    "93cd1976850fed52": ["リレーがマシンリクエストを拒否しました (", ["reason"], ")。"],
    "2bd26446508bc312": "このマシンリクエストはもう存在しません。",
-@@ -22035,5 +22245,24 @@
-   "b04d07a7e53f477b": "音声入力を文字起こしする OpenRouter のモデル。",
-   "e7099a2abf7a2773": "tts 音声合成 読み上げ 音声 再生 Grok OpenRouter ElevenLabs",
-   "9cbfb8fc9be6b579": ["プルリクエスト ", ["references"], " を監視中"],
--  "8aa9ad39cfb09049": "リレーがこの環境からのエージェントアクティビティの更新を制限しています。"
-+  "8aa9ad39cfb09049": "リレーがこの環境からのエージェントアクティビティの更新を制限しています。",
-+  "5bcdc412af5d0682": ["step ", ["current"], "/", ["total"]],
-+  "d5cc769c5614df68": ["Pass bar (", ["passBar"], ")"],
-+  "3c8d28be1287d142": [["running"], " running · ", ["done"], " done"],
-+  "7fc89bebd8408247": [["done"], " done"],
-+  "153dca26049e2574": "Finished",
-+  "5a8ec626bccfe69d": ["Synced ", ["time"]],
-+  "a2d48e8a615ddcd3": "Awaiting evals",
-+  "5284bfcd72e18d1d": "Model version changed",
-+  "3e51082f5a462ed2": "Unmapped models",
-+  "622a159ad0eabdcb": "Running",
-+  "24d40be77424ca6c": "Running…",
-+  "3c6c746fd9d96b14": "Queued",
-+  "496f4b9a48eba645": "Completed",
-+  "1168d0b54232a485": "Failed",
-+  "af702ec45e05e612": "Model Evals",
-+  "fad284df08c956fa": "Sync error",
-+  "085d4d972b9261dd": "Not synced yet",
-+  "90f9225418d84768": "All models up to date",
-+  "f3beeffec8d3851a": "Open Model Routing"
- }
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index 109bc83afb8dc08a05f09587471b09a2cfa8a8b7..30215018e027d36f9b6e6705c3589ac4ae25170d 100644
+index 109bc83afb8dc08a05f09587471b09a2cfa8a8b7..4da96b2112b72660084ecfbf03dac1a6a89e8055 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
 @@ -19949,6 +19949,7 @@
@@ -18045,18 +18010,37 @@ index 109bc83afb8dc08a05f09587471b09a2cfa8a8b7..30215018e027d36f9b6e6705c3589ac4
    "94f4f71d712505e4": "Claude 컨텍스트 압축 유휴 캐시 토큰 사용량 요약 재개",
    "3792d438dd71b999": "풀 리퀘스트 병합 닫힘 자동 사이드바",
    "6481013eafb34fdb": "풀 리퀘스트 비활성 자동 정리 병합 닫기 사이드바",
-@@ -20311,6 +20313,10 @@
+@@ -20311,6 +20313,29 @@
    "615d2fdc0a93bb24": "깨어남",
    "3289313a9cc92802": "완료",
    "915c92ecde05b381": "대기 중",
 +  "90ccec40604a0e75": "통과",
 +  "5794e21c84d59917": ["동기화 오류: ", ["error"]],
 +  "b6cfbcca8218cf87": "모델 평가",
++  "5bcdc412af5d0682": ["step ", ["current"], "/", ["total"]],
++  "d5cc769c5614df68": ["Pass bar (", ["passBar"], ")"],
++  "3c8d28be1287d142": [["running"], " running · ", ["done"], " done"],
++  "7fc89bebd8408247": [["done"], " done"],
++  "153dca26049e2574": "Finished",
++  "5a8ec626bccfe69d": ["Synced ", ["time"]],
++  "a2d48e8a615ddcd3": "Awaiting evals",
++  "5284bfcd72e18d1d": "Model version changed",
++  "3e51082f5a462ed2": "Unmapped models",
++  "622a159ad0eabdcb": "Running",
++  "24d40be77424ca6c": "Running…",
++  "3c6c746fd9d96b14": "Queued",
++  "496f4b9a48eba645": "Completed",
++  "1168d0b54232a485": "Failed",
++  "af702ec45e05e612": "Model Evals",
++  "fad284df08c956fa": "Sync error",
++  "085d4d972b9261dd": "Not synced yet",
++  "90f9225418d84768": "All models up to date",
++  "f3beeffec8d3851a": "Open Model Routing",
 +  "8fcba43a24626ef0": "모델 평가를 새로 고칠 수 없습니다.",
    "231c9f85d96ddef0": ["이슈 ", ["key"], ": ", ["title"], ", ", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -20524,6 +20530,8 @@
+@@ -20524,6 +20549,8 @@
    "3d9a2f6b9c114039": "제공자",
    "f4baf8deafbb227d": "건너뜀",
    "f938bb483eb3d189": "마지막에 다시 시작",
@@ -18065,7 +18049,7 @@ index 109bc83afb8dc08a05f09587471b09a2cfa8a8b7..30215018e027d36f9b6e6705c3589ac4
    "c7a96a282279387e": "해당 기기에서 T3 Code를 업데이트하세요",
    "4a537961b4c9ed6d": "연결되지 않음",
    "b65827a0bb2842d9": "수동 업데이트 필요",
-@@ -21642,6 +21650,208 @@
+@@ -21642,6 +21669,208 @@
    "6d7f7e9d1c304fbf": "검토 가이드 실패",
    "3c0251c48f1b09b1": "가이드 열기",
    "f105ebba00bd4f07": "검토 가이드를 시작할 수 없습니다",
@@ -18274,34 +18258,8 @@ index 109bc83afb8dc08a05f09587471b09a2cfa8a8b7..30215018e027d36f9b6e6705c3589ac4
    "60b223a4ed49fb07": "이 컴퓨터의 키가 바뀌었습니다. 새로 고친 뒤 코드를 다시 비교하세요.",
    "93cd1976850fed52": ["릴레이가 컴퓨터 요청을 거부했습니다 (", ["reason"], ")."],
    "2bd26446508bc312": "이 컴퓨터 요청은 더 이상 존재하지 않습니다.",
-@@ -21868,5 +22078,24 @@
-   "b04d07a7e53f477b": "받아쓰기를 전사하는 OpenRouter 모델입니다.",
-   "e7099a2abf7a2773": "tts 텍스트 음성 변환 소리 내어 읽기 음성 재생 Grok OpenRouter ElevenLabs",
-   "9cbfb8fc9be6b579": ["풀 리퀘스트 ", ["references"], " 감시 중"],
--  "8aa9ad39cfb09049": "릴레이가 이 환경의 에이전트 활동 업데이트를 제한하고 있습니다."
-+  "8aa9ad39cfb09049": "릴레이가 이 환경의 에이전트 활동 업데이트를 제한하고 있습니다.",
-+  "5bcdc412af5d0682": ["step ", ["current"], "/", ["total"]],
-+  "d5cc769c5614df68": ["Pass bar (", ["passBar"], ")"],
-+  "3c8d28be1287d142": [["running"], " running · ", ["done"], " done"],
-+  "7fc89bebd8408247": [["done"], " done"],
-+  "153dca26049e2574": "Finished",
-+  "5a8ec626bccfe69d": ["Synced ", ["time"]],
-+  "a2d48e8a615ddcd3": "Awaiting evals",
-+  "5284bfcd72e18d1d": "Model version changed",
-+  "3e51082f5a462ed2": "Unmapped models",
-+  "622a159ad0eabdcb": "Running",
-+  "24d40be77424ca6c": "Running…",
-+  "3c6c746fd9d96b14": "Queued",
-+  "496f4b9a48eba645": "Completed",
-+  "1168d0b54232a485": "Failed",
-+  "af702ec45e05e612": "Model Evals",
-+  "fad284df08c956fa": "Sync error",
-+  "085d4d972b9261dd": "Not synced yet",
-+  "90f9225418d84768": "All models up to date",
-+  "f3beeffec8d3851a": "Open Model Routing"
- }
 diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
-index 3f79d62d302ee437ba3456d0ef68a1dc50a7ebfb..1920b639d8315901a17ddee8113f1199a3a3bbbe 100644
+index 3f79d62d302ee437ba3456d0ef68a1dc50a7ebfb..f400a6cd07b15a3d1eaf8d15acfa366dc9483ae5 100644
 --- a/apps/web/src/i18n/translations/pl.json
 +++ b/apps/web/src/i18n/translations/pl.json
 @@ -22492,6 +22492,7 @@
@@ -18320,18 +18278,37 @@ index 3f79d62d302ee437ba3456d0ef68a1dc50a7ebfb..1920b639d8315901a17ddee8113f1199
    "94f4f71d712505e4": "claude kontekst kompakcja bezczynność pamięć podręczna tokeny użycie podsumowanie wznow",
    "3792d438dd71b999": "pull request scalenie zamknięty automatycznie panel boczny",
    "6481013eafb34fdb": "pull request bezczynność automatyczne dokończenie scal zamknij panel boczny",
-@@ -22944,6 +22946,10 @@
+@@ -22944,6 +22946,29 @@
    "615d2fdc0a93bb24": "Obudzony",
    "3289313a9cc92802": "Gotowe",
    "915c92ecde05b381": "Oczekujące",
 +  "90ccec40604a0e75": "Zakończone powodzeniem",
 +  "5794e21c84d59917": ["Błąd synchronizacji: ", ["error"]],
 +  "b6cfbcca8218cf87": "Ewaluacje modeli",
++  "5bcdc412af5d0682": ["step ", ["current"], "/", ["total"]],
++  "d5cc769c5614df68": ["Pass bar (", ["passBar"], ")"],
++  "3c8d28be1287d142": [["running"], " running · ", ["done"], " done"],
++  "7fc89bebd8408247": [["done"], " done"],
++  "153dca26049e2574": "Finished",
++  "5a8ec626bccfe69d": ["Synced ", ["time"]],
++  "a2d48e8a615ddcd3": "Awaiting evals",
++  "5284bfcd72e18d1d": "Model version changed",
++  "3e51082f5a462ed2": "Unmapped models",
++  "622a159ad0eabdcb": "Running",
++  "24d40be77424ca6c": "Running…",
++  "3c6c746fd9d96b14": "Queued",
++  "496f4b9a48eba645": "Completed",
++  "1168d0b54232a485": "Failed",
++  "af702ec45e05e612": "Model Evals",
++  "fad284df08c956fa": "Sync error",
++  "085d4d972b9261dd": "Not synced yet",
++  "90f9225418d84768": "All models up to date",
++  "f3beeffec8d3851a": "Open Model Routing",
 +  "8fcba43a24626ef0": "Nie udało się odświeżyć ewaluacji modeli.",
    "231c9f85d96ddef0": ["Zgłoszenie ", ["key"], ": ", ["title"], ", ", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -23208,6 +23214,8 @@
+@@ -23208,6 +23233,8 @@
    "3d9a2f6b9c114039": "Dostawcy",
    "f4baf8deafbb227d": "Pominięte",
    "f938bb483eb3d189": "uruchamia się ponownie jako ostatni",
@@ -18340,7 +18317,7 @@ index 3f79d62d302ee437ba3456d0ef68a1dc50a7ebfb..1920b639d8315901a17ddee8113f1199
    "c7a96a282279387e": "zaktualizuj T3 Code na tym komputerze",
    "4a537961b4c9ed6d": "niepołączony",
    "b65827a0bb2842d9": "wymaga ręcznej aktualizacji",
-@@ -24445,6 +24453,214 @@
+@@ -24445,6 +24472,214 @@
    "6d7f7e9d1c304fbf": "Przewodnik przeglądu nie powiódł się",
    "3c0251c48f1b09b1": "Otwórz przewodnik",
    "f105ebba00bd4f07": "Nie udało się rozpocząć przewodnika przeglądu",
@@ -18555,34 +18532,8 @@ index 3f79d62d302ee437ba3456d0ef68a1dc50a7ebfb..1920b639d8315901a17ddee8113f1199
    "60b223a4ed49fb07": "Klucz tego komputera się zmienił. Odśwież i ponownie porównaj kod.",
    "93cd1976850fed52": ["Relay odrzucił żądanie komputera (", ["reason"], ")."],
    "2bd26446508bc312": "To żądanie komputera już nie istnieje.",
-@@ -24689,5 +24905,24 @@
-   "b04d07a7e53f477b": "Model OpenRouter, który transkrybuje Twoje dyktowanie.",
-   "e7099a2abf7a2773": "tts text to speech synteza mowy czytanie na głos czytaj mów głos odtwarzanie Grok OpenRouter ElevenLabs",
-   "9cbfb8fc9be6b579": ["Obserwowanie pull requestów ", ["references"]],
--  "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska."
-+  "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska.",
-+  "5bcdc412af5d0682": ["step ", ["current"], "/", ["total"]],
-+  "d5cc769c5614df68": ["Pass bar (", ["passBar"], ")"],
-+  "3c8d28be1287d142": [["running"], " running · ", ["done"], " done"],
-+  "7fc89bebd8408247": [["done"], " done"],
-+  "153dca26049e2574": "Finished",
-+  "5a8ec626bccfe69d": ["Synced ", ["time"]],
-+  "a2d48e8a615ddcd3": "Awaiting evals",
-+  "5284bfcd72e18d1d": "Model version changed",
-+  "3e51082f5a462ed2": "Unmapped models",
-+  "622a159ad0eabdcb": "Running",
-+  "24d40be77424ca6c": "Running…",
-+  "3c6c746fd9d96b14": "Queued",
-+  "496f4b9a48eba645": "Completed",
-+  "1168d0b54232a485": "Failed",
-+  "af702ec45e05e612": "Model Evals",
-+  "fad284df08c956fa": "Sync error",
-+  "085d4d972b9261dd": "Not synced yet",
-+  "90f9225418d84768": "All models up to date",
-+  "f3beeffec8d3851a": "Open Model Routing"
- }
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index 8b7bbf26553b7a14c77652cf4e4dd7dd209ec3c1..96e5ecbb533106448950a95a9855afccf236c39f 100644
+index 8b7bbf26553b7a14c77652cf4e4dd7dd209ec3c1..af1570204b536656df95a8ee391dd7d01741b709 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
 @@ -21012,6 +21012,7 @@
@@ -18601,18 +18552,37 @@ index 8b7bbf26553b7a14c77652cf4e4dd7dd209ec3c1..96e5ecbb533106448950a95a9855afcc
    "94f4f71d712505e4": "claude contexto compactação ocioso cache tokens uso resumo retomar",
    "3792d438dd71b999": "pull request merge mesclado fechado automaticamente barra lateral",
    "6481013eafb34fdb": "pull request inatividade conclusão automática merge fechar barra lateral",
-@@ -21396,6 +21398,10 @@
+@@ -21396,6 +21398,29 @@
    "615d2fdc0a93bb24": "Despertou",
    "3289313a9cc92802": "Pronta",
    "915c92ecde05b381": "Pendente",
 +  "90ccec40604a0e75": "Passou",
 +  "5794e21c84d59917": ["Erro de sincronização: ", ["error"]],
 +  "b6cfbcca8218cf87": "Avaliações de modelos",
++  "5bcdc412af5d0682": ["step ", ["current"], "/", ["total"]],
++  "d5cc769c5614df68": ["Pass bar (", ["passBar"], ")"],
++  "3c8d28be1287d142": [["running"], " running · ", ["done"], " done"],
++  "7fc89bebd8408247": [["done"], " done"],
++  "153dca26049e2574": "Finished",
++  "5a8ec626bccfe69d": ["Synced ", ["time"]],
++  "a2d48e8a615ddcd3": "Awaiting evals",
++  "5284bfcd72e18d1d": "Model version changed",
++  "3e51082f5a462ed2": "Unmapped models",
++  "622a159ad0eabdcb": "Running",
++  "24d40be77424ca6c": "Running…",
++  "3c6c746fd9d96b14": "Queued",
++  "496f4b9a48eba645": "Completed",
++  "1168d0b54232a485": "Failed",
++  "af702ec45e05e612": "Model Evals",
++  "fad284df08c956fa": "Sync error",
++  "085d4d972b9261dd": "Not synced yet",
++  "90f9225418d84768": "All models up to date",
++  "f3beeffec8d3851a": "Open Model Routing",
 +  "8fcba43a24626ef0": "Não foi possível atualizar as avaliações de modelos.",
    "231c9f85d96ddef0": ["Issue ", ["key"], ": ", ["title"], ", ", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -21624,6 +21630,8 @@
+@@ -21624,6 +21649,8 @@
    "3d9a2f6b9c114039": "Provedores",
    "f4baf8deafbb227d": "Ignorado",
    "f938bb483eb3d189": "reinicia por último",
@@ -18621,7 +18591,7 @@ index 8b7bbf26553b7a14c77652cf4e4dd7dd209ec3c1..96e5ecbb533106448950a95a9855afcc
    "c7a96a282279387e": "atualize o T3 Code nessa máquina",
    "4a537961b4c9ed6d": "não conectado",
    "b65827a0bb2842d9": "precisa de atualização manual",
-@@ -22820,6 +22828,212 @@
+@@ -22820,6 +22847,212 @@
    "6d7f7e9d1c304fbf": "O guia de revisão falhou",
    "3c0251c48f1b09b1": "Abrir guia",
    "f105ebba00bd4f07": "Não foi possível iniciar um guia de revisão",
@@ -18834,34 +18804,8 @@ index 8b7bbf26553b7a14c77652cf4e4dd7dd209ec3c1..96e5ecbb533106448950a95a9855afcc
    "60b223a4ed49fb07": "A chave desta máquina mudou. Atualize e compare o código novamente.",
    "93cd1976850fed52": ["O relay rejeitou a solicitação da máquina (", ["reason"], ")."],
    "2bd26446508bc312": "Esta solicitação de máquina não existe mais.",
-@@ -23062,5 +23276,24 @@
-   "b04d07a7e53f477b": "O modelo do OpenRouter que transcreve seu ditado.",
-   "e7099a2abf7a2773": "tts texto para fala ler em voz alta voz reprodução Grok OpenRouter ElevenLabs",
-   "9cbfb8fc9be6b579": ["Monitorando os pull requests ", ["references"]],
--  "8aa9ad39cfb09049": "O relay está limitando as atualizações de atividade do agente deste ambiente."
-+  "8aa9ad39cfb09049": "O relay está limitando as atualizações de atividade do agente deste ambiente.",
-+  "5bcdc412af5d0682": ["step ", ["current"], "/", ["total"]],
-+  "d5cc769c5614df68": ["Pass bar (", ["passBar"], ")"],
-+  "3c8d28be1287d142": [["running"], " running · ", ["done"], " done"],
-+  "7fc89bebd8408247": [["done"], " done"],
-+  "153dca26049e2574": "Finished",
-+  "5a8ec626bccfe69d": ["Synced ", ["time"]],
-+  "a2d48e8a615ddcd3": "Awaiting evals",
-+  "5284bfcd72e18d1d": "Model version changed",
-+  "3e51082f5a462ed2": "Unmapped models",
-+  "622a159ad0eabdcb": "Running",
-+  "24d40be77424ca6c": "Running…",
-+  "3c6c746fd9d96b14": "Queued",
-+  "496f4b9a48eba645": "Completed",
-+  "1168d0b54232a485": "Failed",
-+  "af702ec45e05e612": "Model Evals",
-+  "fad284df08c956fa": "Sync error",
-+  "085d4d972b9261dd": "Not synced yet",
-+  "90f9225418d84768": "All models up to date",
-+  "f3beeffec8d3851a": "Open Model Routing"
- }
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index 42c957255bb19178ba6e639ecea8e6a892986629..d4002c92e00f51bbe67688a4304cb2e7964f7421 100644
+index 42c957255bb19178ba6e639ecea8e6a892986629..02711f6abf31439fce4e39407977d2cd304535e2 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
 @@ -22315,6 +22315,7 @@
@@ -18880,18 +18824,37 @@ index 42c957255bb19178ba6e639ecea8e6a892986629..d4002c92e00f51bbe67688a4304cb2e7
    "94f4f71d712505e4": "claude контекст сжатие простой кеш токены использование сводка возобновить",
    "3792d438dd71b999": "пул-реквест слияние закрыт автоматически боковая панель",
    "6481013eafb34fdb": "пул-реквест бездействие авторазбор слияние закрытие боковая панель",
-@@ -22761,6 +22763,10 @@
+@@ -22761,6 +22763,29 @@
    "615d2fdc0a93bb24": "Проснулся",
    "3289313a9cc92802": "Готово",
    "915c92ecde05b381": "Ожидает",
 +  "90ccec40604a0e75": "Пройдена",
 +  "5794e21c84d59917": ["Ошибка синхронизации: ", ["error"]],
 +  "b6cfbcca8218cf87": "Оценки моделей",
++  "5bcdc412af5d0682": ["step ", ["current"], "/", ["total"]],
++  "d5cc769c5614df68": ["Pass bar (", ["passBar"], ")"],
++  "3c8d28be1287d142": [["running"], " running · ", ["done"], " done"],
++  "7fc89bebd8408247": [["done"], " done"],
++  "153dca26049e2574": "Finished",
++  "5a8ec626bccfe69d": ["Synced ", ["time"]],
++  "a2d48e8a615ddcd3": "Awaiting evals",
++  "5284bfcd72e18d1d": "Model version changed",
++  "3e51082f5a462ed2": "Unmapped models",
++  "622a159ad0eabdcb": "Running",
++  "24d40be77424ca6c": "Running…",
++  "3c6c746fd9d96b14": "Queued",
++  "496f4b9a48eba645": "Completed",
++  "1168d0b54232a485": "Failed",
++  "af702ec45e05e612": "Model Evals",
++  "fad284df08c956fa": "Sync error",
++  "085d4d972b9261dd": "Not synced yet",
++  "90f9225418d84768": "All models up to date",
++  "f3beeffec8d3851a": "Open Model Routing",
 +  "8fcba43a24626ef0": "Не удалось обновить оценки моделей.",
    "231c9f85d96ddef0": ["Задача ", ["key"], ": ", ["title"], ", ", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -23030,6 +23036,8 @@
+@@ -23030,6 +23055,8 @@
    "3d9a2f6b9c114039": "Провайдеры",
    "f4baf8deafbb227d": "Пропущено",
    "f938bb483eb3d189": "перезапуск последним",
@@ -18900,7 +18863,7 @@ index 42c957255bb19178ba6e639ecea8e6a892986629..d4002c92e00f51bbe67688a4304cb2e7
    "c7a96a282279387e": "обновите T3 Code на этом компьютере",
    "4a537961b4c9ed6d": "не подключено",
    "b65827a0bb2842d9": "нужно обновить вручную",
-@@ -24281,6 +24289,208 @@
+@@ -24281,6 +24308,208 @@
    "6d7f7e9d1c304fbf": "Не удалось создать гид по ревью",
    "3c0251c48f1b09b1": "Открыть гид",
    "f105ebba00bd4f07": "Не удалось запустить гид по ревью",
@@ -19109,34 +19072,8 @@ index 42c957255bb19178ba6e639ecea8e6a892986629..d4002c92e00f51bbe67688a4304cb2e7
    "60b223a4ed49fb07": "Ключ этого компьютера изменился. Обновите и снова сравните код.",
    "93cd1976850fed52": ["Relay отклонил запрос компьютера (", ["reason"], ")."],
    "2bd26446508bc312": "Этого запроса компьютера больше нет.",
-@@ -24527,5 +24737,24 @@
-   "b04d07a7e53f477b": "Модель OpenRouter, которая расшифровывает ваш диктант.",
-   "e7099a2abf7a2773": "tts синтез речи озвучка чтение вслух голос воспроизведение Grok OpenRouter ElevenLabs",
-   "9cbfb8fc9be6b579": ["Отслеживание пул-реквестов ", ["references"]],
--  "8aa9ad39cfb09049": "Relay ограничивает обновления активности агента из этой среды."
-+  "8aa9ad39cfb09049": "Relay ограничивает обновления активности агента из этой среды.",
-+  "5bcdc412af5d0682": ["step ", ["current"], "/", ["total"]],
-+  "d5cc769c5614df68": ["Pass bar (", ["passBar"], ")"],
-+  "3c8d28be1287d142": [["running"], " running · ", ["done"], " done"],
-+  "7fc89bebd8408247": [["done"], " done"],
-+  "153dca26049e2574": "Finished",
-+  "5a8ec626bccfe69d": ["Synced ", ["time"]],
-+  "a2d48e8a615ddcd3": "Awaiting evals",
-+  "5284bfcd72e18d1d": "Model version changed",
-+  "3e51082f5a462ed2": "Unmapped models",
-+  "622a159ad0eabdcb": "Running",
-+  "24d40be77424ca6c": "Running…",
-+  "3c6c746fd9d96b14": "Queued",
-+  "496f4b9a48eba645": "Completed",
-+  "1168d0b54232a485": "Failed",
-+  "af702ec45e05e612": "Model Evals",
-+  "fad284df08c956fa": "Sync error",
-+  "085d4d972b9261dd": "Not synced yet",
-+  "90f9225418d84768": "All models up to date",
-+  "f3beeffec8d3851a": "Open Model Routing"
- }
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index 13b38cb8dd54b684720661afd18756f665658a8d..43b9c819e29fdf241ff568bb9ef185b4c2eb615d 100644
+index 13b38cb8dd54b684720661afd18756f665658a8d..3ad8f10c6f96d219ec505f15d47befe304593fae 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
 @@ -20879,6 +20879,7 @@
@@ -19155,18 +19092,37 @@ index 13b38cb8dd54b684720661afd18756f665658a8d..43b9c819e29fdf241ff568bb9ef185b4
    "94f4f71d712505e4": "claude kontext komprimering inaktiv cache token användning sammanfattning återuppta",
    "3792d438dd71b999": "pull request merge stängd automatiskt sidofält",
    "6481013eafb34fdb": "pull request inaktivitet markera som klar automatiskt merge stäng sidofält",
-@@ -21264,6 +21266,10 @@
+@@ -21264,6 +21266,29 @@
    "615d2fdc0a93bb24": "Väckt",
    "3289313a9cc92802": "Klar",
    "915c92ecde05b381": "Väntar",
 +  "90ccec40604a0e75": "Godkänd",
 +  "5794e21c84d59917": ["Synkroniseringsfel: ", ["error"]],
 +  "b6cfbcca8218cf87": "Modellutvärderingar",
++  "5bcdc412af5d0682": ["step ", ["current"], "/", ["total"]],
++  "d5cc769c5614df68": ["Pass bar (", ["passBar"], ")"],
++  "3c8d28be1287d142": [["running"], " running · ", ["done"], " done"],
++  "7fc89bebd8408247": [["done"], " done"],
++  "153dca26049e2574": "Finished",
++  "5a8ec626bccfe69d": ["Synced ", ["time"]],
++  "a2d48e8a615ddcd3": "Awaiting evals",
++  "5284bfcd72e18d1d": "Model version changed",
++  "3e51082f5a462ed2": "Unmapped models",
++  "622a159ad0eabdcb": "Running",
++  "24d40be77424ca6c": "Running…",
++  "3c6c746fd9d96b14": "Queued",
++  "496f4b9a48eba645": "Completed",
++  "1168d0b54232a485": "Failed",
++  "af702ec45e05e612": "Model Evals",
++  "fad284df08c956fa": "Sync error",
++  "085d4d972b9261dd": "Not synced yet",
++  "90f9225418d84768": "All models up to date",
++  "f3beeffec8d3851a": "Open Model Routing",
 +  "8fcba43a24626ef0": "Det gick inte att uppdatera modellutvärderingarna.",
    "231c9f85d96ddef0": ["Ärende ", ["key"], ": ", ["title"], ", ", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -21486,6 +21492,8 @@
+@@ -21486,6 +21511,8 @@
    "3d9a2f6b9c114039": "Leverantörer",
    "f4baf8deafbb227d": "Överhoppad",
    "f938bb483eb3d189": "startar om sist",
@@ -19175,7 +19131,7 @@ index 13b38cb8dd54b684720661afd18756f665658a8d..43b9c819e29fdf241ff568bb9ef185b4
    "c7a96a282279387e": "uppdatera T3 Code på den datorn",
    "4a537961b4c9ed6d": "inte ansluten",
    "b65827a0bb2842d9": "behöver uppdateras manuellt",
-@@ -22653,6 +22661,212 @@
+@@ -22653,6 +22680,212 @@
    "6d7f7e9d1c304fbf": "Granskningsguiden misslyckades",
    "3c0251c48f1b09b1": "Öppna guiden",
    "f105ebba00bd4f07": "Kunde inte starta en granskningsguide",
@@ -19388,34 +19344,8 @@ index 13b38cb8dd54b684720661afd18756f665658a8d..43b9c819e29fdf241ff568bb9ef185b4
    "60b223a4ed49fb07": "Datorns nyckel har ändrats. Uppdatera och jämför koden igen.",
    "93cd1976850fed52": ["Relay avvisade datorbegäran (", ["reason"], ")."],
    "2bd26446508bc312": "Den här datorbegäran finns inte längre.",
-@@ -22895,5 +23109,24 @@
-   "b04d07a7e53f477b": "OpenRouter-modellen som transkriberar din diktering.",
-   "e7099a2abf7a2773": "tts text till tal uppläsning läs upp röst uppspelning Grok OpenRouter ElevenLabs",
-   "9cbfb8fc9be6b579": ["Bevakar pull requests ", ["references"]],
--  "8aa9ad39cfb09049": "Reläet begränsar uppdateringar av agentaktivitet från den här miljön."
-+  "8aa9ad39cfb09049": "Reläet begränsar uppdateringar av agentaktivitet från den här miljön.",
-+  "5bcdc412af5d0682": ["step ", ["current"], "/", ["total"]],
-+  "d5cc769c5614df68": ["Pass bar (", ["passBar"], ")"],
-+  "3c8d28be1287d142": [["running"], " running · ", ["done"], " done"],
-+  "7fc89bebd8408247": [["done"], " done"],
-+  "153dca26049e2574": "Finished",
-+  "5a8ec626bccfe69d": ["Synced ", ["time"]],
-+  "a2d48e8a615ddcd3": "Awaiting evals",
-+  "5284bfcd72e18d1d": "Model version changed",
-+  "3e51082f5a462ed2": "Unmapped models",
-+  "622a159ad0eabdcb": "Running",
-+  "24d40be77424ca6c": "Running…",
-+  "3c6c746fd9d96b14": "Queued",
-+  "496f4b9a48eba645": "Completed",
-+  "1168d0b54232a485": "Failed",
-+  "af702ec45e05e612": "Model Evals",
-+  "fad284df08c956fa": "Sync error",
-+  "085d4d972b9261dd": "Not synced yet",
-+  "90f9225418d84768": "All models up to date",
-+  "f3beeffec8d3851a": "Open Model Routing"
- }
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index 9714e348d79f5e6852cc6de1dc067ecfdd275d52..6a9a9181e129d3f7a40506650203eba6a99a3afe 100644
+index 9714e348d79f5e6852cc6de1dc067ecfdd275d52..c11f4141e646968ee9d94e590743ed7ecf3f1440 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
 @@ -19610,6 +19610,7 @@
@@ -19434,18 +19364,37 @@ index 9714e348d79f5e6852cc6de1dc067ecfdd275d52..6a9a9181e129d3f7a40506650203eba6
    "94f4f71d712505e4": "claude 上下文 压缩 空闲 缓存 token 用量 摘要 恢复",
    "3792d438dd71b999": "PR 合并 关闭 自动 侧边栏",
    "6481013eafb34fdb": "PR 不活跃 自动搞定 合并 关闭 侧边栏",
-@@ -19958,6 +19960,10 @@
+@@ -19958,6 +19960,29 @@
    "615d2fdc0a93bb24": "已唤醒",
    "3289313a9cc92802": "完成",
    "915c92ecde05b381": "待同步",
 +  "90ccec40604a0e75": "已通过",
 +  "5794e21c84d59917": ["同步错误：", ["error"]],
 +  "b6cfbcca8218cf87": "模型评估",
++  "5bcdc412af5d0682": ["step ", ["current"], "/", ["total"]],
++  "d5cc769c5614df68": ["Pass bar (", ["passBar"], ")"],
++  "3c8d28be1287d142": [["running"], " running · ", ["done"], " done"],
++  "7fc89bebd8408247": [["done"], " done"],
++  "153dca26049e2574": "Finished",
++  "5a8ec626bccfe69d": ["Synced ", ["time"]],
++  "a2d48e8a615ddcd3": "Awaiting evals",
++  "5284bfcd72e18d1d": "Model version changed",
++  "3e51082f5a462ed2": "Unmapped models",
++  "622a159ad0eabdcb": "Running",
++  "24d40be77424ca6c": "Running…",
++  "3c6c746fd9d96b14": "Queued",
++  "496f4b9a48eba645": "Completed",
++  "1168d0b54232a485": "Failed",
++  "af702ec45e05e612": "Model Evals",
++  "fad284df08c956fa": "Sync error",
++  "085d4d972b9261dd": "Not synced yet",
++  "90f9225418d84768": "All models up to date",
++  "f3beeffec8d3851a": "Open Model Routing",
 +  "8fcba43a24626ef0": "无法刷新模型评估。",
    "231c9f85d96ddef0": ["议题 ", ["key"], "：", ["title"], "，", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -20171,6 +20177,8 @@
+@@ -20171,6 +20196,8 @@
    "3d9a2f6b9c114039": "智能体提供方",
    "f4baf8deafbb227d": "已跳过",
    "f938bb483eb3d189": "最后重启",
@@ -19454,7 +19403,7 @@ index 9714e348d79f5e6852cc6de1dc067ecfdd275d52..6a9a9181e129d3f7a40506650203eba6
    "c7a96a282279387e": "请在该机器上更新 T3 Code",
    "4a537961b4c9ed6d": "未连接",
    "b65827a0bb2842d9": "需要手动更新",
-@@ -21264,6 +21272,194 @@
+@@ -21264,6 +21291,194 @@
    "6d7f7e9d1c304fbf": "审查导览生成失败",
    "3c0251c48f1b09b1": "打开导览",
    "f105ebba00bd4f07": "无法开始生成审查导览",
@@ -19649,32 +19598,6 @@ index 9714e348d79f5e6852cc6de1dc067ecfdd275d52..6a9a9181e129d3f7a40506650203eba6
    "60b223a4ed49fb07": "此机器的密钥已更改。请刷新并重新核对代码。",
    "93cd1976850fed52": ["中继拒绝了机器请求（", ["reason"], "）。"],
    "2bd26446508bc312": "此机器请求已不存在。",
-@@ -21487,5 +21683,24 @@
-   "b04d07a7e53f477b": "用于转写你的听写内容的 OpenRouter 模型。",
-   "e7099a2abf7a2773": "tts 文字转语音 朗读 语音 播放 Grok OpenRouter ElevenLabs",
-   "9cbfb8fc9be6b579": ["正在监视拉取请求 ", ["references"]],
--  "8aa9ad39cfb09049": "中继正在限制来自此环境的智能体活动更新。"
-+  "8aa9ad39cfb09049": "中继正在限制来自此环境的智能体活动更新。",
-+  "5bcdc412af5d0682": ["step ", ["current"], "/", ["total"]],
-+  "d5cc769c5614df68": ["Pass bar (", ["passBar"], ")"],
-+  "3c8d28be1287d142": [["running"], " running · ", ["done"], " done"],
-+  "7fc89bebd8408247": [["done"], " done"],
-+  "153dca26049e2574": "Finished",
-+  "5a8ec626bccfe69d": ["Synced ", ["time"]],
-+  "a2d48e8a615ddcd3": "Awaiting evals",
-+  "5284bfcd72e18d1d": "Model version changed",
-+  "3e51082f5a462ed2": "Unmapped models",
-+  "622a159ad0eabdcb": "Running",
-+  "24d40be77424ca6c": "Running…",
-+  "3c6c746fd9d96b14": "Queued",
-+  "496f4b9a48eba645": "Completed",
-+  "1168d0b54232a485": "Failed",
-+  "af702ec45e05e612": "Model Evals",
-+  "fad284df08c956fa": "Sync error",
-+  "085d4d972b9261dd": "Not synced yet",
-+  "90f9225418d84768": "All models up to date",
-+  "f3beeffec8d3851a": "Open Model Routing"
- }
 diff --git a/apps/web/src/routeTree.gen.ts b/apps/web/src/routeTree.gen.ts
 index adae0ab0915696172116e1cda060d39dfb71617e..b56bc7b1ddfeea7592170b2a04707a02d23f7360 100644
 --- a/apps/web/src/routeTree.gen.ts
