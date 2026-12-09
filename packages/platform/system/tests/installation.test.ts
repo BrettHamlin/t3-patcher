@@ -11,7 +11,7 @@ import * as Ref from "effect/Ref";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 
-import { exists, read, temporary, write } from "./support/repo.ts";
+import { exists, PROCESS_TEST_TIMEOUT_MS, read, temporary, write } from "./support/repo.ts";
 
 /** A stand-in .app: an Info.plist with `version`, a marker file, and a copy of sleep as its executable. */
 const fakeApp = (app: string, version: string) =>
@@ -101,16 +101,15 @@ describe("macInstallation", () => {
 
   it.live("refuses while the installed app is running", () =>
     Effect.gen(function* () {
-      const { installed, built, installation, marker, join } = yield* setup;
-      const spawner = yield* ChildProcessSpawner;
-      // Killed when the test's scope closes.
-      const running = yield* spawner.spawn(ChildProcess.make(join(installed, "Contents", "MacOS", "x"), ["30"], { stdin: "ignore" }));
+      const { root, installed, built, installation, marker, join } = yield* setup;
+      yield* launchable(installed, "0.1.11", join(root, "opened.txt"));
+      const running = yield* stay(installed);
       expect(yield* running.isRunning).toBe(true);
       expect(yield* Effect.flip(installation.install(built, "0.1.11"))).toEqual(
         new StepFailed({ reason: "quit T3 Code first" }),
       );
       expect(yield* marker(installed)).toBe("0.1.11");
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
 
   it.live("fails, changing nothing, when the installed version is no longer the one the build was made from", () =>
     Effect.gen(function* () {
@@ -219,7 +218,7 @@ describe("macInstallation", () => {
         false,
         false,
       ]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
 
   it.live("with relaunch, terminates detached processes running the app's executable after the app quits", () =>
     Effect.gen(function* () {

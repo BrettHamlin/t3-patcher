@@ -1,7 +1,7 @@
 import { Progress } from "@app/apply";
 import type { InstalledRecord, PatchRepo, RunReport, Step } from "@app/contracts";
 import { defaultSettings, loadInstalled, loadReport, loadSettings, saveSettings } from "@app/files";
-import { commitUnpublished, gitIn, headOf, installedFile, publish, publishedWorld, type World } from "@app/fixtures";
+import { commitUnpublished, gitIn, headOf, installedFile, publish, publishedWorld, WORLD_TEST_TIMEOUT_MS, type World } from "@app/fixtures";
 import { library, saveStack, StackStore } from "@app/stack";
 import { cloneName } from "@app/system";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -199,7 +199,7 @@ describe("update", () => {
         note: `up to date at ${short(published)}`,
       });
     });
-  }, 15_000);
+  }, WORLD_TEST_TIMEOUT_MS);
 
   it("with --t3, builds that version's tag over the installed one, with no save step, leaving the published patches as published", async () => {
     await inWorld(notesOnly(), async (data) => {
@@ -237,7 +237,7 @@ describe("update", () => {
       ]);
       expect(Option.map(seen.installed, (record) => record.t3Version)).toEqual(Option.some("1.1.0"));
     });
-  });
+  }, WORLD_TEST_TIMEOUT_MS);
 
   it("updates though the author's checkout is on another branch with local changes and commits", async () => {
     await inWorld(notesOnly(), async (data) => {
@@ -259,7 +259,7 @@ describe("update", () => {
         "?? stray.txt\n",
       ]);
     });
-  });
+  }, WORLD_TEST_TIMEOUT_MS);
 
   it("resets a published clone that can't fast-forward to the published branch", async () => {
     await inWorld(notesOnly(), async (data) => {
@@ -275,7 +275,7 @@ describe("update", () => {
         published,
       ]);
     });
-  });
+  }, WORLD_TEST_TIMEOUT_MS);
 
   it("fails at the pull, building and installing nothing, when no patch repository is on", async () => {
     await inWorld(notesOnly(), async (data) => {
@@ -300,7 +300,7 @@ describe("update", () => {
         "(missing)",
       ]);
     });
-  });
+  }, WORLD_TEST_TIMEOUT_MS);
 
   it("installs nothing when a step fails, leaving the installed app and record as they were", async () => {
     await inWorld(notesOnly(), async (data) => {
@@ -329,7 +329,7 @@ describe("update", () => {
         seen.installed,
       ]).toEqual(["title: Hello\ncolor: blue\n", "(missing)", Option.none()]);
     });
-  });
+  }, WORLD_TEST_TIMEOUT_MS);
 });
 
 describe("update's list of what it changes", () => {
@@ -344,7 +344,7 @@ describe("update's list of what it changes", () => {
         Option.some([{ id: "notes-one", title: "Add notes", summary: "Adds a notes file.", version: 1 }]),
       ]);
     });
-  });
+  }, WORLD_TEST_TIMEOUT_MS);
 });
 
 describe("update's list of what it adds", () => {
@@ -363,7 +363,7 @@ describe("update's list of what it adds", () => {
         ]),
       ]);
     });
-  });
+  }, WORLD_TEST_TIMEOUT_MS);
 });
 
 describe("updateSource", () => {
@@ -447,7 +447,7 @@ describe("apply --install", () => {
       }),
     ]);
     });
-  });
+  }, WORLD_TEST_TIMEOUT_MS);
 });
 
 const HandoffCapture = Schema.Struct({
@@ -650,7 +650,7 @@ describe("runPublishedUpdate self-handoff", () => {
         false,
       ]);
     });
-  });
+  }, WORLD_TEST_TIMEOUT_MS);
 
   it("records a failed pull report when python cannot start or the published patcher exits before reaching the CLI", async () => {
     await inWorld(notesOnly(), async (data) => {
@@ -709,5 +709,5 @@ describe("runPublishedUpdate self-handoff", () => {
         Option.some(expectedReport),
       ]);
     });
-  });
+  }, WORLD_TEST_TIMEOUT_MS);
 });

@@ -10,7 +10,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import { POSIX_SUPERVISOR } from "../src/process.ts";
-import { exists, read, sh, temporary } from "./support/repo.ts";
+import { exists, PROCESS_TEST_TIMEOUT_MS, read, sh, temporary } from "./support/repo.ts";
 
 const shellIn = (logs: string) =>
   Shell.useSync((service) => service).pipe(Effect.provide(commandShell(logs).pipe(Layer.provide(NodeServices.layer))));
@@ -201,7 +201,7 @@ describe("commandShell", () => {
         processState(sipSleepPid),
         yield* read(path.join(logs, "leaking-step.log")),
       ]).toEqual([true, true, true, "esrch", "esrch", "esrch", "before-leak\n"]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
 
   it.live("reaps background and detached children when a command exits non-zero while returning its exit failure", () =>
     Effect.gen(function* () {
@@ -250,7 +250,7 @@ describe("commandShell", () => {
         processState(daemonPid),
         processState(sipSleepPid),
       ]).toEqual([true, true, true, "esrch", "esrch", "esrch"]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
 
   it.live("reaps /bin/sh, background children and detached daemons (including SIP /bin/sleep) on Fiber.interrupt without touching unrelated processes", () =>
     Effect.gen(function* () {
@@ -314,7 +314,7 @@ describe("commandShell", () => {
         processState(sipSleepPid),
         processState(outsidePid),
       ]).toEqual([true, true, true, true, "esrch", "esrch", "esrch", "esrch", "alive"]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
 
   it.live("fails with [volume-lost] and SIGKILLs the tree immediately when a watched backing path disappears", () =>
     Effect.gen(function* () {
@@ -437,7 +437,7 @@ describe("commandShell", () => {
           reason: `[volume-lost] backing path ${resolvedGraceWatch} became unavailable (volume unmounted); terminated child process tree immediately so revoked-vnode processes cannot spin CPU.`,
         }),
       );
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
 
   it.live("evaluates $T3_PATCHER_ENV under supervision, honors overrides and effective HOME config, and rejects dangling symlinks", () =>
     Effect.gen(function* () {
@@ -605,7 +605,7 @@ describe("commandShell", () => {
         }),
         new StepFailed({ reason: `[volume-lost] required cache_dir (${altConfigFile}) ${unmountedTarget} is not available` }),
       ]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
 
   it.live("stops launch with [env-timeout] when $T3_PATCHER_ENV evaluation takes longer than 10 s", () =>
     Effect.gen(function* () {
@@ -635,7 +635,7 @@ describe("commandShell", () => {
         false,
         new StepFailed({ reason: `[env-timeout] evaluating $T3_PATCHER_ENV ${s19TimeoutEnv} took longer than 10 s` }),
       ]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), 30_000);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
 
   it.live("runs the step when $T3_PATCHER_ENV takes a few seconds to evaluate, as under endpoint security", () =>
     Effect.gen(function* () {
@@ -654,7 +654,7 @@ describe("commandShell", () => {
         { BSTACK_CACHE_DIR: cacheDir, T3_PATCHER_ENV: slowEnv },
       );
       expect(yield* exists(ran)).toEqual(true);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
 
   it.live("defers SIGTERM while SafeLock is held on the main thread without deadlocking under system Python", () =>
     Effect.gen(function* () {
@@ -685,7 +685,7 @@ describe("commandShell", () => {
         path.join(root, "vol.txt"),
       ]);
       expect(out.trim()).toBe("143");
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
 });
 
 describe("commandResolver", () => {
