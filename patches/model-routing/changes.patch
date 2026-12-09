@@ -9300,7 +9300,7 @@ index 0000000000..cfd6a8a704
 +);
 diff --git a/apps/server/src/modelRouting/pricing.ts b/apps/server/src/modelRouting/pricing.ts
 new file mode 100644
-index 0000000000..44d7c5342a
+index 0000000000..60a97401f6
 --- /dev/null
 +++ b/apps/server/src/modelRouting/pricing.ts
 @@ -0,0 +1,180 @@
@@ -9357,7 +9357,7 @@ index 0000000000..44d7c5342a
 +        return new Map() as RateTable;
 +      }
 +    }),
-+    Effect.catch(() => Effect.succeed(new Map() as RateTable)),
++    Effect.orElseSucceed(() => new Map() as RateTable),
 +  );
 +  const overrides =
 +    priceOverrides !== undefined
@@ -9805,7 +9805,7 @@ index 0000000000..53890d09b4
 +});
 diff --git a/apps/server/src/modelRouting/service.ts b/apps/server/src/modelRouting/service.ts
 new file mode 100644
-index 0000000000..f26f5c9f96
+index 0000000000..94306b833a
 --- /dev/null
 +++ b/apps/server/src/modelRouting/service.ts
 @@ -0,0 +1,1381 @@
@@ -10168,7 +10168,7 @@ index 0000000000..f26f5c9f96
 +    const overrides = Option.isSome(serverSettingsOption)
 +      ? yield* serverSettingsOption.value.getSettings.pipe(
 +          Effect.map((s) => s.usagePriceOverrides),
-+          Effect.catch(() => Effect.succeed(undefined)),
++          Effect.orElseSucceed(() => undefined),
 +        )
 +      : undefined;
 +    return yield* provideFs(loadModelRoutingPricingTables(stateDir, overrides));
@@ -11875,10 +11875,10 @@ index 0000000000..530adbcc73
 +}
 diff --git a/apps/server/src/modelRouting/turnRunner.ts b/apps/server/src/modelRouting/turnRunner.ts
 new file mode 100644
-index 0000000000..7dac270f08
+index 0000000000..13696d219f
 --- /dev/null
 +++ b/apps/server/src/modelRouting/turnRunner.ts
-@@ -0,0 +1,308 @@
+@@ -0,0 +1,306 @@
 +import {
 +  MessageId,
 +  NodeId,
@@ -12071,15 +12071,13 @@ index 0000000000..7dac270f08
 +                  const outputTokens = u.outputTokens ?? 0;
 +                  const cachedInputTokens = u.cachedInputTokens ?? 0;
 +                  const cacheCreationTokens = u.cacheCreationTokens ?? 0;
-+                  const reportedCostUsd =
-+                    typeof u.costUsd === "number" && Number.isFinite(u.costUsd) ? u.costUsd : null;
-+                  if (inputTokens > 0 || outputTokens > 0 || reportedCostUsd !== null) {
++                  if (inputTokens > 0 || outputTokens > 0) {
 +                    observedTokenUsage = {
 +                      inputTokens,
 +                      outputTokens,
 +                      cachedInputTokens,
 +                      cacheCreationTokens,
-+                      reportedCostUsd,
++                      reportedCostUsd: null,
 +                    };
 +                  }
 +                } else if (turn.tokenUsage !== undefined) {
