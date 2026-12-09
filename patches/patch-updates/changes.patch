@@ -4933,10 +4933,10 @@ index ea99e7f1d0cab25cd364dc1a36f2d1498e035fc0..29c697f7b7d60247a051eaca173d4a8e
      install: () => Promise<DesktopCliCommandState>;
 diff --git a/patcher/journeys/patch-updates.mjs b/patcher/journeys/patch-updates.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..1c49cba05fdb5a9a0edc60b60580a9a983e95d34
+index 0000000000000000000000000000000000000000..6a9fd13e662432f67bb33416bf298ebfe9302d1b
 --- /dev/null
 +++ b/patcher/journeys/patch-updates.mjs
-@@ -0,0 +1,248 @@
+@@ -0,0 +1,257 @@
 +// Journey: a patched build's update pill offers a newer patch and T3 Code version; Update runs the patcher's command
 +// with both and shows its steps. Both feeds are served here and the command is a stub, so nothing is installed.
 +//   T3_PATCHER_APP=<built .app> T3_PATCHER_EVIDENCE=<dir> node patcher/journeys/patch-updates.mjs
@@ -5050,7 +5050,8 @@ index 0000000000000000000000000000000000000000..1c49cba05fdb5a9a0edc60b60580a9a9
 +// The PATH the record keeps; the stub writes the one it got.
 +const STUB_PATH = `${NodePath.join(root, "tools")}:/usr/bin:/bin`;
 +const pathFile = NodePath.join(root, "stub-path.txt");
-+const seenRunningFile = NodePath.join(root, "seen-running");
++const releasePipe = NodePath.join(root, "release-stub");
++NodeChildProcess.execFileSync("/usr/bin/mkfifo", [releasePipe]);
 +NodeFS.writeFileSync(
 +  stub,
 +  [
@@ -5058,8 +5059,7 @@ index 0000000000000000000000000000000000000000..1c49cba05fdb5a9a0edc60b60580a9a9
 +    `printf '%s' "$PATH" > '${pathFile}'`,
 +    `printf '%s\n' "$@" > '${argvFile}.tmp' && mv '${argvFile}.tmp' '${argvFile}'`,
 +    `printf '%s' '${report(running)}' > '${userdata}/last-run.json'`,
-+    "n=0",
-+    `while [ ! -f '${seenRunningFile}' ] && [ "$n" -lt 300 ]; do sleep 0.05; n=$((n + 1)); done`,
++    `read _ < '${releasePipe}'`,
 +    `printf '%s' '${report(passed)}' > '${userdata}/last-run.json'`,
 +    "",
 +  ].join("\n"),
@@ -5147,7 +5147,7 @@ index 0000000000000000000000000000000000000000..1c49cba05fdb5a9a0edc60b60580a9a9
 +      );
 +      await settled(page);
 +      console.log(await screenshot("patch-updates-progress"));
-+      NodeFS.writeFileSync(seenRunningFile, "ok");
++      NodeFS.writeFileSync(releasePipe, "ok\n");
 +      await page.getByText("Step 4 of 4").waitFor({ timeout: STEP_TIMEOUT_MS });
 +      assertEqual(
 +        await page.getByTestId("patch-update-step").allTextContents(),
@@ -5178,6 +5178,15 @@ index 0000000000000000000000000000000000000000..1c49cba05fdb5a9a0edc60b60580a9a9
 +    },
 +  );
 +} finally {
++  // Unblock a waiting stub if the journey failed before releasing it; ENXIO means no reader is waiting.
++  try {
++    const fd = NodeFS.openSync(releasePipe, NodeFS.constants.O_WRONLY | NodeFS.constants.O_NONBLOCK);
++    try {
++      NodeFS.writeSync(fd, "ok\n");
++    } finally {
++      NodeFS.closeSync(fd);
++    }
++  } catch {}
 +  server.close();
 +  const logs = NodePath.join(t3Home, "userdata/logs");
 +  if (NodeFS.existsSync(logs)) {
