@@ -718,10 +718,10 @@ index 0000000000000000000000000000000000000000..7258764f516719f15ac086486fb6769d
 +});
 diff --git a/patcher/journeys/support.mjs b/patcher/journeys/support.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..03f5a5a2d20e74d48196147623d87bffe5b3db7a
+index 0000000000000000000000000000000000000000..1e514c0676866d64742317c1b2a3aaf7d624d275
 --- /dev/null
 +++ b/patcher/journeys/support.mjs
-@@ -0,0 +1,500 @@
+@@ -0,0 +1,502 @@
 +// Launches a built app for t3-patcher journeys, isolated from the installed app and the keychain.
 +// Env: T3_PATCHER_APP (built .app), T3_PATCHER_EVIDENCE (screenshots, logs), optional
 +// T3_PATCHER_TMP (parent of the throwaway home; defaults to $TMPDIR).
@@ -770,7 +770,9 @@ index 0000000000000000000000000000000000000000..03f5a5a2d20e74d48196147623d87bff
 +        const hasShell =
 +          document.querySelector('[data-slot="sidebar"]') !== null ||
 +          Array.from(document.querySelectorAll("button")).some(
-+            (btn) => btn.textContent?.trim() === "Settings" || btn.getAttribute("aria-label") === "Settings",
++            (btn) =>
++              btn.textContent?.trim() === "Settings" ||
++              btn.getAttribute("aria-label") === "Settings",
 +          );
 +        return hasShell ? "ready" : "loading";
 +      });
