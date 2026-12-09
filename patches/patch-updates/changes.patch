@@ -3928,7 +3928,7 @@ index 0000000000000000000000000000000000000000..b96dbccac489b96c43fd3737a85ce157
 +  };
 +}
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index 9541d9a22647727416e7b0bb9adf26bb340f81fb..24acd3c8febaa9065acfeaf4d1506ae79f4a74a6 100644
+index 5f11eb2ef8205970075d26c89b69971e5ff44f88..8da2f3ca47da9db70c221deaa32b74ffd0547966 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
 @@ -9216,6 +9216,11 @@
@@ -3943,10 +3943,10 @@ index 9541d9a22647727416e7b0bb9adf26bb340f81fb..24acd3c8febaa9065acfeaf4d1506ae7
    "ad42a5a54e037bcd": "Aufnahme-Einrichtung konnte nicht geprüft werden",
    "b55661ec711116fa": "Die SSH-Host-Erkennung des Desktops ist nicht verfügbar.",
    "ce1c7cc8780d4a14": "SSH-Hosts konnten nicht erkannt werden.",
-@@ -21481,6 +21486,16 @@
-   "2104dd5f25df8e8f": "Die Bewertungen konnten nicht übersprungen werden.",
+@@ -21487,6 +21492,16 @@
+   "90f9225418d84768": "All models up to date",
+   "f3beeffec8d3851a": "Open Model Routing",
    "8fcba43a24626ef0": "Die Modellbewertungen konnten nicht aktualisiert werden.",
-   "0d77317043269532": "Einstellungen öffnen",
 +  "bf09622273c62687": "Patches abrufen",
 +  "6560019f3f6d328c": "T3-Code-Quellcode abrufen",
 +  "9ea8943387109c5e": ["Quellcode von T3 Code ", ["version"], " abrufen"],
@@ -3960,7 +3960,7 @@ index 9541d9a22647727416e7b0bb9adf26bb340f81fb..24acd3c8febaa9065acfeaf4d1506ae7
    "231c9f85d96ddef0": ["Issue ", ["key"], ": ", ["title"], ", ", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -21964,6 +21979,35 @@
+@@ -21970,6 +21985,35 @@
    ],
    "98fa843b3d894abe": [["items"], " aktualisieren"],
    "e419a0d544b3220c": "Das Update konnte nicht gestartet werden",
@@ -3997,7 +3997,7 @@ index 9541d9a22647727416e7b0bb9adf26bb340f81fb..24acd3c8febaa9065acfeaf4d1506ae7
    "a7be9c004ebea0fa": ["Nach ", ["minutes"], " Minuten nicht zurück"],
    "2d7f09fb99b5c4a9": "Update wurde nicht angewendet",
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index 631a89f87847656bdc77516c85b6d9a050d50e89..535769878dc68be16769f6e93c1edda2861f1691 100644
+index 4a13efcc59915ee3ee4bdc124b3e27d963952b90..9885404a6b94dfb9777b62f1a1b80d485c635028 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
 @@ -8983,6 +8983,11 @@
@@ -4012,10 +4012,10 @@ index 631a89f87847656bdc77516c85b6d9a050d50e89..535769878dc68be16769f6e93c1edda2
    "ad42a5a54e037bcd": "Couldn't check capture setup",
    "b55661ec711116fa": "Desktop SSH host discovery is unavailable.",
    "ce1c7cc8780d4a14": "Failed to discover SSH hosts.",
-@@ -21132,6 +21137,16 @@
-   "2104dd5f25df8e8f": "Could not skip evals.",
+@@ -21138,6 +21143,16 @@
+   "90f9225418d84768": "All models up to date",
+   "f3beeffec8d3851a": "Open Model Routing",
    "8fcba43a24626ef0": "Could not refresh model evals.",
-   "0d77317043269532": "Open Settings",
 +  "bf09622273c62687": "Get patches",
 +  "6560019f3f6d328c": "Get T3 Code source",
 +  "9ea8943387109c5e": ["Get T3 Code ", ["version"], " source"],
@@ -4029,7 +4029,7 @@ index 631a89f87847656bdc77516c85b6d9a050d50e89..535769878dc68be16769f6e93c1edda2
    "231c9f85d96ddef0": ["Issue ", ["key"], ": ", ["title"], ", ", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -21603,6 +21618,35 @@
+@@ -21609,6 +21624,35 @@
    ],
    "98fa843b3d894abe": ["Update ", ["items"]],
    "e419a0d544b3220c": "Could not start the update",
@@ -4066,7 +4066,7 @@ index 631a89f87847656bdc77516c85b6d9a050d50e89..535769878dc68be16769f6e93c1edda2
    "a7be9c004ebea0fa": ["Not back after ", ["minutes"], " minutes"],
    "2d7f09fb99b5c4a9": "Update did not apply",
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index 4a41b6c7ad75a77d4cf97b8684facd7dff504bee..04b99a90564aaad3fbff43147baeaa9e3bc629c4 100644
+index 2462b143ee002346424db90f7141c6dccd142a8f..a50833f21087bd70501f020607c1b95e83218962 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
 @@ -9126,6 +9126,11 @@
@@ -4081,10 +4081,10 @@ index 4a41b6c7ad75a77d4cf97b8684facd7dff504bee..04b99a90564aaad3fbff43147baeaa9e
    "ad42a5a54e037bcd": "No se pudo comprobar la configuración de captura",
    "b55661ec711116fa": "La detección de hosts SSH del escritorio no está disponible.",
    "ce1c7cc8780d4a14": "No se pudieron detectar hosts SSH.",
-@@ -21393,6 +21398,16 @@
-   "2104dd5f25df8e8f": "No se pudieron omitir las evaluaciones.",
+@@ -21399,6 +21404,16 @@
+   "90f9225418d84768": "All models up to date",
+   "f3beeffec8d3851a": "Open Model Routing",
    "8fcba43a24626ef0": "No se pudieron actualizar las evaluaciones de modelos.",
-   "0d77317043269532": "Abrir Ajustes",
 +  "bf09622273c62687": "Obtener parches",
 +  "6560019f3f6d328c": "Obtener el código fuente de T3 Code",
 +  "9ea8943387109c5e": ["Obtener el código fuente de T3 Code ", ["version"]],
@@ -4098,7 +4098,7 @@ index 4a41b6c7ad75a77d4cf97b8684facd7dff504bee..04b99a90564aaad3fbff43147baeaa9e
    "231c9f85d96ddef0": ["Incidencia ", ["key"], ": ", ["title"], ", ", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -21870,6 +21885,35 @@
+@@ -21876,6 +21891,35 @@
    ],
    "98fa843b3d894abe": ["Actualizar ", ["items"]],
    "e419a0d544b3220c": "No se pudo iniciar la actualización",
@@ -4135,7 +4135,7 @@ index 4a41b6c7ad75a77d4cf97b8684facd7dff504bee..04b99a90564aaad3fbff43147baeaa9e
    "a7be9c004ebea0fa": ["No ha vuelto tras ", ["minutes"], " minutos"],
    "2d7f09fb99b5c4a9": "No se aplicó la actualización",
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index 2a776b8349355eba1256fadf2d2cd2c54ac37052..927fd9a23398d645b3a7b1a1d9c4e4ce099d12a9 100644
+index b85017b16154265a09cefc03f7cf43fc4d7697e0..3ddab9decacbd4dab08f58ecd12cef5e909cc435 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
 @@ -9188,6 +9188,11 @@
@@ -4150,10 +4150,10 @@ index 2a776b8349355eba1256fadf2d2cd2c54ac37052..927fd9a23398d645b3a7b1a1d9c4e4ce
    "ad42a5a54e037bcd": "Impossible de vérifier la configuration de capture",
    "b55661ec711116fa": "La découverte d’hôtes SSH de l’app desktop n’est pas disponible.",
    "ce1c7cc8780d4a14": "Échec de la découverte des hôtes SSH.",
-@@ -21513,6 +21518,16 @@
-   "2104dd5f25df8e8f": "Impossible d’ignorer les évaluations.",
+@@ -21519,6 +21524,16 @@
+   "90f9225418d84768": "All models up to date",
+   "f3beeffec8d3851a": "Open Model Routing",
    "8fcba43a24626ef0": "Impossible d’actualiser les évaluations des modèles.",
-   "0d77317043269532": "Ouvrir les Réglages",
 +  "bf09622273c62687": "Récupérer les correctifs",
 +  "6560019f3f6d328c": "Récupérer les sources de T3 Code",
 +  "9ea8943387109c5e": ["Récupérer les sources de T3 Code ", ["version"]],
@@ -4167,7 +4167,7 @@ index 2a776b8349355eba1256fadf2d2cd2c54ac37052..927fd9a23398d645b3a7b1a1d9c4e4ce
    "231c9f85d96ddef0": ["Ticket ", ["key"], " : ", ["title"], ", ", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -21991,6 +22006,35 @@
+@@ -21997,6 +22012,35 @@
    ],
    "98fa843b3d894abe": ["Mettre à jour ", ["items"]],
    "e419a0d544b3220c": "Impossible de lancer la mise à jour",
@@ -4204,7 +4204,7 @@ index 2a776b8349355eba1256fadf2d2cd2c54ac37052..927fd9a23398d645b3a7b1a1d9c4e4ce
    "a7be9c004ebea0fa": ["Pas revenu après ", ["minutes"], " minutes"],
    "2d7f09fb99b5c4a9": "La mise à jour ne s’est pas appliquée",
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index 0e6faf11d30ee5bf198439baa7e3c982a1b97650..6bcf65d32125d854e89d3b6f2db2f6285d39bfad 100644
+index 729504914cd10889dfd9f78aa938bd29a5137a93..1163952330d795693c684529c2f27b6803d0ae5c 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
 @@ -8645,6 +8645,10 @@
@@ -4218,10 +4218,10 @@ index 0e6faf11d30ee5bf198439baa7e3c982a1b97650..6bcf65d32125d854e89d3b6f2db2f628
    "ad42a5a54e037bcd": "キャプチャの設定を確認できませんでした",
    "b55661ec711116fa": "デスクトップの SSH ホスト検出を利用できません。",
    "ce1c7cc8780d4a14": "SSH ホストを検出できませんでした。",
-@@ -20492,6 +20496,16 @@
-   "2104dd5f25df8e8f": "評価をスキップできませんでした。",
+@@ -20498,6 +20502,16 @@
+   "90f9225418d84768": "All models up to date",
+   "f3beeffec8d3851a": "Open Model Routing",
    "8fcba43a24626ef0": "モデル評価を更新できませんでした。",
-   "0d77317043269532": "設定を開く",
 +  "bf09622273c62687": "パッチを取得",
 +  "6560019f3f6d328c": "T3 Code のソースを取得",
 +  "9ea8943387109c5e": ["T3 Code ", ["version"], " のソースを取得"],
@@ -4235,7 +4235,7 @@ index 0e6faf11d30ee5bf198439baa7e3c982a1b97650..6bcf65d32125d854e89d3b6f2db2f628
    "231c9f85d96ddef0": ["課題 ", ["key"], ": ", ["title"], "、", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -20945,6 +20959,35 @@
+@@ -20951,6 +20965,35 @@
    ],
    "98fa843b3d894abe": [["items"], " を更新"],
    "e419a0d544b3220c": "更新を開始できませんでした",
@@ -4272,7 +4272,7 @@ index 0e6faf11d30ee5bf198439baa7e3c982a1b97650..6bcf65d32125d854e89d3b6f2db2f628
    "a7be9c004ebea0fa": [["minutes"], " 分経っても復帰しません"],
    "2d7f09fb99b5c4a9": "更新は適用されませんでした",
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index fcf6146c831097dbc056f332f8f163bd0369e14a..c2e6625c077fb7eae1b8a057544f77184daa9a97 100644
+index 35d8b101600fe324e28fc250fb9d886474528f04..0edbbd229de887d0b0c1e41b7d562440c75ee105 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
 @@ -8543,6 +8543,7 @@
@@ -4283,10 +4283,10 @@ index fcf6146c831097dbc056f332f8f163bd0369e14a..c2e6625c077fb7eae1b8a057544f7718
    "ad42a5a54e037bcd": "캡처 설정을 확인할 수 없습니다",
    "b55661ec711116fa": "데스크톱 SSH 호스트 검색을 사용할 수 없습니다.",
    "ce1c7cc8780d4a14": "SSH 호스트를 검색하지 못했습니다.",
-@@ -20336,6 +20337,16 @@
-   "2104dd5f25df8e8f": "평가를 건너뛸 수 없습니다.",
+@@ -20342,6 +20343,16 @@
+   "90f9225418d84768": "All models up to date",
+   "f3beeffec8d3851a": "Open Model Routing",
    "8fcba43a24626ef0": "모델 평가를 새로 고칠 수 없습니다.",
-   "0d77317043269532": "설정 열기",
 +  "bf09622273c62687": "패치 가져오기",
 +  "6560019f3f6d328c": "T3 Code 소스 가져오기",
 +  "9ea8943387109c5e": ["T3 Code ", ["version"], " 소스 가져오기"],
@@ -4300,7 +4300,7 @@ index fcf6146c831097dbc056f332f8f163bd0369e14a..c2e6625c077fb7eae1b8a057544f7718
    "231c9f85d96ddef0": ["이슈 ", ["key"], ": ", ["title"], ", ", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -20788,6 +20799,35 @@
+@@ -20794,6 +20805,35 @@
    ],
    "98fa843b3d894abe": [["items"], " 업데이트"],
    "e419a0d544b3220c": "업데이트를 시작할 수 없습니다",
@@ -4337,7 +4337,7 @@ index fcf6146c831097dbc056f332f8f163bd0369e14a..c2e6625c077fb7eae1b8a057544f7718
    "a7be9c004ebea0fa": [["minutes"], "분이 지나도 돌아오지 않음"],
    "2d7f09fb99b5c4a9": "업데이트가 적용되지 않았습니다",
 diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
-index b1f80a10bd2d1b354c54b5d06cb7d4c84724c7a8..6b2af70b2dbcb07f230e287629f3d55d3de57919 100644
+index 28c6c3269f4a0198337a3f66eab2913628eccf9e..ad6a16b4f6beba3050d02cecf917ef12d31ae955 100644
 --- a/apps/web/src/i18n/translations/pl.json
 +++ b/apps/web/src/i18n/translations/pl.json
 @@ -10079,6 +10079,11 @@
@@ -4352,10 +4352,10 @@ index b1f80a10bd2d1b354c54b5d06cb7d4c84724c7a8..6b2af70b2dbcb07f230e287629f3d55d
    "ad42a5a54e037bcd": "Nie udało się sprawdzić konfiguracji przechwytywania",
    "b55661ec711116fa": "Wykrywanie hostów SSH desktopa jest niedostępne.",
    "ce1c7cc8780d4a14": "Nie udało się wykryć hostów SSH.",
-@@ -22969,6 +22974,16 @@
-   "2104dd5f25df8e8f": "Nie udało się pominąć ewaluacji.",
+@@ -22975,6 +22980,16 @@
+   "90f9225418d84768": "All models up to date",
+   "f3beeffec8d3851a": "Open Model Routing",
    "8fcba43a24626ef0": "Nie udało się odświeżyć ewaluacji modeli.",
-   "0d77317043269532": "Otwórz Ustawienia",
 +  "bf09622273c62687": "Pobierz łatki",
 +  "6560019f3f6d328c": "Pobierz kod źródłowy T3 Code",
 +  "9ea8943387109c5e": ["Pobierz kod źródłowy T3 Code ", ["version"]],
@@ -4369,7 +4369,7 @@ index b1f80a10bd2d1b354c54b5d06cb7d4c84724c7a8..6b2af70b2dbcb07f230e287629f3d55d
    "231c9f85d96ddef0": ["Zgłoszenie ", ["key"], ": ", ["title"], ", ", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -23515,6 +23530,35 @@
+@@ -23521,6 +23536,35 @@
    ],
    "98fa843b3d894abe": ["Zaktualizuj ", ["items"]],
    "e419a0d544b3220c": "Nie udało się rozpocząć aktualizacji",
@@ -4406,7 +4406,7 @@ index b1f80a10bd2d1b354c54b5d06cb7d4c84724c7a8..6b2af70b2dbcb07f230e287629f3d55d
    "a7be9c004ebea0fa": ["Nie wróciła po ", ["minutes"], " minutach"],
    "2d7f09fb99b5c4a9": "Aktualizacja nie została zastosowana",
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index ba9063ee81028bccc99a15b8d8d8335c6da7ceba..75e6374584b13ecc019ff08acfe7b98bb7f01926 100644
+index 3008e5de0cc920dd0531327c481b0c63f1ac8913..4dbe87cb78a488a35b9f8d7ae868517b876d485a 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
 @@ -9166,6 +9166,11 @@
@@ -4421,10 +4421,10 @@ index ba9063ee81028bccc99a15b8d8d8335c6da7ceba..75e6374584b13ecc019ff08acfe7b98b
    "ad42a5a54e037bcd": "Não foi possível verificar a configuração de captura",
    "b55661ec711116fa": "A descoberta de hosts SSH do desktop não está disponível.",
    "ce1c7cc8780d4a14": "Falha ao descobrir hosts SSH.",
-@@ -21421,6 +21426,16 @@
-   "2104dd5f25df8e8f": "Não foi possível pular as avaliações.",
+@@ -21427,6 +21432,16 @@
+   "90f9225418d84768": "All models up to date",
+   "f3beeffec8d3851a": "Open Model Routing",
    "8fcba43a24626ef0": "Não foi possível atualizar as avaliações de modelos.",
-   "0d77317043269532": "Abrir Ajustes",
 +  "bf09622273c62687": "Obter patches",
 +  "6560019f3f6d328c": "Obter o código-fonte do T3 Code",
 +  "9ea8943387109c5e": ["Obter o código-fonte do T3 Code ", ["version"]],
@@ -4438,7 +4438,7 @@ index ba9063ee81028bccc99a15b8d8d8335c6da7ceba..75e6374584b13ecc019ff08acfe7b98b
    "231c9f85d96ddef0": ["Issue ", ["key"], ": ", ["title"], ", ", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -21900,6 +21915,35 @@
+@@ -21906,6 +21921,35 @@
    ],
    "98fa843b3d894abe": ["Atualizar ", ["items"]],
    "e419a0d544b3220c": "Não foi possível iniciar a atualização",
@@ -4475,7 +4475,7 @@ index ba9063ee81028bccc99a15b8d8d8335c6da7ceba..75e6374584b13ecc019ff08acfe7b98b
    "a7be9c004ebea0fa": ["Não voltou após ", ["minutes"], " minutos"],
    "2d7f09fb99b5c4a9": "A atualização não foi aplicada",
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index 4ff1f24b086be1fb22626a9b520c8ad6805ed742..8e9ad3287e7140eaa456cc30eadf3eada6de1a4f 100644
+index f291c551f8add760a510b9b746c7bf355ef6b993..c1c3b7a28bbcb9edfd90e237385373a7f3592ee6 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
 @@ -10003,6 +10003,11 @@
@@ -4490,10 +4490,10 @@ index 4ff1f24b086be1fb22626a9b520c8ad6805ed742..8e9ad3287e7140eaa456cc30eadf3ead
    "ad42a5a54e037bcd": "Не удалось проверить настройку захвата",
    "b55661ec711116fa": "Поиск SSH-хостов в десктопе недоступен.",
    "ce1c7cc8780d4a14": "Не удалось найти SSH-хосты.",
-@@ -22786,6 +22791,16 @@
-   "2104dd5f25df8e8f": "Не удалось пропустить оценки.",
+@@ -22792,6 +22797,16 @@
+   "90f9225418d84768": "All models up to date",
+   "f3beeffec8d3851a": "Open Model Routing",
    "8fcba43a24626ef0": "Не удалось обновить оценки моделей.",
-   "0d77317043269532": "Открыть настройки",
 +  "bf09622273c62687": "Получить патчи",
 +  "6560019f3f6d328c": "Получить исходный код T3 Code",
 +  "9ea8943387109c5e": ["Получить исходный код T3 Code ", ["version"]],
@@ -4507,7 +4507,7 @@ index 4ff1f24b086be1fb22626a9b520c8ad6805ed742..8e9ad3287e7140eaa456cc30eadf3ead
    "231c9f85d96ddef0": ["Задача ", ["key"], ": ", ["title"], ", ", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -23334,6 +23349,35 @@
+@@ -23340,6 +23355,35 @@
    ],
    "98fa843b3d894abe": ["Обновить: ", ["items"]],
    "e419a0d544b3220c": "Не удалось начать обновление",
@@ -4544,7 +4544,7 @@ index 4ff1f24b086be1fb22626a9b520c8ad6805ed742..8e9ad3287e7140eaa456cc30eadf3ead
    "a7be9c004ebea0fa": ["Не вернулся через ", ["minutes"], " мин"],
    "2d7f09fb99b5c4a9": "Обновление не применилось",
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index dd6650debfd4e6abe526b84646dc197011749ee7..fef8e888a91be87bdbe08b8a71a8e95a9e82a531 100644
+index 2f1c62723792c459ae3d1cf2e9d9fd43015b3c9e..565a91a99e2f8fcd1229c830f3c4dcf7d1efde61 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
 @@ -9082,6 +9082,11 @@
@@ -4559,10 +4559,10 @@ index dd6650debfd4e6abe526b84646dc197011749ee7..fef8e888a91be87bdbe08b8a71a8e95a
    "ad42a5a54e037bcd": "Kunde inte kontrollera inspelningskonfigurationen",
    "b55661ec711116fa": "Identifiering av SSH-värdar i skrivbordsappen är inte tillgänglig.",
    "ce1c7cc8780d4a14": "Det gick inte att hitta SSH-värdar.",
-@@ -21289,6 +21294,16 @@
-   "2104dd5f25df8e8f": "Det gick inte att hoppa över utvärderingarna.",
+@@ -21295,6 +21300,16 @@
+   "90f9225418d84768": "All models up to date",
+   "f3beeffec8d3851a": "Open Model Routing",
    "8fcba43a24626ef0": "Det gick inte att uppdatera modellutvärderingarna.",
-   "0d77317043269532": "Öppna Inställningar",
 +  "bf09622273c62687": "Hämta patchar",
 +  "6560019f3f6d328c": "Hämta källkoden för T3 Code",
 +  "9ea8943387109c5e": ["Hämta källkoden för T3 Code ", ["version"]],
@@ -4576,7 +4576,7 @@ index dd6650debfd4e6abe526b84646dc197011749ee7..fef8e888a91be87bdbe08b8a71a8e95a
    "231c9f85d96ddef0": ["Ärende ", ["key"], ": ", ["title"], ", ", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -21761,6 +21776,35 @@
+@@ -21767,6 +21782,35 @@
    ],
    "98fa843b3d894abe": ["Uppdatera ", ["items"]],
    "e419a0d544b3220c": "Kunde inte starta uppdateringen",
@@ -4613,7 +4613,7 @@ index dd6650debfd4e6abe526b84646dc197011749ee7..fef8e888a91be87bdbe08b8a71a8e95a
    "a7be9c004ebea0fa": ["Inte tillbaka efter ", ["minutes"], " minuter"],
    "2d7f09fb99b5c4a9": "Uppdateringen tillämpades inte",
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index 6d1df78af1b088c96e1eb7ae46d80e553826272e..b0509361c8e5c3da21092267a0ca7f9fe5fe37fd 100644
+index 851d3e1157e6329127b983d1ed2a96030437b805..dcc665d2371da28f46bd943cbf4a841be18af677 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
 @@ -8338,6 +8338,7 @@
@@ -4624,10 +4624,10 @@ index 6d1df78af1b088c96e1eb7ae46d80e553826272e..b0509361c8e5c3da21092267a0ca7f9f
    "ad42a5a54e037bcd": "无法检查截图设置",
    "b55661ec711116fa": "桌面 SSH 主机发现不可用。",
    "ce1c7cc8780d4a14": "无法发现 SSH 主机。",
-@@ -19983,6 +19984,16 @@
-   "2104dd5f25df8e8f": "无法跳过评估。",
+@@ -19989,6 +19990,16 @@
+   "90f9225418d84768": "All models up to date",
+   "f3beeffec8d3851a": "Open Model Routing",
    "8fcba43a24626ef0": "无法刷新模型评估。",
-   "0d77317043269532": "打开设置",
 +  "bf09622273c62687": "获取补丁",
 +  "6560019f3f6d328c": "获取 T3 Code 源代码",
 +  "9ea8943387109c5e": ["获取 T3 Code ", ["version"], " 源代码"],
@@ -4641,7 +4641,7 @@ index 6d1df78af1b088c96e1eb7ae46d80e553826272e..b0509361c8e5c3da21092267a0ca7f9f
    "231c9f85d96ddef0": ["议题 ", ["key"], "：", ["title"], "，", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -20420,6 +20431,36 @@
+@@ -20426,6 +20437,36 @@
    ],
    "98fa843b3d894abe": ["更新 ", ["items"]],
    "e419a0d544b3220c": "无法开始更新",
@@ -4933,7 +4933,7 @@ index ea99e7f1d0cab25cd364dc1a36f2d1498e035fc0..29c697f7b7d60247a051eaca173d4a8e
      install: () => Promise<DesktopCliCommandState>;
 diff --git a/patcher/journeys/patch-updates.mjs b/patcher/journeys/patch-updates.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..840ec5fcbdf73afd8ce5320d85fbf777b8dba43f
+index 0000000000000000000000000000000000000000..9d5fdf871ff82d87d09ac56b2d2e968015793deb
 --- /dev/null
 +++ b/patcher/journeys/patch-updates.mjs
 @@ -0,0 +1,260 @@
@@ -5100,13 +5100,13 @@ index 0000000000000000000000000000000000000000..840ec5fcbdf73afd8ce5320d85fbf777
 +      step("waiting for the update pill to offer the patcher's update");
 +      const pill = page.getByTestId("patch-update-pill");
 +      // The first checks run 15 seconds after start.
-+      await pill.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await pill.waitFor();
 +      step("opening the popover");
 +      await pill.click();
 +      const popover = page.getByTestId("patch-update-popover");
-+      await popover.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await popover.waitFor();
 +      // The patch feed and T3 Code's feed are checked side by side; wait for all three rows.
-+      await page.getByTestId("patch-update-row").nth(2).waitFor({ timeout: STEP_TIMEOUT_MS });
++      await page.getByTestId("patch-update-row").nth(2).waitFor();
 +      const rows = await page.getByTestId("patch-update-row").allTextContents();
 +      const listed = [
 +        `T3 Code${CURRENT} → ${NEXT}`,
@@ -5134,7 +5134,7 @@ index 0000000000000000000000000000000000000000..840ec5fcbdf73afd8ce5320d85fbf777
 +      assertEqual(NodeFS.readFileSync(pathFile, "utf8"), STUB_PATH, "the update command's PATH");
 +
 +      step("following the run's steps");
-+      await page.getByText("Step 2 of 4").waitFor({ timeout: STEP_TIMEOUT_MS });
++      await page.getByText("Step 2 of 4").waitFor();
 +      assertEqual(
 +        await page.getByTestId("patch-update-row").allTextContents(),
 +        [`T3 Code${CURRENT} → ${NEXT}`, "Journey kit1 → 3"],
@@ -5148,7 +5148,7 @@ index 0000000000000000000000000000000000000000..840ec5fcbdf73afd8ce5320d85fbf777
 +      await settled(page);
 +      console.log(await screenshot("patch-updates-progress"));
 +      NodeFS.writeFileSync(releasePipe, "ok\n");
-+      await page.getByText("Step 4 of 4").waitFor({ timeout: STEP_TIMEOUT_MS });
++      await page.getByText("Step 4 of 4").waitFor();
 +      assertEqual(
 +        await page.getByTestId("patch-update-step").allTextContents(),
 +        ["✓Get patches", `✓Get T3 Code ${NEXT} source`, "✓Build app", "✓Install"],

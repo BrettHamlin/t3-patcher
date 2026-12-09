@@ -1581,10 +1581,10 @@ index 4a1b269307684d212f48959c148f60fff232b633..a492da678f6765ea85e318fc1753efa2
  export type ExecutionEnvironmentDescriptor = typeof ExecutionEnvironmentDescriptor.Type;
 diff --git a/patcher/journeys/environment-patches.mjs b/patcher/journeys/environment-patches.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..84421dc9189d3b34cc671af5f0b15a853dcbfdc2
+index 0000000000000000000000000000000000000000..998026d830f4e3892cd117560be10d708ea4097d
 --- /dev/null
 +++ b/patcher/journeys/environment-patches.mjs
-@@ -0,0 +1,369 @@
+@@ -0,0 +1,356 @@
 +// Journey: Settings → Environments shows each environment's version (even when matching the client)
 +// and installed patches with their version and included features in both Map view and List view,
 +// preserving disclosure state across Map ↔ List switches.
@@ -1597,7 +1597,6 @@ index 0000000000000000000000000000000000000000..84421dc9189d3b34cc671af5f0b15a85
 +
 +import {
 +  FIXTURE_DB,
-+  STEP_TIMEOUT_MS,
 +  evidenceDir,
 +  freePort,
 +  journey,
@@ -1817,10 +1816,10 @@ index 0000000000000000000000000000000000000000..84421dc9189d3b34cc671af5f0b15a85
 +
 +      step("opening Settings → Environments");
 +      const settingsButton = page.getByRole("button", { name: /Settings/i }).first();
-+      await settingsButton.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await settingsButton.waitFor();
 +      await settingsButton.click();
 +      const environmentsNav = page.locator('[data-settings-section="/settings/connections"]');
-+      await environmentsNav.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await environmentsNav.waitFor();
 +      await environmentsNav.click();
 +
 +      step("pairing the remote environment through Add environment");
@@ -1828,10 +1827,10 @@ index 0000000000000000000000000000000000000000..84421dc9189d3b34cc671af5f0b15a85
 +      await page.getByRole("button", { name: "Add environment" }).first().click();
 +      const addDialog = page.getByRole("dialog", { name: "Add Environment" });
 +      const hostInput = addDialog.getByPlaceholder("backend.example.com");
-+      await hostInput.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await hostInput.waitFor();
 +      await hostInput.fill(pairingUrl);
 +      await addDialog.getByRole("button", { name: "Add environment" }).click();
-+      await addDialog.waitFor({ state: "hidden", timeout: STEP_TIMEOUT_MS });
++      await addDialog.waitFor({ state: "hidden" });
 +      const addedToast = page.getByRole("dialog", { name: "Backend added" });
 +      if ((await addedToast.count()) > 0) {
 +        await addedToast
@@ -1847,22 +1846,18 @@ index 0000000000000000000000000000000000000000..84421dc9189d3b34cc671af5f0b15a85
 +        .filter({ hasText: "Archduke Avacado Odyssey" })
 +        .filter({ hasText: `${REMOTE_VERSION} · 2 patches` })
 +        .first();
-+      await odysseyMapNode.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await odysseyMapNode.waitFor();
 +      const macbookMapNode = page
 +        .locator("button")
 +        .filter({ hasText: "So’s MacBook Air" })
 +        .filter({ hasText: `${CURRENT} · ${LOCAL_PATCHES_LABEL}` })
 +        .first();
-+      await macbookMapNode.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await macbookMapNode.waitFor();
 +
 +      await odysseyMapNode.click();
 +      const mapDetails = page.locator("#remote-environments");
-+      await mapDetails.getByText("Connected", { exact: false }).first().waitFor({
-+        timeout: STEP_TIMEOUT_MS,
-+      });
-+      await mapDetails.getByText(REMOTE_VERSION, { exact: true }).waitFor({
-+        timeout: STEP_TIMEOUT_MS,
-+      });
++      await mapDetails.getByText("Connected", { exact: false }).first().waitFor();
++      await mapDetails.getByText(REMOTE_VERSION, { exact: true }).waitFor();
 +
 +      step("expanding remote patches and included features in Map view");
 +      const routesBtn = page.getByRole("button", { name: "Routes", exact: true });
@@ -1870,25 +1865,25 @@ index 0000000000000000000000000000000000000000..84421dc9189d3b34cc671af5f0b15a85
 +        await routesBtn.click();
 +      }
 +      const odysseyPatchesBtn = page.getByRole("button", { name: "2 patches", exact: true });
-+      await odysseyPatchesBtn.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await odysseyPatchesBtn.waitFor();
 +      await odysseyPatchesBtn.click();
 +
 +      const patchesList = page.getByRole("list", {
 +        name: "Patches installed on Archduke Avacado Odyssey",
 +      });
-+      await patchesList.waitFor({ timeout: STEP_TIMEOUT_MS });
-+      await patchesList.getByText("Picks", { exact: true }).waitFor({ timeout: STEP_TIMEOUT_MS });
-+      await patchesList.getByText("v1", { exact: true }).waitFor({ timeout: STEP_TIMEOUT_MS });
++      await patchesList.waitFor();
++      await patchesList.getByText("Picks", { exact: true }).waitFor();
++      await patchesList.getByText("v1", { exact: true }).waitFor();
 +      await patchesList
 +        .getByText("Blind A/B image & video comparison inbox inside T3 Code.")
-+        .waitFor({ timeout: STEP_TIMEOUT_MS });
++        .waitFor();
 +
 +      await patchesList.getByRole("button", { name: "What’s included" }).click();
 +      await patchesList
 +        .getByText(
 +          "A new MCP tool, request_picks, takes 1-200 questions with 2-4 shuffled options.",
 +        )
-+        .waitFor({ timeout: STEP_TIMEOUT_MS });
++        .waitFor();
 +      await page
 +        .locator("#remote-environments")
 +        .evaluate((el) => el.scrollIntoView({ behavior: "instant", block: "start" }));
@@ -1903,39 +1898,31 @@ index 0000000000000000000000000000000000000000..84421dc9189d3b34cc671af5f0b15a85
 +
 +      // Local environment row appears under This app in List view with its baked patches.
 +      const thisAppSection = page.locator("#this-app");
-+      await thisAppSection
-+        .getByText("This machine · Connected")
-+        .waitFor({ timeout: STEP_TIMEOUT_MS });
-+      await thisAppSection
-+        .getByText(CURRENT, { exact: true })
-+        .waitFor({ timeout: STEP_TIMEOUT_MS });
++      await thisAppSection.getByText("This machine · Connected").waitFor();
++      await thisAppSection.getByText(CURRENT, { exact: true }).waitFor();
 +      // Remote environment keeps its matching version visible and keeps Picks's included features open!
 +      await page
 +        .locator("#remote-environments")
 +        .getByText(REMOTE_VERSION, { exact: true })
-+        .waitFor({ timeout: STEP_TIMEOUT_MS });
++        .waitFor();
 +      await page
 +        .getByRole("list", { name: "Patches installed on Archduke Avacado Odyssey" })
 +        .getByText(
 +          "A new MCP tool, request_picks, takes 1-200 questions with 2-4 shuffled options.",
 +        )
-+        .waitFor({ timeout: STEP_TIMEOUT_MS });
++        .waitFor();
 +
 +      await thisAppSection.getByRole("button", { name: LOCAL_PATCHES_LABEL, exact: true }).click();
 +      const localPatchesList = page.getByRole("list", {
 +        name: "Patches installed on So’s MacBook Air",
 +      });
-+      await localPatchesList
-+        .getByText("Environment patches", { exact: true })
-+        .waitFor({ timeout: STEP_TIMEOUT_MS });
++      await localPatchesList.getByText("Environment patches", { exact: true }).waitFor();
 +      await settled(page);
 +      console.log(await screenshot("environment-patches-list"));
 +
 +      step("switching off the remote environment and verifying the offline patches state");
 +      await page.getByRole("switch", { name: "Switch off Archduke Avacado Odyssey" }).click();
-+      await page
-+        .getByText("Connect to view installed patches.")
-+        .waitFor({ timeout: STEP_TIMEOUT_MS });
++      await page.getByText("Connect to view installed patches.").waitFor();
 +    },
 +    {
 +      seed: false,

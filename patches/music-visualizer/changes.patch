@@ -767,10 +767,10 @@ index 0000000000000000000000000000000000000000..f1d60afdfcc07a4d8ea62b78692a63b6
 +  return next;
 +});
 diff --git a/apps/server/src/server.ts b/apps/server/src/server.ts
-index 72e243b11e500a49dde7ca29299f789c5fcbe881..238d6dac8cf6184f7290a6359e0f7c42bbba8bca 100644
+index bc2f13626147f88dedd13ff8307b7727902224ab..5d84a06ae6d09d4163b9157686d024f0d432fe17 100644
 --- a/apps/server/src/server.ts
 +++ b/apps/server/src/server.ts
-@@ -146,6 +146,7 @@ import * as ManagedLimits from "./policy/managedLimits.ts";
+@@ -145,6 +145,7 @@ import * as ManagedLimits from "./policy/managedLimits.ts";
  import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
  import * as ModelRoutingLedger from "./modelRouting/ledgerService.ts";
  import * as ModelRoutingHttp from "./modelRouting/http.ts";
@@ -778,7 +778,7 @@ index 72e243b11e500a49dde7ca29299f789c5fcbe881..238d6dac8cf6184f7290a6359e0f7c42
  import * as ModelRoutingService from "./modelRouting/service.ts";
  import * as ProjectEnrichmentService from "./project/ProjectEnrichmentService.ts";
  import * as NativeAppIconResolver from "./assets/NativeAppIconResolver.ts";
-@@ -951,6 +952,7 @@ const layerMakeRoutes = Layer.mergeAll(
+@@ -950,6 +951,7 @@ const layerMakeRoutes = Layer.mergeAll(
      ServerHttp.layerAssetRoute,
      ServerHttp.layerAttachmentUploadRoute,
      ModelRoutingHttp.layer,
@@ -3559,15 +3559,15 @@ index 0000000000000000000000000000000000000000..bc35a600b315c406b467c8ddfa0de097
 +}
 diff --git a/patcher/journeys/music-visualizer.mjs b/patcher/journeys/music-visualizer.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..113b44de048ec8a6f8dafae9eca76ddcec9e6e7b
+index 0000000000000000000000000000000000000000..ef9557751cff5e52be44039b7cba2c55da0ea82f
 --- /dev/null
 +++ b/patcher/journeys/music-visualizer.mjs
-@@ -0,0 +1,162 @@
+@@ -0,0 +1,155 @@
 +// Journey: verifies the composer music visualizer draws live pixels across modes,
 +// cycles Spectrum -> Waves -> Aura -> Matrix -> Mic -> Off -> Spectrum, toggles translucent
 +// toolbar pill styling via data-music-visualizer-active, and persists across reload.
 +//   T3_PATCHER_APP=<built .app> T3_PATCHER_EVIDENCE=<dir> node patcher/journeys/music-visualizer.mjs
-+import { STEP_TIMEOUT_MS, journey } from "./support.mjs";
++import { journey } from "./support.mjs";
 +
 +const MOCK_NOW_PLAYING = JSON.stringify({
 +  playing: true,
@@ -3586,22 +3586,19 @@ index 0000000000000000000000000000000000000000..113b44de048ec8a6f8dafae9eca76ddc
 +  async ({ page, screenshot }, step) => {
 +    step("waiting for the composer visualizer toggle");
 +    const toggle = page.getByTestId("composer-music-visualizer-toggle").first();
-+    await toggle.waitFor({ timeout: STEP_TIMEOUT_MS });
++    await toggle.waitFor();
 +
 +    const vizRoot = page.locator('[data-music-visualizer="true"]').first();
-+    await vizRoot.waitFor({ timeout: STEP_TIMEOUT_MS });
++    await vizRoot.waitFor();
 +
 +    step("verifying live SSE FFT stream and playback state reach the composer visualizer");
-+    await page.waitForFunction(
-+      () => {
-+        const el = document.querySelector('[data-music-visualizer="true"]');
-+        return (
-+          el?.getAttribute("data-music-visualizer-playing") === "true" &&
-+          el?.getAttribute("data-music-visualizer-source") === "live-fft"
-+        );
-+      },
-+      { timeout: STEP_TIMEOUT_MS },
-+    );
++    await page.waitForFunction(() => {
++      const el = document.querySelector('[data-music-visualizer="true"]');
++      return (
++        el?.getAttribute("data-music-visualizer-playing") === "true" &&
++        el?.getAttribute("data-music-visualizer-source") === "live-fft"
++      );
++    });
 +
 +    const readNonEmptyCanvasPixels = async () =>
 +      page.evaluate(() => {
@@ -3626,7 +3623,7 @@ index 0000000000000000000000000000000000000000..113b44de048ec8a6f8dafae9eca76ddc
 +      throw new Error(`expected Spectrum canvas to render visible pixels, got ${spectrumPixels}`);
 +    }
 +    const nowPlayingIcon = page.getByTestId("composer-music-now-playing-icon").first();
-+    await nowPlayingIcon.waitFor({ timeout: STEP_TIMEOUT_MS });
++    await nowPlayingIcon.waitFor();
 +    const bodyText = await page.locator('[data-chat-composer-body="true"]').first().innerText();
 +    if (!bodyText.includes("Voyager - Daft Punk")) {
 +      throw new Error(`expected now-playing placeholder "Voyager - Daft Punk", got "${bodyText}"`);
@@ -3651,7 +3648,6 @@ index 0000000000000000000000000000000000000000..113b44de048ec8a6f8dafae9eca76ddc
 +            .querySelector('[data-music-visualizer="true"]')
 +            ?.getAttribute("data-music-visualizer-mode") === expectedMode,
 +        next.mode,
-+        { timeout: STEP_TIMEOUT_MS },
 +      );
 +      await page.waitForTimeout(420);
 +
@@ -3705,12 +3701,9 @@ index 0000000000000000000000000000000000000000..113b44de048ec8a6f8dafae9eca76ddc
 +        document
 +          .querySelector('[data-music-visualizer="true"]')
 +          ?.getAttribute("data-music-visualizer-mode") === "waves",
-+      { timeout: STEP_TIMEOUT_MS },
 +    );
 +    await page.reload({ waitUntil: "domcontentloaded" });
-+    await page.getByTestId("composer-music-visualizer-toggle").first().waitFor({
-+      timeout: STEP_TIMEOUT_MS,
-+    });
++    await page.getByTestId("composer-music-visualizer-toggle").first().waitFor();
 +    const persistedMode = await page
 +      .locator('[data-music-visualizer="true"]')
 +      .first()
