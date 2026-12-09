@@ -386,7 +386,7 @@ describe("gitSource", () => {
         conflicts: [],
         merged: `${JSON.stringify({ a: "one", b: "two", c: "patch", d: "upstream" }, null, 2)}\n`,
       });
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("caches resolved rebases by HEAD and diff so re-applying the same conflict skips resolution", () =>
     Effect.gen(function* () {
