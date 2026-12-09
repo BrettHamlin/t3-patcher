@@ -3,15 +3,17 @@ import { StepFailed } from "@app/contracts";
 import { macInstallation } from "@app/system";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
+import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 
-import { exists, read, temporary, write } from "./support/repo.ts";
+import { exists, read, sh, temporary, write } from "./support/repo.ts";
 
 /** A stand-in .app: an Info.plist with `version`, a marker file, and a copy of sleep as its executable. */
 const fakeApp = (app: string, version: string) =>
@@ -36,6 +38,27 @@ const fakeApp = (app: string, version: string) =>
     yield* fs.makeDirectory(path.join(app, "Contents", "MacOS"), { recursive: true });
     yield* fs.copyFile("/bin/sleep", path.join(app, "Contents", "MacOS", "x"));
   }).pipe(Effect.orDie);
+
+const waitForCommand = (spawner: ChildProcessSpawner["Service"], pid: number, executable: string) =>
+  Effect.gen(function* () {
+    const deadline = (yield* Clock.currentTimeMillis) + 10_000;
+    while ((yield* Clock.currentTimeMillis) < deadline) {
+      const command = yield* Effect.scoped(
+        Effect.gen(function* () {
+          const handle = yield* spawner.spawn(
+            ChildProcess.make("ps", ["-o", "command=", "-p", String(pid)], { stdin: "ignore" }),
+          );
+          const [stdout, code] = yield* Effect.all(
+            [Stream.mkString(Stream.decodeText(handle.stdout)), handle.exitCode],
+            { concurrency: "unbounded" },
+          );
+          return code === 0 ? stdout.trim() : "";
+        }),
+      );
+      if (command.includes(executable)) return;
+      yield* Effect.sleep("50 millis");
+    }
+  });
 
 const setup = Effect.gen(function* () {
   const path = yield* Path.Path;
@@ -103,8 +126,12 @@ describe("macInstallation", () => {
     Effect.gen(function* () {
       const { installed, built, installation, marker, join } = yield* setup;
       const spawner = yield* ChildProcessSpawner;
+      const executable = join(installed, "Contents", "MacOS", "x");
+      // Ad-hoc sign the copied /bin/sleep so macOS AMFI doesn't SIGKILL it as a relocated platform binary.
+      yield* sh(installed, "codesign", ["--force", "--sign", "-", executable]);
       // Killed when the test's scope closes.
-      const running = yield* spawner.spawn(ChildProcess.make(join(installed, "Contents", "MacOS", "x"), ["30"], { stdin: "ignore" }));
+      const running = yield* spawner.spawn(ChildProcess.make(executable, ["30"], { stdin: "ignore" }));
+      yield* waitForCommand(spawner, running.pid, executable);
       expect(yield* running.isRunning).toBe(true);
       expect(yield* Effect.flip(installation.install(built, "0.1.11"))).toEqual(
         new StepFailed({ reason: "quit T3 Code first" }),
