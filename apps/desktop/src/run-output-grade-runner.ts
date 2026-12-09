@@ -11,6 +11,7 @@ import { loadReport, saveSettings } from "@app/files";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -87,7 +88,6 @@ const CaseInputSchema = Schema.Union([
   ObserveSchedulingCaseSchema,
   LoadLegacyReportCaseSchema,
 ]);
-type CaseInput = typeof CaseInputSchema.Type;
 
 const InputEnvelopeSchema = Schema.Struct({
   cases: Schema.Array(
@@ -170,6 +170,17 @@ const plist = (version: string): string =>
     `  <string>${version}</string>`,
     "</dict>",
     "</plist>",
+    "",
+  ].join("\n");
+
+const newFileDiff = (file: string, line: string): string =>
+  [
+    `diff --git a/${file} b/${file}`,
+    "new file mode 100644",
+    "--- /dev/null",
+    `+++ b/${file}`,
+    "@@ -0,0 +1 @@",
+    `+${line}`,
     "",
   ].join("\n");
 
@@ -276,34 +287,49 @@ const substitutedHostLoad = (spec: HostLoadSpec): Layer.Layer<HostLoad> =>
     }),
   );
 
+interface SharedFixtures {
+  readonly upstream: string;
+  readonly baseCommit: Commit;
+  readonly publishedPassed: string;
+  readonly publishedJourneyFailed: string;
+}
+
 interface FixturePatchDef {
   readonly id: string;
   readonly file: string;
-  readonly content: string;
+  readonly line: string;
   readonly journeyName: string;
   readonly journeyRun: string;
 }
 
-const buildFixtureWorld = Effect.fn("buildFixtureWorld")(function* (input: {
-  readonly root: string;
-  readonly setup: ReadonlyArray<{ readonly name: string; readonly run: string }>;
-  readonly checks: ReadonlyArray<{ readonly name: string; readonly run: string }>;
-  readonly build: ReadonlyArray<{ readonly name: string; readonly run: string }>;
-  readonly patches: ReadonlyArray<FixturePatchDef>;
-  readonly env?: Readonly<Record<string, string>>;
-  readonly withPublishedRepo?: boolean;
-}) {
+const writePatch = Effect.fn("writePatch")(function* (
+  destDir: string,
+  baseCommit: Commit,
+  spec: FixturePatchDef,
+) {
   const path = yield* Path.Path;
+  const id = yield* Schema.decodeEffect(PatchId)(spec.id);
+  const manifest: PatchManifest = {
+    id,
+    title: `Patch ${spec.id}`,
+    summary: `Summary for ${spec.id}`,
+    version: 1,
+    base: { version: "1.0.0", commit: baseCommit },
+    checks: [],
+    journeys: [{ name: spec.journeyName, proves: `${spec.id} works`, run: spec.journeyRun }],
+  };
+  const manifestJson = yield* encodeManifest(manifest);
+  yield* writeFile(path.join(destDir, spec.id, "patch.json"), `${manifestJson}\n`);
+  yield* writeFile(path.join(destDir, spec.id, "changes.patch"), newFileDiff(spec.file, spec.line));
+});
+
+/** Creates read-only upstream and published bare repos once for the whole batch. */
+const createSharedFixtures = Effect.fn("createSharedFixtures")(function* () {
   const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: "run-output-shared-" }));
+  const upstream = path.join(root, "upstream");
 
-  const userdata = path.join(input.root, "userdata");
-  const work = path.join(input.root, "work");
-  const upstream = path.join(input.root, "upstream");
-  const installed = path.join(input.root, "Installed.app");
-  const patchesDir = path.join(input.root, "patches");
-  const published = path.join(input.root, "published.git");
-
-  // 1. Upstream repo at v1.0.0
   yield* fs.makeDirectory(upstream, { recursive: true });
   yield* git(upstream, "init", "-b", "main");
   yield* writeFile(path.join(upstream, "Contents/Info.plist"), plist("1.0.0"));
@@ -314,76 +340,35 @@ const buildFixtureWorld = Effect.fn("buildFixtureWorld")(function* (input: {
   const baseCommitRaw = (yield* git(upstream, "rev-parse", "v1.0.0^{commit}")).trim();
   const baseCommit = yield* Schema.decodeEffect(Commit)(baseCommitRaw);
 
-  // 2. Installed.app
-  yield* writeFile(path.join(installed, "Contents/Info.plist"), plist("1.0.0"));
-  yield* writeFile(path.join(installed, "Contents/Resources/app.txt"), "title: Hello\ncolor: blue\n");
-
-  // 3. Patches (each made against v1.0.0)
-  const makePatchIn = Effect.fn("makePatchIn")(function* (destDir: string, spec: FixturePatchDef) {
-    const id = yield* Schema.decodeEffect(PatchId)(spec.id);
-    const scratch = path.join(input.root, `scratch-${spec.id}`);
-    yield* git(input.root, "clone", "--quiet", upstream, scratch);
-    yield* writeFile(path.join(scratch, spec.file), spec.content);
-    yield* git(scratch, "add", ".");
-    yield* git(scratch, "commit", "-m", spec.id);
-    const diff = yield* git(scratch, "diff", "--binary", "--full-index", "HEAD~1", "HEAD");
-    yield* fs.remove(scratch, { recursive: true, force: true });
-
-    const manifest: PatchManifest = {
-      id,
-      title: `Patch ${spec.id}`,
-      summary: `Summary for ${spec.id}`,
-      version: 1,
-      base: { version: "1.0.0", commit: baseCommit },
-      checks: [],
-      journeys: [{ name: spec.journeyName, proves: `${spec.id} works`, run: spec.journeyRun }],
-    };
-    const manifestJson = yield* encodeManifest(manifest);
-    yield* writeFile(path.join(destDir, spec.id, "patch.json"), `${manifestJson}\n`);
-    yield* writeFile(path.join(destDir, spec.id, "changes.patch"), diff);
-  });
-
-  yield* fs.makeDirectory(patchesDir, { recursive: true });
-  for (const spec of input.patches) {
-    yield* makePatchIn(patchesDir, spec);
-  }
-
-  // 4. Optional published bare repo for `update`
-  if (input.withPublishedRepo === true) {
-    const staging = path.join(input.root, "published-staging");
+  const makePublished = Effect.fn("makePublished")(function* (name: string, journeyRun: string) {
+    const staging = path.join(root, `staging-${name}`);
+    const bare = path.join(root, `${name}.git`);
     yield* fs.makeDirectory(staging, { recursive: true });
     yield* git(staging, "init", "-b", "main");
-    yield* runProc("cp", ["-R", patchesDir, path.join(staging, "patches")]);
+    yield* writePatch(path.join(staging, "patches"), baseCommit, {
+      id: "alpha",
+      file: "Contents/Resources/alpha.txt",
+      line: "alpha",
+      journeyName: "alpha-journey",
+      journeyRun,
+    });
     yield* git(staging, "add", ".");
     yield* git(staging, "commit", "-m", "publish patches");
-    yield* git(input.root, "clone", "--bare", "--quiet", staging, published);
+    yield* git(root, "clone", "--bare", "--quiet", staging, bare);
     yield* fs.remove(staging, { recursive: true, force: true });
-  }
+    return bare;
+  });
 
-  // 5. Settings
-  const settings: Settings = {
-    patches: patchesDir,
-    work,
-    resolver: "exit 1",
-    repos:
-      input.withPublishedRepo === true
-        ? [{ url: published, branch: "main", enabled: true }]
-        : [],
-    target: {
-      name: "Fixture",
-      repository: upstream,
-      tag: "v{version}",
-      installed,
-      built: "out/App.app",
-      setup: [...input.setup],
-      checks: [...input.checks],
-      build: [...input.build],
-      env: input.env ?? {},
-    },
+  const publishedPassed = yield* makePublished("published-passed", "true");
+  const publishedJourneyFailed = yield* makePublished("published-journey-failed", "echo journey-failed; exit 1");
+
+  const shared: SharedFixtures = {
+    upstream,
+    baseCommit,
+    publishedPassed,
+    publishedJourneyFailed,
   };
-  yield* saveSettings(userdata, settings);
-
-  return { userdata, work, installed, settings };
+  return shared;
 });
 
 const readDiagnosticLines = Effect.fn("readDiagnosticLines")(function* (logsDir: string) {
@@ -420,7 +405,10 @@ const runCliCaptured = Effect.fn("runCliCaptured")(function* (
   return { code, stdout: capture.text() };
 });
 
-const evaluateCompareRuns = Effect.fn("evaluateCompareRuns")(function* (input: CompareRunsCase) {
+const evaluateCompareRuns = Effect.fn("evaluateCompareRuns")(function* (
+  shared: SharedFixtures,
+  input: CompareRunsCase,
+) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
 
@@ -428,36 +416,39 @@ const evaluateCompareRuns = Effect.fn("evaluateCompareRuns")(function* (input: C
     Effect.gen(function* () {
       const container = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: "run-output-cmp-" }));
       const worldRoot = path.join(container, "world");
-      const templateRoot = path.join(container, "template");
-      yield* fs.makeDirectory(worldRoot, { recursive: true });
+      const userdata = path.join(worldRoot, "userdata");
+      const work = path.join(worldRoot, "work");
+      const installed = path.join(worldRoot, "Installed.app");
+      const patchesDir = path.join(worldRoot, "patches");
+      const logsDir = path.join(work, "logs");
+      const lastRunPath = path.join(userdata, "last-run.json");
 
       const buildCommand = "rm -rf out/App.app && mkdir -p out/App.app && cp -R Contents out/App.app/Contents";
       const checkCommand = input.outcome === "check_failed" ? "echo check-failed; exit 1" : "true";
       const journeyCommand = input.outcome === "journey_failed" ? "echo journey-failed; exit 1" : "true";
+      const publishedUrl =
+        input.outcome === "journey_failed" ? shared.publishedJourneyFailed : shared.publishedPassed;
 
-      yield* buildFixtureWorld({
-        root: worldRoot,
-        setup: [],
-        checks: [{ name: "check-app", run: checkCommand }],
-        build: [{ name: "build-app", run: buildCommand }],
-        patches: [
-          {
-            id: "alpha",
-            file: "Contents/Resources/alpha.txt",
-            content: "alpha\n",
-            journeyName: "alpha-journey",
-            journeyRun: journeyCommand,
-          },
-        ],
-        withPublishedRepo: input.command === "update",
-      });
-
-      // Snapshot the clean world so every run starts from identical files at the exact same paths.
-      yield* runProc("cp", ["-R", worldRoot, templateRoot]);
-
-      const userdata = path.join(worldRoot, "userdata");
-      const logsDir = path.join(worldRoot, "work", "logs");
-      const lastRunPath = path.join(userdata, "last-run.json");
+      const settings: Settings = {
+        patches: patchesDir,
+        work,
+        resolver: "exit 1",
+        repos:
+          input.command === "update"
+            ? [{ url: publishedUrl, branch: "main", enabled: true }]
+            : [],
+        target: {
+          name: "Fixture",
+          repository: shared.upstream,
+          tag: "v{version}",
+          installed,
+          built: "out/App.app",
+          setup: [],
+          checks: [{ name: "check-app", run: checkCommand }],
+          build: [{ name: "build-app", run: buildCommand }],
+          env: {},
+        },
+      };
 
       const runObservations: Array<CompareRunObservation> = [];
       const lastRunContents: Array<string> = [];
@@ -465,10 +456,18 @@ const evaluateCompareRuns = Effect.fn("evaluateCompareRuns")(function* (input: C
 
       for (const runSpec of input.runs) {
         yield* fs.remove(worldRoot, { recursive: true, force: true });
-        yield* runProc("cp", ["-R", templateRoot, worldRoot]);
+        yield* writeFile(path.join(installed, "Contents/Info.plist"), plist("1.0.0"));
+        yield* writeFile(path.join(installed, "Contents/Resources/app.txt"), "title: Hello\ncolor: blue\n");
+        yield* writePatch(patchesDir, shared.baseCommit, {
+          id: "alpha",
+          file: "Contents/Resources/alpha.txt",
+          line: "alpha",
+          journeyName: "alpha-journey",
+          journeyRun: journeyCommand,
+        });
+        yield* saveSettings(userdata, settings);
 
-        const argv = [input.command, "--userdata", userdata];
-        const { stdout } = yield* runCliCaptured(argv, runSpec);
+        const { stdout } = yield* runCliCaptured([input.command, "--userdata", userdata], runSpec);
         const lastRunText = yield* fs.readFileString(lastRunPath);
         const parsedLastRun = yield* decodeJsonObject(lastRunText);
         const hasJourneyConcurrency = Object.prototype.hasOwnProperty.call(parsedLastRun, "journeyConcurrency");
@@ -499,120 +498,144 @@ const evaluateCompareRuns = Effect.fn("evaluateCompareRuns")(function* (input: C
 
 const checkScript = [
   "set -eu",
-  'mkdir -p "$COORD_DIR"',
-  // Wait for build to finish or a journey to start (up to ~15s safety bound).
-  "waited=0",
-  'while [ ! -f "$COORD_DIR/build-done" ] && [ ! -f "$COORD_DIR/journey-started" ] && [ "$waited" -lt 300 ]; do',
-  "  waited=$((waited + 1))",
-  "  sleep 0.05",
+  'while [ ! -f "$COORD_DIR/check-release" ]; do',
+  "  sleep 0.02",
   "done",
-  // Hold the check open for up to 1.0s after build completes to observe if any journey starts alongside checks.
-  "hold=0",
-  'while [ ! -f "$COORD_DIR/journey-started" ] && [ "$hold" -lt 20 ]; do',
-  "  hold=$((hold + 1))",
-  "  sleep 0.05",
-  "done",
-  'if [ -f "$COORD_DIR/journey-started" ]; then',
-  '  : > "$COORD_DIR/check-saw-journey"',
-  "else",
-  '  : > "$COORD_DIR/check-done"',
-  "fi",
 ].join("\n");
 
-const journeyScript = (journeyName: string, journeyCount: number): string =>
+const journeyScript = (journeyName: string): string =>
   [
     "set -eu",
-    'mkdir -p "$COORD_DIR/active"',
     'if [ ! -f "$COORD_DIR/check-done" ]; then',
     '  : > "$COORD_DIR/journey-before-check"',
     "fi",
     ': > "$COORD_DIR/journey-started"',
-    'if [ -f "$COORD_DIR/release" ]; then',
+    'if [ -f "$COORD_DIR/released" ]; then',
     "  exit 0",
     "fi",
     `: > "$COORD_DIR/active/${journeyName}"`,
-    "last_count=0",
-    "stable=0",
-    'while [ ! -f "$COORD_DIR/release" ]; do',
-    '  count=$(ls -1 "$COORD_DIR/active" | wc -l | tr -d " ")',
-    `  if [ "$count" -ge ${journeyCount} ]; then`,
-    `    echo "$count" > "$COORD_DIR/peak-${journeyName}"`,
-    '    : > "$COORD_DIR/release"',
-    "    break",
-    "  fi",
-    '  if [ "$count" -eq "$last_count" ]; then',
-    "    stable=$((stable + 1))",
-    "  else",
-    "    last_count=$count",
-    "    stable=0",
-    "  fi",
-    '  if [ "$stable" -ge 20 ]; then',
-    `    echo "$count" > "$COORD_DIR/peak-${journeyName}"`,
-    '    : > "$COORD_DIR/release"',
-    "    break",
-    "  fi",
-    "  sleep 0.05",
+    'while [ ! -f "$COORD_DIR/released" ]; do',
+    "  sleep 0.02",
     "done",
     `rm -f "$COORD_DIR/active/${journeyName}"`,
   ].join("\n");
 
-const evaluateObserveScheduling = Effect.fn("evaluateObserveScheduling")(function* (input: ObserveSchedulingCase) {
+const evaluateObserveScheduling = Effect.fn("evaluateObserveScheduling")(function* (
+  shared: SharedFixtures,
+  input: ObserveSchedulingCase,
+) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
 
   return yield* Effect.scoped(
     Effect.gen(function* () {
       const worldRoot = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: "run-output-sched-" }));
+      const userdata = path.join(worldRoot, "userdata");
+      const work = path.join(worldRoot, "work");
+      const installed = path.join(worldRoot, "Installed.app");
+      const patchesDir = path.join(worldRoot, "patches");
       const coordDir = path.join(worldRoot, "coord");
-      yield* fs.makeDirectory(path.join(coordDir, "active"), { recursive: true });
+      const activeDir = path.join(coordDir, "active");
 
-      const patches: Array<FixturePatchDef> = Array.from({ length: input.journey_count }, (_, idx) => {
+      yield* fs.makeDirectory(activeDir, { recursive: true });
+      yield* writeFile(path.join(installed, "Contents/Info.plist"), plist("1.0.0"));
+      yield* writeFile(path.join(installed, "Contents/Resources/app.txt"), "title: Hello\ncolor: blue\n");
+
+      for (let idx = 0; idx < input.journey_count; idx += 1) {
         const num = String(idx + 1).padStart(2, "0");
         const id = `patch-${num}`;
         const journeyName = `journey-${num}`;
-        return {
+        yield* writePatch(patchesDir, shared.baseCommit, {
           id,
           file: `Contents/Resources/${id}.txt`,
-          content: `${id}\n`,
+          line: id,
           journeyName,
-          journeyRun: journeyScript(journeyName, input.journey_count),
-        };
-      });
+          journeyRun: journeyScript(journeyName),
+        });
+      }
 
       const buildCommand = [
         "rm -rf out/App.app && mkdir -p out/App.app && cp -R Contents out/App.app/Contents",
         ': > "$COORD_DIR/build-done"',
       ].join("\n");
 
-      const { userdata } = yield* buildFixtureWorld({
-        root: worldRoot,
-        setup: [{ name: "setup-step", run: "true" }],
-        checks: [{ name: "target-check", run: checkScript }],
-        build: [{ name: "build-app", run: buildCommand }],
-        patches,
-        env: { COORD_DIR: coordDir },
-      });
+      const settings: Settings = {
+        patches: patchesDir,
+        work,
+        resolver: "exit 1",
+        repos: [],
+        target: {
+          name: "Fixture",
+          repository: shared.upstream,
+          tag: "v{version}",
+          installed,
+          built: "out/App.app",
+          setup: [{ name: "setup-step", run: "true" }],
+          checks: [{ name: "target-check", run: checkScript }],
+          build: [{ name: "build-app", run: buildCommand }],
+          env: { COORD_DIR: coordDir },
+        },
+      };
+      yield* saveSettings(userdata, settings);
+
+      const peakRef = yield* Ref.make(0);
+      const exists = (file: string) => fs.exists(file).pipe(Effect.orElseSucceed(() => false));
+      const buildDoneFile = path.join(coordDir, "build-done");
+      const journeyStartedFile = path.join(coordDir, "journey-started");
+      const checkSawJourneyFile = path.join(coordDir, "check-saw-journey");
+      const checkDoneFile = path.join(coordDir, "check-done");
+      const checkReleaseFile = path.join(coordDir, "check-release");
+      const releasedFile = path.join(coordDir, "released");
+
+      // In-process coordinator watches coordDir with zero child-process polling overhead.
+      const coordinator = yield* Effect.gen(function* () {
+        // Phase A: hold target-check until either a journey starts alongside it or 450ms pass after build-done.
+        while (!(yield* exists(buildDoneFile)) && !(yield* exists(journeyStartedFile))) {
+          yield* Effect.sleep("20 millis");
+        }
+        let checkTicks = 0;
+        while (!(yield* exists(journeyStartedFile)) && checkTicks < 22) {
+          checkTicks += 1;
+          yield* Effect.sleep("20 millis");
+        }
+        if (yield* exists(journeyStartedFile)) {
+          yield* fs.writeFileString(checkSawJourneyFile, "");
+        } else {
+          yield* fs.writeFileString(checkDoneFile, "");
+        }
+        yield* fs.writeFileString(checkReleaseFile, "");
+
+        // Phase B: hold started journeys open until all start or active count is stable for 500ms.
+        let lastCount = 0;
+        let stableTicks = 0;
+        while (true) {
+          const active = yield* fs.readDirectory(activeDir).pipe(Effect.orElseSucceed(() => []));
+          const count = active.length;
+          if (count > 0) {
+            yield* Ref.update(peakRef, (best) => Math.max(best, count));
+            if (count >= input.journey_count) break;
+            if (count === lastCount) {
+              stableTicks += 1;
+              if (stableTicks >= 25) break;
+            } else {
+              lastCount = count;
+              stableTicks = 0;
+            }
+          }
+          yield* Effect.sleep("20 millis");
+        }
+        yield* fs.writeFileString(releasedFile, "");
+      }).pipe(Effect.forkScoped);
 
       const { code } = yield* runCliCaptured(["apply", "--userdata", userdata], input.host_load);
+      yield* Fiber.interrupt(coordinator);
       if (code !== 0) {
         return yield* new RunnerError({ message: `observe_scheduling apply exited with code ${code}` });
       }
 
-      const entries = yield* fs.readDirectoryEntries(coordDir);
-      let peak = 0;
-      for (const entry of entries) {
-        if (entry.type === "File" && entry.name.startsWith("peak-")) {
-          const raw = (yield* fs.readFileString(path.join(coordDir, entry.name))).trim();
-          const parsed = Number.parseInt(raw, 10);
-          if (Number.isInteger(parsed) && parsed > peak) peak = parsed;
-        }
-      }
-      const startedBeforeCheck = yield* fs
-        .exists(path.join(coordDir, "journey-before-check"))
-        .pipe(Effect.orElseSucceed(() => false));
-      const checkSawJourney = yield* fs
-        .exists(path.join(coordDir, "check-saw-journey"))
-        .pipe(Effect.orElseSucceed(() => false));
+      const startedBeforeCheck = yield* exists(path.join(coordDir, "journey-before-check"));
+      const checkSawJourney = yield* exists(checkSawJourneyFile);
+      const peak = yield* Ref.get(peakRef);
 
       const result: Observation = {
         peak_concurrent_journeys: peak,
@@ -623,20 +646,41 @@ const evaluateObserveScheduling = Effect.fn("evaluateObserveScheduling")(functio
   );
 });
 
-const evaluateLoadLegacyReport = Effect.fn("evaluateLoadLegacyReport")(function* (input: LoadLegacyReportCase) {
+const evaluateLoadLegacyReport = Effect.fn("evaluateLoadLegacyReport")(function* (
+  shared: SharedFixtures,
+  input: LoadLegacyReportCase,
+) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
 
   return yield* Effect.scoped(
     Effect.gen(function* () {
       const worldRoot = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: "run-output-legacy-" }));
-      const { userdata } = yield* buildFixtureWorld({
-        root: worldRoot,
-        setup: [],
-        checks: [{ name: "check-app", run: "true" }],
-        build: [{ name: "build-app", run: "true" }],
-        patches: [],
-      });
+      const userdata = path.join(worldRoot, "userdata");
+      const work = path.join(worldRoot, "work");
+      const installed = path.join(worldRoot, "Installed.app");
+      const patchesDir = path.join(worldRoot, "patches");
+
+      yield* fs.makeDirectory(patchesDir, { recursive: true });
+      yield* writeFile(path.join(installed, "Contents/Info.plist"), plist("1.0.0"));
+      const settings: Settings = {
+        patches: patchesDir,
+        work,
+        resolver: "exit 1",
+        repos: [],
+        target: {
+          name: "Fixture",
+          repository: shared.upstream,
+          tag: "v{version}",
+          installed,
+          built: "out/App.app",
+          setup: [],
+          checks: [{ name: "check-app", run: "true" }],
+          build: [{ name: "build-app", run: "true" }],
+          env: {},
+        },
+      };
+      yield* saveSettings(userdata, settings);
 
       const reportPath = path.join(userdata, "last-run.json");
       const legacyText = yield* encodeLegacyReport(input.legacy_report);
@@ -675,33 +719,84 @@ const evaluateLoadLegacyReport = Effect.fn("evaluateLoadLegacyReport")(function*
   );
 });
 
-const evaluateCase = Effect.fn("evaluateCase")(function* (input: CaseInput) {
-  switch (input.operation) {
-    case "compare_runs": {
-      const value: Observation = yield* evaluateCompareRuns(input);
-      return value;
-    }
-    case "observe_scheduling": {
-      const value: Observation = yield* evaluateObserveScheduling(input);
-      return value;
-    }
-    case "load_legacy_report": {
-      const value: Observation = yield* evaluateLoadLegacyReport(input);
-      return value;
-    }
-  }
-});
+const program = Effect.scoped(
+  Effect.gen(function* () {
+    const stdio = yield* Stdio.Stdio;
+    const rawInput = yield* Stream.mkString(Stream.decodeText(stdio.stdin));
+    const payload = yield* decodeInput(rawInput);
+    const shared = yield* createSharedFixtures();
 
-const program = Effect.gen(function* () {
-  const stdio = yield* Stdio.Stdio;
-  const rawInput = yield* Stream.mkString(Stream.decodeText(stdio.stdin));
-  const payload = yield* decodeInput(rawInput);
-  // Run sequentially so observe_scheduling cases never starve each other's process spawns.
-  const values = yield* Effect.forEach(payload.cases, (entry) => evaluateCase(entry.input), { concurrency: 1 });
-  const results = values.map((value) => ({ ok: true as const, value }));
-  const encoded = yield* encodeOutput({ status: "ok", results });
-  process.stdout.write(`${encoded}\n`);
-}).pipe(Effect.provide(NodeServices.layer));
+    const outputs: Array<Observation | undefined> = Array.from({ length: payload.cases.length }, () => undefined);
+    const indexed = payload.cases.map((entry, index) => ({ index, input: entry.input }));
+
+    const legacyCases: Array<{ readonly index: number; readonly input: LoadLegacyReportCase }> = [];
+    const compareCases: Array<{ readonly index: number; readonly input: CompareRunsCase }> = [];
+    const schedulingCases: Array<{ readonly index: number; readonly input: ObserveSchedulingCase }> = [];
+
+    for (const item of indexed) {
+      switch (item.input.operation) {
+        case "load_legacy_report":
+          legacyCases.push({ index: item.index, input: item.input });
+          break;
+        case "compare_runs":
+          compareCases.push({ index: item.index, input: item.input });
+          break;
+        case "observe_scheduling":
+          schedulingCases.push({ index: item.index, input: item.input });
+          break;
+      }
+    }
+
+    yield* Effect.forEach(
+      legacyCases,
+      ({ index, input }) =>
+        evaluateLoadLegacyReport(shared, input).pipe(
+          Effect.tap((value) =>
+            Effect.sync(() => {
+              outputs[index] = value;
+            }),
+          ),
+        ),
+      { concurrency: 8, discard: true },
+    );
+
+    yield* Effect.forEach(
+      compareCases,
+      ({ index, input }) =>
+        evaluateCompareRuns(shared, input).pipe(
+          Effect.tap((value) =>
+            Effect.sync(() => {
+              outputs[index] = value;
+            }),
+          ),
+        ),
+      { concurrency: 8, discard: true },
+    );
+
+    yield* Effect.forEach(
+      schedulingCases,
+      ({ index, input }) =>
+        evaluateObserveScheduling(shared, input).pipe(
+          Effect.tap((value) =>
+            Effect.sync(() => {
+              outputs[index] = value;
+            }),
+          ),
+        ),
+      { concurrency: 3, discard: true },
+    );
+
+    const results: Array<{ readonly ok: true; readonly value: Observation }> = [];
+    for (const value of outputs) {
+      if (value === undefined) {
+        return yield* new RunnerError({ message: "missing evaluation output" });
+      }
+      results.push({ ok: true, value });
+    }
+    const encoded = yield* encodeOutput({ status: "ok", results });
+    process.stdout.write(`${encoded}\n`);
+  }),
+).pipe(Effect.provide(NodeServices.layer));
 
 Effect.runPromise(program).then(
   () => {
