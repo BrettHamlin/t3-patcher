@@ -213,7 +213,12 @@ jobs:
           pnpm install --frozen-lockfile
           test -f .env || cp .env.example .env
           export PATH="$PWD/node_modules/.bin:$PATH"
+          xcodebuild -version
           node scripts/build-desktop-artifact.ts --platform mac --target dir --arch arm64 --build-version "${{ steps.apply.outputs.latest_version }}"
+          test -x native/apple-speech/build/arm64/t3-apple-speech || {
+            echo "::error::native/apple-speech/build/arm64/t3-apple-speech was not built (Xcode 26 or later is required)"
+            exit 1
+          }
       - name: Run macOS journeys
         shell: bash
         working-directory: ${{ runner.temp }}/t3code
