@@ -277,6 +277,7 @@ const targetCommand = (command: Command) => (opened: Opened): Command => ({
 
 /** Actions run in turn (`atOnce` 1), or up to `atOnce` side by side, actions sharing a lock key still in turn. */
 interface Stage {
+  readonly kind?: "journeys";
   readonly atOnce: number;
   readonly actions: ReadonlyArray<Action>;
 }
@@ -320,6 +321,7 @@ interface IndexedAction {
 }
 
 interface IndexedStage {
+  readonly kind?: "journeys";
   readonly atOnce: number;
   readonly items: ReadonlyArray<IndexedAction>;
 }
@@ -360,7 +362,6 @@ const phases = (
   install: boolean,
   folders: RunFolders,
   options: RunOptions,
-  journeyConcurrency: JourneyConcurrency,
   mobileTarget?: MobileTarget,
 ): ReadonlyArray<Phase> => {
   const platform = options.platform ?? "desktop";
@@ -386,7 +387,8 @@ const phases = (
     actions: (mobileTarget !== undefined ? mobileTarget.build : target.build).map(shell("build")),
   };
   const journeys: Stage = {
-    atOnce: journeyConcurrency.atOnce,
+    kind: "journeys",
+    atOnce: JOURNEYS_AT_ONCE,
     actions:
       platform !== "desktop"
         ? []
@@ -400,17 +402,21 @@ const phases = (
       : target.setup.filter((cmd) => cmd.name !== "test browser" && cmd.name !== "bundles");
   const verified: ReadonlyArray<Phase> =
     setupCommands.length === 0
-      ? [inTurn([checks, patchChecks, build, journeys].flatMap((stage) => stage.actions), "verify")]
-      : journeyConcurrency.alongsideChecks
-        ? [
-            inTurn(setupCommands.map(shell("setup")), "verify"),
-            { kind: "verify", lanes: [[checks, patchChecks], [build, journeys]] },
-          ]
-        : [
-            inTurn(setupCommands.map(shell("setup")), "verify"),
-            { kind: "verify", lanes: [[checks, patchChecks], [build]] },
-            { kind: "verify", lanes: [[journeys]] },
-          ];
+      ? [
+          {
+            kind: "verify",
+            lanes: [
+              [
+                { atOnce: 1, actions: [checks, patchChecks, build].flatMap((stage) => stage.actions) },
+                { kind: "journeys", atOnce: 1, actions: journeys.actions },
+              ],
+            ],
+          },
+        ]
+      : [
+          inTurn(setupCommands.map(shell("setup")), "verify"),
+          { kind: "verify", lanes: [[checks, patchChecks], [build, journeys]] },
+        ];
   const installActions: ReadonlyArray<Action> =
     !install
       ? []
@@ -477,15 +483,14 @@ export const run: (
       yield* progress.report(failedReport);
       return failedReport;
     }
-    const loadSnapshot = yield* (yield* HostLoad).snapshot;
-    const journeyConcurrency = planJourneyConcurrency(loadSnapshot);
-    const planPhases = phases(target, patches, install, folders, options, journeyConcurrency, mobileTarget);
+    const hostLoad = yield* HostLoad;
+    const planPhases = phases(target, patches, install, folders, options, mobileTarget);
     const rest = planPhases.flatMap(phaseActions);
     const steps = [planned("source", `${target.name} source`), ...rest.map((action) => planned(action.kind, action.name))];
     const report = yield* Ref.make<RunReport>({
       version: "",
       install,
-      ...(platform === "desktop" ? { journeyConcurrency } : { platform }),
+      ...(platform === "desktop" ? {} : { platform }),
       ...(options.updating === undefined ? {} : { updating: options.updating }),
       steps,
     });
@@ -555,6 +560,7 @@ const SOLO_RERUN_NOTE = "passed on solo rerun after failing under load";
 const performConcurrent = Effect.fn("performConcurrent")(function* (
   lanes: ReadonlyArray<ReadonlyArray<IndexedStage>>,
   opened: Opened,
+  alongsideChecks?: boolean,
 ) {
   let earliestFailure = Number.MAX_SAFE_INTEGER;
   const failures = new Map<number, StepFailed>();
@@ -613,13 +619,25 @@ const performConcurrent = Effect.fn("performConcurrent")(function* (
     yield* at(index, (step) => ({ ...step, status: "failed", note: outcome.failure.reason }));
   });
 
-  const runStage = (stage: IndexedStage) =>
-    stage.atOnce === 1
-      ? Effect.forEach(stage.items, runOne, { discard: true })
-      : Effect.forEach(groupByLockKey(stage.items), (chain) => Effect.forEach(chain, runOne, { discard: true }), {
-          concurrency: stage.atOnce,
-          discard: true,
-        });
+  const runStage = Effect.fn("runStage")(function* (stage: IndexedStage) {
+    if (!stage.items.some((item) => earliestFailure >= item.index)) return;
+    let atOnce = stage.atOnce;
+    if (stage.kind === "journeys" && stage.items.length > 0) {
+      const sampled = planJourneyConcurrency(yield* hostLoad.snapshot);
+      const recorded: JourneyConcurrency =
+        alongsideChecks === undefined ? sampled : { ...sampled, alongsideChecks };
+      yield* Ref.update(report, (current) => ({ ...current, journeyConcurrency: recorded }));
+      if (atOnce > 1) atOnce = sampled.atOnce;
+    }
+    if (atOnce === 1) {
+      yield* Effect.forEach(stage.items, runOne, { discard: true });
+    } else {
+      yield* Effect.forEach(groupByLockKey(stage.items), (chain) => Effect.forEach(chain, runOne, { discard: true }), {
+        concurrency: atOnce,
+        discard: true,
+      });
+    }
+  });
   yield* Effect.forEach(lanes, (lane) => Effect.forEach(lane, runStage, { discard: true }), {
     concurrency: "unbounded",
     discard: true,
@@ -684,13 +702,18 @@ const performConcurrent = Effect.fn("performConcurrent")(function* (
       let verifiedCacheHit: string | undefined;
       let checkedVerifiedCache = false;
       let verifiedRemaining = verifiedPhases.length;
+      let verifyAlongsideChecks: boolean | undefined;
       let nextIndex = 1;
       for (const phase of planPhases) {
         const lanes = phase.lanes.map((lane) =>
           lane.map((stage) => {
             const items = stage.actions.map((action, offset) => ({ index: nextIndex + offset, action }));
             nextIndex += stage.actions.length;
-            return { atOnce: stage.atOnce, items };
+            return {
+              ...(stage.kind === undefined ? {} : { kind: stage.kind }),
+              atOnce: stage.atOnce,
+              items,
+            };
           }),
         );
         if (phase.kind === "verify") {
@@ -710,6 +733,9 @@ const performConcurrent = Effect.fn("performConcurrent")(function* (
             verifiedRemaining -= 1;
             continue;
           }
+          if (verifyAlongsideChecks === undefined && platform === "desktop") {
+            verifyAlongsideChecks = planJourneyConcurrency(yield* hostLoad.snapshot).alongsideChecks;
+          }
         }
         const only = lanes.length === 1 && lanes[0]?.length === 1 ? lanes[0][0] : undefined;
         const hasJourneys = lanes.some((lane) =>
@@ -719,8 +745,16 @@ const performConcurrent = Effect.fn("performConcurrent")(function* (
           yield* Effect.forEach(only.items, ({ index, action }) => perform(index, action.perform(opened), (note) => note), {
             discard: true,
           });
+        } else if (phase.kind === "verify" && lanes.length === 2 && verifyAlongsideChecks === false) {
+          const [checkLane = [], buildLane = []] = lanes;
+          const buildStages = buildLane.filter((stage) => stage.kind !== "journeys");
+          const journeyStages = buildLane.filter((stage) => stage.kind === "journeys");
+          yield* performConcurrent([checkLane, buildStages], opened, false);
+          if (journeyStages.length > 0) {
+            yield* performConcurrent([journeyStages], opened, false);
+          }
         } else {
-          yield* performConcurrent(lanes, opened);
+          yield* performConcurrent(lanes, opened, verifyAlongsideChecks);
         }
         if (phase.kind === "verify") {
           verifiedRemaining -= 1;

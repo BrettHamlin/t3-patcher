@@ -72,9 +72,16 @@ it.effect("matches the model over 300 random stacks, in turn and with setup", ()
       const installFails = random() < 0.25;
       const updated = random() < 0.15;
       const cores = 1 + Math.floor(random() * 16);
-      const load = Math.round(random() * cores * 3 * 100) / 100;
-      const hostLoad = { cores, load };
-      const plannedConcurrency = planJourneyConcurrency(hostLoad);
+      const verifyLoad = Math.round(random() * cores * 3 * 100) / 100;
+      const journeyLoad = Math.round(random() * cores * 3 * 100) / 100;
+      const verifySnapshot = { cores, load: verifyLoad };
+      const journeySnapshot = { cores, load: journeyLoad };
+      const verifyConcurrency = planJourneyConcurrency(verifySnapshot);
+      const journeyConcurrencyPlan = planJourneyConcurrency(journeySnapshot);
+      const expectedConcurrency = {
+        ...journeyConcurrencyPlan,
+        alongsideChecks: verifyConcurrency.alongsideChecks,
+      };
 
       const plan: ReadonlyArray<Planned> = [
         { kind: "source", name: "T3 Code source", broken: false },
@@ -110,20 +117,28 @@ it.effect("matches the model over 300 random stacks, in turn and with setup", ()
         }
         return `${step.kind} ${step.name}: ${index < passedUpTo ? "passed" : index === passedUpTo ? "failed" : "skipped"}`;
       });
+      const firstJourneyIndex = plan.findIndex((step) => step.kind === "journey");
+      const reachedJourneys = firstFailure === -1 || firstFailure >= firstJourneyIndex;
       const savedAll = passedUpTo > plan.findIndex((step) => step.kind === "save");
       const expected = {
         steps: expectedSteps,
         written: savedAll ? needsSave : [],
         installed: install && firstFailure === -1 ? ["/work/stack/release/T3 Code.app"] : [],
         lastReportIsResult: true,
-        journeyConcurrency: plannedConcurrency,
+        journeyConcurrency: reachedJourneys ? expectedConcurrency : undefined,
         concurrencyInRange:
-          plannedConcurrency.atOnce >= 1 &&
-          plannedConcurrency.atOnce <= 8 &&
-          (load >= cores ? plannedConcurrency.atOnce === 1 && !plannedConcurrency.alongsideChecks : true),
+          expectedConcurrency.atOnce >= 1 &&
+          expectedConcurrency.atOnce <= 8 &&
+          (journeyLoad >= cores ? expectedConcurrency.atOnce === 1 : true) &&
+          (verifyLoad >= cores ? !expectedConcurrency.alongsideChecks : true),
       };
 
       const journeyCache = new Set<string>();
+      let loadReads = 0;
+      const hostLoad = () => {
+        loadReads += 1;
+        return loadReads === 1 ? verifySnapshot : journeySnapshot;
+      };
       const fake = yield* fakes({
         conflicts,
         failing,

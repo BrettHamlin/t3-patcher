@@ -160,7 +160,6 @@ describe("run", () => {
       expect(report).toEqual({
         version: "0.1.11",
         install: true,
-        journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: true },
         steps: [
           { kind: "source", name: "T3 Code source", status: "passed", note: "0.1.11 (v0.1.11)" },
           { kind: "patch", name: "a", status: "passed", note: "applied" },
@@ -1047,6 +1046,39 @@ describe("updates", () => {
         journeyConcurrency: { atOnce: 1, cores: 12, load: 36, alongsideChecks: false },
         journeysAfterPatchChecks: true,
         journeysSerialized: true,
+      });
+    }));
+
+  it.effect("samples load immediately before verify for alongsideChecks and before journeys for atOnce", () =>
+    Effect.gen(function* () {
+      let currentLoad = { cores: 12, load: 36 };
+      const fake = yield* fakes({ hostLoad: () => currentLoad });
+      const patches = yield* twoPatches();
+      const active = yield* Ref.make(0);
+      const peak = yield* Ref.make(0);
+      const shell = Layer.succeed(Shell)({
+        run: Effect.fn("changingLoad.run")(function* (_folder, command) {
+          if (command.name === "deps") {
+            currentLoad = { cores: 12, load: 0 };
+          }
+          if (command.name.endsWith("-journey")) {
+            const now = yield* Ref.updateAndGet(active, (n) => n + 1);
+            yield* Ref.update(peak, (best) => Math.max(best, now));
+            yield* Effect.yieldNow;
+            yield* Effect.yieldNow;
+            yield* Ref.update(active, (n) => n - 1);
+          }
+        }),
+      });
+      const report = yield* run(target({ setup: [{ name: "deps", run: "bun install" }] }), patches, false, folders).pipe(
+        Effect.provide(Layer.merge(fake.layer, shell)),
+      );
+      expect({
+        journeyConcurrency: report.journeyConcurrency,
+        peakJourneys: yield* Ref.get(peak),
+      }).toEqual({
+        journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: false },
+        peakJourneys: 2,
       });
     }));
 

@@ -42,7 +42,7 @@ export interface FakeOptions {
   /** Workspaces already in their slots (by slot name), marked ready. */
   readonly existing?: ReadonlyMap<string, ExistingWorkspace>;
   /** Host CPU count and load average snapshot (defaults to 12 cores, load 0). */
-  readonly hostLoad?: HostLoadSnapshot;
+  readonly hostLoad?: HostLoadSnapshot | (() => HostLoadSnapshot);
   /** Shared in-memory journey cache across runs, keyed by `<key>\0<journeyId>`. */
   readonly journeyCache?: Set<string>;
 }
@@ -241,7 +241,9 @@ export const fakes = Effect.fn("fakes")(function* (options: FakeOptions = {}) {
       report: (report) => Ref.update(reports, (all) => [...all, report]),
     }),
     Layer.succeed(HostLoad)({
-      snapshot: Effect.succeed(options.hostLoad ?? { cores: 12, load: 0 }),
+      snapshot: Effect.sync(() =>
+        typeof options.hostLoad === "function" ? options.hostLoad() : (options.hostLoad ?? { cores: 12, load: 0 }),
+      ),
     }),
   );
   return { layer, events, shellCalls, written, reports, installed, baseCommit };
