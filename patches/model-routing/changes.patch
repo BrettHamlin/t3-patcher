@@ -5914,10 +5914,10 @@ index 0000000000000000000000000000000000000000..0741663906cecbbc03f2b11851a46bf7
 +  );
 diff --git a/apps/server/src/modelRouting/modelRouting.runtime.test.ts b/apps/server/src/modelRouting/modelRouting.runtime.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..2d9ce21d148eaec455627f12d75d6c6d01ba8948
+index 0000000000000000000000000000000000000000..0f7ecc7b5234f99dc0bad977e7a87e518705f7e0
 --- /dev/null
 +++ b/apps/server/src/modelRouting/modelRouting.runtime.test.ts
-@@ -0,0 +1,1433 @@
+@@ -0,0 +1,1485 @@
 +import * as NodeServices from "@effect/platform-node/NodeServices";
 +import { describe, expect, it } from "@effect/vitest";
 +import {
@@ -5971,7 +5971,7 @@ index 0000000000000000000000000000000000000000..2d9ce21d148eaec455627f12d75d6c6d
 +  type SolverCandidate,
 +  type StoredHealth,
 +} from "./index.ts";
-+import { ModelRoutingTurnRunner } from "./turnRunner.ts";
++import { ModelRoutingTurnRunner, toRuntimePolicy } from "./turnRunner.ts";
 +
 +const catalog = createCanonicalCatalog();
 +const DIGEST = "a".repeat(64);
@@ -7350,6 +7350,58 @@ index 0000000000000000000000000000000000000000..2d9ce21d148eaec455627f12d75d6c6d
 +        });
 +      }),
 +  );
++
++  it("toRuntimePolicy emits tagged sandboxPolicy objects and never-prompt approvalPolicy", () => {
++    const baseInput = {
++      runId: "eval-run-1",
++      route: {
++        environmentId: "env-1",
++        providerInstanceId: "codex",
++        model: "gpt-6.1-sol",
++        accountPoolId: "default",
++        driverKind: "codex",
++        canonicalModel: "gpt-6.1-sol",
++        family: "openai",
++        attestation: "attested" as const,
++        access: ["read_only" as const, "worktree_write" as const],
++        structuredOutput: true,
++      },
++      target: {
++        driverKind: "codex",
++        providerModelId: "gpt-6.1-sol",
++        canonicalModel: "gpt-6.1-sol",
++        options: {},
++      },
++      prompt: "Review diff",
++      cwd: "/tmp/ledger",
++    };
++
++    expect([
++      toRuntimePolicy({
++        ...baseInput,
++        evalDefinition: evalDef("review", { harnessAccess: "read_only" }),
++      }),
++      toRuntimePolicy({
++        ...baseInput,
++        evalDefinition: evalDef("edit", { harnessAccess: "worktree_write" }),
++      }),
++    ]).toEqual([
++      {
++        runtimeMode: "approval-required",
++        interactionMode: "default",
++        approvalPolicy: "never",
++        cwd: "/tmp/ledger",
++        sandboxPolicy: { type: "readOnly" },
++      },
++      {
++        runtimeMode: "full-access",
++        interactionMode: "default",
++        approvalPolicy: "never",
++        cwd: "/tmp/ledger",
++        sandboxPolicy: { type: "workspaceWrite" },
++      },
++    ]);
++  });
 +});
 diff --git a/apps/server/src/modelRouting/modelRouting.test.ts b/apps/server/src/modelRouting/modelRouting.test.ts
 new file mode 100644
@@ -10927,10 +10979,10 @@ index 0000000000000000000000000000000000000000..38ab91077cac63ea5aacf858a06335c5
 +}
 diff --git a/apps/server/src/modelRouting/turnRunner.ts b/apps/server/src/modelRouting/turnRunner.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..f61e54c0fb5a49bd182a1ef1e08ed9f8e0aa8ddf
+index 0000000000000000000000000000000000000000..09355ccbe00c3756d0b88e870082d5d591412c34
 --- /dev/null
 +++ b/apps/server/src/modelRouting/turnRunner.ts
-@@ -0,0 +1,268 @@
+@@ -0,0 +1,269 @@
 +import {
 +  MessageId,
 +  NodeId,
@@ -10994,15 +11046,16 @@ index 0000000000000000000000000000000000000000..f61e54c0fb5a49bd182a1ef1e08ed9f8
 +  };
 +}
 +
-+function toRuntimePolicy(
++export function toRuntimePolicy(
 +  input: EvalTurnExecutionInput,
 +): ProviderAdapter.ProviderAdapterV2RuntimePolicy {
 +  const isWrite = input.evalDefinition.harnessAccess === "worktree_write";
 +  return {
 +    runtimeMode: isWrite ? "full-access" : "approval-required",
 +    interactionMode: "default",
++    approvalPolicy: "never",
 +    cwd: input.cwd,
-+    sandboxPolicy: isWrite ? "workspace-write" : "read-only",
++    sandboxPolicy: isWrite ? { type: "workspaceWrite" } : { type: "readOnly" },
 +  };
 +}
 +
