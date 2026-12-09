@@ -9,9 +9,6 @@ import * as Stream from "effect/Stream";
 
 export type Services = ChildProcessSpawner | FileSystem.FileSystem | Path.Path;
 
-/** Generous per-test budget for tests spawning real git/shell/Python processes under heavy CPU load. */
-export const PROCESS_TEST_TIMEOUT_MS = 30_000;
-
 /** Runs a program to the end and returns its stdout; dies if it exits non-zero. */
 export const sh = (cwd: string, command: string, args: ReadonlyArray<string>): Effect.Effect<string, never, Services> =>
   Effect.scoped(

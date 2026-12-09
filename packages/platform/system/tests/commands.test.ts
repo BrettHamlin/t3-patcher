@@ -10,7 +10,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import { POSIX_SUPERVISOR } from "../src/process.ts";
-import { exists, PROCESS_TEST_TIMEOUT_MS, read, sh, temporary } from "./support/repo.ts";
+import { exists, read, sh, temporary } from "./support/repo.ts";
 
 const shellIn = (logs: string) =>
   Shell.useSync((service) => service).pipe(Effect.provide(commandShell(logs).pipe(Layer.provide(NodeServices.layer))));
@@ -70,7 +70,7 @@ describe("commandShell", () => {
       const shell = yield* shellIn(logs);
       yield* shell.run(root, { name: "say hello/there", run: 'echo "$GREETING from $(pwd -P)"; echo oops >&2' }, { GREETING: "hi" });
       expect(yield* read(path.join(logs, "say-hello-there.log"))).toBe(`hi from ${root}\noops\n`);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("fails with the exit code and the last 20 lines of output", () =>
     Effect.gen(function* () {
@@ -83,7 +83,7 @@ describe("commandShell", () => {
         new StepFailed({ reason: `count failed (exit 3; log ${path.join(logs, "count.log")}): ${numbers(6, 25)}` }),
       );
       expect(yield* read(path.join(logs, "count.log"))).toBe(`${numbers(1, 25)}\n`);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("writes solo-rerun output to a separate log file so the first attempt's log survives", () =>
     Effect.gen(function* () {
@@ -110,7 +110,7 @@ describe("commandShell", () => {
         firstContent: "first-attempt\n",
         rerunContent: "solo-rerun\n",
       });
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("surfaces earlier failing sub-check sections ahead of a long trailing log", () =>
     Effect.gen(function* () {
@@ -138,7 +138,7 @@ describe("commandShell", () => {
           ].join("\n"),
         }),
       );
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("clears inherited ELECTRON_RUN_AS_NODE and VITEST_MAX_WORKERS unless explicitly given", () =>
     Effect.gen(function* () {
@@ -171,7 +171,7 @@ describe("commandShell", () => {
         yield* read(path.join(logs, "default-env.log")),
         yield* read(path.join(logs, "explicit-env.log")),
       ]).toEqual(["unset|unset|ok", "1|2"]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("fails with no-concurrency-escapes and reaps leaked children (inherited stdio, setsid daemons, and detached SIP /bin/sleep) when a command exits 0", () =>
     Effect.gen(function* () {
@@ -228,7 +228,7 @@ describe("commandShell", () => {
         processState(sipSleepPid),
         yield* read(path.join(logs, "leaking-step.log")),
       ]).toEqual([true, true, true, "esrch", "esrch", "esrch", "before-leak\n"]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("reaps background and detached children when a command exits non-zero while returning its exit failure", () =>
     Effect.gen(function* () {
@@ -277,7 +277,7 @@ describe("commandShell", () => {
         processState(daemonPid),
         processState(sipSleepPid),
       ]).toEqual([true, true, true, "esrch", "esrch", "esrch"]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("reaps /bin/sh, background children and detached daemons (including SIP /bin/sleep) on Fiber.interrupt without touching unrelated processes", () =>
     Effect.gen(function* () {
@@ -341,7 +341,7 @@ describe("commandShell", () => {
         processState(sipSleepPid),
         processState(outsidePid),
       ]).toEqual([true, true, true, true, "esrch", "esrch", "esrch", "esrch", "alive"]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("fails with [volume-lost] and SIGKILLs the tree immediately when a watched backing path disappears", () =>
     Effect.gen(function* () {
@@ -464,7 +464,7 @@ describe("commandShell", () => {
           reason: `[volume-lost] backing path ${resolvedGraceWatch} became unavailable (volume unmounted); terminated child process tree immediately so revoked-vnode processes cannot spin CPU.`,
         }),
       );
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("evaluates $T3_PATCHER_ENV under supervision, honors overrides and effective HOME config, and rejects dangling symlinks", () =>
     Effect.gen(function* () {
@@ -632,7 +632,7 @@ describe("commandShell", () => {
         }),
         new StepFailed({ reason: `[volume-lost] required cache_dir (${altConfigFile}) ${unmountedTarget} is not available` }),
       ]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("stops launch with [env-timeout] when $T3_PATCHER_ENV evaluation takes longer than 10 s", () =>
     Effect.gen(function* () {
@@ -662,7 +662,7 @@ describe("commandShell", () => {
         false,
         new StepFailed({ reason: `[env-timeout] evaluating $T3_PATCHER_ENV ${s19TimeoutEnv} took longer than 10 s` }),
       ]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("runs the step when $T3_PATCHER_ENV takes a few seconds to evaluate, as under endpoint security", () =>
     Effect.gen(function* () {
@@ -681,7 +681,7 @@ describe("commandShell", () => {
         { BSTACK_CACHE_DIR: cacheDir, T3_PATCHER_ENV: slowEnv },
       );
       expect(yield* exists(ran)).toEqual(true);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("defers SIGTERM while SafeLock is held on the main thread without deadlocking under system Python", () =>
     Effect.gen(function* () {
@@ -712,7 +712,7 @@ describe("commandShell", () => {
         path.join(root, "vol.txt"),
       ]);
       expect(out.trim()).toBe("143");
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 });
 
 describe("commandResolver", () => {
@@ -752,7 +752,7 @@ describe("commandResolver", () => {
         "- Only edit files. Don't install packages, build, run tests or type checks, or open apps, browsers or computer use: the patcher runs every check after you finish.",
       ]);
       expect(lines.filter((line) => line === "Adds a dark theme to the settings.")).toEqual(["Adds a dark theme to the settings."]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("fails with the exit code and the end of the output", () =>
     Effect.gen(function* () {
@@ -764,5 +764,5 @@ describe("commandResolver", () => {
       expect(failed).toEqual(
         new StepFailed({ reason: `resolver failed (exit 2; log ${path.join(logs, "resolve-dark-mode.log")}): gave up` }),
       );
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 });

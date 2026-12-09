@@ -599,6 +599,7 @@
      "environment": "node",
      "allowOnly": false,
      "retry": 0,
+     "testTimeout": 30000,
      "fakeTimers": {
       "toFake": [
        "setTimeout",
