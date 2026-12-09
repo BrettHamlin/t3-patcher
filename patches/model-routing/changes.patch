@@ -5902,10 +5902,10 @@ index 0000000000..887a72c80b
 +  );
 diff --git a/apps/server/src/modelRouting/modelRouting.runtime.test.ts b/apps/server/src/modelRouting/modelRouting.runtime.test.ts
 new file mode 100644
-index 0000000000..9436a96320
+index 0000000000..043392dce8
 --- /dev/null
 +++ b/apps/server/src/modelRouting/modelRouting.runtime.test.ts
-@@ -0,0 +1,1677 @@
+@@ -0,0 +1,1676 @@
 +import * as NodeServices from "@effect/platform-node/NodeServices";
 +import { describe, expect, it } from "@effect/vitest";
 +import {
@@ -6846,16 +6846,16 @@ index 0000000000..9436a96320
 +  it("prefers cheaper candidate within 0.02 score band and keeps higher score outside band", () => {
 +    const expensive = {
 +      ...claude,
-+      evalScores: { review: 0.9 },
-+      evalCosts: { review: 0.05 },
++      evalScores: { e1: 0.9 },
++      evalCosts: { e1: 0.05 },
 +    };
 +    const cheaperNearTie = {
 +      ...codex,
-+      evalScores: { review: 0.89 },
-+      evalCosts: { review: 0.01 },
++      evalScores: { e1: 0.89 },
++      evalCosts: { e1: 0.01 },
 +    };
 +    const withinBand = solve(
-+      { slots: [slot("review", { requiresEvals: ["review"] })] },
++      { slots: [slot("review", { requiresEvals: ["e1"] })] },
 +      { candidates: [expensive, cheaperNearTie], evals },
 +    );
 +    expect(withinBand.status).toBe("ok");
@@ -6871,11 +6871,11 @@ index 0000000000..9436a96320
 +
 +    const muchBetterExpensive = {
 +      ...claude,
-+      evalScores: { review: 0.95 },
-+      evalCosts: { review: 0.05 },
++      evalScores: { e1: 0.95 },
++      evalCosts: { e1: 0.05 },
 +    };
 +    const outsideBand = solve(
-+      { slots: [slot("review", { requiresEvals: ["review"] })] },
++      { slots: [slot("review", { requiresEvals: ["e1"] })] },
 +      { candidates: [muchBetterExpensive, cheaperNearTie], evals },
 +    );
 +    expect(outsideBand.status).toBe("ok");
@@ -6890,23 +6890,22 @@ index 0000000000..9436a96320
 +  });
 +
 +  it("returns ordered backups per slot respecting constraints and cost tie-breaking", () => {
-+    const cheapAlt = {
-+      ...antigravity,
-+      evalScores: { review: 0.91 },
-+      evalCosts: { review: 0.008 },
-+    };
++    const cheapAlt = candidate("antigravity", "gemini-4-neon", "google", {
++      evalScores: { e1: 0.91 },
++      evalCosts: { e1: 0.008 },
++    });
 +    const midAlt = {
 +      ...codex,
-+      evalScores: { review: 0.92 },
-+      evalCosts: { review: 0.03 },
++      evalScores: { e1: 0.92 },
++      evalCosts: { e1: 0.03 },
 +    };
 +    const topPrimary = {
 +      ...claude,
-+      evalScores: { review: 0.98 },
-+      evalCosts: { review: 0.06 },
++      evalScores: { e1: 0.98 },
++      evalCosts: { e1: 0.06 },
 +    };
 +    const res = solve(
-+      { slots: [slot("review", { requiresEvals: ["review"] })] },
++      { slots: [slot("review", { requiresEvals: ["e1"] })] },
 +      { candidates: [midAlt, topPrimary, cheapAlt], evals },
 +    );
 +    expect(res.status).toBe("ok");
