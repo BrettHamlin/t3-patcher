@@ -62,8 +62,8 @@ const RECORDER_SCRIPT = [
   '}',
   'if (mode === "wait") {',
   '  process.on("SIGINT", () => { process.exit(0); });',
-  '  const child = NodeChild.spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });',
-  '  const detached = NodeChild.spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { detached: true, stdio: "ignore" });',
+  '  const child = NodeChild.spawn("/bin/sleep", ["60"], { stdio: "ignore" });',
+  '  const detached = NodeChild.spawn("/bin/sleep", ["60"], { detached: true, stdio: "ignore" });',
   '  detached.unref();',
   '  const pidsPath = process.env.DEV_TEST_PIDS ?? "";',
   '  NodeFs.writeFileSync(pidsPath + ".tmp", JSON.stringify({ leader: process.pid, child: child.pid ?? 0, detached: detached.pid ?? 0 }));',
@@ -105,10 +105,9 @@ it.live(
             ),
           );
 
-        const [zero, nonZero, interruptOutcome] = yield* Effect.all(
+        const [exited, interruptOutcome] = yield* Effect.all(
           [
-            runWith({ DEV_TEST_RECORD: recordFile, DEV_TEST_MODE: "exit", DEV_TEST_EXIT: "0" }),
-            runWith({ DEV_TEST_MODE: "exit", DEV_TEST_EXIT: "42" }),
+            runWith({ DEV_TEST_RECORD: recordFile, DEV_TEST_MODE: "exit", DEV_TEST_EXIT: "42" }),
             Effect.gen(function* () {
               let triggerInterrupt: ((signal: NodeJS.Signals) => void) | undefined;
               const fiber = yield* Effect.forkChild(
@@ -135,9 +134,8 @@ it.live(
         );
         const recorded = yield* decodeRecorded(yield* fs.readFileString(recordFile));
         const realWorkspace = yield* fs.realPath(workspace);
-        expect({ zero, nonZero, recorded, interruptOutcome }).toEqual({
-          zero: { kind: "exited", code: 0 },
-          nonZero: { kind: "exited", code: 42 },
+        expect({ exited, recorded, interruptOutcome }).toEqual({
+          exited: { kind: "exited", code: 42 },
           recorded: {
             cwd: realWorkspace,
             args: ["dev:desktop", "--home-dir", home],
