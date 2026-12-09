@@ -141,10 +141,14 @@ On a fresh install, `model-routing` starts in unconfigured mode (no ledger direc
 
 When asked to set up Model Routing and Evals on a T3 Code instance, do the following:
 
-1. **Check current status**
+1. **Verify the installed `model-routing` patch is up to date**
+   - Compare the installed `model-routing` version in `<userdata>/patcher/installed.json` (default `~/.t3/userdata/patcher/installed.json`) against the latest version in `https://raw.githubusercontent.com/BrettHamlin/t3-patcher/main/patches/index.json` (or `patches/index.json` in the local `t3-patcher` checkout after `git pull`).
+   - If `model-routing` is missing or behind the published version, stop and have the user update the patched app first (via the **Patch Updates** prompt in T3 Code, or by quitting T3 Code and running `python3 scripts/patcher.py update` in the `t3-patcher` checkout). Older versions lack the live eval-turn bridge and will fail closed with `gate_failed`.
+
+2. **Check current status**
    - Call `t3_model_routing_status` (discover it via `tool_search` if deferred) to see whether a ledger remote is already configured and which provider models are discovered on this machine.
 
-2. **Configure the ledger remote**
+3. **Configure the ledger remote**
    - Decide which Git repository to use as the eval ledger (ask the user if not specified):
      - **Shared ledger:** `https://github.com/BrettHamlin/t3-eval-ledger.git` (shares all benchmark definitions and recorded model scores across machines; requires Git access to that private repo).
      - **Isolated / work ledger:** Create a new private Git repository with:
@@ -154,16 +158,16 @@ When asked to set up Model Routing and Evals on a T3 Code instance, do the follo
        - Commit and push to `main`, then use that repo's URL.
    - Call `t3_model_routing_update_config` with `{ "ledgerRemoteUrl": "<repo-url>" }`.
 
-3. **Sync the ledger**
+4. **Sync the ledger**
    - Call `t3_model_routing_sync` to clone (or pull) the ledger into `<userdata>/patches/model-routing/ledger/`.
 
-4. **Check routes, catalog mappings, and unevaluated models**
+5. **Check routes, catalog mappings, and unevaluated models**
    - Call `t3_model_routing_status` again.
    - Verify prerequisites before running any evals: the target providers must be signed in on this machine, benchmark runtimes (e.g. `node` for `node evals/.../run.mjs`) must be on `PATH`, and any proxy-backed routes must be attested via `t3_model_routing_set_route_trust` (official direct drivers are trusted automatically).
    - If any discovered provider model IDs are uncataloged, map them with `t3_model_routing_map_catalog`.
    - If `unevaluatedModels` is non-empty for the models the user wants routed on this machine, offer to run evals via `t3_model_routing_run_eval` (pass `wait: false` for long runs and check progress with `t3_model_routing_status`), or skip unwanted models with `t3_model_routing_skip_eval`.
 
-5. **Verify live routing**
+6. **Verify live routing**
    - Pick an `evalId` that exists in the synced ledger (from `t3_model_routing_status`'s `evals` list, e.g. `"code-review"`) and has at least one passing record for an available route, then call `t3_resolve_models` with a full slot request:
      ```json
      {
