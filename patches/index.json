@@ -16,7 +16,7 @@
       "id": "model-routing",
       "title": "Model routing",
       "summary": "Adds dynamic, eval-driven, quota-aware per-stage model routing, the Settings -> Model Routing UI (/settings/model-routing), and the live eval-turn bridge (POST /api/model-routing/eval-turn + T3_MODEL_ROUTING_API_URL + ModelRoutingTurnRunner with tagged sandboxPolicy objects and approvalPolicy=never for unattended Codex/Claude/Antigravity eval turns) to T3 Code under <T3 home>/userdata/patches/model-routing/: canonical model catalog + catalog-additions.json, v1 harness profiles with evidenceComplete=true for official direct drivers (claudeAgent, codex, antigravity), git-backed cross-machine eval ledger with append-only runs/<evalSessionId>.json history and Skip-vs-Pass conflict rules, route inventory with opaque ECPA pools and fail-closed 3-checkbox proxy attestation, tri-state health with TTL-independent exhaustion holds and trip clearing, per-request requestEvidence turn verification gate, server-owned eval runner with target/grader tokens and server-computed evalDigest, 7-tier deterministic CSP solver with quota-only earliestResetAt, MCP tools (t3_resolve_models, t3_validate_assignment, t3_report_route_health, t3_model_routing_status, t3_model_routing_sync, t3_model_routing_run_eval, t3_model_routing_skip_eval, t3_model_routing_save_benchmark, t3_model_routing_map_catalog, t3_model_routing_set_route_trust, t3_model_routing_set_ban, t3_model_routing_clear_trip, t3_model_routing_update_config), split route-vs-qualification admission, sidebar Model Evals pill/popover with Open Settings link and defensive Notification Center hook, and the 4-tab Settings -> Model Routing view.",
-      "version": 12
+      "version": 13
     },
     {
       "id": "music-visualizer",
@@ -34,7 +34,7 @@
       "id": "patch-updates",
       "title": "Patch updates",
       "summary": "On a desktop build made by T3 Patcher (with <T3 home>/userdata/patcher/installed.json), the sidebar's update pill reads the feed of every patch repository that's on (the patcher's feeds.json, else the record's feeds, else its feed), in order: the first's version wins a patch two list, and a feed it can't read (or a repository with none) leaves out the later ones too, failing the check when it is the first; with no feed to check, earlier offers are cleared and offers newer versions of installed patches, brand-new published patches (enabled by default unless turned off in stack.json), and new T3 Code versions; Update runs the patcher's update command (rebuild with every enabled patch, check, install, relaunch) instead of electron-updater, showing its steps live. On Android builds, checks the published android-release.json manifest on launch, on foreground resume, and from Settings → About, streams and SHA-256 verifies the APK natively via T3ApkUpdater, and launches Android's system package installer for in-place upgrades. T3CODE_PATCH_UPDATE_FEED replaces the desktop feeds with one, T3CODE_UPDATE_STARTUP_DELAY_MS overrides the startup poll delay in tests and journeys, T3CODE_ANDROID_VERSION_CODE sets Android versionCode, and T3CODE_ANDROID_UPDATE_MANIFEST_URL overrides the Android release manifest URL.",
-      "version": 8
+      "version": 9
     },
     {
       "id": "picks",
