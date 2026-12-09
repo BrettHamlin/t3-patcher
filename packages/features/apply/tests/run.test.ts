@@ -1,5 +1,5 @@
 import { type Patch, type RunReport, type Step, StepFailed } from "@app/contracts";
-import { installedRecord, planJourneyConcurrency, Progress, run, Shell, updates } from "@app/apply";
+import { installedRecord, planJourneyConcurrency, Progress, run, Shell, Source, updates } from "@app/apply";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -1045,6 +1045,56 @@ describe("updates", () => {
         journeyConcurrency: { atOnce: 1, cores: 12, load: 36, alongsideChecks: false },
         journeysAfterPatchChecks: true,
         journeysSerialized: true,
+      });
+    }));
+
+  it.effect("caches individual journey results so a rerun skips passed journeys and runs only failed ones", () =>
+    Effect.gen(function* () {
+      const patches = yield* twoPatches();
+      const cache = new Set<string>();
+      const ran = yield* Ref.make<ReadonlyArray<string>>([]);
+      const failB = yield* Ref.make(true);
+      const fake = yield* fakes();
+      const sourceWithCache = Layer.succeed(Source)({
+        open: Effect.fn("cachedSource.open")(function* (tag: string, slot: string) {
+          const base = yield* Source.use((s) => s.open(tag, slot)).pipe(Effect.provide(fake.layer));
+          return {
+            ...base,
+            checkJourneyCache: (key: string, journeyId: string) =>
+              Effect.sync(() => (cache.has(`${key}\0${journeyId}`) ? "cached123456" : undefined)),
+            saveJourneyCache: (key: string, journeyId: string) =>
+              Effect.sync(() => {
+                cache.add(`${key}\0${journeyId}`);
+              }),
+          };
+        }),
+        existing: (slot: string) => Source.use((s) => s.existing(slot)).pipe(Effect.provide(fake.layer)),
+      });
+      const shell = Layer.succeed(Shell)({
+        run: Effect.fn("cachedShell.run")(function* (_folder, command) {
+          yield* Ref.update(ran, (all) => [...all, command.name]);
+          if (command.name === "b-journey" && (yield* Ref.get(failB))) {
+            return yield* new StepFailed({ reason: "b-journey failed" });
+          }
+        }),
+      });
+      const layer = Layer.mergeAll(fake.layer, sourceWithCache, shell);
+      const first = yield* run(target({ checks: [], build: [] }), patches, false, folders).pipe(Effect.provide(layer));
+      yield* Ref.set(ran, []);
+      yield* Ref.set(failB, false);
+      const second = yield* run(target({ checks: [], build: [] }), patches, false, folders).pipe(Effect.provide(layer));
+      expect({
+        firstA: first.steps.find((s) => s.name === "a: a-journey"),
+        firstB: first.steps.find((s) => s.name === "b: b-journey"),
+        secondRan: yield* Ref.get(ran),
+        secondA: second.steps.find((s) => s.name === "a: a-journey"),
+        secondB: second.steps.find((s) => s.name === "b: b-journey"),
+      }).toEqual({
+        firstA: { kind: "journey", name: "a: a-journey", status: "passed", note: "" },
+        firstB: { kind: "journey", name: "b: b-journey", status: "failed", note: "b-journey failed" },
+        secondRan: ["unit", "b-journey"],
+        secondA: { kind: "journey", name: "a: a-journey", status: "passed", note: "cached (cached123456)" },
+        secondB: { kind: "journey", name: "b: b-journey", status: "passed", note: "" },
       });
     }));
 });

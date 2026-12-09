@@ -409,4 +409,31 @@ describe("gitSource", () => {
         restored: "<plist>v1.1.0</plist>\n",
       });
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+
+  it.live("caches individual journey results keyed by tree, verification key, and journey id", () =>
+    Effect.gen(function* () {
+      const { repo, source } = yield* setup;
+      const ws = yield* source.open("v1.1.0", "journey-cache");
+      yield* ws.apply(repo.clean);
+      yield* ws.commit("other");
+
+      const beforeSave = yield* ws.checkJourneyCache?.("k1", "a:j1") ?? Effect.undefined;
+      yield* ws.saveJourneyCache?.("k1", "a:j1") ?? Effect.void;
+
+      const missOtherKey = yield* ws.checkJourneyCache?.("k2", "a:j1") ?? Effect.undefined;
+      const missOtherJourney = yield* ws.checkJourneyCache?.("k1", "a:j2") ?? Effect.undefined;
+      const hitSame = yield* ws.checkJourneyCache?.("k1", "a:j1") ?? Effect.undefined;
+
+      expect({
+        beforeSave,
+        missOtherKey,
+        missOtherJourney,
+        hit: hitSame !== undefined && hitSame.length === 12,
+      }).toEqual({
+        beforeSave: undefined,
+        missOtherKey: undefined,
+        missOtherJourney: undefined,
+        hit: true,
+      });
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 });

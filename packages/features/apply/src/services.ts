@@ -45,6 +45,10 @@ export interface Workspace {
   readonly restoreVerified?: (key: string, dest: string) => Effect.Effect<string | undefined>;
   /** Saves a verified built artifact at `built` for the current HEAD + `key` so identical runs can reuse it. */
   readonly saveVerified?: (key: string, built: string) => Effect.Effect<void>;
+  /** Checks whether `journeyId` already passed for the current HEAD + `key`, returning its short digest on hit. */
+  readonly checkJourneyCache?: (key: string, journeyId: string) => Effect.Effect<string | undefined>;
+  /** Records that `journeyId` passed for the current HEAD + `key` so reruns can skip it. */
+  readonly saveJourneyCache?: (key: string, journeyId: string) => Effect.Effect<void>;
 }
 
 export interface SourceShape {

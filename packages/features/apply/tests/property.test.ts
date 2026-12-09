@@ -123,11 +123,13 @@ it.effect("matches the model over 300 random stacks, in turn and with setup", ()
           (load >= cores ? plannedConcurrency.atOnce === 1 && !plannedConcurrency.alongsideChecks : true),
       };
 
+      const journeyCache = new Set<string>();
       const fake = yield* fakes({
         conflicts,
         failing,
         installFails,
         hostLoad,
+        journeyCache,
         ...(updated ? { installedLater: "0.1.12" } : {}),
       });
       const report = yield* run(target({ setup, checks: targetChecks, build }), patches, install, { evidence: "/e" }).pipe(
@@ -142,5 +144,46 @@ it.effect("matches the model over 300 random stacks, in turn and with setup", ()
         concurrencyInRange: true,
       };
       expect(actual, `seed ${seed}, setup ${setupLength}: ${story.join(", ")}`).toEqual(expected);
+
+      if (firstFailedIsJourney) {
+        const passedJourneys = new Set(
+          plan.filter((step) => step.kind === "journey" && !step.broken).map((step) => step.name),
+        );
+        const rerunFailing = new Set([...failing].filter((name) => !plan.some((step) => step.kind === "journey" && step.name.endsWith(`: ${name}`))));
+        const rerunFake = yield* fakes({
+          conflicts,
+          failing: rerunFailing,
+          installFails,
+          hostLoad,
+          journeyCache,
+          ...(updated ? { installedLater: "0.1.12" } : {}),
+        });
+        const rerun = yield* run(target({ setup, checks: targetChecks, build }), patches, false, { evidence: "/e" }).pipe(
+          Effect.provide(rerunFake.layer),
+        );
+        const rerunShellNames = new Set((yield* Ref.get(rerunFake.shellCalls)).map((call) => call.command.name));
+        expect(
+          {
+            journeySteps: rerun.steps
+              .filter((step) => step.kind === "journey")
+              .map((step) => ({ name: step.name, status: step.status, note: step.note })),
+            ranCachedJourney: patches.some((p) =>
+              p.manifest.journeys.some(
+                (j) => passedJourneys.has(`${p.manifest.id}: ${j.name}`) && rerunShellNames.has(j.name),
+              ),
+            ),
+          },
+          `rerun seed ${seed}, setup ${setupLength}: ${story.join(", ")}`,
+        ).toEqual({
+          journeySteps: plan
+            .filter((step) => step.kind === "journey")
+            .map((step) => ({
+              name: step.name,
+              status: "passed",
+              note: passedJourneys.has(step.name) ? "cached (cached123456)" : "",
+            })),
+          ranCachedJourney: false,
+        });
+      }
     }
   }));

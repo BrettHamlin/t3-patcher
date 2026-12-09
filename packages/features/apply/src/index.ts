@@ -107,6 +107,8 @@ interface Opened {
   readonly workspace: Workspace;
   /** Patches whose diff or base changed, rebased onto this version, in stack order. */
   readonly saves: Ref.Ref<ReadonlyArray<Patch>>;
+  /** Cache key shared with the verified-build cache, used to key individual journey results. */
+  readonly verifiedKey: string;
 }
 
 type Needs = Installation | Resolver | Shell | PatchWriter;
@@ -215,17 +217,33 @@ const journeyStep = (
   journey: Journey,
 ): Action => {
   const id = patch.manifest.id;
-  return shellStep(
-    "journey",
-    `${id}: ${journey.name}`,
-    () => ({ name: journey.name, run: journey.run }),
-    (opened) => ({
-      ...commandEnv(target, opened, patches),
-      T3_PATCHER_APP: builtApp(opened.workspace, target),
-      T3_PATCHER_EVIDENCE: `${folders.evidence}/${id}/${journey.name}`,
+  const journeyId = `${id}:${journey.name}`;
+  return {
+    kind: "journey",
+    name: `${id}: ${journey.name}`,
+    lockKey: logLockKey(journey.name),
+    perform: Effect.fn("journeyStep")(function* (opened: Opened) {
+      if (opened.workspace.checkJourneyCache !== undefined) {
+        const hit = yield* opened.workspace.checkJourneyCache(opened.verifiedKey, journeyId);
+        if (hit !== undefined) return `cached (${hit})`;
+      }
+      yield* Shell.use((shell) =>
+        shell.run(
+          opened.workspace.path,
+          { name: journey.name, run: journey.run },
+          {
+            ...commandEnv(target, opened, patches),
+            T3_PATCHER_APP: builtApp(opened.workspace, target),
+            T3_PATCHER_EVIDENCE: `${folders.evidence}/${id}/${journey.name}`,
+          },
+        ),
+      );
+      if (opened.workspace.saveJourneyCache !== undefined) {
+        yield* opened.workspace.saveJourneyCache(opened.verifiedKey, journeyId);
+      }
+      return "";
     }),
-    logLockKey(journey.name),
-  );
+  };
 };
 
 const saveStep = (): Action => ({
@@ -643,23 +661,25 @@ const performConcurrent = Effect.fn("performConcurrent")(function* (
         ),
         ({ version, tag }) => `${version} (${tag})`,
       );
-      const opened: Opened = {
+      const baseOpened: Opened = {
         installed: source.installed,
         version: source.version,
         workspace: source.workspace,
         saves: yield* Ref.make<ReadonlyArray<Patch>>([]),
+        verifiedKey: "",
       };
       const verifiedKey = verifiedCacheKey({
-        version: opened.version,
+        version: baseOpened.version,
         platform,
         device: options.device ?? "",
         built: target.built,
-        env: commandEnv(target, opened, patches, platform, mobileTarget, options.device),
+        env: commandEnv(target, baseOpened, patches, platform, mobileTarget, options.device),
         setup: target.setup,
         checks: target.checks,
         build: target.build,
         patches,
       });
+      const opened: Opened = { ...baseOpened, verifiedKey };
       const verifiedPhases = planPhases.filter((phase) => phase.kind === "verify");
       let verifiedCacheHit: string | undefined;
       let checkedVerifiedCache = false;

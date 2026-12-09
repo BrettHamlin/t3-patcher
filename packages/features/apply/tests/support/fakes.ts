@@ -43,6 +43,8 @@ export interface FakeOptions {
   readonly existing?: ReadonlyMap<string, ExistingWorkspace>;
   /** Host CPU count and load average snapshot (defaults to 12 cores, load 0). */
   readonly hostLoad?: HostLoadSnapshot;
+  /** Shared in-memory journey cache across runs, keyed by `<key>\0<journeyId>`. */
+  readonly journeyCache?: Set<string>;
 }
 
 /** A workspace left in its slot by an earlier openWorkspace. */
@@ -161,6 +163,16 @@ export const fakes = Effect.fn("fakes")(function* (options: FakeOptions = {}) {
       yield* log(`ready ${readyFor} in ${path}`);
       yield* setIn(ready, path, readyFor);
     }),
+    ...(options.journeyCache === undefined
+      ? {}
+      : {
+          checkJourneyCache: (key: string, journeyId: string) =>
+            Effect.sync(() => (options.journeyCache?.has(`${key}\0${journeyId}`) === true ? "cached123456" : undefined)),
+          saveJourneyCache: (key: string, journeyId: string) =>
+            Effect.sync(() => {
+              options.journeyCache?.add(`${key}\0${journeyId}`);
+            }),
+        }),
   });
 
   const layer = Layer.mergeAll(
