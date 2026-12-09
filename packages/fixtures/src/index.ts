@@ -22,6 +22,9 @@ import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+/** Generous per-test budget for tests running real git, build, and install workflows over a fixture world under CPU load. */
+export const WORLD_TEST_TIMEOUT_MS = 30_000;
+
 /** The fixture app's versions: each is a tag in the upstream repository. */
 export type FixtureVersion = "1.0.0" | "1.1.0";
 

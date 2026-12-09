@@ -3,17 +3,15 @@ import { StepFailed } from "@app/contracts";
 import { macInstallation } from "@app/system";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
-import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
-import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 
-import { exists, read, sh, temporary, write } from "./support/repo.ts";
+import { exists, PROCESS_TEST_TIMEOUT_MS, read, temporary, write } from "./support/repo.ts";
 
 /** A stand-in .app: an Info.plist with `version`, a marker file, and a copy of sleep as its executable. */
 const fakeApp = (app: string, version: string) =>
@@ -38,27 +36,6 @@ const fakeApp = (app: string, version: string) =>
     yield* fs.makeDirectory(path.join(app, "Contents", "MacOS"), { recursive: true });
     yield* fs.copyFile("/bin/sleep", path.join(app, "Contents", "MacOS", "x"));
   }).pipe(Effect.orDie);
-
-const waitForCommand = (spawner: ChildProcessSpawner["Service"], pid: number, executable: string) =>
-  Effect.gen(function* () {
-    const deadline = (yield* Clock.currentTimeMillis) + 10_000;
-    while ((yield* Clock.currentTimeMillis) < deadline) {
-      const command = yield* Effect.scoped(
-        Effect.gen(function* () {
-          const handle = yield* spawner.spawn(
-            ChildProcess.make("ps", ["-o", "command=", "-p", String(pid)], { stdin: "ignore" }),
-          );
-          const [stdout, code] = yield* Effect.all(
-            [Stream.mkString(Stream.decodeText(handle.stdout)), handle.exitCode],
-            { concurrency: "unbounded" },
-          );
-          return code === 0 ? stdout.trim() : "";
-        }),
-      );
-      if (command.includes(executable)) return;
-      yield* Effect.sleep("50 millis");
-    }
-  });
 
 const setup = Effect.gen(function* () {
   const path = yield* Path.Path;
@@ -86,7 +63,7 @@ describe("macInstallation", () => {
       expect(yield* Effect.flip((yield* installationOf(missing)).version)).toEqual(
         new StepFailed({ reason: `couldn't read the installed version of ${missing}` }),
       );
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
 
   it.live("installs the built app, keeping the previous one as a numbered backup", () =>
     Effect.gen(function* () {
@@ -110,7 +87,7 @@ describe("macInstallation", () => {
         yield* marker(join(backups, "T3 Code-0.1.13-2.app")),
         yield* exists(built),
       ]).toEqual(["0.1.14", "0.1.14", "0.1.11", "0.1.12", "0.1.13", true]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
 
   it.live("fails, changing nothing, when the built app is missing", () =>
     Effect.gen(function* () {
@@ -120,24 +97,19 @@ describe("macInstallation", () => {
         new StepFailed({ reason: `no built app at ${missing}` }),
       );
       expect([yield* marker(installed), yield* exists(backups)]).toEqual(["0.1.11", false]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
 
   it.live("refuses while the installed app is running", () =>
     Effect.gen(function* () {
-      const { installed, built, installation, marker, join } = yield* setup;
-      const spawner = yield* ChildProcessSpawner;
-      const executable = join(installed, "Contents", "MacOS", "x");
-      // Ad-hoc sign the copied /bin/sleep so macOS AMFI doesn't SIGKILL it as a relocated platform binary.
-      yield* sh(installed, "codesign", ["--force", "--sign", "-", executable]);
-      // Killed when the test's scope closes.
-      const running = yield* spawner.spawn(ChildProcess.make(executable, ["30"], { stdin: "ignore" }));
-      yield* waitForCommand(spawner, running.pid, executable);
+      const { root, installed, built, installation, marker, join } = yield* setup;
+      yield* launchable(installed, "0.1.11", join(root, "opened.txt"));
+      const running = yield* stay(installed);
       expect(yield* running.isRunning).toBe(true);
       expect(yield* Effect.flip(installation.install(built, "0.1.11"))).toEqual(
         new StepFailed({ reason: "quit T3 Code first" }),
       );
       expect(yield* marker(installed)).toBe("0.1.11");
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
 
   it.live("fails, changing nothing, when the installed version is no longer the one the build was made from", () =>
     Effect.gen(function* () {
@@ -147,7 +119,7 @@ describe("macInstallation", () => {
         new StepFailed({ reason: "T3 Code is now 0.1.12, not 0.1.11: apply again" }),
       );
       expect([yield* marker(installed), yield* exists(backups)]).toEqual(["0.1.12", false]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
 
   it.live("with relaunch, quits the running app, replaces it, records the install, then opens it, in that order", () =>
     Effect.gen(function* () {
@@ -177,7 +149,7 @@ describe("macInstallation", () => {
         `recorded: running false, installed 0.1.12\nopened ${installed}\n`,
         "0.1.11",
       ]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
 
   it.live("with relaunch, keeps the install and its record when the app can't be opened again, and says so", () =>
     Effect.gen(function* () {
@@ -199,7 +171,7 @@ describe("macInstallation", () => {
         true,
         "0.1.12",
       ]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
 
   it.live("records the install right after replacing the app, and says when the record can't be saved", () =>
     Effect.gen(function* () {
@@ -221,7 +193,7 @@ describe("macInstallation", () => {
         new StepFailed({ reason: "installed, but couldn't record the install: disk full" }),
         "0.1.13",
       ]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
 
   it.live("with relaunch, fails changing nothing when the app doesn't quit in time", () =>
     Effect.gen(function* () {
@@ -246,7 +218,7 @@ describe("macInstallation", () => {
         false,
         false,
       ]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
 
   it.live("with relaunch, terminates detached processes running the app's executable after the app quits", () =>
     Effect.gen(function* () {
@@ -279,7 +251,7 @@ describe("macInstallation", () => {
         "0.1.12",
         `opened ${installed}\n`,
       ]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
 
   it.live("with relaunch on a headless serve process, restarts serve directly instead of opening the GUI app", () =>
     Effect.gen(function* () {
@@ -342,7 +314,7 @@ describe("macInstallation", () => {
         "recorded\n",
         [`0.1.12|1|unset|s3cr3t|${workDir}`, ...serverArgs].join("\n") + "\n",
       ]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
 });
 
 const setInternalEnv = (key: string, value: string | undefined): string | undefined => {

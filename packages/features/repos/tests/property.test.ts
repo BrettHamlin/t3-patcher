@@ -53,6 +53,8 @@ const model = (
   }
 };
 
+const PROPERTY_TEST_TIMEOUT_MS = 30_000;
+
 it.effect("matches the model over 200 random sequences, and updates pull exactly the repositories that are on", () =>
   Effect.gen(function* () {
     const operations: ReadonlyArray<Operation> = ["add", "toggle", "remove"];
@@ -85,4 +87,5 @@ it.effect("matches the model over 200 random sequences, and updates pull exactly
       }
     }
   }),
+  PROPERTY_TEST_TIMEOUT_MS,
 );

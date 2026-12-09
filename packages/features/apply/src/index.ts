@@ -19,6 +19,7 @@ import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 
 import {
+  type Attempt,
   HostLoad,
   type HostLoadSnapshot,
   Installation,
@@ -119,7 +120,7 @@ interface Action {
   /** Shared resource key (e.g. log filename stem) that serializes matching actions within a concurrent phase. */
   readonly lockKey?: string;
   /** Does the step; succeeds with its note. */
-  readonly perform: (opened: Opened) => Effect.Effect<string, StepFailed, Needs>;
+  readonly perform: (opened: Opened, attempt: Attempt) => Effect.Effect<string, StepFailed, Needs>;
 }
 
 const appliedPatchesJson = (patches: ReadonlyArray<Patch>): string =>
@@ -187,8 +188,8 @@ const shellStep = (
   kind,
   name,
   ...(lockKey === undefined ? {} : { lockKey }),
-  perform: (opened) =>
-    Shell.use((shell) => shell.run(opened.workspace.path, command(opened), env(opened))).pipe(Effect.as("")),
+  perform: (opened, attempt) =>
+    Shell.use((shell) => shell.run(opened.workspace.path, command(opened), env(opened), attempt)).pipe(Effect.as("")),
 });
 
 const patchStep = (patch: Patch, save: boolean): Action => ({
@@ -222,11 +223,15 @@ const journeyStep = (
     kind: "journey",
     name: `${id}: ${journey.name}`,
     lockKey: logLockKey(journey.name),
-    perform: Effect.fn("journeyStep")(function* (opened: Opened) {
+    perform: Effect.fn("journeyStep")(function* (opened: Opened, attempt: Attempt) {
       if (opened.workspace.checkJourneyCache !== undefined) {
         const hit = yield* opened.workspace.checkJourneyCache(opened.verifiedKey, journeyId);
         if (hit !== undefined) return `cached (${hit})`;
       }
+      const evidence =
+        attempt === "solo-rerun"
+          ? `${folders.evidence}/${id}/${journey.name}-solo-rerun`
+          : `${folders.evidence}/${id}/${journey.name}`;
       yield* Shell.use((shell) =>
         shell.run(
           opened.workspace.path,
@@ -234,8 +239,9 @@ const journeyStep = (
           {
             ...commandEnv(target, opened, patches),
             T3_PATCHER_APP: builtApp(opened.workspace, target),
-            T3_PATCHER_EVIDENCE: `${folders.evidence}/${id}/${journey.name}`,
+            T3_PATCHER_EVIDENCE: evidence,
           },
+          attempt,
         ),
       );
       if (opened.workspace.saveJourneyCache !== undefined) {
@@ -591,7 +597,7 @@ export const run: (
         // An earlier step may have failed while that report was delivered.
         if (earliestFailure < index) return;
         const outcome = yield* Effect.raceFirst(
-          action.perform(opened).pipe(Effect.result),
+          action.perform(opened, "initial").pipe(Effect.result),
           waitEarlierFailure(index),
         );
         if (outcome._tag === "Cancelled") return;
@@ -645,14 +651,15 @@ export const run: (
         const toRetry = [...failedJourneys.values()].toSorted((a, b) => a.index - b.index);
         for (const { index, action, firstFailure } of toRetry) {
           yield* at(index, (step) => ({ ...step, status: "running", note: "retrying solo" }));
-          const outcome = yield* action.perform(opened).pipe(Effect.result);
+          const outcome = yield* action.perform(opened, "solo-rerun").pipe(Effect.result);
           if (outcome._tag === "Success") {
             const rerunNote = `passed on solo rerun; first attempt failed: ${firstFailure}`;
             const note = outcome.success === "" ? rerunNote : `${outcome.success}; ${rerunNote}`;
             yield* at(index, (step) => ({ ...step, status: "passed", note }));
           } else {
-            failures.set(index, outcome.failure);
-            yield* at(index, (step) => ({ ...step, status: "failed", note: outcome.failure.reason }));
+            const reason = `${outcome.failure.reason}; first attempt failed: ${firstFailure}`;
+            failures.set(index, new StepFailed({ reason }));
+            yield* at(index, (step) => ({ ...step, status: "failed", note: reason }));
           }
         }
       }
@@ -740,7 +747,7 @@ export const run: (
           lane.some((stage) => stage.items.some((item) => item.action.kind === "journey")),
         );
         if (!hasJourneys && only !== undefined && (only.atOnce === 1 || only.items.length <= 1)) {
-          yield* Effect.forEach(only.items, ({ index, action }) => perform(index, action.perform(opened), (note) => note), {
+          yield* Effect.forEach(only.items, ({ index, action }) => perform(index, action.perform(opened, "initial"), (note) => note), {
             discard: true,
           });
         } else if (phase.kind === "verify" && lanes.length === 2 && verifyAlongsideChecks === false) {

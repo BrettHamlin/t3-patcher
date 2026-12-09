@@ -14,8 +14,9 @@ concurrency:
 
 jobs:
   upstream-patches:
+    name: Upstream patches (checks only; macOS journeys not run)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-python@v7.1.0
@@ -52,8 +53,8 @@ jobs:
           ')
           git clone --depth 1 --branch "$LATEST_TAG" https://github.com/pingdotgg/t3code.git "$RUNNER_TEMP/t3code"
           cd "$RUNNER_TEMP/t3code"
-          git config user.name "t3-patcher-ci"
-          git config user.email "ci@t3-patcher.local"
+          git config --global user.name "t3-patcher-ci"
+          git config --global user.email "ci@t3-patcher.local"
           for id in $PATCH_IDS; do
             echo "Applying $id onto $LATEST_TAG..."
             git apply --3way --whitespace=nowarn "$GITHUB_WORKSPACE/patches/$id/changes.patch"
@@ -65,18 +66,42 @@ jobs:
       - uses: actions/setup-node@v7.1.0
         with:
           node-version: ${{ steps.apply.outputs.node_version }}
-      - name: Install upstream dependencies and check patched files (format + lint)
+      - name: Install upstream dependencies and Playwright Chromium
         shell: bash
         working-directory: ${{ runner.temp }}/t3code
         run: |
           set -euo pipefail
           corepack enable
-          pnpm install --frozen-lockfile --ignore-scripts
-          mapfile -t CHANGED < <(git diff --name-only --diff-filter=ACMR "${{ steps.apply.outputs.latest_tag }}" HEAD)
-          if [ "${#CHANGED[@]}" -gt 0 ]; then
-            pnpm exec vp fmt --check --no-error-on-unmatched-pattern "${CHANGED[@]}"
-          fi
-          mapfile -t CODE < <(printf '%s\n' "${CHANGED[@]}" | grep -E '\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$' || true)
-          if [ "${#CODE[@]}" -gt 0 ]; then
-            pnpm exec vp lint --no-error-on-unmatched-pattern "${CODE[@]}"
-          fi
+          pnpm install --frozen-lockfile
+          pnpm --dir apps/web exec playwright install chromium --with-deps
+          test -f .env || cp .env.example .env
+      - name: Check changed files (format, lint, typecheck, i18n, compiler, unit & browser tests)
+        shell: bash
+        working-directory: ${{ runner.temp }}/t3code
+        env:
+          CI: ""
+        run: |
+          set -euo pipefail
+          pnpm exec vp run check:changed "${{ steps.apply.outputs.latest_tag }}"
+      - name: Run per-patch checks (remaining unit, browser, mobile & i18n checks; macOS journeys not run)
+        shell: bash
+        working-directory: ${{ runner.temp }}/t3code
+        env:
+          CI: ""
+          T3_PATCHER_ENV: /dev/null
+        run: |
+          set -euo pipefail
+          python3 - "$GITHUB_WORKSPACE" <<'PY'
+          import glob, json, pathlib, subprocess, sys
+          workspace = sys.argv[1]
+          ids = sorted(pathlib.Path(p).parent.name for p in glob.glob(f"{workspace}/patches/*/patch.json"))
+          if "journey-kit" in ids:
+            ids.remove("journey-kit")
+            ids.insert(0, "journey-kit")
+          for pid in ids:
+            manifest = json.load(open(f"{workspace}/patches/{pid}/patch.json"))
+            for check in manifest.get("checks", []):
+              name = check["name"]
+              print(f"=== [{pid}] {name} ===", flush=True)
+              subprocess.run(["bash", "-euo", "pipefail", "-c", check["run"]], check=True)
+          PY

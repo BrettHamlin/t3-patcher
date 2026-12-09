@@ -9,6 +9,7 @@ import {
   type Target,
 } from "@app/contracts";
 import {
+  type Attempt,
   HostLoad,
   type HostLoadSnapshot,
   Installation,
@@ -61,6 +62,7 @@ export interface ShellCall {
   readonly folder: string;
   readonly command: Command;
   readonly env: Readonly<Record<string, string>>;
+  readonly attempt: Attempt;
 }
 
 export const base = (): Effect.Effect<Commit, Schema.SchemaError> => commit("b");
@@ -223,9 +225,9 @@ export const fakes = Effect.fn("fakes")(function* (options: FakeOptions = {}) {
       }),
     }),
     Layer.succeed(Shell)({
-      run: Effect.fn("fake.run")(function* (folder, command, env) {
+      run: Effect.fn("fake.run")(function* (folder, command, env, attempt = "initial") {
         yield* log(`run ${command.name}`);
-        yield* Ref.update(shellCalls, (all) => [...all, { folder, command, env }]);
+        yield* Ref.update(shellCalls, (all) => [...all, { folder, command, env, attempt }]);
         if (options.failing?.has(command.name) === true) {
           return yield* new StepFailed({ reason: `${command.name} exited 1` });
         }

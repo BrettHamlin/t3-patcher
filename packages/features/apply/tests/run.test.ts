@@ -120,11 +120,11 @@ describe("run", () => {
         T3_PATCHER_EVIDENCE: `/evidence/${id}/${id}-journey`,
       });
       expect(yield* Ref.get(fake.shellCalls)).toEqual([
-        { folder: "/work/stack", command: { name: "typecheck", run: "bun typecheck --tag 0.1.11" }, env },
-        { folder: "/work/stack", command: { name: "unit", run: "bun test a" }, env },
-        { folder: "/work/stack", command: { name: "build", run: "bun build 0.1.11" }, env },
-        { folder: "/work/stack", command: { name: "a-journey", run: "run a-journey" }, env: journeyEnv("a") },
-        { folder: "/work/stack", command: { name: "b-journey", run: "run b-journey" }, env: journeyEnv("b") },
+        { folder: "/work/stack", command: { name: "typecheck", run: "bun typecheck --tag 0.1.11" }, env, attempt: "initial" },
+        { folder: "/work/stack", command: { name: "unit", run: "bun test a" }, env, attempt: "initial" },
+        { folder: "/work/stack", command: { name: "build", run: "bun build 0.1.11" }, env, attempt: "initial" },
+        { folder: "/work/stack", command: { name: "a-journey", run: "run a-journey" }, env: journeyEnv("a"), attempt: "initial" },
+        { folder: "/work/stack", command: { name: "b-journey", run: "run b-journey" }, env: journeyEnv("b"), attempt: "initial" },
       ]);
     }));
 
@@ -286,7 +286,7 @@ describe("run", () => {
         "a: unit: passed ",
         "build: passed ",
         "a: a-journey: passed ",
-        "b: b-journey: failed b-journey exited 1",
+        "b: b-journey: failed b-journey exited 1; first attempt failed: b-journey exited 1",
         "save patches: skipped ",
         "install: skipped ",
       ]);
@@ -469,7 +469,7 @@ describe("run", () => {
           "a: shared-check: passed ",
           "b: shared-check: passed ",
           "a: j-slow-pass: passed ",
-          "b: j-fast-fail: failed j-fast-fail solo boom",
+          "b: j-fast-fail: failed j-fast-fail solo boom; first attempt failed: j-fast-fail under load",
           "c: j-other-pass: passed ",
           "save patches: skipped ",
           "install: skipped ",
@@ -481,12 +481,19 @@ describe("run", () => {
     Effect.gen(function* () {
       const fake = yield* fakes();
       const patches = yield* twoPatches();
-      const attempts = yield* Ref.make(0);
+      const recorded = yield* Ref.make<ReadonlyArray<{ readonly name: string; readonly attempt: string | undefined; readonly evidence: string | undefined }>>([]);
       const flakyShell = Layer.succeed(Shell)({
-        run: Effect.fn("flakyShell.run")(function* (_folder, command) {
+        run: Effect.fn("flakyShell.run")(function* (_folder, command, env, attempt) {
           if (command.name === "a-journey") {
-            const n = yield* Ref.updateAndGet(attempts, (count) => count + 1);
-            if (n === 1) return yield* new StepFailed({ reason: "timeout under load" });
+            yield* Ref.update(recorded, (all) => [
+              ...all,
+              { name: command.name, attempt, evidence: env["T3_PATCHER_EVIDENCE"] },
+            ]);
+            if (attempt === "initial") {
+              return yield* new StepFailed({
+                reason: "a-journey failed (exit 1; log /logs/a-journey.log): timeout under load",
+              });
+            }
           }
         }),
       });
@@ -497,24 +504,75 @@ describe("run", () => {
         folders,
       ).pipe(Effect.provide(Layer.merge(fake.layer, flakyShell)));
       expect({
-        attempts: yield* Ref.get(attempts),
+        calls: yield* Ref.get(recorded),
         installed: yield* Ref.get(fake.installed),
         aJourney: report.steps.find((step) => step.name === "a: a-journey"),
         bJourney: report.steps.find((step) => step.name === "b: b-journey"),
       }).toEqual({
-        attempts: 2,
+        calls: [
+          { name: "a-journey", attempt: "initial", evidence: "/evidence/a/a-journey" },
+          { name: "a-journey", attempt: "solo-rerun", evidence: "/evidence/a/a-journey-solo-rerun" },
+        ],
         installed: ["/work/stack/release/T3 Code.app"],
         aJourney: {
           kind: "journey",
           name: "a: a-journey",
           status: "passed",
-          note: "passed on solo rerun; first attempt failed: timeout under load",
+          note: "passed on solo rerun; first attempt failed: a-journey failed (exit 1; log /logs/a-journey.log): timeout under load",
         },
         bJourney: {
           kind: "journey",
           name: "b: b-journey",
           status: "passed",
           note: "",
+        },
+      });
+    }));
+
+  it.effect("keeps first-attempt evidence and log reference when a solo rerun also fails", () =>
+    Effect.gen(function* () {
+      const fake = yield* fakes();
+      const patches = yield* twoPatches();
+      const recorded = yield* Ref.make<ReadonlyArray<{ readonly name: string; readonly attempt: string | undefined; readonly evidence: string | undefined }>>([]);
+      const failingShell = Layer.succeed(Shell)({
+        run: Effect.fn("failingShell.run")(function* (_folder, command, env, attempt) {
+          if (command.name === "a-journey") {
+            yield* Ref.update(recorded, (all) => [
+              ...all,
+              { name: command.name, attempt, evidence: env["T3_PATCHER_EVIDENCE"] },
+            ]);
+            if (attempt === "initial") {
+              return yield* new StepFailed({
+                reason: "a-journey failed (exit 1; log /logs/a-journey.log): first boom",
+              });
+            }
+            return yield* new StepFailed({
+              reason: "a-journey failed (exit 2; log /logs/a-journey.solo-rerun.log): solo boom",
+            });
+          }
+        }),
+      });
+      const report = yield* run(
+        target({ setup: [{ name: "deps", run: "bun install" }], checks: [], build: [] }),
+        patches,
+        true,
+        folders,
+      ).pipe(Effect.provide(Layer.merge(fake.layer, failingShell)));
+      expect({
+        calls: yield* Ref.get(recorded),
+        installed: yield* Ref.get(fake.installed),
+        aJourney: report.steps.find((step) => step.name === "a: a-journey"),
+      }).toEqual({
+        calls: [
+          { name: "a-journey", attempt: "initial", evidence: "/evidence/a/a-journey" },
+          { name: "a-journey", attempt: "solo-rerun", evidence: "/evidence/a/a-journey-solo-rerun" },
+        ],
+        installed: [],
+        aJourney: {
+          kind: "journey",
+          name: "a: a-journey",
+          status: "failed",
+          note: "a-journey failed (exit 2; log /logs/a-journey.solo-rerun.log): solo boom; first attempt failed: a-journey failed (exit 1; log /logs/a-journey.log): first boom",
         },
       });
     }));
@@ -853,11 +911,11 @@ describe("run", () => {
         T3_PATCHER_DEVICE: "emulator-5558",
       };
       expect(yield* Ref.get(fake.shellCalls)).toEqual([
-        { folder: "/work/stack", command: { name: "typecheck", run: "bun typecheck --tag 0.1.11" }, env },
-        { folder: "/work/stack", command: { name: "mobile typecheck", run: "bun mobile:typecheck" }, env },
-        { folder: "/work/stack", command: { name: "unit", run: "bun test a" }, env },
-        { folder: "/work/stack", command: { name: "android release", run: "gradle --no-daemon assembleRelease 0.1.11" }, env },
-        { folder: "/work/stack", command: { name: "adb install", run: `adb -s "$T3_PATCHER_DEVICE" install -r app.apk` }, env },
+        { folder: "/work/stack", command: { name: "typecheck", run: "bun typecheck --tag 0.1.11" }, env, attempt: "initial" },
+        { folder: "/work/stack", command: { name: "mobile typecheck", run: "bun mobile:typecheck" }, env, attempt: "initial" },
+        { folder: "/work/stack", command: { name: "unit", run: "bun test a" }, env, attempt: "initial" },
+        { folder: "/work/stack", command: { name: "android release", run: "gradle --no-daemon assembleRelease 0.1.11" }, env, attempt: "initial" },
+        { folder: "/work/stack", command: { name: "adb install", run: `adb -s "$T3_PATCHER_DEVICE" install -r app.apk` }, env, attempt: "initial" },
       ]);
       expect(yield* Ref.get(fake.installed)).toEqual([]);
       expect(yield* Ref.get(fake.written)).toEqual([]);
@@ -1125,7 +1183,7 @@ describe("updates", () => {
         secondB: second.steps.find((s) => s.name === "b: b-journey"),
       }).toEqual({
         firstA: { kind: "journey", name: "a: a-journey", status: "passed", note: "" },
-        firstB: { kind: "journey", name: "b: b-journey", status: "failed", note: "b-journey failed" },
+        firstB: { kind: "journey", name: "b: b-journey", status: "failed", note: "b-journey failed; first attempt failed: b-journey failed" },
         secondRan: ["unit", "b-journey"],
         secondA: { kind: "journey", name: "a: a-journey", status: "passed", note: "cached (cached123456)" },
         secondB: { kind: "journey", name: "b: b-journey", status: "passed", note: "" },

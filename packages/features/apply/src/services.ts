@@ -75,12 +75,16 @@ export interface ResolverShape {
 }
 export class Resolver extends Context.Service<Resolver, ResolverShape>()("@app/apply/services/Resolver") {}
 
+/** Which attempt of a step is running. */
+export type Attempt = "initial" | "solo-rerun";
+
 /** Runs shell commands. A failing command (non-zero exit) fails with the end of its output. */
 export interface ShellShape {
   readonly run: (
     folder: string,
     command: Command,
     env: Readonly<Record<string, string>>,
+    attempt?: Attempt,
   ) => Effect.Effect<void, StepFailed>;
 }
 export class Shell extends Context.Service<Shell, ShellShape>()("@app/apply/services/Shell") {}

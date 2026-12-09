@@ -1,5 +1,5 @@
 import type { PatchManifest } from "@app/contracts";
-import { Resolver, Shell } from "@app/apply";
+import { type Attempt, Resolver, Shell } from "@app/apply";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -10,7 +10,10 @@ import { couldnt, failureSummary, lastLines, runLogged, stepFailed } from "./pro
 
 const fileName = (name: string): string => name.replace(/[^A-Za-z0-9._-]+/g, "-");
 
-/** Runs commands with /bin/sh; each command's output goes to `<logs>/<command name>.log`. */
+const logFileName = (name: string, attempt: Attempt): string =>
+  attempt === "solo-rerun" ? `${fileName(name)}.solo-rerun.log` : `${fileName(name)}.log`;
+
+/** Runs commands with /bin/sh; each command's output goes to `<logs>/<command name>.log` (or `.solo-rerun.log` on retry). */
 export const commandShell = (
   logs: string,
   defaults: Readonly<Record<string, string>> = {},
@@ -21,9 +24,9 @@ export const commandShell = (
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       return {
-        run: Effect.fn("Shell.run")(function* (folder, command, env) {
+        run: Effect.fn("Shell.run")(function* (folder, command, env, attempt = "initial") {
           yield* fs.makeDirectory(logs, { recursive: true }).pipe(Effect.mapError(() => stepFailed(`couldn't make ${logs}`)));
-          const log = path.join(logs, `${fileName(command.name)}.log`);
+          const log = path.join(logs, logFileName(command.name, attempt));
           const result = yield* runLogged(spawner, fs, { folder, script: command.run, env, defaults, log });
           if (result.code !== 0) {
             return yield* stepFailed(`${command.name} failed (exit ${result.code}; log ${log}): ${failureSummary(result.output)}`);
