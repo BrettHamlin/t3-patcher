@@ -4933,10 +4933,10 @@ index ea99e7f1d0cab25cd364dc1a36f2d1498e035fc0..29c697f7b7d60247a051eaca173d4a8e
      install: () => Promise<DesktopCliCommandState>;
 diff --git a/patcher/journeys/patch-updates.mjs b/patcher/journeys/patch-updates.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..6a9fd13e662432f67bb33416bf298ebfe9302d1b
+index 0000000000000000000000000000000000000000..840ec5fcbdf73afd8ce5320d85fbf777b8dba43f
 --- /dev/null
 +++ b/patcher/journeys/patch-updates.mjs
-@@ -0,0 +1,257 @@
+@@ -0,0 +1,260 @@
 +// Journey: a patched build's update pill offers a newer patch and T3 Code version; Update runs the patcher's command
 +// with both and shows its steps. Both feeds are served here and the command is a stub, so nothing is installed.
 +//   T3_PATCHER_APP=<built .app> T3_PATCHER_EVIDENCE=<dir> node patcher/journeys/patch-updates.mjs
@@ -5180,7 +5180,10 @@ index 0000000000000000000000000000000000000000..6a9fd13e662432f67bb33416bf298ebf
 +} finally {
 +  // Unblock a waiting stub if the journey failed before releasing it; ENXIO means no reader is waiting.
 +  try {
-+    const fd = NodeFS.openSync(releasePipe, NodeFS.constants.O_WRONLY | NodeFS.constants.O_NONBLOCK);
++    const fd = NodeFS.openSync(
++      releasePipe,
++      NodeFS.constants.O_WRONLY | NodeFS.constants.O_NONBLOCK,
++    );
 +    try {
 +      NodeFS.writeSync(fd, "ok\n");
 +    } finally {
