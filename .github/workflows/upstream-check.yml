@@ -53,8 +53,8 @@ jobs:
           ')
           git clone --depth 1 --branch "$LATEST_TAG" https://github.com/pingdotgg/t3code.git "$RUNNER_TEMP/t3code"
           cd "$RUNNER_TEMP/t3code"
-          git config user.name "t3-patcher-ci"
-          git config user.email "ci@t3-patcher.local"
+          git config --global user.name "t3-patcher-ci"
+          git config --global user.email "ci@t3-patcher.local"
           for id in $PATCH_IDS; do
             echo "Applying $id onto $LATEST_TAG..."
             git apply --3way --whitespace=nowarn "$GITHUB_WORKSPACE/patches/$id/changes.patch"
@@ -78,6 +78,8 @@ jobs:
       - name: Check changed files (format, lint, typecheck, i18n, compiler, unit & browser tests)
         shell: bash
         working-directory: ${{ runner.temp }}/t3code
+        env:
+          CI: ""
         run: |
           set -euo pipefail
           pnpm exec vp run check:changed "${{ steps.apply.outputs.latest_tag }}"
@@ -85,6 +87,7 @@ jobs:
         shell: bash
         working-directory: ${{ runner.temp }}/t3code
         env:
+          CI: ""
           T3_PATCHER_ENV: /dev/null
         run: |
           set -euo pipefail
