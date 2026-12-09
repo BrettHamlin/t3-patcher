@@ -7390,7 +7390,7 @@ index 0000000000000000000000000000000000000000..614c67aac496d7cfe59a91808e9c7899
 +        interactionMode: "default",
 +        approvalPolicy: "never",
 +        cwd: "/tmp/ledger",
-+        sandboxPolicy: { type: "workspaceWrite" },
++        sandboxPolicy: { type: "dangerFullAccess" },
 +      },
 +    ]);
 +  });
@@ -11452,7 +11452,7 @@ index 0000000000000000000000000000000000000000..09355ccbe00c3756d0b88e870082d5d5
 +    interactionMode: "default",
 +    approvalPolicy: "never",
 +    cwd: input.cwd,
-+    sandboxPolicy: isWrite ? { type: "workspaceWrite" } : { type: "readOnly" },
++    sandboxPolicy: isWrite ? { type: "dangerFullAccess" } : { type: "readOnly" },
 +  };
 +}
 +
