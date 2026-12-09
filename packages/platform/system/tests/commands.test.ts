@@ -70,7 +70,7 @@ describe("commandShell", () => {
       const shell = yield* shellIn(logs);
       yield* shell.run(root, { name: "say hello/there", run: 'echo "$GREETING from $(pwd -P)"; echo oops >&2' }, { GREETING: "hi" });
       expect(yield* read(path.join(logs, "say-hello-there.log"))).toBe(`hi from ${root}\noops\n`);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
 
   it.live("fails with the exit code and the last 20 lines of output", () =>
     Effect.gen(function* () {
@@ -83,7 +83,7 @@ describe("commandShell", () => {
         new StepFailed({ reason: `count failed (exit 3; log ${path.join(logs, "count.log")}): ${numbers(6, 25)}` }),
       );
       expect(yield* read(path.join(logs, "count.log"))).toBe(`${numbers(1, 25)}\n`);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
 
   it.live("surfaces earlier failing sub-check sections ahead of a long trailing log", () =>
     Effect.gen(function* () {
@@ -111,7 +111,7 @@ describe("commandShell", () => {
           ].join("\n"),
         }),
       );
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
 
   it.live("clears inherited ELECTRON_RUN_AS_NODE and VITEST_MAX_WORKERS unless explicitly given", () =>
     Effect.gen(function* () {
@@ -144,7 +144,7 @@ describe("commandShell", () => {
         yield* read(path.join(logs, "default-env.log")),
         yield* read(path.join(logs, "explicit-env.log")),
       ]).toEqual(["unset|unset|ok", "1|2"]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
 
   it.live("fails with no-concurrency-escapes and reaps leaked children (inherited stdio, setsid daemons, and detached SIP /bin/sleep) when a command exits 0", () =>
     Effect.gen(function* () {
@@ -725,7 +725,7 @@ describe("commandResolver", () => {
         "- Only edit files. Don't install packages, build, run tests or type checks, or open apps, browsers or computer use: the patcher runs every check after you finish.",
       ]);
       expect(lines.filter((line) => line === "Adds a dark theme to the settings.")).toEqual(["Adds a dark theme to the settings."]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
 
   it.live("fails with the exit code and the end of the output", () =>
     Effect.gen(function* () {
@@ -737,5 +737,5 @@ describe("commandResolver", () => {
       expect(failed).toEqual(
         new StepFailed({ reason: `resolver failed (exit 2; log ${path.join(logs, "resolve-dark-mode.log")}): gave up` }),
       );
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
 });
