@@ -1581,10 +1581,10 @@ index 4a1b269307684d212f48959c148f60fff232b633..a492da678f6765ea85e318fc1753efa2
  export type ExecutionEnvironmentDescriptor = typeof ExecutionEnvironmentDescriptor.Type;
 diff --git a/patcher/journeys/environment-patches.mjs b/patcher/journeys/environment-patches.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..53ea5648885b186ee12745574933dbafe8e11025
+index 0000000000000000000000000000000000000000..84421dc9189d3b34cc671af5f0b15a853dcbfdc2
 --- /dev/null
 +++ b/patcher/journeys/environment-patches.mjs
-@@ -0,0 +1,368 @@
+@@ -0,0 +1,369 @@
 +// Journey: Settings → Environments shows each environment's version (even when matching the client)
 +// and installed patches with their version and included features in both Map view and List view,
 +// preserving disclosure state across Map ↔ List switches.
@@ -1602,6 +1602,7 @@ index 0000000000000000000000000000000000000000..53ea5648885b186ee12745574933dbaf
 +  freePort,
 +  journey,
 +  journeyCliEnv,
++  launchTimeoutMs,
 +  serverBinPath,
 +} from "./support.mjs";
 +
@@ -1773,7 +1774,7 @@ index 0000000000000000000000000000000000000000..53ea5648885b186ee12745574933dbaf
 +
 +async function waitForRemoteRuntime() {
 +  const runtimePath = NodePath.join(remoteHome, "userdata/server-runtime.json");
-+  const deadline = Date.now() + STEP_TIMEOUT_MS;
++  const deadline = Date.now() + launchTimeoutMs();
 +  while (!NodeFS.existsSync(runtimePath)) {
 +    if (remoteServer.exitCode !== null || remoteServer.signalCode !== null) {
 +      throw new Error(
@@ -1798,7 +1799,7 @@ index 0000000000000000000000000000000000000000..53ea5648885b186ee12745574933dbaf
 +        cwd: repoRoot,
 +        env: journeyCliEnv({ T3CODE_HOME: remoteHome }),
 +        encoding: "utf8",
-+        timeout: STEP_TIMEOUT_MS,
++        timeout: launchTimeoutMs(),
 +      },
 +    );
 +    const urlMatch = /http:\/\/127\.0\.0\.1:\d+\/[^\s]+/.exec(pairOutput);

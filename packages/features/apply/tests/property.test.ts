@@ -1,7 +1,7 @@
 // Random stacks with random outcomes for every step, checked against a model of the spec. Seeded, so a failure
 // prints a seed and the stack that reproduces it; no library.
 import type { Command, Patch, StepKind } from "@app/contracts";
-import { run } from "@app/apply";
+import { planJourneyConcurrency, run } from "@app/apply";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
@@ -71,6 +71,17 @@ it.effect("matches the model over 300 random stacks, in turn and with setup", ()
       const install = random() < 0.5;
       const installFails = random() < 0.25;
       const updated = random() < 0.15;
+      const cores = 1 + Math.floor(random() * 16);
+      const verifyLoad = Math.round(random() * cores * 3 * 100) / 100;
+      const journeyLoad = Math.round(random() * cores * 3 * 100) / 100;
+      const verifySnapshot = { cores, load: verifyLoad };
+      const journeySnapshot = { cores, load: journeyLoad };
+      const verifyConcurrency = planJourneyConcurrency(verifySnapshot);
+      const journeyConcurrencyPlan = planJourneyConcurrency(journeySnapshot);
+      const expectedConcurrency = {
+        ...journeyConcurrencyPlan,
+        alongsideChecks: verifyConcurrency.alongsideChecks,
+      };
 
       const plan: ReadonlyArray<Planned> = [
         { kind: "source", name: "T3 Code source", broken: false },
@@ -99,19 +110,43 @@ it.effect("matches the model over 300 random stacks, in turn and with setup", ()
 
       const firstFailure = plan.findIndex((step) => step.broken);
       const passedUpTo = firstFailure === -1 ? plan.length : firstFailure;
-      const expectedSteps = plan.map(
-        (step, index) =>
-          `${step.kind} ${step.name}: ${index < passedUpTo ? "passed" : index === passedUpTo ? "failed" : "skipped"}`,
-      );
+      const firstFailedIsJourney = firstFailure !== -1 && plan[firstFailure]?.kind === "journey";
+      const expectedSteps = plan.map((step, index) => {
+        if (firstFailedIsJourney && step.kind === "journey") {
+          return `${step.kind} ${step.name}: ${step.broken ? "failed" : "passed"}`;
+        }
+        return `${step.kind} ${step.name}: ${index < passedUpTo ? "passed" : index === passedUpTo ? "failed" : "skipped"}`;
+      });
+      const firstJourneyIndex = plan.findIndex((step) => step.kind === "journey");
+      const reachedJourneys = firstFailure === -1 || firstFailure >= firstJourneyIndex;
       const savedAll = passedUpTo > plan.findIndex((step) => step.kind === "save");
       const expected = {
         steps: expectedSteps,
         written: savedAll ? needsSave : [],
         installed: install && firstFailure === -1 ? ["/work/stack/release/T3 Code.app"] : [],
         lastReportIsResult: true,
+        journeyConcurrency: reachedJourneys ? expectedConcurrency : undefined,
+        concurrencyInRange:
+          expectedConcurrency.atOnce >= 1 &&
+          expectedConcurrency.atOnce <= 8 &&
+          (journeyLoad >= cores ? expectedConcurrency.atOnce === 1 : true) &&
+          (verifyLoad >= cores ? !expectedConcurrency.alongsideChecks : true),
       };
 
-      const fake = yield* fakes({ conflicts, failing, installFails, ...(updated ? { installedLater: "0.1.12" } : {}) });
+      const journeyCache = new Set<string>();
+      let loadReads = 0;
+      const hostLoad = () => {
+        loadReads += 1;
+        return loadReads === 1 ? verifySnapshot : journeySnapshot;
+      };
+      const fake = yield* fakes({
+        conflicts,
+        failing,
+        installFails,
+        hostLoad,
+        journeyCache,
+        ...(updated ? { installedLater: "0.1.12" } : {}),
+      });
       const report = yield* run(target({ setup, checks: targetChecks, build }), patches, install, { evidence: "/e" }).pipe(
         Effect.provide(fake.layer),
       );
@@ -120,7 +155,50 @@ it.effect("matches the model over 300 random stacks, in turn and with setup", ()
         written: (yield* Ref.get(fake.written)).map((saved) => saved.manifest.id),
         installed: yield* Ref.get(fake.installed),
         lastReportIsResult: (yield* Ref.get(fake.reports)).at(-1) === report,
+        journeyConcurrency: report.journeyConcurrency,
+        concurrencyInRange: true,
       };
       expect(actual, `seed ${seed}, setup ${setupLength}: ${story.join(", ")}`).toEqual(expected);
+
+      if (firstFailedIsJourney) {
+        const passedJourneys = new Set(
+          plan.filter((step) => step.kind === "journey" && !step.broken).map((step) => step.name),
+        );
+        const rerunFailing = new Set([...failing].filter((name) => !plan.some((step) => step.kind === "journey" && step.name.endsWith(`: ${name}`))));
+        const rerunFake = yield* fakes({
+          conflicts,
+          failing: rerunFailing,
+          installFails,
+          hostLoad,
+          journeyCache,
+          ...(updated ? { installedLater: "0.1.12" } : {}),
+        });
+        const rerun = yield* run(target({ setup, checks: targetChecks, build }), patches, false, { evidence: "/e" }).pipe(
+          Effect.provide(rerunFake.layer),
+        );
+        const rerunShellNames = new Set((yield* Ref.get(rerunFake.shellCalls)).map((call) => call.command.name));
+        expect(
+          {
+            journeySteps: rerun.steps
+              .filter((step) => step.kind === "journey")
+              .map((step) => ({ name: step.name, status: step.status, note: step.note })),
+            ranCachedJourney: patches.some((p) =>
+              p.manifest.journeys.some(
+                (j) => passedJourneys.has(`${p.manifest.id}: ${j.name}`) && rerunShellNames.has(j.name),
+              ),
+            ),
+          },
+          `rerun seed ${seed}, setup ${setupLength}: ${story.join(", ")}`,
+        ).toEqual({
+          journeySteps: plan
+            .filter((step) => step.kind === "journey")
+            .map((step) => ({
+              name: step.name,
+              status: "passed",
+              note: passedJourneys.has(step.name) ? "cached (cached123456)" : "",
+            })),
+          ranCachedJourney: false,
+        });
+      }
     }
   }));

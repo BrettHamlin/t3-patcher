@@ -4,6 +4,7 @@ import {
   type Command,
   type InstalledRecord,
   type Journey,
+  type JourneyConcurrency,
   type MobileTarget,
   type Patch,
   type PatchManifest,
@@ -17,7 +18,17 @@ import {
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 
-import { Installation, PatchWriter, Progress, Resolver, Shell, Source, type Workspace } from "./services.ts";
+import {
+  HostLoad,
+  type HostLoadSnapshot,
+  Installation,
+  PatchWriter,
+  Progress,
+  Resolver,
+  Shell,
+  Source,
+  type Workspace,
+} from "./services.ts";
 
 export * from "./services.ts";
 
@@ -96,6 +107,8 @@ interface Opened {
   readonly workspace: Workspace;
   /** Patches whose diff or base changed, rebased onto this version, in stack order. */
   readonly saves: Ref.Ref<ReadonlyArray<Patch>>;
+  /** Cache key shared with the verified-build cache, used to key individual journey results. */
+  readonly verifiedKey: string;
 }
 
 type Needs = Installation | Resolver | Shell | PatchWriter;
@@ -149,7 +162,7 @@ const verifiedCacheKey = (input: {
 
 const commandEnv = (
   target: Target,
-  opened: Opened,
+  opened: Pick<Opened, "version" | "workspace">,
   patches: ReadonlyArray<Patch>,
   platform: BuildPlatform = "desktop",
   mobileTarget?: MobileTarget,
@@ -204,17 +217,33 @@ const journeyStep = (
   journey: Journey,
 ): Action => {
   const id = patch.manifest.id;
-  return shellStep(
-    "journey",
-    `${id}: ${journey.name}`,
-    () => ({ name: journey.name, run: journey.run }),
-    (opened) => ({
-      ...commandEnv(target, opened, patches),
-      T3_PATCHER_APP: builtApp(opened.workspace, target),
-      T3_PATCHER_EVIDENCE: `${folders.evidence}/${id}/${journey.name}`,
+  const journeyId = `${id}:${journey.name}`;
+  return {
+    kind: "journey",
+    name: `${id}: ${journey.name}`,
+    lockKey: logLockKey(journey.name),
+    perform: Effect.fn("journeyStep")(function* (opened: Opened) {
+      if (opened.workspace.checkJourneyCache !== undefined) {
+        const hit = yield* opened.workspace.checkJourneyCache(opened.verifiedKey, journeyId);
+        if (hit !== undefined) return `cached (${hit})`;
+      }
+      yield* Shell.use((shell) =>
+        shell.run(
+          opened.workspace.path,
+          { name: journey.name, run: journey.run },
+          {
+            ...commandEnv(target, opened, patches),
+            T3_PATCHER_APP: builtApp(opened.workspace, target),
+            T3_PATCHER_EVIDENCE: `${folders.evidence}/${id}/${journey.name}`,
+          },
+        ),
+      );
+      if (opened.workspace.saveJourneyCache !== undefined) {
+        yield* opened.workspace.saveJourneyCache(opened.verifiedKey, journeyId);
+      }
+      return "";
     }),
-    logLockKey(journey.name),
-  );
+  };
 };
 
 const saveStep = (): Action => ({
@@ -248,6 +277,7 @@ const targetCommand = (command: Command) => (opened: Opened): Command => ({
 
 /** Actions run in turn (`atOnce` 1), or up to `atOnce` side by side, actions sharing a lock key still in turn. */
 interface Stage {
+  readonly kind?: "journeys";
   readonly atOnce: number;
   readonly actions: ReadonlyArray<Action>;
 }
@@ -268,6 +298,20 @@ const CHECKS_AT_ONCE = 8;
 /** Each journey drives its own app; up to eight at once finishes an 8-patch stack in a single wave. */
 const JOURNEYS_AT_ONCE = 8;
 
+/**
+ * Derives journey concurrency from the host's core count and 1-minute load average:
+ * never below 1, never above 8, and avoids running patch checks beside journeys when the host is saturated.
+ */
+export const planJourneyConcurrency = (snapshot: HostLoadSnapshot): JourneyConcurrency => {
+  const cores = Math.max(1, Math.floor(Number.isFinite(snapshot.cores) ? snapshot.cores : 1));
+  const rawLoad = Number.isFinite(snapshot.load) && snapshot.load > 0 ? snapshot.load : 0;
+  const load = Math.round(rawLoad * 100) / 100;
+  const free = cores - rawLoad;
+  const atOnce = Math.max(1, Math.min(JOURNEYS_AT_ONCE, Math.floor(free / 2)));
+  const alongsideChecks = free >= 2;
+  return { atOnce, cores, load, alongsideChecks };
+};
+
 const phaseActions = (phase: Phase): ReadonlyArray<Action> =>
   phase.lanes.flatMap((lane) => lane.flatMap((stage) => stage.actions));
 
@@ -277,6 +321,7 @@ interface IndexedAction {
 }
 
 interface IndexedStage {
+  readonly kind?: "journeys";
   readonly atOnce: number;
   readonly items: ReadonlyArray<IndexedAction>;
 }
@@ -342,6 +387,7 @@ const phases = (
     actions: (mobileTarget !== undefined ? mobileTarget.build : target.build).map(shell("build")),
   };
   const journeys: Stage = {
+    kind: "journeys",
     atOnce: JOURNEYS_AT_ONCE,
     actions:
       platform !== "desktop"
@@ -356,7 +402,17 @@ const phases = (
       : target.setup.filter((cmd) => cmd.name !== "test browser" && cmd.name !== "bundles");
   const verified: ReadonlyArray<Phase> =
     setupCommands.length === 0
-      ? [inTurn([checks, patchChecks, build, journeys].flatMap((stage) => stage.actions), "verify")]
+      ? [
+          {
+            kind: "verify",
+            lanes: [
+              [
+                { atOnce: 1, actions: [checks, patchChecks, build].flatMap((stage) => stage.actions) },
+                { kind: "journeys", atOnce: 1, actions: journeys.actions },
+              ],
+            ],
+          },
+        ]
       : [
           inTurn(setupCommands.map(shell("setup")), "verify"),
           { kind: "verify", lanes: [[checks, patchChecks], [build, journeys]] },
@@ -394,7 +450,7 @@ export const run: (
   install: boolean,
   folders: RunFolders,
   options?: RunOptions,
-) => Effect.Effect<RunReport, never, Installation | Source | Resolver | Shell | PatchWriter | Progress> = Effect.fn("run")(
+) => Effect.Effect<RunReport, never, Installation | Source | Resolver | Shell | PatchWriter | Progress | HostLoad> = Effect.fn("run")(
   function* (target, patches, install, folders, options = {}) {
     const progress = yield* Progress;
     const platform = options.platform ?? "desktop";
@@ -427,6 +483,7 @@ export const run: (
       yield* progress.report(failedReport);
       return failedReport;
     }
+    const hostLoad = yield* HostLoad;
     const planPhases = phases(target, patches, install, folders, options, mobileTarget);
     const rest = planPhases.flatMap(phaseActions);
     const steps = [planned("source", `${target.name} source`), ...rest.map((action) => planned(action.kind, action.name))];
@@ -494,16 +551,18 @@ export const run: (
       );
 
     /**
-     * Run a phase's lanes side by side. A step that fails shows it at once and stops every later step in plan order
-     * (running ones are stopped); earlier ones still finish. Stopped and unstarted steps are skipped, and the run fails
-     * with the first failure in plan order.
+     * Run a phase's lanes side by side. A non-journey step that fails shows it at once and stops every later step in plan
+     * order (running ones are stopped); earlier ones still finish. A failing journey does not cancel other journeys; once
+     * all lanes finish without a non-journey failure, each failed journey is rerun once by itself.
      */
     const performConcurrent = Effect.fn("performConcurrent")(function* (
       lanes: ReadonlyArray<ReadonlyArray<IndexedStage>>,
       opened: Opened,
+      alongsideChecks?: boolean,
     ) {
       let earliestFailure = Number.MAX_SAFE_INTEGER;
       const failures = new Map<number, StepFailed>();
+      const failedJourneys = new Map<number, { readonly index: number; readonly action: Action; readonly firstFailure: string }>();
       const waiters = new Set<CancelWaiter>();
 
       const waitEarlierFailure = (index: number) =>
@@ -541,6 +600,11 @@ export const run: (
           yield* at(index, (step) => ({ ...step, status: "passed", note: outcome.success }));
           return;
         }
+        if (action.kind === "journey") {
+          failedJourneys.set(index, { index, action, firstFailure: outcome.failure.reason });
+          yield* at(index, (step) => ({ ...step, status: "failed", note: outcome.failure.reason }));
+          return;
+        }
         failures.set(index, outcome.failure);
         if (index < earliestFailure) earliestFailure = index;
         // Later steps stop before the failure is reported, which can take a while.
@@ -553,17 +617,45 @@ export const run: (
         yield* at(index, (step) => ({ ...step, status: "failed", note: outcome.failure.reason }));
       });
 
-      const runStage = (stage: IndexedStage) =>
-        stage.atOnce === 1
-          ? Effect.forEach(stage.items, runOne, { discard: true })
-          : Effect.forEach(groupByLockKey(stage.items), (chain) => Effect.forEach(chain, runOne, { discard: true }), {
-              concurrency: stage.atOnce,
-              discard: true,
-            });
+      const runStage = Effect.fn("runStage")(function* (stage: IndexedStage) {
+        if (!stage.items.some((item) => earliestFailure >= item.index)) return;
+        let atOnce = stage.atOnce;
+        if (stage.kind === "journeys" && stage.items.length > 0) {
+          const sampled = planJourneyConcurrency(yield* hostLoad.snapshot);
+          const recorded: JourneyConcurrency =
+            alongsideChecks === undefined ? sampled : { ...sampled, alongsideChecks };
+          yield* Ref.update(report, (current) => ({ ...current, journeyConcurrency: recorded }));
+          if (atOnce > 1) atOnce = sampled.atOnce;
+        }
+        if (atOnce === 1) {
+          yield* Effect.forEach(stage.items, runOne, { discard: true });
+        } else {
+          yield* Effect.forEach(groupByLockKey(stage.items), (chain) => Effect.forEach(chain, runOne, { discard: true }), {
+            concurrency: atOnce,
+            discard: true,
+          });
+        }
+      });
       yield* Effect.forEach(lanes, (lane) => Effect.forEach(lane, runStage, { discard: true }), {
         concurrency: "unbounded",
         discard: true,
       });
+
+      if (failures.size === 0 && failedJourneys.size > 0) {
+        const toRetry = [...failedJourneys.values()].toSorted((a, b) => a.index - b.index);
+        for (const { index, action, firstFailure } of toRetry) {
+          yield* at(index, (step) => ({ ...step, status: "running", note: "retrying solo" }));
+          const outcome = yield* action.perform(opened).pipe(Effect.result);
+          if (outcome._tag === "Success") {
+            const rerunNote = `passed on solo rerun; first attempt failed: ${firstFailure}`;
+            const note = outcome.success === "" ? rerunNote : `${outcome.success}; ${rerunNote}`;
+            yield* at(index, (step) => ({ ...step, status: "passed", note }));
+          } else {
+            failures.set(index, outcome.failure);
+            yield* at(index, (step) => ({ ...step, status: "failed", note: outcome.failure.reason }));
+          }
+        }
+      }
 
       if (failures.size === 0) return;
       const firstIndex = Math.min(...failures.keys());
@@ -586,34 +678,40 @@ export const run: (
         ),
         ({ version, tag }) => `${version} (${tag})`,
       );
-      const opened: Opened = {
-        installed: source.installed,
-        version: source.version,
-        workspace: source.workspace,
-        saves: yield* Ref.make<ReadonlyArray<Patch>>([]),
-      };
       const verifiedKey = verifiedCacheKey({
-        version: opened.version,
+        version: source.version,
         platform,
         device: options.device ?? "",
         built: target.built,
-        env: commandEnv(target, opened, patches, platform, mobileTarget, options.device),
+        env: commandEnv(target, source, patches, platform, mobileTarget, options.device),
         setup: target.setup,
         checks: target.checks,
         build: target.build,
         patches,
       });
+      const opened: Opened = {
+        installed: source.installed,
+        version: source.version,
+        workspace: source.workspace,
+        saves: yield* Ref.make<ReadonlyArray<Patch>>([]),
+        verifiedKey,
+      };
       const verifiedPhases = planPhases.filter((phase) => phase.kind === "verify");
       let verifiedCacheHit: string | undefined;
       let checkedVerifiedCache = false;
       let verifiedRemaining = verifiedPhases.length;
+      let verifyAlongsideChecks: boolean | undefined;
       let nextIndex = 1;
       for (const phase of planPhases) {
         const lanes = phase.lanes.map((lane) =>
           lane.map((stage) => {
             const items = stage.actions.map((action, offset) => ({ index: nextIndex + offset, action }));
             nextIndex += stage.actions.length;
-            return { atOnce: stage.atOnce, items };
+            return {
+              ...(stage.kind === undefined ? {} : { kind: stage.kind }),
+              atOnce: stage.atOnce,
+              items,
+            };
           }),
         );
         if (phase.kind === "verify") {
@@ -633,14 +731,28 @@ export const run: (
             verifiedRemaining -= 1;
             continue;
           }
+          if (verifyAlongsideChecks === undefined && platform === "desktop") {
+            verifyAlongsideChecks = planJourneyConcurrency(yield* hostLoad.snapshot).alongsideChecks;
+          }
         }
         const only = lanes.length === 1 && lanes[0]?.length === 1 ? lanes[0][0] : undefined;
-        if (only !== undefined && (only.atOnce === 1 || only.items.length <= 1)) {
+        const hasJourneys = lanes.some((lane) =>
+          lane.some((stage) => stage.items.some((item) => item.action.kind === "journey")),
+        );
+        if (!hasJourneys && only !== undefined && (only.atOnce === 1 || only.items.length <= 1)) {
           yield* Effect.forEach(only.items, ({ index, action }) => perform(index, action.perform(opened), (note) => note), {
             discard: true,
           });
+        } else if (phase.kind === "verify" && lanes.length === 2 && verifyAlongsideChecks === false) {
+          const [checkLane = [], buildLane = []] = lanes;
+          const buildStages = buildLane.filter((stage) => stage.kind !== "journeys");
+          const journeyStages = buildLane.filter((stage) => stage.kind === "journeys");
+          yield* performConcurrent([checkLane, buildStages], opened, false);
+          if (journeyStages.length > 0) {
+            yield* performConcurrent([journeyStages], opened, false);
+          }
         } else {
-          yield* performConcurrent(lanes, opened);
+          yield* performConcurrent(lanes, opened, verifyAlongsideChecks);
         }
         if (phase.kind === "verify") {
           verifiedRemaining -= 1;
