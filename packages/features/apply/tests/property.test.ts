@@ -103,10 +103,13 @@ it.effect("matches the model over 300 random stacks, in turn and with setup", ()
 
       const firstFailure = plan.findIndex((step) => step.broken);
       const passedUpTo = firstFailure === -1 ? plan.length : firstFailure;
-      const expectedSteps = plan.map(
-        (step, index) =>
-          `${step.kind} ${step.name}: ${index < passedUpTo ? "passed" : index === passedUpTo ? "failed" : "skipped"}`,
-      );
+      const firstFailedIsJourney = firstFailure !== -1 && plan[firstFailure]?.kind === "journey";
+      const expectedSteps = plan.map((step, index) => {
+        if (firstFailedIsJourney && step.kind === "journey") {
+          return `${step.kind} ${step.name}: ${step.broken ? "failed" : "passed"}`;
+        }
+        return `${step.kind} ${step.name}: ${index < passedUpTo ? "passed" : index === passedUpTo ? "failed" : "skipped"}`;
+      });
       const savedAll = passedUpTo > plan.findIndex((step) => step.kind === "save");
       const expected = {
         steps: expectedSteps,

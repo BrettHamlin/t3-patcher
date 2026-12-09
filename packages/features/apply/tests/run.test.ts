@@ -383,7 +383,7 @@ describe("run", () => {
       expect(yield* Ref.get(fake.installed)).toEqual([]);
     }));
 
-  it.effect("runs distinct journeys concurrently, serializes matching log keys, and keeps plan-order failure semantics", () =>
+  it.effect("runs distinct journeys concurrently, serializes matching log keys, and reruns failed journeys solo", () =>
     Effect.gen(function* () {
       const fake = yield* fakes();
       const baseCommit = yield* commit("b");
@@ -399,7 +399,7 @@ describe("run", () => {
       });
       const p3 = yield* patch("c", {
         baseCommit,
-        journeys: [{ name: "j-interrupted", proves: "c", run: "j3" }],
+        journeys: [{ name: "j-other-pass", proves: "c", run: "j3" }],
       });
 
       const activeShared = yield* Ref.make(0);
@@ -408,7 +408,8 @@ describe("run", () => {
       const activeJourneys = yield* Ref.make(0);
       const maxJourneys = yield* Ref.make(0);
       const j2Failed = makeLatch();
-      const j3Interrupted = yield* Ref.make(false);
+      const j2Attempts = yield* Ref.make(0);
+      const j2SoloActive = yield* Ref.make(0);
 
       const concurrentShell = Layer.succeed(Shell)({
         run: Effect.fn("concurrentShell.run")(function* (_folder, command) {
@@ -419,24 +420,23 @@ describe("run", () => {
             yield* Ref.update(activeShared, (n) => n - 1);
             return;
           }
-          if (command.name === "j-slow-pass" || command.name === "j-fast-fail" || command.name === "j-interrupted") {
+          if (command.name === "j-slow-pass" || command.name === "j-fast-fail" || command.name === "j-other-pass") {
             const now = yield* Ref.updateAndGet(activeJourneys, (n) => n + 1);
             yield* Ref.update(maxJourneys, (m) => Math.max(m, now));
-            if (command.name === "j-interrupted") {
-              return yield* allThreeStarted.open.pipe(
-                Effect.andThen(Effect.never),
-                Effect.onInterrupt(() =>
-                  Ref.set(j3Interrupted, true).pipe(Effect.andThen(Ref.update(activeJourneys, (n) => n - 1))),
-                ),
-              );
+            if (command.name === "j-fast-fail") {
+              const attempt = yield* Ref.updateAndGet(j2Attempts, (n) => n + 1);
+              if (attempt === 1) {
+                if (now >= 3) yield* allThreeStarted.open;
+                yield* allThreeStarted.wait;
+                yield* Ref.update(activeJourneys, (n) => n - 1);
+                yield* j2Failed.open;
+                return yield* new StepFailed({ reason: "j-fast-fail under load" });
+              }
+              yield* Ref.set(j2SoloActive, now);
+              yield* Ref.update(activeJourneys, (n) => n - 1);
+              return yield* new StepFailed({ reason: "j-fast-fail solo boom" });
             }
             if (now >= 3) yield* allThreeStarted.open;
-            if (command.name === "j-fast-fail") {
-              yield* allThreeStarted.wait;
-              yield* Ref.update(activeJourneys, (n) => n - 1);
-              yield* j2Failed.open;
-              return yield* new StepFailed({ reason: "j-fast-fail boom" });
-            }
             yield* j2Failed.wait;
             yield* Effect.yieldNow;
             yield* Ref.update(activeJourneys, (n) => n - 1);
@@ -453,12 +453,14 @@ describe("run", () => {
       expect([
         yield* Ref.get(maxShared),
         yield* Ref.get(maxJourneys),
-        yield* Ref.get(j3Interrupted),
+        yield* Ref.get(j2Attempts),
+        yield* Ref.get(j2SoloActive),
         report.steps.map((step) => `${step.name}: ${step.status} ${step.note}`),
       ]).toEqual([
         1,
         3,
-        true,
+        2,
+        1,
         [
           "T3 Code source: passed 0.1.11 (v0.1.11)",
           "a: passed applied",
@@ -468,12 +470,54 @@ describe("run", () => {
           "a: shared-check: passed ",
           "b: shared-check: passed ",
           "a: j-slow-pass: passed ",
-          "b: j-fast-fail: failed j-fast-fail boom",
-          "c: j-interrupted: skipped ",
+          "b: j-fast-fail: failed j-fast-fail solo boom",
+          "c: j-other-pass: passed ",
           "save patches: skipped ",
           "install: skipped ",
         ],
       ]);
+    }));
+
+  it.effect("passes a journey that fails under load when its solo rerun succeeds", () =>
+    Effect.gen(function* () {
+      const fake = yield* fakes();
+      const patches = yield* twoPatches();
+      const attempts = yield* Ref.make(0);
+      const flakyShell = Layer.succeed(Shell)({
+        run: Effect.fn("flakyShell.run")(function* (_folder, command) {
+          if (command.name === "a-journey") {
+            const n = yield* Ref.updateAndGet(attempts, (count) => count + 1);
+            if (n === 1) return yield* new StepFailed({ reason: "timeout under load" });
+          }
+        }),
+      });
+      const report = yield* run(
+        target({ setup: [{ name: "deps", run: "bun install" }], checks: [], build: [] }),
+        patches,
+        true,
+        folders,
+      ).pipe(Effect.provide(Layer.merge(fake.layer, flakyShell)));
+      expect({
+        attempts: yield* Ref.get(attempts),
+        installed: yield* Ref.get(fake.installed),
+        aJourney: report.steps.find((step) => step.name === "a: a-journey"),
+        bJourney: report.steps.find((step) => step.name === "b: b-journey"),
+      }).toEqual({
+        attempts: 2,
+        installed: ["/work/stack/release/T3 Code.app"],
+        aJourney: {
+          kind: "journey",
+          name: "a: a-journey",
+          status: "passed",
+          note: "passed on solo rerun after failing under load",
+        },
+        bJourney: {
+          kind: "journey",
+          name: "b: b-journey",
+          status: "passed",
+          note: "",
+        },
+      });
     }));
 
   it.effect("with setup, runs it first, then the checks alongside the build and journeys", () =>
