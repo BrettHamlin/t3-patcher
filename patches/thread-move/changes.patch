@@ -2606,7 +2606,7 @@ index 0000000000000000000000000000000000000000..04c9bb11445fb83bece83de263918508
 +});
 diff --git a/patcher/journeys/thread-move.mjs b/patcher/journeys/thread-move.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..e633907ea738e7ca16ad563295a1c18616360587
+index 0000000000000000000000000000000000000000..fad55d48c3803b2c11f92de37d277e7f5da09760
 --- /dev/null
 +++ b/patcher/journeys/thread-move.mjs
 @@ -0,0 +1,210 @@
@@ -2809,10 +2809,10 @@ index 0000000000000000000000000000000000000000..e633907ea738e7ca16ad563295a1c186
 +
 +      step("opening the moved thread in the UI and verifying history and workspaces");
 +      const row = page.getByTestId("sidebar-row-card").filter({ hasText: TARGET_TITLE });
-+      await row.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await row.waitFor();
 +      await row.press("Enter");
-+      await page.getByText(`Working in ${alphaCwd}`).waitFor({ timeout: STEP_TIMEOUT_MS });
-+      await page.getByText(`Working in ${betaCwd}`).waitFor({ timeout: STEP_TIMEOUT_MS });
++      await page.getByText(`Working in ${alphaCwd}`).waitFor();
++      await page.getByText(`Working in ${betaCwd}`).waitFor();
 +      await screenshot("thread-moved-to-beta");
 +    },
 +    { seed: false, env: { T3CODE_HOME: t3Home } },

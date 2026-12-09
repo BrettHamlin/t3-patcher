@@ -20125,10 +20125,10 @@ index 9a637e9d82f0954916669c95b0c0a98c97cb8cb7..143c70554da778f8bb031e74e881b3b2
  
 diff --git a/patcher/journeys/model-routing.mjs b/patcher/journeys/model-routing.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..60b5ce1a8722c6ad5db41d1247d37bba3ce1507a
+index 0000000000000000000000000000000000000000..d8e33bbd5ab04909c5d6ff8a0b7290672c5614a0
 --- /dev/null
 +++ b/patcher/journeys/model-routing.mjs
-@@ -0,0 +1,676 @@
+@@ -0,0 +1,658 @@
 +// Journey: opens a built app on an isolated home with a fake provider and a local ledger.
 +// Proves discovery, Skip persistence and overwrite protection, the live eval gate, and MCP quota failover.
 +// Also checks that a fresh unconfigured home opens normally.
@@ -20548,9 +20548,9 @@ index 0000000000000000000000000000000000000000..60b5ce1a8722c6ad5db41d1247d37bba
 +}
 +
 +async function openEvals(page) {
-+  await page.getByTestId("model-evals-pill").click({ timeout: STEP_TIMEOUT_MS });
++  await page.getByTestId("model-evals-pill").click();
 +  const popover = page.getByTestId("model-evals-popover");
-+  await popover.waitFor({ timeout: STEP_TIMEOUT_MS });
++  await popover.waitFor();
 +  return popover;
 +}
 +
@@ -20619,9 +20619,7 @@ index 0000000000000000000000000000000000000000..60b5ce1a8722c6ad5db41d1247d37bba
 +  session.page.on("pageerror", (error) => configuredPageErrors.push(String(error)));
 +
 +  current = "waiting for fixture thread in configured app";
-+  await session.page
-+    .locator("li[data-thread-item]", { hasText: FIXTURE_THREAD_TITLE })
-+    .waitFor({ timeout: STEP_TIMEOUT_MS });
++  await session.page.locator("li[data-thread-item]", { hasText: FIXTURE_THREAD_TITLE }).waitFor();
 +
 +  current = "verifying ledger clone HEAD equals origin HEAD";
 +  const ledgerDir = NodePath.join(configuredPatchDir, "ledger");
@@ -20631,18 +20629,14 @@ index 0000000000000000000000000000000000000000..60b5ce1a8722c6ad5db41d1247d37bba
 +  }
 +  current = "verifying the discovered model and uncataloged-model notice";
 +  const popover = await openEvals(session.page);
-+  await targetRow(popover, RUN_MODEL).waitFor({ timeout: STEP_TIMEOUT_MS });
-+  await popover
-+    .getByText(`codex / ${UNKNOWN_MODEL}`, { exact: true })
-+    .waitFor({ timeout: STEP_TIMEOUT_MS });
++  await targetRow(popover, RUN_MODEL).waitFor();
++  await popover.getByText(`codex / ${UNKNOWN_MODEL}`, { exact: true }).waitFor();
 +  console.log(await session.screenshot("model-routing-discovery"));
 +
 +  current = "skipping a discovered target and verifying the persisted ledger record";
 +  const skipRow = targetRow(popover, SKIP_MODEL);
-+  await skipRow
-+    .getByRole("button", { name: "Skip", exact: true })
-+    .click({ timeout: STEP_TIMEOUT_MS });
-+  await skipRow.waitFor({ state: "hidden", timeout: STEP_TIMEOUT_MS });
++  await skipRow.getByRole("button", { name: "Skip", exact: true }).click();
++  await skipRow.waitFor({ state: "hidden" });
 +  const skipped = JSON.parse(NodeFS.readFileSync(recordPath(ledgerDir, SKIP_MODEL), "utf8"));
 +  NodeAssert.deepEqual(
 +    {
@@ -20671,21 +20665,15 @@ index 0000000000000000000000000000000000000000..60b5ce1a8722c6ad5db41d1247d37bba
 +  NodeAssert.equal(NodeFS.readFileSync(passedRecord, "utf8"), existingPass);
 +
 +  current = "observing the mock eval command running through the built app";
-+  await targetRow(popover, RUN_MODEL)
-+    .getByRole("button", { name: "Run Evals" })
-+    .click({ timeout: STEP_TIMEOUT_MS });
++  await targetRow(popover, RUN_MODEL).getByRole("button", { name: "Run Evals" }).click();
 +  const steps = popover.getByTestId("model-evals-step");
-+  await steps
-+    .and(session.page.locator('[data-status="running"]'))
-+    .waitFor({ timeout: STEP_TIMEOUT_MS });
++  await steps.and(session.page.locator('[data-status="running"]')).waitFor();
 +  NodeAssert.equal(await steps.textContent(), `${EVAL_ID}Running`);
 +  console.log(await session.screenshot("model-routing-progress"));
 +
 +  current = "verifying the eval gate rejects a report without an observed provider run";
 +  NodeFS.writeFileSync(releaseFile, "");
-+  await steps
-+    .and(session.page.locator('[data-status="gate_failed"]'))
-+    .waitFor({ timeout: STEP_TIMEOUT_MS });
++  await steps.and(session.page.locator('[data-status="gate_failed"]')).waitFor();
 +  NodeAssert.equal(NodeFS.existsSync(recordPath(ledgerDir, RUN_MODEL)), false);
 +  console.log(await session.screenshot("model-routing-gate-failed"));
 +
@@ -20696,8 +20684,8 @@ index 0000000000000000000000000000000000000000..60b5ce1a8722c6ad5db41d1247d37bba
 +    await session.page
 +      .getByTestId("notification-center-popover")
 +      .getByText(`Evals failed for codex/${RUN_MODEL}`, { exact: true })
-+      .waitFor({ timeout: STEP_TIMEOUT_MS });
-+    await popover.waitFor({ state: "hidden", timeout: STEP_TIMEOUT_MS });
++      .waitFor();
++    await popover.waitFor({ state: "hidden" });
 +    await session.page.evaluate(() =>
 +      Promise.all(
 +        document
@@ -20717,26 +20705,22 @@ index 0000000000000000000000000000000000000000..60b5ce1a8722c6ad5db41d1247d37bba
 +  const settingsPopover = (await existingPopover.isVisible())
 +    ? existingPopover
 +    : await openEvals(session.page);
-+  await settingsPopover
-+    .getByTestId("model-evals-open-settings")
-+    .click({ timeout: STEP_TIMEOUT_MS });
-+  await session.page.getByTestId("mr-trend-svg").waitFor({ timeout: STEP_TIMEOUT_MS });
-+  await session.page
-+    .getByTestId(`mr-lb-row-${PRIMARY_MODEL}`)
-+    .waitFor({ timeout: STEP_TIMEOUT_MS });
++  await settingsPopover.getByTestId("model-evals-open-settings").click();
++  await session.page.getByTestId("mr-trend-svg").waitFor();
++  await session.page.getByTestId(`mr-lb-row-${PRIMARY_MODEL}`).waitFor();
 +  console.log(await session.screenshot("model-routing-settings-rankings"));
 +
-+  await session.page.getByRole("tab", { name: /Benchmarks/i }).click({ timeout: STEP_TIMEOUT_MS });
-+  await session.page.getByText("Journey Eval").first().waitFor({ timeout: STEP_TIMEOUT_MS });
++  await session.page.getByRole("tab", { name: /Benchmarks/i }).click();
++  await session.page.getByText("Journey Eval").first().waitFor();
 +  console.log(await session.screenshot("model-routing-settings-benchmarks"));
 +
-+  await session.page.getByRole("tab", { name: /Evals/i }).click({ timeout: STEP_TIMEOUT_MS });
-+  await session.page.getByText("New Eval Run").waitFor({ timeout: STEP_TIMEOUT_MS });
-+  await session.page.getByText("Eval History").waitFor({ timeout: STEP_TIMEOUT_MS });
++  await session.page.getByRole("tab", { name: /Evals/i }).click();
++  await session.page.getByText("New Eval Run").waitFor();
++  await session.page.getByText("Eval History").waitFor();
 +  console.log(await session.screenshot("model-routing-settings-evals"));
 +
-+  await session.page.getByRole("tab", { name: /Setup/i }).click({ timeout: STEP_TIMEOUT_MS });
-+  await session.page.getByText("Sync Across Machines").waitFor({ timeout: STEP_TIMEOUT_MS });
++  await session.page.getByRole("tab", { name: /Setup/i }).click();
++  await session.page.getByText("Sync Across Machines").waitFor();
 +  console.log(await session.screenshot("model-routing-settings-setup"));
 +
 +  if (configuredPageErrors.length > 0) {
@@ -20752,7 +20736,7 @@ index 0000000000000000000000000000000000000000..60b5ce1a8722c6ad5db41d1247d37bba
 +  current = "relaunching the configured app to verify Skip persists";
 +  session = await launchApp({ seed: false, env: { T3CODE_HOME: configuredT3Home } });
 +  const restartedPopover = await openEvals(session.page);
-+  await targetRow(restartedPopover, RUN_MODEL).waitFor({ timeout: STEP_TIMEOUT_MS });
++  await targetRow(restartedPopover, RUN_MODEL).waitFor();
 +  NodeAssert.equal(await targetRow(restartedPopover, SKIP_MODEL).count(), 0);
 +  await session.close();
 +  session = undefined;
@@ -20765,11 +20749,9 @@ index 0000000000000000000000000000000000000000..60b5ce1a8722c6ad5db41d1247d37bba
 +
 +  current = "opening fixture thread in unconfigured app";
 +  const thread = session.page.locator("li[data-thread-item]", { hasText: FIXTURE_THREAD_TITLE });
-+  await thread.waitFor({ timeout: STEP_TIMEOUT_MS });
++  await thread.waitFor();
 +  await thread.click();
-+  await session.page
-+    .getByText("The release opens and shows this thread.")
-+    .waitFor({ timeout: STEP_TIMEOUT_MS });
++  await session.page.getByText("The release opens and shows this thread.").waitFor();
 +
 +  current = "verifying no ledger folder was created on unconfigured launch";
 +  const unconfiguredLedgerDir = NodePath.join(
