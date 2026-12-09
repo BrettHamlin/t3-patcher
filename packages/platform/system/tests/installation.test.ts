@@ -253,6 +253,39 @@ describe("macInstallation", () => {
       ]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
+  it.live("with relaunch, escalates detached helpers that ignore SIGTERM to SIGKILL after the app quits", () =>
+    Effect.gen(function* () {
+      const { root, installed, backups, built, marker, join } = yield* setup;
+      const events = join(root, "events.txt");
+      yield* launchable(installed, "0.1.11", join(root, "opened.txt"));
+      const installation = yield* Installation.useSync((service) => service).pipe(
+        Effect.provide(
+          macInstallation({
+            installed,
+            backups,
+            quitTimeout: "3 seconds",
+            opener: ["/bin/sh", "-c", `echo "opened $1" >> '${events}'`, "sh"],
+          }).pipe(Layer.provide(NodeServices.layer)),
+        ),
+      );
+      const mainApp = yield* stay(installed, "quit", "ready-main");
+      const stubbornDetached = yield* stay(installed, "ignore", "ready-stubborn-detached");
+      const note = yield* installation.install(built, "0.1.11", { relaunch: mainApp.pid });
+      expect([
+        note,
+        yield* mainApp.isRunning,
+        yield* stubbornDetached.isRunning,
+        yield* marker(installed),
+        yield* read(events),
+      ]).toEqual([
+        `installed and reopened; the previous app is at ${join(backups, "T3 Code-0.1.11-1.app")}`,
+        false,
+        false,
+        "0.1.12",
+        `opened ${installed}\n`,
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+
   it.live("with relaunch on a headless serve process, restarts serve directly instead of opening the GUI app", () =>
     Effect.gen(function* () {
       const { root, installed, backups, built, join } = yield* setup;
