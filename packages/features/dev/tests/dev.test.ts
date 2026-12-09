@@ -9,7 +9,6 @@ import {
   runDev,
   type DevExit,
   type DevLaunch,
-  type ExistingDevWorkspace,
 } from "@app/dev";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -20,10 +19,8 @@ import * as Schema from "effect/Schema";
 const decodeId = Schema.decodeEffect(PatchId);
 
 const makeFakes = Effect.fn("makeFakes")(function* (input: {
-  readonly installedVersion?: string;
-  readonly existing?: ExistingDevWorkspace | undefined;
-  readonly openPath?: string;
-  readonly openFailure?: string;
+  readonly workspacePath?: string;
+  readonly prepareFailure?: string;
   readonly runnerExit?: DevExit;
 }) {
   const events = yield* Ref.make<ReadonlyArray<string>>([]);
@@ -31,14 +28,12 @@ const makeFakes = Effect.fn("makeFakes")(function* (input: {
   const record = (entry: string) => Ref.update(events, (list) => [...list, entry]);
   const layer = Layer.mergeAll(
     Layer.succeed(DevWorkspace)({
-      installedVersion: Effect.succeed(input.installedVersion ?? "0.1.15"),
-      existing: (id) => record(`existing ${id}`).pipe(Effect.as(input.existing)),
-      open: (id) =>
-        record(`open ${id}`).pipe(
+      prepare: (id) =>
+        record(`prepare ${id}`).pipe(
           Effect.andThen(
-            input.openFailure !== undefined
-              ? Effect.fail(new StepFailed({ reason: input.openFailure }))
-              : Effect.succeed(input.openPath ?? `/work/slots/workspace-${id}`),
+            input.prepareFailure !== undefined
+              ? Effect.fail(new StepFailed({ reason: input.prepareFailure }))
+              : Effect.succeed(input.workspacePath ?? `/work/slots/workspace-${id}`),
           ),
         ),
     }),
@@ -62,24 +57,22 @@ const makeFakes = Effect.fn("makeFakes")(function* (input: {
   return { events, launches, layer };
 });
 
-it.effect("opens a new workspace, announces folders before launching desktop dev mode, and stops on open failure", () =>
+it.effect("prepares the workspace, announces folders before launching desktop dev mode, and stops on prepare failure", () =>
   Effect.gen(function* () {
     const id = yield* decodeId("middle");
     const work = "/fixture/patcher work";
     const fresh = yield* makeFakes({
-      openPath: `${work}/slots/workspace-middle`,
+      workspacePath: `${work}/slots/workspace-middle`,
       runnerExit: { kind: "exited", code: 7 },
     });
     const result = yield* runDev({ work, id }).pipe(Effect.provide(fresh.layer));
     expect(result).toEqual({
       workspace: "/fixture/patcher work/slots/workspace-middle",
       home: "/fixture/patcher work/dev-home/middle",
-      reused: false,
       exitCode: 7,
     });
     expect(yield* Ref.get(fresh.events)).toEqual([
-      "existing middle",
-      "open middle",
+      "prepare middle",
       "home /fixture/patcher work/dev-home/middle",
       "announce workspace: /fixture/patcher work/slots/workspace-middle\nhome: /fixture/patcher work/dev-home/middle",
       "run /fixture/patcher work/slots/workspace-middle",
@@ -97,32 +90,30 @@ it.effect("opens a new workspace, announces folders before launching desktop dev
       },
     ]);
 
-    const broken = yield* makeFakes({ openFailure: "middle: conflicts left in app.txt" });
+    const broken = yield* makeFakes({ prepareFailure: "middle: conflicts left in app.txt" });
     const error = yield* runDev({ work, id }).pipe(Effect.provide(broken.layer), Effect.flip);
     expect(error).toEqual(new StepFailed({ reason: "middle: conflicts left in app.txt" }));
-    expect(yield* Ref.get(broken.events)).toEqual(["existing middle", "open middle"]);
+    expect(yield* Ref.get(broken.events)).toEqual(["prepare middle"]);
     expect(yield* Ref.get(broken.launches)).toEqual([]);
   }),
 );
 
-it.effect("reuses an existing ready workspace at the installed version and maps interrupt to exit 130", () =>
+it.effect("strips trailing slash from work when preparing home and maps interrupt to exit 130", () =>
   Effect.gen(function* () {
     const id = yield* decodeId("middle");
     const work = "/fixture/patcher work/";
     const existing = yield* makeFakes({
-      installedVersion: "0.1.15",
-      existing: { path: "/fixture/patcher work/slots/workspace-middle", version: "0.1.15" },
+      workspacePath: "/fixture/patcher work/slots/workspace-middle",
       runnerExit: { kind: "interrupted" },
     });
     const result = yield* runDev({ work, id }).pipe(Effect.provide(existing.layer));
     expect(result).toEqual({
       workspace: "/fixture/patcher work/slots/workspace-middle",
       home: "/fixture/patcher work/dev-home/middle",
-      reused: true,
       exitCode: 130,
     });
     expect(yield* Ref.get(existing.events)).toEqual([
-      "existing middle",
+      "prepare middle",
       "home /fixture/patcher work/dev-home/middle",
       "announce workspace: /fixture/patcher work/slots/workspace-middle\nhome: /fixture/patcher work/dev-home/middle",
       "run /fixture/patcher work/slots/workspace-middle",

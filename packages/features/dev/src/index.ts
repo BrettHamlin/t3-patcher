@@ -7,17 +7,9 @@ import * as Effect from "effect/Effect";
 /** Exit code for a foreground command stopped by Ctrl-C (128 + SIGINT). */
 export const INTERRUPT_EXIT_CODE = 130;
 
-/** A ready workspace already present on disk for a patch id. */
-export interface ExistingDevWorkspace {
-  readonly path: string;
-  readonly version: string;
-}
-
-/** Workspace lookup and creation for `dev`. Composition roots wire this to `@app/apply` and `@app/stack`. */
+/** Workspace preparation for `dev`: opens or refreshes a clean workspace like `workspace <id>`, keeping uncaptured edits. */
 export interface DevWorkspaceShape {
-  readonly installedVersion: Effect.Effect<string, StepFailed>;
-  readonly existing: (id: PatchId) => Effect.Effect<ExistingDevWorkspace | undefined, StepFailed>;
-  readonly open: (id: PatchId) => Effect.Effect<string, StepFailed>;
+  readonly prepare: (id: PatchId) => Effect.Effect<string, StepFailed>;
 }
 export class DevWorkspace extends Context.Service<DevWorkspace, DevWorkspaceShape>()("@app/dev/DevWorkspace") {}
 
@@ -61,7 +53,6 @@ export class DevRunner extends Context.Service<DevRunner, DevRunnerShape>()("@ap
 export interface DevSessionResult {
   readonly workspace: string;
   readonly home: string;
-  readonly reused: boolean;
   readonly exitCode: number;
 }
 
@@ -100,12 +91,9 @@ export const runDev: (input: {
   const reporter = yield* DevReporter;
   const runner = yield* DevRunner;
 
-  const installed = yield* workspaces.installedVersion;
-  const existing = yield* workspaces.existing(input.id);
-  const reused = existing !== undefined && existing.version === installed;
-  const workspace = reused ? existing.path : yield* workspaces.open(input.id);
+  const workspace = yield* workspaces.prepare(input.id);
   const home = yield* homes.prepare(input.work, input.id);
   yield* reporter.announce({ workspace, home });
   const outcome = yield* runner.run({ workspace, home, args: devRunnerArgs(home) });
-  return { workspace, home, reused, exitCode: resolveExitCode(outcome) };
+  return { workspace, home, exitCode: resolveExitCode(outcome) };
 });

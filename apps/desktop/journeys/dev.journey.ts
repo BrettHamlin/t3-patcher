@@ -7,6 +7,7 @@ import { dataFolder, launch } from "./support/app.ts";
 
 const BEFORE = ["1. notes-one [on] — Add notes"] as const;
 const AFTER = ["1. notes-one [on] — Add notes", "2. blue-title [on] — Blue title"] as const;
+const AFTER_DISABLE = ["1. notes-one [off] — Add notes", "2. blue-title [on] — Blue title"] as const;
 
 test("dev_works", async () => {
   const data = await dataFolder("dev_works");
@@ -77,11 +78,38 @@ test("dev_works", async () => {
   await first.waitForText(StackUi.list, AFTER[1]);
   expect(await first.lines(StackUi.list)).toEqual(AFTER);
   await first.checkpoint("captured-after-dev");
+
+  await first.fill(StackUi.patch, "notes-one");
+  await first.click(StackUi.toggle);
+  await first.waitForText(StackUi.list, AFTER_DISABLE[0]);
+  expect(await first.lines(StackUi.list)).toEqual(AFTER_DISABLE);
+  const refreshed = await runDevCli(data, "blue-title", { realHome, recordFile, exitCode: 0 });
+  expect({
+    exitCode: refreshed.exitCode,
+    stdout: refreshed.stdout,
+    stderr: refreshed.stderr,
+    recorded: refreshed.recorded,
+    sentinel: refreshed.sentinel,
+    installedApp: await installedFile(data, "Contents/Resources/app.txt"),
+  }).toEqual({
+    exitCode: 0,
+    stdout: `workspace: ${workspace}\nhome: ${isolatedHome}\n`,
+    stderr: "",
+    recorded: {
+      cwd: refreshed.realWorkspace,
+      args: ["dev:desktop", "--home-dir", isolatedHome],
+      t3CodeHome: isolatedHome,
+      notesContent: "(missing)",
+      appContent: "title: Dev Blue\ncolor: blue\n",
+    },
+    sentinel: "real-t3-untouched\n",
+    installedApp: "title: Hello\ncolor: blue\n",
+  });
   await first.close();
 
   const again = await launch("dev_works", data);
-  await again.waitForText(StackUi.list, AFTER[1]);
-  expect(await again.lines(StackUi.list)).toEqual(AFTER);
+  await again.waitForText(StackUi.list, AFTER_DISABLE[1]);
+  expect(await again.lines(StackUi.list)).toEqual(AFTER_DISABLE);
   await again.checkpoint("after-relaunch");
   await again.close();
 });

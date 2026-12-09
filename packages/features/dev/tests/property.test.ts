@@ -32,9 +32,7 @@ it.effect("matches the dev orchestration model across 200 random scenarios", () 
       const rawId = pick(IDS, "alpha");
       const id = yield* decodeId(rawId);
       const work = pick(WORK_ROOTS, "/tmp/work");
-      const installedVersion = random() < 0.5 ? "0.1.15" : "0.2.0";
-      const existingKind = random() < 0.34 ? "none" : random() < 0.72 ? "same-version" : "other-version";
-      const openFails = random() < 0.25;
+      const prepareFails = random() < 0.25;
       const interrupted = random() < 0.3;
       const runnerCode = pick(EXIT_CODES, 0);
       const runnerExit: DevExit = interrupted ? { kind: "interrupted" } : { kind: "exited", code: runnerCode };
@@ -42,29 +40,15 @@ it.effect("matches the dev orchestration model across 200 random scenarios", () 
       const cleanWork = work.endsWith("/") ? work.slice(0, -1) : work;
       const expectedWorkspace = `${cleanWork}/slots/workspace-${rawId}`;
       const expectedHome = `${cleanWork}/dev-home/${rawId}`;
-      const shouldReuse = existingKind === "same-version";
-      const shouldFail = !shouldReuse && openFails;
 
       const events = yield* Ref.make<ReadonlyArray<string>>([]);
       const push = (entry: string) => Ref.update(events, (list) => [...list, entry]);
       const layer = Layer.mergeAll(
         Layer.succeed(DevWorkspace)({
-          installedVersion: Effect.succeed(installedVersion),
-          existing: () =>
-            push("existing").pipe(
-              Effect.as(
-                existingKind === "none"
-                  ? undefined
-                  : {
-                      path: expectedWorkspace,
-                      version: existingKind === "same-version" ? installedVersion : "0.0.1",
-                    },
-              ),
-            ),
-          open: () =>
-            push("open").pipe(
+          prepare: () =>
+            push("prepare").pipe(
               Effect.andThen(
-                openFails
+                prepareFails
                   ? Effect.fail(new StepFailed({ reason: `${rawId}: conflict` }))
                   : Effect.succeed(expectedWorkspace),
               ),
@@ -95,23 +79,21 @@ it.effect("matches the dev orchestration model across 200 random scenarios", () 
               events: yield* Ref.get(events),
             };
 
-      const expected = shouldFail
+      const expected = prepareFails
         ? {
             ok: false as const,
             reason: `${rawId}: conflict`,
-            events: ["existing", "open"],
+            events: ["prepare"],
           }
         : {
             ok: true as const,
             result: {
               workspace: expectedWorkspace,
               home: expectedHome,
-              reused: shouldReuse,
               exitCode: interrupted ? 130 : runnerCode,
             },
             events: [
-              "existing",
-              ...(shouldReuse ? [] : ["open"]),
+              "prepare",
               "home",
               `announce:${expectedWorkspace}|${expectedHome}`,
               `run:${expectedWorkspace}:scripts/dev-runner.ts dev:desktop --home-dir ${expectedHome}`,

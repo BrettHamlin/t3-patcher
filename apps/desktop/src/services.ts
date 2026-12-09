@@ -30,6 +30,7 @@ import {
   type CaptureRequest,
   type InstalledRecord,
   type Patch,
+  type PatchId,
   type RunReport,
   type Settings,
   type Stack,
@@ -827,22 +828,29 @@ export const updateSource = Effect.fn("updateSource")(function* (
   return yield* updateCommand(found.checkout, userdata, searchPath);
 });
 
-/** Open the workspace for patch `raw` (new or existing): the patches before it applied. Returns its folder. */
-export const workspaceFor = Effect.fn("workspaceFor")(function* (settings: Settings, raw: string) {
-  const id = yield* parsePatchId(raw);
+const prepareWorkspace = Effect.fn("prepareWorkspace")(function* (
+  settings: Settings,
+  id: PatchId,
+  options?: { readonly keepUncaptured?: boolean },
+) {
   return yield* locked(
     settings.work,
     Effect.gen(function* () {
       const patches = yield* (yield* Library).patches;
       const { stack } = yield* library;
-      return yield* openWorkspace(settings.target, before(stack, patches, id), yield* patchNamed(id), id);
+      return yield* openWorkspace(settings.target, before(stack, patches, id), yield* patchNamed(id), id, options);
     }),
   );
 });
 
+/** Open the workspace for patch `raw` (new or existing): the patches before it applied. Returns its folder. */
+export const workspaceFor = Effect.fn("workspaceFor")(function* (settings: Settings, raw: string) {
+  return yield* prepareWorkspace(settings, yield* parsePatchId(raw));
+});
+
 /**
- * Open or reuse the workspace for patch `raw` without wiping uncaptured edits, prepare an isolated home under
- * `settings.work`, print both folders while running, and run T3 Code's desktop dev mode in the foreground.
+ * Open or refresh a clean workspace like `workspace <id>` while keeping uncaptured edits, prepare an isolated home
+ * under `settings.work`, print both folders while running, and run T3 Code's desktop dev mode in the foreground.
  */
 export const devFor = Effect.fn("devFor")(function* (input: {
   readonly settings: Settings;
@@ -860,30 +868,8 @@ export const devFor = Effect.fn("devFor")(function* (input: {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
   const devWorkspaceLayer = Layer.succeed(DevWorkspace)({
-    installedVersion: installation.version,
-    existing: Effect.fn("DevWorkspace.existing")((patchId) =>
-      locked(
-        input.settings.work,
-        source.existing(`workspace-${patchId}`).pipe(
-          Effect.map(({ workspace, version }) => ({ path: workspace.path, version })),
-          Effect.catchTag("StepFailed", () => Effect.undefined),
-        ),
-      ).pipe(
-        Effect.provideService(FileSystem.FileSystem, fs),
-        Effect.provideService(Path.Path, path),
-        Effect.mapError((error) => new StepFailed({ reason: error.message })),
-      ),
-    ),
-    open: Effect.fn("DevWorkspace.open")((patchId) =>
-      locked(
-        input.settings.work,
-        Effect.gen(function* () {
-          const patches = yield* patchesService.patches;
-          const { stack } = yield* library;
-          const existing = patches.find((patch) => patch.manifest.id === patchId);
-          return yield* openWorkspace(input.settings.target, before(stack, patches, patchId), existing, patchId);
-        }),
-      ).pipe(
+    prepare: Effect.fn("DevWorkspace.prepare")((patchId) =>
+      prepareWorkspace(input.settings, patchId, { keepUncaptured: true }).pipe(
         Effect.provideService(Installation, installation),
         Effect.provideService(Source, source),
         Effect.provideService(Resolver, resolver),

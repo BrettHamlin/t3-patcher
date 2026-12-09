@@ -776,22 +776,24 @@ export const run: (
 /**
  * A workspace for making or changing patch `id`: a checkout of the installed version with `preceding` applied and
  * committed, then `id`'s own diff (if it exists) applied and left uncommitted to edit, marked ready for that version.
- * Fails, leaving it as it is, if the workspace already there has changes that `existing` doesn't hold. Returns its
- * folder.
+ * When the workspace already there has changes that `existing` doesn't hold, either fails leaving it as it is, or
+ * (with `keepUncaptured: true`) returns its folder unchanged. Returns its folder.
  */
 export const openWorkspace: (
   target: Target,
   preceding: ReadonlyArray<Patch>,
   existing: Patch | undefined,
   id: string,
+  options?: { readonly keepUncaptured?: boolean },
 ) => Effect.Effect<string, StepFailed, Installation | Source | Resolver> = Effect.fn("openWorkspace")(
-  function* (target, preceding, existing, id) {
+  function* (target, preceding, existing, id, options) {
     const found = yield* (yield* Source)
       .existing(slot(id))
       .pipe(Effect.catchTag("StepFailed", () => Effect.undefined));
     if (found !== undefined) {
       const draft = yield* found.workspace.pending;
       if (draft.trim() !== "" && draft !== existing?.diff) {
+        if (options?.keepUncaptured) return found.workspace.path;
         return yield* new StepFailed({
           reason: `the workspace for ${id} has changes that aren't captured: capture them, or delete ${found.workspace.path} to start over`,
         });
