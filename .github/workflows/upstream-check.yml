@@ -131,7 +131,7 @@ jobs:
 
   upstream-journeys:
     name: Upstream patches (macOS journeys)
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7.0.1
@@ -245,7 +245,7 @@ jobs:
           PY
       - name: Upload journey evidence on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: macos-journey-evidence
           path: ${{ runner.temp }}/evidence
