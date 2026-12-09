@@ -824,10 +824,10 @@ index 0000000000000000000000000000000000000000..3f846c3c09d3d765ab4a1642930c5169
 +}
 diff --git a/apps/mobile/src/features/notifications/NotificationCenterCoordinator.tsx b/apps/mobile/src/features/notifications/NotificationCenterCoordinator.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..b6a046be6a5a900dfcb03c9fff2c5f287bad1988
+index 0000000000000000000000000000000000000000..d29b8d342f45266c1f6c9ec728bf21dbf980b54a
 --- /dev/null
 +++ b/apps/mobile/src/features/notifications/NotificationCenterCoordinator.tsx
-@@ -0,0 +1,476 @@
+@@ -0,0 +1,477 @@
 +import { StackActions } from "@react-navigation/native";
 +import {
 +  type EnvironmentThreadShell,
@@ -1127,6 +1127,7 @@ index 0000000000000000000000000000000000000000..b6a046be6a5a900dfcb03c9fff2c5f28
 +          subagentRequest !== null
 +            ? (rawThreads.find((candidate) => {
 +                if (candidate.lineage?.parentThreadId !== thread.id) return false;
++                if (Reflect.get(candidate.lineage, "hidden") === true) return false;
 +                const presented = presentThreadShell(environmentId, candidate);
 +                return presented.hasPendingApprovals || presented.hasPendingUserInput;
 +              }) ?? null)
@@ -1229,7 +1230,7 @@ index 0000000000000000000000000000000000000000..b6a046be6a5a900dfcb03c9fff2c5f28
 +            continue;
 +          }
 +          const askingThread = threads?.find((thread) => thread.id === batch.threadId);
-+          if (!askingThread) continue;
++          if (!askingThread || Reflect.get(askingThread.lineage, "hidden") === true) continue;
 +          knownPickBatchIds.add(batch.batchId);
 +          const viewingBatch =
 +            activePickBatchRef?.environmentId === environmentId &&
@@ -3031,10 +3032,10 @@ index 0000000000000000000000000000000000000000..406c2055fcb032f171ba0287eb63144f
 +});
 diff --git a/apps/web/src/components/NotificationCenterPopover.tsx b/apps/web/src/components/NotificationCenterPopover.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..faebf5859684a6b5f5828ac077436ce250518b93
+index 0000000000000000000000000000000000000000..d996fe315d552750f9b9b6d2f3293222740f6b7b
 --- /dev/null
 +++ b/apps/web/src/components/NotificationCenterPopover.tsx
-@@ -0,0 +1,525 @@
+@@ -0,0 +1,527 @@
 +import { RegistryContext } from "@effect/atom-react";
 +import {
 +  scopedThreadKey,
@@ -3391,7 +3392,9 @@ index 0000000000000000000000000000000000000000..faebf5859684a6b5f5828ac077436ce2
 +      item.target?.kind === "thread" ? item.target.childThread : null;
 +    const liveAskingChild =
 +      item.category === "approval" || item.category === "input" || item.category === "request"
-+        ? (registry.get(environmentThreadShells.childThreadInputsAtom(parentRef))[0] ?? null)
++        ? (registry
++            .get(environmentThreadShells.childThreadInputsAtom(parentRef))
++            .find((candidate) => Reflect.get(candidate.lineage, "hidden") !== true) ?? null)
 +        : null;
 +    const resolvedChild =
 +      liveAskingChild !== null
@@ -3562,7 +3565,7 @@ index 0000000000000000000000000000000000000000..faebf5859684a6b5f5828ac077436ce2
 +});
 diff --git a/apps/web/src/components/PicksNotificationCoordinator.ts b/apps/web/src/components/PicksNotificationCoordinator.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ee4702c4ebff0596fe3047bbd6990e2108fd58b5
+index 0000000000000000000000000000000000000000..7f29cd27d85e7e33a1817c05f81ddb8962c7c2cd
 --- /dev/null
 +++ b/apps/web/src/components/PicksNotificationCoordinator.ts
 @@ -0,0 +1,225 @@
@@ -3681,7 +3684,7 @@ index 0000000000000000000000000000000000000000..ee4702c4ebff0596fe3047bbd6990e21
 +          continue;
 +        }
 +        const askingThread = threads?.find((thread) => thread.id === batch.threadId);
-+        if (!askingThread) continue;
++        if (!askingThread || Reflect.get(askingThread.lineage, "hidden") === true) continue;
 +        knownBatchIds.add(batch.batchId);
 +        const viewingBatch =
 +          windowFocusedAndVisible &&
@@ -3870,7 +3873,7 @@ index 5584fa10ab5b1ba17f63c7029ed66d7af73172fd..fdaf5559ec33ff6478bd7e5be4cfc220
 +  expect(stored().map((item) => item.threadId)).toEqual(["bg"]);
 +});
 diff --git a/apps/web/src/components/ThreadNotificationCoordinator.tsx b/apps/web/src/components/ThreadNotificationCoordinator.tsx
-index 284c8349e2841917f14a9485698be21b52b224ec..442858798eb179bd38f2a908709ab1f2a334d863 100644
+index 284c8349e2841917f14a9485698be21b52b224ec..dd6872b13b3d3b220518241b385f505c5d2604ba 100644
 --- a/apps/web/src/components/ThreadNotificationCoordinator.tsx
 +++ b/apps/web/src/components/ThreadNotificationCoordinator.tsx
 @@ -7,8 +7,14 @@ import {
@@ -3993,18 +3996,20 @@ index 284c8349e2841917f14a9485698be21b52b224ec..442858798eb179bd38f2a908709ab1f2
    const present = (
      environmentId: EnvironmentId,
      state: NotificationState,
-@@ -168,8 +244,58 @@ export function startThreadNotifications(
+@@ -168,8 +244,60 @@ export function startThreadNotifications(
          .has(threadKey({ environmentId, threadId: thread.id }))
      )
        return;
 +    const askingChild =
 +      kind === "input" && state.subagentRequest !== null
-+        ? (registry.get(
-+            environmentThreadShells.childThreadInputsAtom({
-+              environmentId,
-+              threadId: thread.id,
-+            }),
-+          )[0] ?? null)
++        ? (registry
++            .get(
++              environmentThreadShells.childThreadInputsAtom({
++                environmentId,
++                threadId: thread.id,
++              }),
++            )
++            .find((candidate) => Reflect.get(candidate.lineage, "hidden") !== true) ?? null)
 +        : null;
 +    const childThread: NotificationChildThread | null =
 +      askingChild === null
@@ -4052,7 +4057,7 @@ index 284c8349e2841917f14a9485698be21b52b224ec..442858798eb179bd38f2a908709ab1f2
      const title =
        kind === "completion"
          ? m(msg("Thread completed"))
-@@ -218,10 +344,7 @@ export function startThreadNotifications(
+@@ -218,10 +346,7 @@ export function startThreadNotifications(
            children: m(msg("Open thread")),
            onClick: () => {
              toastManager.close(toastId);
@@ -4064,7 +4069,7 @@ index 284c8349e2841917f14a9485698be21b52b224ec..442858798eb179bd38f2a908709ab1f2
            },
          },
        });
-@@ -252,10 +375,7 @@ export function startThreadNotifications(
+@@ -252,10 +377,7 @@ export function startThreadNotifications(
          notification.close();
          window.focus();
          void window.desktopBridge?.revealWindow().catch(() => undefined);
@@ -4076,7 +4081,7 @@ index 284c8349e2841917f14a9485698be21b52b224ec..442858798eb179bd38f2a908709ab1f2
        });
      } catch {
        // Some browsers expose Notification but reject desktop presentation.
-@@ -391,12 +511,17 @@ export function startThreadNotifications(
+@@ -391,12 +513,17 @@ export function startThreadNotifications(
      return entry;
    };
  
@@ -4097,7 +4102,7 @@ index 284c8349e2841917f14a9485698be21b52b224ec..442858798eb179bd38f2a908709ab1f2
      for (const [environmentId, entry] of watched) {
        if (activeIds.has(environmentId)) continue;
        entry.unsubscribe();
-@@ -410,6 +535,12 @@ export function startThreadNotifications(
+@@ -410,6 +537,12 @@ export function startThreadNotifications(
    const pruneRemovedEnvironments = () => {
      const activeIds = new Set(registry.get(environmentSummaries.environmentIdsAtom));
      closeToasts((key) => !activeIds.has(parseThreadKey(key).environmentId));
@@ -4110,7 +4115,7 @@ index 284c8349e2841917f14a9485698be21b52b224ec..442858798eb179bd38f2a908709ab1f2
      const count = pending.size;
      for (const [tag, entry] of pending) {
        if (activeIds.has(entry.environmentId)) continue;
-@@ -457,6 +588,7 @@ export function startThreadNotifications(
+@@ -457,6 +590,7 @@ export function startThreadNotifications(
      applyMode();
      syncEnvironments();
    };
@@ -4118,7 +4123,7 @@ index 284c8349e2841917f14a9485698be21b52b224ec..442858798eb179bd38f2a908709ab1f2
    const unsubscribeSettings = subscribeClientSettings(onSettings);
    const unsubscribeEnvironmentIds = registry.subscribe(
      environmentSummaries.environmentIdsAtom,
-@@ -474,6 +606,7 @@ export function startThreadNotifications(
+@@ -474,6 +608,7 @@ export function startThreadNotifications(
    onSettings();
  
    return () => {

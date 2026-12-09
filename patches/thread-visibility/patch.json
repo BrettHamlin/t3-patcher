@@ -1,0 +1,31 @@
+{
+  "id": "thread-visibility",
+  "title": "Hidden automation threads",
+  "summary": "Adds an optional hidden boolean parameter to MCP t3_thread_launch and an optional includeHidden boolean parameter to MCP t3_thread_list so external automation drivers can launch background worker threads without cluttering the desktop sidebar, mobile thread list, search, Link to thread pickers, pull request and issue linked-thread lists, archived thread lists, OS/toast/push notifications, or desktop and mobile notification centers. Hidden threads remain directly accessible by threadId and t3-thread:// links via t3_thread_read, t3_thread_wait, t3_thread_send, and direct routes, preserve clientRequestId idempotent replay, leave ordinary launches unchanged regardless of title, and participate in t3_project_delete non-empty guards and force cascade deletion.",
+  "version": 1,
+  "base": {
+    "version": "0.1.15",
+    "commit": "4a68c84103da3859d8b363a009216590b1b795ed"
+  },
+  "checks": [
+    {
+      "name": "hidden thread MCP, search, projection, linked-thread, and budget tests",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest apps/server/src/mcp/toolkits/thread/visibility.test.ts apps/server/src/mcp/toolkits/project/handlers.test.ts apps/server/src/provider/AgentContextBudget.test.ts apps/server/src/orchestration-v2/ThreadManagementService.test.ts apps/server/src/pullRequest/linkedThreads.test.ts apps/server/src/issue/linkedThreads.test.ts"
+    },
+    {
+      "name": "desktop sidebar and notification coordinator visibility tests",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest apps/web/src/components/Sidebar.logic.test.ts apps/web/src/components/ThreadNotificationCoordinator.visibility.browser.test.ts"
+    },
+    {
+      "name": "mobile thread list and notification visibility tests",
+      "run": ". \"$T3_PATCHER_ENV\" && pnpm --dir apps/mobile exec vp test run src/features/threads/threadListV2.test.ts"
+    }
+  ],
+  "journeys": [
+    {
+      "name": "thread_visibility",
+      "proves": "Launches hidden automation threads via MCP t3_thread_launch (with clientRequestId replay, completion, failure, follow-up send, settlement, and t3_project_delete guard/cascade) alongside an ordinary visible thread; verifies hidden threads never appear in the desktop sidebar (even after reload), Notification Center badge/popover, or Settings > Archived threads once archived, while remaining openable via direct thread link with full message history.",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/journeys/thread-visibility.mjs"
+    }
+  ]
+}

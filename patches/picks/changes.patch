@@ -7957,10 +7957,10 @@ index 0000000000000000000000000000000000000000..af21265fa4f515d9bc60b47c69abea0d
 +);
 diff --git a/apps/server/src/picks/PickRequests.ts b/apps/server/src/picks/PickRequests.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..abc21474a29e295bf201060d4c6f248890cc4244
+index 0000000000000000000000000000000000000000..721d6ab8d85bc4f42334f7a17fafa596f2445199
 --- /dev/null
 +++ b/apps/server/src/picks/PickRequests.ts
-@@ -0,0 +1,1118 @@
+@@ -0,0 +1,1119 @@
 +/**
 + * Blind media and text pick batches: options are shuffled on request so the inbox sees
 + * only places, and completion wakes the asking thread with unblinded option ids.
@@ -8919,6 +8919,7 @@ index 0000000000000000000000000000000000000000..abc21474a29e295bf201060d4c6f2488
 +    JOIN orchestration_v2_projection_threads AS thread ON thread.thread_id = item.thread_id
 +    WHERE item.type = 'pick_request' AND item.status = 'waiting'
 +      AND thread.archived_at IS NULL AND thread.deleted_at IS NULL
++      AND json_extract(thread.payload_json, '$.lineage.hidden') IS NOT 1
 +    ORDER BY item.updated_at DESC, item.turn_item_id DESC
 +  `.pipe(
 +    Effect.flatMap(decodeListRows),
