@@ -425,7 +425,7 @@ index 3a1aca93ce39e2ae9f93d21736f8721a387b8b6f..3da99fb1fadd7b1a0f14b8efbe50e68a
        const webDist = path.join(repoRoot, "apps/web/dist");
        const clientTarget = path.join(serverDir, "dist/client");
 diff --git a/apps/server/vite.config.ts b/apps/server/vite.config.ts
-index 9fabc2fe95f7eed9c2bd7d9927cce930b28c88f0..f51b6ee497d221ff61f875fceda2e4f8aaf48aea 100644
+index 8e635b4eba95b92f241b46c8e8728259c67d5072..2d9adf937c1c74794314e24b1e36f83050eab3f4 100644
 --- a/apps/server/vite.config.ts
 +++ b/apps/server/vite.config.ts
 @@ -38,6 +38,11 @@ if (!TELEMETRY_CHANNELS.includes(telemetryChannel)) {
@@ -456,7 +456,7 @@ index 9fabc2fe95f7eed9c2bd7d9927cce930b28c88f0..f51b6ee497d221ff61f875fceda2e4f8
            cache: false,
          },
          // A local tsbuildinfo is leftover build state, not a typecheck input.
-@@ -175,8 +184,9 @@ export default mergeConfig(
+@@ -176,8 +185,9 @@ export default mergeConfig(
        },
      },
      test: {
@@ -718,10 +718,10 @@ index 0000000000000000000000000000000000000000..7258764f516719f15ac086486fb6769d
 +});
 diff --git a/patcher/journeys/support.mjs b/patcher/journeys/support.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..de5ff50ca663a5f4e7f00f46b1011629027de6b2
+index 0000000000000000000000000000000000000000..03f5a5a2d20e74d48196147623d87bffe5b3db7a
 --- /dev/null
 +++ b/patcher/journeys/support.mjs
-@@ -0,0 +1,457 @@
+@@ -0,0 +1,500 @@
 +// Launches a built app for t3-patcher journeys, isolated from the installed app and the keychain.
 +// Env: T3_PATCHER_APP (built .app), T3_PATCHER_EVIDENCE (screenshots, logs), optional
 +// T3_PATCHER_TMP (parent of the throwaway home; defaults to $TMPDIR).
@@ -742,6 +742,47 @@ index 0000000000000000000000000000000000000000..de5ff50ca663a5f4e7f00f46b1011629
 +export const FIXTURE_DB = NodePath.join(repoRoot, "scripts/fixtures/desktop-launch/statev2.sqlite");
 +export const FIXTURE_THREAD_TITLE = "Release launch check";
 +export const STEP_TIMEOUT_MS = 60_000;
++const LAUNCH_TIMEOUT_BASE_MS = 120_000;
++
++/** Launch/boot readiness budget, separate from STEP_TIMEOUT_MS and scaled by the host's 1-minute load average. */
++export function launchTimeoutMs() {
++  const cores = Math.max(1, NodeOS.cpus().length);
++  const load = NodeOS.loadavg()[0] ?? 0;
++  const factor = Math.max(1, Math.min(2.5, load / cores));
++  return Math.round(LAUNCH_TIMEOUT_BASE_MS * factor);
++}
++
++/**
++ * Waits until the renderer is past the initial empty/connecting state ("Still connecting") and the main shell is
++ * rendered, so journey step timeouts only begin once the app is usable.
++ */
++export async function waitForAppReady(page, timeoutMs = launchTimeoutMs()) {
++  const deadline = Date.now() + timeoutMs;
++  let lastState = "unknown";
++  while (Date.now() < deadline) {
++    const remaining = Math.max(1, deadline - Date.now());
++    try {
++      const state = await page.evaluate(() => {
++        const root = document.querySelector("#root");
++        if (!root || root.childElementCount === 0) return "empty";
++        const heading = document.querySelector("main h1")?.textContent?.trim() ?? "";
++        if (heading === "Still connecting" || heading === "Could not read settings") return heading;
++        const hasShell =
++          document.querySelector('[data-slot="sidebar"]') !== null ||
++          Array.from(document.querySelectorAll("button")).some(
++            (btn) => btn.textContent?.trim() === "Settings" || btn.getAttribute("aria-label") === "Settings",
++          );
++        return hasShell ? "ready" : "loading";
++      });
++      lastState = state;
++      if (state === "ready") return;
++    } catch {
++      lastState = "navigating";
++    }
++    await new Promise((resolve) => setTimeout(resolve, Math.min(250, remaining)));
++  }
++  throw new Error(`App did not become ready within ${timeoutMs}ms (last state: ${lastState})`);
++}
 +const LSREGISTER =
 +  "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
 +
@@ -1100,15 +1141,17 @@ index 0000000000000000000000000000000000000000..de5ff50ca663a5f4e7f00f46b1011629
 +    })());
 +
 +  let page;
++  const budgetMs = launchTimeoutMs();
 +  try {
-+    const endpoint = await waitForDevToolsEndpoint(child, STEP_TIMEOUT_MS);
-+    browser = await chromium.connectOverCDP(endpoint, { timeout: STEP_TIMEOUT_MS });
++    const endpoint = await waitForDevToolsEndpoint(child, budgetMs);
++    browser = await chromium.connectOverCDP(endpoint, { timeout: budgetMs });
 +    const context = browser.contexts()[0];
 +    if (!context) throw new Error("The app exposed no browser context over DevTools.");
 +    page =
 +      context.pages().find((candidate) => !candidate.url().startsWith("devtools://")) ??
 +      context.pages()[0] ??
-+      (await context.waitForEvent("page", { timeout: STEP_TIMEOUT_MS }));
++      (await context.waitForEvent("page", { timeout: budgetMs }));
++    await waitForAppReady(page, budgetMs);
 +  } catch (error) {
 +    await teardown();
 +    throw error;

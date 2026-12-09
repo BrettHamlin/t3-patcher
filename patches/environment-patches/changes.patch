@@ -330,10 +330,10 @@ index 7f1434fb3aaaca90ad0568651ff84f2ab9be5ede..ff6f3d9ca1f39211b34c0c3d3f780d6e
      /** Absent from older servers. */
      machine: Schema.optionalKey(Machine),
 diff --git a/apps/server/vite.config.ts b/apps/server/vite.config.ts
-index f51b6ee497d221ff61f875fceda2e4f8aaf48aea..2d9adf937c1c74794314e24b1e36f83050eab3f4 100644
+index 9fabc2fe95f7eed9c2bd7d9927cce930b28c88f0..8e635b4eba95b92f241b46c8e8728259c67d5072 100644
 --- a/apps/server/vite.config.ts
 +++ b/apps/server/vite.config.ts
-@@ -181,6 +181,7 @@ export default mergeConfig(
+@@ -172,6 +172,7 @@ export default mergeConfig(
          __T3CODE_BUILD_RELAY_CLIENT_OTLP_TRACES_TOKEN__: JSON.stringify(
            repoEnv.T3CODE_RELAY_CLIENT_OTLP_TRACES_TOKEN?.trim() ?? "",
          ),
@@ -1581,10 +1581,10 @@ index 4a1b269307684d212f48959c148f60fff232b633..a492da678f6765ea85e318fc1753efa2
  export type ExecutionEnvironmentDescriptor = typeof ExecutionEnvironmentDescriptor.Type;
 diff --git a/patcher/journeys/environment-patches.mjs b/patcher/journeys/environment-patches.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..53ea5648885b186ee12745574933dbafe8e11025
+index 0000000000000000000000000000000000000000..84421dc9189d3b34cc671af5f0b15a853dcbfdc2
 --- /dev/null
 +++ b/patcher/journeys/environment-patches.mjs
-@@ -0,0 +1,368 @@
+@@ -0,0 +1,369 @@
 +// Journey: Settings → Environments shows each environment's version (even when matching the client)
 +// and installed patches with their version and included features in both Map view and List view,
 +// preserving disclosure state across Map ↔ List switches.
@@ -1602,6 +1602,7 @@ index 0000000000000000000000000000000000000000..53ea5648885b186ee12745574933dbaf
 +  freePort,
 +  journey,
 +  journeyCliEnv,
++  launchTimeoutMs,
 +  serverBinPath,
 +} from "./support.mjs";
 +
@@ -1773,7 +1774,7 @@ index 0000000000000000000000000000000000000000..53ea5648885b186ee12745574933dbaf
 +
 +async function waitForRemoteRuntime() {
 +  const runtimePath = NodePath.join(remoteHome, "userdata/server-runtime.json");
-+  const deadline = Date.now() + STEP_TIMEOUT_MS;
++  const deadline = Date.now() + launchTimeoutMs();
 +  while (!NodeFS.existsSync(runtimePath)) {
 +    if (remoteServer.exitCode !== null || remoteServer.signalCode !== null) {
 +      throw new Error(
@@ -1798,7 +1799,7 @@ index 0000000000000000000000000000000000000000..53ea5648885b186ee12745574933dbaf
 +        cwd: repoRoot,
 +        env: journeyCliEnv({ T3CODE_HOME: remoteHome }),
 +        encoding: "utf8",
-+        timeout: STEP_TIMEOUT_MS,
++        timeout: launchTimeoutMs(),
 +      },
 +    );
 +    const urlMatch = /http:\/\/127\.0\.0\.1:\d+\/[^\s]+/.exec(pairOutput);
