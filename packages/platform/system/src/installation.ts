@@ -142,14 +142,38 @@ export const macInstallation = (input: {
       });
 
       const executables = regex(path.join(input.installed, "Contents", "MacOS") + "/");
-      const running = run(spawner, "pgrep", ["-f", executables]).pipe(Effect.map((output) => output.code === 0));
+      const runningPids = run(spawner, "pgrep", ["-f", executables]).pipe(
+        Effect.map((output) =>
+          output.code === 0
+            ? output.stdout
+                .split("\n")
+                .map((line) => Number.parseInt(line.trim(), 10))
+                .filter((found) => Number.isInteger(found) && found > 0 && found !== process.pid)
+            : [],
+        ),
+      );
+      const running = runningPids.pipe(Effect.map((pids) => pids.length > 0));
       const timeout = Duration.fromInputUnsafe(input.quitTimeout ?? "60 seconds");
 
-      /** SIGTERM to `pid`, then wait until it and every process running the app's executables have exited. */
+      /**
+       * SIGTERM to `pid`, wait for it to exit so the app shuts down its own children cleanly, then SIGTERM any
+       * detached processes still running the app's executables (e.g. background helpers) and wait for them to exit.
+       */
       const quit = Effect.fn("Installation.quit")(function* (pid: number) {
         terminate(pid);
+        const signaled = new Set<number>([pid]);
         const gone = yield* Effect.gen(function* () {
-          while (alive(pid) || (yield* running)) yield* Effect.sleep("200 millis");
+          while (alive(pid)) yield* Effect.sleep("200 millis");
+          let leftovers = yield* runningPids;
+          while (leftovers.length > 0) {
+            for (const leftover of leftovers) {
+              if (signaled.has(leftover)) continue;
+              signaled.add(leftover);
+              terminate(leftover);
+            }
+            yield* Effect.sleep("200 millis");
+            leftovers = yield* runningPids;
+          }
         }).pipe(Effect.timeoutOption(timeout));
         if (Option.isNone(gone)) return yield* stepFailed(`${name} didn't quit within ${Duration.format(timeout)}`);
       });
@@ -246,7 +270,9 @@ export const macInstallation = (input: {
             return `installed; the previous app is at ${backup}`;
           }
           const startAgain = Option.getOrElse(yield* headlessRelaunch(relaunch), () => reopen);
-          yield* quit(relaunch);
+          yield* quit(relaunch).pipe(
+            Effect.tapError(() => (alive(relaunch) ? Effect.void : startAgain.pipe(Effect.ignore))),
+          );
           // The new app reads the install's record when it opens, so the record comes first. Whatever happens to the
           // swap or the record, the app (new, or the old one put back) opens again.
           const backup = yield* swap(built).pipe(

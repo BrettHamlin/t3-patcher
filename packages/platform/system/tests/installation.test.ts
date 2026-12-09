@@ -221,6 +221,39 @@ describe("macInstallation", () => {
       ]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
+  it.live("with relaunch, terminates detached processes running the app's executable after the app quits", () =>
+    Effect.gen(function* () {
+      const { root, installed, backups, built, marker, join } = yield* setup;
+      const events = join(root, "events.txt");
+      yield* launchable(installed, "0.1.11", join(root, "opened.txt"));
+      const installation = yield* Installation.useSync((service) => service).pipe(
+        Effect.provide(
+          macInstallation({
+            installed,
+            backups,
+            quitTimeout: "3 seconds",
+            opener: ["/bin/sh", "-c", `echo "opened $1" >> '${events}'`, "sh"],
+          }).pipe(Layer.provide(NodeServices.layer)),
+        ),
+      );
+      const mainApp = yield* stay(installed, "quit", "ready-main");
+      const detached = yield* stay(installed, "quit", "ready-detached");
+      const note = yield* installation.install(built, "0.1.11", { relaunch: mainApp.pid });
+      expect([
+        note,
+        yield* mainApp.isRunning,
+        yield* detached.isRunning,
+        yield* marker(installed),
+        yield* read(events),
+      ]).toEqual([
+        `installed and reopened; the previous app is at ${join(backups, "T3 Code-0.1.11-1.app")}`,
+        false,
+        false,
+        "0.1.12",
+        `opened ${installed}\n`,
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+
   it.live("with relaunch on a headless serve process, restarts serve directly instead of opening the GUI app", () =>
     Effect.gen(function* () {
       const { root, installed, backups, built, join } = yield* setup;
@@ -391,12 +424,12 @@ const launchable = (app: string, version: string, opened: string) =>
   }).pipe(Effect.orDie);
 
 /** The installed stand-in running from its executable until the test's scope closes, once its traps are set. */
-const stay = (app: string, mode: "quit" | "ignore" = "quit") =>
+const stay = (app: string, mode: "quit" | "ignore" = "quit", readyName = `ready-${mode}`) =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner;
     const path = yield* Path.Path;
     // In the test's own folder (<root>/Applications/<app>), so no other test or run has made it already.
-    const ready = `${path.dirname(path.dirname(app))}/ready-${mode}`;
+    const ready = `${path.dirname(path.dirname(app))}/${readyName}`;
     const handle = yield* spawner.spawn(
       ChildProcess.make(path.join(app, "Contents", "MacOS", "x"), ["stay", mode], {
         stdin: "ignore",
