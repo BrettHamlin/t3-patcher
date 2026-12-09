@@ -162,7 +162,7 @@ const verifiedCacheKey = (input: {
 
 const commandEnv = (
   target: Target,
-  opened: Opened,
+  opened: Pick<Opened, "version" | "workspace">,
   patches: ReadonlyArray<Patch>,
   platform: BuildPlatform = "desktop",
   mobileTarget?: MobileTarget,
@@ -550,124 +550,124 @@ export const run: (
         Effect.tap((value) => at(index, (step) => ({ ...step, status: "passed", note: note(value) }))),
       );
 
-/**
- * Run a phase's lanes side by side. A non-journey step that fails shows it at once and stops every later step in plan
- * order (running ones are stopped); earlier ones still finish. A failing journey does not cancel other journeys; once
- * all lanes finish without a non-journey failure, each failed journey is rerun once by itself.
- */
-const performConcurrent = Effect.fn("performConcurrent")(function* (
-  lanes: ReadonlyArray<ReadonlyArray<IndexedStage>>,
-  opened: Opened,
-  alongsideChecks?: boolean,
-) {
-  let earliestFailure = Number.MAX_SAFE_INTEGER;
-  const failures = new Map<number, StepFailed>();
-  const failedJourneys = new Map<number, { readonly index: number; readonly action: Action; readonly firstFailure: string }>();
-  const waiters = new Set<CancelWaiter>();
+    /**
+     * Run a phase's lanes side by side. A non-journey step that fails shows it at once and stops every later step in plan
+     * order (running ones are stopped); earlier ones still finish. A failing journey does not cancel other journeys; once
+     * all lanes finish without a non-journey failure, each failed journey is rerun once by itself.
+     */
+    const performConcurrent = Effect.fn("performConcurrent")(function* (
+      lanes: ReadonlyArray<ReadonlyArray<IndexedStage>>,
+      opened: Opened,
+      alongsideChecks?: boolean,
+    ) {
+      let earliestFailure = Number.MAX_SAFE_INTEGER;
+      const failures = new Map<number, StepFailed>();
+      const failedJourneys = new Map<number, { readonly index: number; readonly action: Action; readonly firstFailure: string }>();
+      const waiters = new Set<CancelWaiter>();
 
-  const waitEarlierFailure = (index: number) =>
-    Effect.callback<{ readonly _tag: "Cancelled" }>((resume) => {
-      if (earliestFailure < index) {
-        resume(Effect.succeed({ _tag: "Cancelled" }));
-        return;
-      }
-      const entry: CancelWaiter = {
-        index,
-        cancel: () => resume(Effect.succeed({ _tag: "Cancelled" })),
-      };
-      waiters.add(entry);
-      return Effect.sync(() => {
-        waiters.delete(entry);
+      const waitEarlierFailure = (index: number) =>
+        Effect.callback<{ readonly _tag: "Cancelled" }>((resume) => {
+          if (earliestFailure < index) {
+            resume(Effect.succeed({ _tag: "Cancelled" }));
+            return;
+          }
+          const entry: CancelWaiter = {
+            index,
+            cancel: () => resume(Effect.succeed({ _tag: "Cancelled" })),
+          };
+          waiters.add(entry);
+          return Effect.sync(() => {
+            waiters.delete(entry);
+          });
+        });
+
+      const runOne = Effect.fn("runOne")(function* ({ index, action }: IndexedAction) {
+        if (earliestFailure < index) return;
+        yield* update((current) =>
+          changed(current, index, (step, position) =>
+            position === index && step.status === "pending" ? { ...step, status: "running" } : step,
+          ),
+        );
+        // An earlier step may have failed while that report was delivered.
+        if (earliestFailure < index) return;
+        const outcome = yield* Effect.raceFirst(
+          action.perform(opened).pipe(Effect.result),
+          waitEarlierFailure(index),
+        );
+        if (outcome._tag === "Cancelled") return;
+        if (outcome._tag === "Success") {
+          if (earliestFailure < index) return;
+          yield* at(index, (step) => ({ ...step, status: "passed", note: outcome.success }));
+          return;
+        }
+        if (action.kind === "journey") {
+          failedJourneys.set(index, { index, action, firstFailure: outcome.failure.reason });
+          yield* at(index, (step) => ({ ...step, status: "failed", note: outcome.failure.reason }));
+          return;
+        }
+        failures.set(index, outcome.failure);
+        if (index < earliestFailure) earliestFailure = index;
+        // Later steps stop before the failure is reported, which can take a while.
+        for (const waiter of waiters) {
+          if (waiter.index > index) {
+            waiters.delete(waiter);
+            waiter.cancel();
+          }
+        }
+        yield* at(index, (step) => ({ ...step, status: "failed", note: outcome.failure.reason }));
       });
-    });
 
-  const runOne = Effect.fn("runOne")(function* ({ index, action }: IndexedAction) {
-    if (earliestFailure < index) return;
-    yield* update((current) =>
-      changed(current, index, (step, position) =>
-        position === index && step.status === "pending" ? { ...step, status: "running" } : step,
-      ),
-    );
-    // An earlier step may have failed while that report was delivered.
-    if (earliestFailure < index) return;
-    const outcome = yield* Effect.raceFirst(
-      action.perform(opened).pipe(Effect.result),
-      waitEarlierFailure(index),
-    );
-    if (outcome._tag === "Cancelled") return;
-    if (outcome._tag === "Success") {
-      if (earliestFailure < index) return;
-      yield* at(index, (step) => ({ ...step, status: "passed", note: outcome.success }));
-      return;
-    }
-    if (action.kind === "journey") {
-      failedJourneys.set(index, { index, action, firstFailure: outcome.failure.reason });
-      yield* at(index, (step) => ({ ...step, status: "failed", note: outcome.failure.reason }));
-      return;
-    }
-    failures.set(index, outcome.failure);
-    if (index < earliestFailure) earliestFailure = index;
-    // Later steps stop before the failure is reported, which can take a while.
-    for (const waiter of waiters) {
-      if (waiter.index > index) {
-        waiters.delete(waiter);
-        waiter.cancel();
-      }
-    }
-    yield* at(index, (step) => ({ ...step, status: "failed", note: outcome.failure.reason }));
-  });
-
-  const runStage = Effect.fn("runStage")(function* (stage: IndexedStage) {
-    if (!stage.items.some((item) => earliestFailure >= item.index)) return;
-    let atOnce = stage.atOnce;
-    if (stage.kind === "journeys" && stage.items.length > 0) {
-      const sampled = planJourneyConcurrency(yield* hostLoad.snapshot);
-      const recorded: JourneyConcurrency =
-        alongsideChecks === undefined ? sampled : { ...sampled, alongsideChecks };
-      yield* Ref.update(report, (current) => ({ ...current, journeyConcurrency: recorded }));
-      if (atOnce > 1) atOnce = sampled.atOnce;
-    }
-    if (atOnce === 1) {
-      yield* Effect.forEach(stage.items, runOne, { discard: true });
-    } else {
-      yield* Effect.forEach(groupByLockKey(stage.items), (chain) => Effect.forEach(chain, runOne, { discard: true }), {
-        concurrency: atOnce,
+      const runStage = Effect.fn("runStage")(function* (stage: IndexedStage) {
+        if (!stage.items.some((item) => earliestFailure >= item.index)) return;
+        let atOnce = stage.atOnce;
+        if (stage.kind === "journeys" && stage.items.length > 0) {
+          const sampled = planJourneyConcurrency(yield* hostLoad.snapshot);
+          const recorded: JourneyConcurrency =
+            alongsideChecks === undefined ? sampled : { ...sampled, alongsideChecks };
+          yield* Ref.update(report, (current) => ({ ...current, journeyConcurrency: recorded }));
+          if (atOnce > 1) atOnce = sampled.atOnce;
+        }
+        if (atOnce === 1) {
+          yield* Effect.forEach(stage.items, runOne, { discard: true });
+        } else {
+          yield* Effect.forEach(groupByLockKey(stage.items), (chain) => Effect.forEach(chain, runOne, { discard: true }), {
+            concurrency: atOnce,
+            discard: true,
+          });
+        }
+      });
+      yield* Effect.forEach(lanes, (lane) => Effect.forEach(lane, runStage, { discard: true }), {
+        concurrency: "unbounded",
         discard: true,
       });
-    }
-  });
-  yield* Effect.forEach(lanes, (lane) => Effect.forEach(lane, runStage, { discard: true }), {
-    concurrency: "unbounded",
-    discard: true,
-  });
 
-  if (failures.size === 0 && failedJourneys.size > 0) {
-    const toRetry = [...failedJourneys.values()].toSorted((a, b) => a.index - b.index);
-    for (const { index, action, firstFailure } of toRetry) {
-      yield* at(index, (step) => ({ ...step, status: "running", note: "retrying solo" }));
-      const outcome = yield* action.perform(opened).pipe(Effect.result);
-      if (outcome._tag === "Success") {
-        const rerunNote = `passed on solo rerun; first attempt failed: ${firstFailure}`;
-        const note = outcome.success === "" ? rerunNote : `${outcome.success}; ${rerunNote}`;
-        yield* at(index, (step) => ({ ...step, status: "passed", note }));
-      } else {
-        failures.set(index, outcome.failure);
-        yield* at(index, (step) => ({ ...step, status: "failed", note: outcome.failure.reason }));
+      if (failures.size === 0 && failedJourneys.size > 0) {
+        const toRetry = [...failedJourneys.values()].toSorted((a, b) => a.index - b.index);
+        for (const { index, action, firstFailure } of toRetry) {
+          yield* at(index, (step) => ({ ...step, status: "running", note: "retrying solo" }));
+          const outcome = yield* action.perform(opened).pipe(Effect.result);
+          if (outcome._tag === "Success") {
+            const rerunNote = `passed on solo rerun; first attempt failed: ${firstFailure}`;
+            const note = outcome.success === "" ? rerunNote : `${outcome.success}; ${rerunNote}`;
+            yield* at(index, (step) => ({ ...step, status: "passed", note }));
+          } else {
+            failures.set(index, outcome.failure);
+            yield* at(index, (step) => ({ ...step, status: "failed", note: outcome.failure.reason }));
+          }
+        }
       }
-    }
-  }
 
-  if (failures.size === 0) return;
-  const firstIndex = Math.min(...failures.keys());
-  const firstError = failures.get(firstIndex);
-  if (firstError === undefined) return;
-  yield* update((current) =>
-    changed(current, firstIndex, (step) =>
-      step.status === "passed" || step.status === "failed" ? step : { ...step, status: "skipped", note: "" },
-    ),
-  );
-  return yield* firstError;
-});
+      if (failures.size === 0) return;
+      const firstIndex = Math.min(...failures.keys());
+      const firstError = failures.get(firstIndex);
+      if (firstError === undefined) return;
+      yield* update((current) =>
+        changed(current, firstIndex, (step) =>
+          step.status === "passed" || step.status === "failed" ? step : { ...step, status: "skipped", note: "" },
+        ),
+      );
+      return yield* firstError;
+    });
 
     yield* update((current) => current);
     yield* Effect.gen(function* () {
@@ -678,25 +678,24 @@ const performConcurrent = Effect.fn("performConcurrent")(function* (
         ),
         ({ version, tag }) => `${version} (${tag})`,
       );
-      const baseOpened: Opened = {
-        installed: source.installed,
-        version: source.version,
-        workspace: source.workspace,
-        saves: yield* Ref.make<ReadonlyArray<Patch>>([]),
-        verifiedKey: "",
-      };
       const verifiedKey = verifiedCacheKey({
-        version: baseOpened.version,
+        version: source.version,
         platform,
         device: options.device ?? "",
         built: target.built,
-        env: commandEnv(target, baseOpened, patches, platform, mobileTarget, options.device),
+        env: commandEnv(target, source, patches, platform, mobileTarget, options.device),
         setup: target.setup,
         checks: target.checks,
         build: target.build,
         patches,
       });
-      const opened: Opened = { ...baseOpened, verifiedKey };
+      const opened: Opened = {
+        installed: source.installed,
+        version: source.version,
+        workspace: source.workspace,
+        saves: yield* Ref.make<ReadonlyArray<Patch>>([]),
+        verifiedKey,
+      };
       const verifiedPhases = planPhases.filter((phase) => phase.kind === "verify");
       let verifiedCacheHit: string | undefined;
       let checkedVerifiedCache = false;
