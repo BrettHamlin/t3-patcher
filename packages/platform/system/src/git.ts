@@ -397,6 +397,9 @@ export const gitSource = (input: {
             .pipe(Effect.mapError(couldnt(`make ${path.dirname(scratchFile)}`)));
           yield* fs.writeFileString(scratchFile, baseOut.stdout).pipe(Effect.mapError(couldnt(`write ${scratchFile}`)));
           yield* fs.writeFileString(scratchPatch, section.text).pipe(Effect.mapError(couldnt(`write ${scratchPatch}`)));
+          // Its own repository, so `git apply` doesn't find one enclosing a TMPDIR and skip the file as outside it.
+          const initialized = yield* attempt(scratch, ["init", "--quiet"]);
+          if (initialized.code !== 0) return false;
           const applied = yield* attempt(scratch, ["apply", "--whitespace=nowarn", scratchPatch]);
           if (applied.code !== 0) return false;
           const theirsText = yield* fs.readFileString(scratchFile).pipe(Effect.orElseSucceed(() => ""));

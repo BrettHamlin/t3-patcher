@@ -2,7 +2,7 @@ import { Source } from "@app/apply";
 import { StepFailed } from "@app/contracts";
 import { gitSource } from "@app/system";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { describe, expect, it } from "@effect/vitest";
+import { describe, expect, it, vi } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
@@ -355,6 +355,36 @@ describe("gitSource", () => {
         cleanConflicts: [],
         mergedText: expectedMerged,
         trueConflicts: ["en.json"],
+      });
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+
+  it.live("auto-merges a JSON conflict when TMPDIR is inside a git repository", () =>
+    Effect.gen(function* () {
+      const { repo, source, join } = yield* setup;
+      const catalog = join(repo.folder, "en.json");
+      yield* write(catalog, `${JSON.stringify({ a: "one", b: "two" }, null, 2)}\n`);
+      yield* git(repo.folder, "add", "en.json");
+      yield* git(repo.folder, "commit", "--quiet", "-m", "v3.0.0");
+      yield* git(repo.folder, "tag", "v3.0.0");
+      yield* write(catalog, `${JSON.stringify({ a: "one", b: "two", c: "patch" }, null, 2)}\n`);
+      const patchAddC = yield* git(repo.folder, "diff", "--binary", "--full-index", "HEAD");
+      yield* git(repo.folder, "reset", "--quiet", "--hard");
+      yield* write(catalog, `${JSON.stringify({ a: "one", b: "two", d: "upstream" }, null, 2)}\n`);
+      yield* git(repo.folder, "add", "en.json");
+      yield* git(repo.folder, "commit", "--quiet", "-m", "v3.1.0");
+      yield* git(repo.folder, "tag", "v3.1.0");
+
+      const scratch = join(repo.folder, ".scratch");
+      yield* write(join(scratch, ".keep"), "");
+      yield* Effect.acquireRelease(
+        Effect.sync(() => vi.stubEnv("TMPDIR", scratch)),
+        () => Effect.sync(() => vi.unstubAllEnvs()),
+      );
+      const workspace = yield* source.open("v3.1.0", "json-nested-tmp");
+      const conflicts = yield* workspace.apply(patchAddC);
+      expect({ conflicts, merged: yield* read(join(workspace.path, "en.json")) }).toEqual({
+        conflicts: [],
+        merged: `${JSON.stringify({ a: "one", b: "two", c: "patch", d: "upstream" }, null, 2)}\n`,
       });
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
 
