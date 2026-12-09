@@ -1,5 +1,6 @@
 import { Installation } from "@app/apply";
 import type { StepFailed } from "@app/contracts";
+import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -69,10 +70,10 @@ const alive = (pid: number): boolean => {
   }
 };
 
-/** Ask process `pid` to quit (SIGTERM); false if it had already gone. */
-const terminate = (pid: number): boolean => {
+/** Ask process `pid` to quit with `signal` (default SIGTERM); false if it had already gone. */
+const terminate = (pid: number, signal: NodeJS.Signals = "SIGTERM"): boolean => {
   try {
-    process.kill(pid, "SIGTERM");
+    process.kill(pid, signal);
     return true;
   } catch {
     return false;
@@ -155,21 +156,31 @@ export const macInstallation = (input: {
       const running = runningPids.pipe(Effect.map((pids) => pids.length > 0));
       const timeout = Duration.fromInputUnsafe(input.quitTimeout ?? "60 seconds");
 
+      const leftoverGraceMs = Math.min(5_000, Math.max(200, Math.floor(Duration.toMillis(timeout) / 2)));
+
       /**
        * SIGTERM to `pid`, wait for it to exit so the app shuts down its own children cleanly, then SIGTERM any
-       * detached processes still running the app's executables (e.g. background helpers) and wait for them to exit.
+       * detached processes still running the app's executables (e.g. background helpers) and escalate stubborn
+       * leftovers to SIGKILL after `leftoverGraceMs`.
        */
       const quit = Effect.fn("Installation.quit")(function* (pid: number) {
         terminate(pid);
-        const signaled = new Set<number>([pid]);
+        const signaledAt = new Map<number, number>([[pid, yield* Clock.currentTimeMillis]]);
+        const killed = new Set<number>();
         const gone = yield* Effect.gen(function* () {
           while (alive(pid)) yield* Effect.sleep("200 millis");
           let leftovers = yield* runningPids;
           while (leftovers.length > 0) {
+            const now = yield* Clock.currentTimeMillis;
             for (const leftover of leftovers) {
-              if (signaled.has(leftover)) continue;
-              signaled.add(leftover);
-              terminate(leftover);
+              const firstSignaled = signaledAt.get(leftover);
+              if (firstSignaled === undefined) {
+                signaledAt.set(leftover, now);
+                terminate(leftover, "SIGTERM");
+              } else if (!killed.has(leftover) && now - firstSignaled >= leftoverGraceMs) {
+                killed.add(leftover);
+                terminate(leftover, "SIGKILL");
+              }
             }
             yield* Effect.sleep("200 millis");
             leftovers = yield* runningPids;
