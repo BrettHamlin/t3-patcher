@@ -1991,15 +1991,16 @@ index 0000000000000000000000000000000000000000..4394e9f5ba401c21c8957eb03f6a2662
 +}
 diff --git a/apps/server/src/modelRouting/http.ts b/apps/server/src/modelRouting/http.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..deccc752aa24e60f80fbbe6c7bb59a470e90f237
+index 0000000000000000000000000000000000000000..73ea60c8ef0dd7564ab9e02be18a2a188926913f
 --- /dev/null
 +++ b/apps/server/src/modelRouting/http.ts
-@@ -0,0 +1,256 @@
+@@ -0,0 +1,278 @@
 +import {
 +  AuthOrchestrationOperateScope,
 +  AuthOrchestrationReadScope,
 +  ModelRoutingBanRequest,
 +  ModelRoutingClearTripRequest,
++  ModelRoutingEvalTurnRequest,
 +  ModelRoutingMapSnapshotRequest,
 +  ModelRoutingRouteTrustRequest,
 +  ModelRoutingRunRequest,
@@ -2029,6 +2030,7 @@ index 0000000000000000000000000000000000000000..deccc752aa24e60f80fbbe6c7bb59a47
 +const MODEL_ROUTING_ROUTES_CLEAR_TRIP_PATH = "/api/model-routing/routes/clear-trip";
 +const MODEL_ROUTING_SYNC_PATH = "/api/model-routing/sync";
 +const MODEL_ROUTING_CONFIG_PATH = "/api/model-routing/config";
++const MODEL_ROUTING_EVAL_TURN_PATH = "/api/model-routing/eval-turn";
 +
 +const NO_STORE = { "cache-control": "no-store" };
 +
@@ -2056,6 +2058,7 @@ index 0000000000000000000000000000000000000000..deccc752aa24e60f80fbbe6c7bb59a47
 +const decodeRouteTrust = Schema.decodeUnknownOption(ModelRoutingRouteTrustRequest);
 +const decodeClearTrip = Schema.decodeUnknownOption(ModelRoutingClearTripRequest);
 +const decodeUpdateConfig = Schema.decodeUnknownOption(ModelRoutingUpdateConfigRequest);
++const decodeEvalTurn = Schema.decodeUnknownOption(ModelRoutingEvalTurnRequest);
 +
 +const readBody = Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
 +  request.json.pipe(Effect.orElseSucceed(() => undefined)),
@@ -2237,6 +2240,24 @@ index 0000000000000000000000000000000000000000..deccc752aa24e60f80fbbe6c7bb59a47
 +  }),
 +);
 +
++const evalTurnRoute = HttpRouter.add(
++  "POST",
++  MODEL_ROUTING_EVAL_TURN_PATH,
++  Effect.gen(function* () {
++    const body = decodeEvalTurn(yield* readBody);
++    if (Option.isNone(body)) return json({ error: "invalid_request" }, 400);
++    const routing = yield* ModelRoutingService;
++    return yield* routing.executeEvalTurn(body.value).pipe(
++      Effect.map((result) => json(result, 200)),
++      Effect.catch((detail) =>
++        Effect.succeed(
++          json({ error: detail }, detail.includes("Invalid or expired eval grant") ? 401 : 409),
++        ),
++      ),
++    );
++  }),
++);
++
 +export const layer = Layer.mergeAll(
 +  statusRoute,
 +  settingsRoute,
@@ -2250,6 +2271,7 @@ index 0000000000000000000000000000000000000000..deccc752aa24e60f80fbbe6c7bb59a47
 +  clearTripRoute,
 +  syncRoute,
 +  configRoute,
++  evalTurnRoute,
 +);
 diff --git a/apps/server/src/modelRouting/index.ts b/apps/server/src/modelRouting/index.ts
 new file mode 100644
@@ -4691,10 +4713,10 @@ index 0000000000000000000000000000000000000000..0741663906cecbbc03f2b11851a46bf7
 +  );
 diff --git a/apps/server/src/modelRouting/modelRouting.runtime.test.ts b/apps/server/src/modelRouting/modelRouting.runtime.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..33b94147c2b262173e830792e57fc0d4d54f15a3
+index 0000000000000000000000000000000000000000..2d9ce21d148eaec455627f12d75d6c6d01ba8948
 --- /dev/null
 +++ b/apps/server/src/modelRouting/modelRouting.runtime.test.ts
-@@ -0,0 +1,1320 @@
+@@ -0,0 +1,1433 @@
 +import * as NodeServices from "@effect/platform-node/NodeServices";
 +import { describe, expect, it } from "@effect/vitest";
 +import {
@@ -4748,6 +4770,7 @@ index 0000000000000000000000000000000000000000..33b94147c2b262173e830792e57fc0d4
 +  type SolverCandidate,
 +  type StoredHealth,
 +} from "./index.ts";
++import { ModelRoutingTurnRunner } from "./turnRunner.ts";
 +
 +const catalog = createCanonicalCatalog();
 +const DIGEST = "a".repeat(64);
@@ -6013,6 +6036,118 @@ index 0000000000000000000000000000000000000000..33b94147c2b262173e830792e57fc0d4
 +        clearNoTrip: { cleared: false },
 +      });
 +    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
++  );
++
++  it.effect(
++    "executeEvalTurn runs provider turn, captures evidence, and gates pass vs mismatch",
++    () =>
++      Effect.gen(function* () {
++        const runBridgeScenario = (servedRawModelId: string) =>
++          Effect.gen(function* () {
++            const fs = yield* FileSystem.FileSystem;
++            const path = yield* Path.Path;
++            const dir = yield* fs.makeTempDirectoryScoped();
++            yield* fs.writeFileString(path.join(dir, "run.sh"), "#!/bin/sh\n");
++            const written: Array<ModelRoutingRecord> = [];
++            let serviceRef: ModelRoutingServiceShape | undefined;
++            let turnResponse:
++              | {
++                  readonly text: string;
++                  readonly verified: boolean;
++                  readonly servedModelIds: ReadonlyArray<string>;
++                }
++              | undefined;
++            const { ledger, source } = makeLayer(dir, written);
++            const turnRunner = Layer.succeed(ModelRoutingTurnRunner, {
++              runTurn: (input) =>
++                Effect.succeed({
++                  text: `Answer for: ${input.prompt}`,
++                  requestEvidence: [
++                    {
++                      requestId: `req-${input.runId}`,
++                      role: "primary",
++                      rawModelId: servedRawModelId,
++                      canonicalModel: input.target.canonicalModel,
++                      family: input.route.family,
++                      outboundOptions: input.target.options,
++                    },
++                  ],
++                }),
++            });
++            const executor = Layer.succeed(ModelRoutingEvalExecutor, {
++              run: (execution) =>
++                Effect.gen(function* () {
++                  if (serviceRef === undefined) {
++                    return yield* Effect.fail("missing service");
++                  }
++                  const res = yield* serviceRef.executeEvalTurn({
++                    token: execution.targetToken,
++                    prompt: "Return 42",
++                  });
++                  turnResponse = {
++                    text: res.text,
++                    verified: res.verified,
++                    servedModelIds: res.servedModelIds,
++                  };
++                  return { runIds: [res.runId], sampleCount: 1, score: 0.95 };
++                }),
++            });
++            return yield* Effect.gen(function* () {
++              const routing = yield* ModelRoutingService;
++              serviceRef = routing;
++              const badTokenError = yield* routing
++                .executeEvalTurn({ token: "bogus-token", prompt: "Return 42" })
++                .pipe(Effect.flip);
++              const started = yield* routing.startRun({
++                driverKind: "claudeAgent",
++                providerModelId: "claude-opus-5-5",
++                canonicalModel: "claude-opus-5-5",
++                options: { effort: "high" },
++              });
++              yield* routing.awaitRun;
++              const status = yield* routing.getStatus;
++              return {
++                badTokenRejected: badTokenError.includes("Invalid or expired eval grant"),
++                started,
++                turnResponse,
++                steps: status.activeRun.steps.map((step) => step.status),
++                written: written.length,
++              };
++            }).pipe(
++              Effect.provide(
++                layerModelRoutingService.pipe(
++                  Layer.provide(
++                    Layer.mergeAll(ledger, source, executor, turnRunner, NodeServices.layer),
++                  ),
++                ),
++              ),
++            );
++          }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
++
++        expect(yield* runBridgeScenario("claude-opus-5-5-20261001")).toEqual({
++          badTokenRejected: true,
++          started: { status: "started", targetLabel: "claudeAgent/claude-opus-5-5" },
++          turnResponse: {
++            text: "Answer for: Return 42",
++            verified: true,
++            servedModelIds: ["claude-opus-5-5-20261001"],
++          },
++          steps: ["passed"],
++          written: 1,
++        });
++
++        expect(yield* runBridgeScenario("claude-sonnet-5-5-20261001")).toEqual({
++          badTokenRejected: true,
++          started: { status: "started", targetLabel: "claudeAgent/claude-opus-5-5" },
++          turnResponse: {
++            text: "Answer for: Return 42",
++            verified: false,
++            servedModelIds: ["claude-sonnet-5-5-20261001"],
++          },
++          steps: ["gate_failed"],
++          written: 0,
++        });
++      }),
 +  );
 +});
 diff --git a/apps/server/src/modelRouting/modelRouting.test.ts b/apps/server/src/modelRouting/modelRouting.test.ts
@@ -7914,10 +8049,10 @@ index 0000000000000000000000000000000000000000..53890d09b4ca676afc80b87ae2a84020
 +});
 diff --git a/apps/server/src/modelRouting/service.ts b/apps/server/src/modelRouting/service.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..68ece4f167c664737cf7a0c6716eac735e2f4394
+index 0000000000000000000000000000000000000000..24d64fc27c26e762c881108ffe5593a10ab0ae56
 --- /dev/null
 +++ b/apps/server/src/modelRouting/service.ts
-@@ -0,0 +1,1048 @@
+@@ -0,0 +1,1169 @@
 +import {
 +  MODEL_ROUTING_SCHEMA_VERSION,
 +  ModelRoutingEvalReport,
@@ -7926,6 +8061,8 @@ index 0000000000000000000000000000000000000000..68ece4f167c664737cf7a0c6716eac73
 +  type ModelRoutingDiscovery,
 +  type ModelRoutingEffectiveHealth,
 +  type ModelRoutingEvalDefinition,
++  type ModelRoutingEvalTurnRequest,
++  type ModelRoutingEvalTurnResponse,
 +  type ModelRoutingMapSnapshotRequest,
 +  type ModelRoutingPolicySnapshot,
 +  type ModelRoutingRecord,
@@ -7963,16 +8100,19 @@ index 0000000000000000000000000000000000000000..68ece4f167c664737cf7a0c6716eac73
 +import * as Fiber from "effect/Fiber";
 +import * as FileSystem from "effect/FileSystem";
 +import * as Layer from "effect/Layer";
++import * as Option from "effect/Option";
 +import * as Path from "effect/Path";
 +import type * as PlatformError from "effect/PlatformError";
 +import * as Ref from "effect/Ref";
 +import * as Schema from "effect/Schema";
 +import * as Stream from "effect/Stream";
++import { HttpServer } from "effect/http";
 +import * as ChildProcess from "effect/process/ChildProcess";
 +import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 +
 +import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 +import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
++import { loopbackUrlHostForAddress } from "../startupAccess.ts";
 +import {
 +  admitResolvedRoute,
 +  type AdmissionResult,
@@ -8003,6 +8143,7 @@ index 0000000000000000000000000000000000000000..68ece4f167c664737cf7a0c6716eac73
 +  type RouteCandidate,
 +} from "./routes.ts";
 +import { solve, validateAssignment, type SolverCandidate, type SolverContext } from "./solver.ts";
++import { layerLiveTurnRunner, ModelRoutingTurnRunner } from "./turnRunner.ts";
 +import { verifyTurn } from "./turnVerification.ts";
 +
 +/** Where routes and offered models come from; the server reads its provider registry. */
@@ -8052,6 +8193,9 @@ index 0000000000000000000000000000000000000000..68ece4f167c664737cf7a0c6716eac73
 +    readonly verified: boolean;
 +    readonly failures: ReadonlyArray<ModelRoutingTurnFailure>;
 +  }>;
++  readonly executeEvalTurn: (
++    input: ModelRoutingEvalTurnRequest,
++  ) => Effect.Effect<ModelRoutingEvalTurnResponse, string>;
 +  readonly getStatus: Effect.Effect<ModelRoutingStatusResponse>;
 +  readonly getSettings: Effect.Effect<ModelRoutingSettingsResponse>;
 +  readonly saveBenchmark: (
@@ -8173,10 +8317,21 @@ index 0000000000000000000000000000000000000000..68ece4f167c664737cf7a0c6716eac73
 +  const ledger = yield* ModelRoutingLedgerService;
 +  const source = yield* ModelRoutingRouteSource;
 +  const executor = yield* ModelRoutingEvalExecutor;
++  const turnRunnerOption = yield* Effect.serviceOption(ModelRoutingTurnRunner);
 +  const fs = yield* FileSystem.FileSystem;
 +  const path = yield* Path.Path;
 +  const health: RouteHealthStore = makeRouteHealthStore(createCanonicalCatalog());
 +  const grants: EvalGrantRegistry = makeEvalGrantRegistry(randomToken);
++  const activeExecutions = new Map<
++    string,
++    {
++      readonly kind: "eval_target" | "eval_grader";
++      readonly evalDefinition: ModelRoutingEvalDefinition;
++      readonly ledgerDir: string;
++      readonly target: EvalTarget;
++      readonly route: ModelRoutingRoute;
++    }
++  >();
 +  const servedRawModelIds = new Set<string>();
 +  const activeRun = yield* Ref.make<ActiveRunState>({ running: false, steps: [] });
 +  const runDone = yield* Ref.make<Effect.Effect<void>>(Effect.void);
@@ -8329,6 +8484,22 @@ index 0000000000000000000000000000000000000000..68ece4f167c664737cf7a0c6716eac73
 +        canonicalModel: route.canonicalModel,
 +        withGrader: definition.grader !== undefined,
 +      });
++      activeExecutions.set(issued.targetToken, {
++        kind: "eval_target",
++        evalDefinition: definition,
++        ledgerDir: ledger.ledgerDir,
++        target,
++        route,
++      });
++      if (issued.graderToken !== null) {
++        activeExecutions.set(issued.graderToken, {
++          kind: "eval_grader",
++          evalDefinition: definition,
++          ledgerDir: ledger.ledgerDir,
++          target,
++          route,
++        });
++      }
 +      const report = yield* executor
 +        .run({
 +          evalDefinition: definition,
@@ -8340,7 +8511,13 @@ index 0000000000000000000000000000000000000000..68ece4f167c664737cf7a0c6716eac73
 +        })
 +        .pipe(
 +          Effect.ensuring(
-+            Effect.sync(() => issued.graderToken !== null && grants.revoke(issued.graderToken)),
++            Effect.sync(() => {
++              activeExecutions.delete(issued.targetToken);
++              if (issued.graderToken !== null) {
++                activeExecutions.delete(issued.graderToken);
++                grants.revoke(issued.graderToken);
++              }
++            }),
 +          ),
 +        );
 +      const currentDigest = yield* provideFs(computeEvalDigest(ledger.ledgerDir, definition));
@@ -8799,6 +8976,70 @@ index 0000000000000000000000000000000000000000..68ece4f167c664737cf7a0c6716eac73
 +
 +  const syncNow = ledger.sync.pipe(Effect.andThen(getSettings));
 +
++  const executeEvalTurn = Effect.fn("ModelRoutingService.executeEvalTurn")(function* (
++    input: ModelRoutingEvalTurnRequest,
++  ): Effect.fn.Return<ModelRoutingEvalTurnResponse, string> {
++    if (Option.isNone(turnRunnerOption)) {
++      return yield* Effect.fail("Eval turn runner is not configured on this server.");
++    }
++    const grant = grants.lookup(input.token);
++    const active = activeExecutions.get(input.token);
++    if (grant === undefined || active === undefined) {
++      return yield* Effect.fail("Invalid or expired eval grant token.");
++    }
++    const harnessProfileVersion = harnessProfileVersionFor(active.target.driverKind);
++    const admission = yield* admit({
++      grant: { kind: grant.kind, token: grant.token },
++      route: active.route,
++      options: active.target.options,
++      requestedAccess: active.evalDefinition.harnessAccess,
++      requiresEvals: [active.evalDefinition.evalId],
++    });
++    if (!admission.admitted) {
++      return yield* Effect.fail(admission.reasons.join(" "));
++    }
++    const runId = `eval-run-${randomToken().slice(0, 12)}`;
++    const turnResult = yield* turnRunnerOption.value.runTurn({
++      runId,
++      route: active.route,
++      target: active.target,
++      evalDefinition: active.evalDefinition,
++      prompt: input.prompt,
++      cwd: input.cwd ?? active.ledgerDir,
++    });
++    const runRecord: ModelRoutingRunRecord = {
++      runId,
++      route: routeIdOf({ ...active.route, reportsRequestEvidence: true }),
++      driverKind: active.target.driverKind,
++      canonicalModel: active.target.canonicalModel,
++      family: active.route.family,
++      options: active.target.options,
++      attestation: active.route.attestation,
++      effectiveAccess: admission.effectiveAccess,
++      structuredOutput: active.route.structuredOutput,
++      requestEvidence: turnResult.requestEvidence,
++    };
++    const captured = yield* captureRun(
++      grant.kind === "eval_target" ? input.token : null,
++      runRecord,
++      harnessProfileVersion,
++    );
++    const servedModelIds = Array.from(
++      new Set(
++        turnResult.requestEvidence
++          .map((entry) => entry.rawModelId)
++          .filter((raw): raw is string => raw !== null && raw.length > 0),
++      ),
++    );
++    return {
++      runId,
++      text: turnResult.text,
++      verified: captured.verified,
++      servedModelIds,
++      failures: captured.failures,
++    };
++  });
++
 +  const updateConfig = Effect.fn("ModelRoutingService.updateConfig")(function* (
 +    input: ModelRoutingUpdateConfigRequest,
 +  ): Effect.fn.Return<ModelRoutingSettingsResponse, string> {
@@ -8820,6 +9061,7 @@ index 0000000000000000000000000000000000000000..68ece4f167c664737cf7a0c6716eac73
 +    }),
 +    admit,
 +    captureRun,
++    executeEvalTurn,
 +    getStatus,
 +    getSettings,
 +    saveBenchmark,
@@ -8849,10 +9091,21 @@ index 0000000000000000000000000000000000000000..68ece4f167c664737cf7a0c6716eac73
 +const decodeReport = Schema.decodeUnknownOption(Schema.fromJsonString(ModelRoutingEvalReport));
 +const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 +
++function resolveEvalTurnApiUrl(
++  httpServerOption: Option.Option<HttpServer.HttpServer["Service"]>,
++): string | undefined {
++  if (Option.isNone(httpServerOption)) return undefined;
++  const address = httpServerOption.value.address;
++  if (address._tag === "UnixPathAddress") return undefined;
++  return `http://${loopbackUrlHostForAddress(address)}:${String(address.port)}/api/model-routing/eval-turn`;
++}
++
 +const layerProcessExecutor = Layer.effect(
 +  ModelRoutingEvalExecutor,
 +  Effect.gen(function* () {
 +    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
++    const httpServerOption = yield* Effect.serviceOption(HttpServer.HttpServer);
++    const evalTurnApiUrl = resolveEvalTurnApiUrl(httpServerOption);
 +    const spawnEval = Effect.fn("ModelRoutingEvalExecutor.spawn")(function* (
 +      execution: EvalExecution,
 +    ) {
@@ -8872,6 +9125,7 @@ index 0000000000000000000000000000000000000000..68ece4f167c664737cf7a0c6716eac73
 +            ...(execution.graderToken === null
 +              ? {}
 +              : { T3_MODEL_ROUTING_GRADER_TOKEN: execution.graderToken }),
++            ...(evalTurnApiUrl === undefined ? {} : { T3_MODEL_ROUTING_API_URL: evalTurnApiUrl }),
 +            T3_MODEL_ROUTING_TARGET: targetJson,
 +          },
 +          extendEnv: true,
@@ -8932,7 +9186,9 @@ index 0000000000000000000000000000000000000000..68ece4f167c664737cf7a0c6716eac73
 +
 +/** Shares `LedgerLayer.layer` by reference, so the startup sync and this service use one ledger. */
 +export const layerLive = layer.pipe(
-+  Layer.provide(Layer.mergeAll(layerRouteSource, layerProcessExecutor, LedgerLayer.layer)),
++  Layer.provide(
++    Layer.mergeAll(layerRouteSource, layerProcessExecutor, layerLiveTurnRunner, LedgerLayer.layer),
++  ),
 +);
 +
 +/** Routes from this server's provider registry: built-in drivers are direct, custom models proxied. */
@@ -9468,6 +9724,280 @@ index 0000000000000000000000000000000000000000..38ab91077cac63ea5aacf858a06335c5
 +  }
 +  return { valid: violations.length === 0, violations };
 +}
+diff --git a/apps/server/src/modelRouting/turnRunner.ts b/apps/server/src/modelRouting/turnRunner.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f61e54c0fb5a49bd182a1ef1e08ed9f8e0aa8ddf
+--- /dev/null
++++ b/apps/server/src/modelRouting/turnRunner.ts
+@@ -0,0 +1,268 @@
++import {
++  MessageId,
++  NodeId,
++  PositiveInt,
++  ProjectId,
++  ProviderInstanceId,
++  ProviderSessionId,
++  RunAttemptId,
++  RunId,
++  ThreadId,
++  type ModelRoutingEvalDefinition,
++  type ModelRoutingRequestEvidence,
++  type ModelRoutingRoute,
++  type ModelSelection,
++  type OrchestrationV2AppThread,
++} from "@t3tools/contracts";
++import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
++import * as Context from "effect/Context";
++import * as DateTime from "effect/DateTime";
++import * as Deferred from "effect/Deferred";
++import * as Effect from "effect/Effect";
++import * as Exit from "effect/Exit";
++import * as Fiber from "effect/Fiber";
++import * as Layer from "effect/Layer";
++import * as Stream from "effect/Stream";
++
++import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
++import type { EvalTarget } from "./evalRunner.ts";
++
++export interface EvalTurnExecutionInput {
++  readonly runId: string;
++  readonly route: ModelRoutingRoute;
++  readonly target: EvalTarget;
++  readonly evalDefinition: ModelRoutingEvalDefinition;
++  readonly prompt: string;
++  readonly cwd: string;
++}
++
++export interface EvalTurnExecutionResult {
++  readonly text: string;
++  readonly requestEvidence: ReadonlyArray<ModelRoutingRequestEvidence>;
++}
++
++export class ModelRoutingTurnRunner extends Context.Service<
++  ModelRoutingTurnRunner,
++  {
++    readonly runTurn: (
++      input: EvalTurnExecutionInput,
++    ) => Effect.Effect<EvalTurnExecutionResult, string>;
++  }
++>()("t3/modelRouting/turnRunner/ModelRoutingTurnRunner") {}
++
++const DEFAULT_EVAL_TURN_TIMEOUT_MS = 10 * 60 * 1000;
++
++function toModelSelection(input: EvalTurnExecutionInput): ModelSelection {
++  const options = Object.entries(input.target.options).map(([id, value]) => ({ id, value }));
++  return {
++    instanceId: ProviderInstanceId.make(input.route.providerInstanceId),
++    model: input.target.providerModelId,
++    ...(options.length > 0 ? { options } : {}),
++  };
++}
++
++function toRuntimePolicy(
++  input: EvalTurnExecutionInput,
++): ProviderAdapter.ProviderAdapterV2RuntimePolicy {
++  const isWrite = input.evalDefinition.harnessAccess === "worktree_write";
++  return {
++    runtimeMode: isWrite ? "full-access" : "approval-required",
++    interactionMode: "default",
++    cwd: input.cwd,
++    sandboxPolicy: isWrite ? "workspace-write" : "read-only",
++  };
++}
++
++function extractMessageText(message: {
++  readonly text?: string;
++  readonly content?: string;
++}): string {
++  if (typeof message.text === "string") return message.text;
++  if (typeof message.content === "string") return message.content;
++  return "";
++}
++
++export const layerLiveTurnRunner = Layer.effect(
++  ModelRoutingTurnRunner,
++  Effect.gen(function* () {
++    const instances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
++
++    const runTurn = Effect.fn("ModelRoutingTurnRunner.runTurn")(function* (
++      input: EvalTurnExecutionInput,
++    ): Effect.fn.Return<EvalTurnExecutionResult, string> {
++      const instanceId = ProviderInstanceId.make(input.route.providerInstanceId);
++      const instance = yield* instances.getInstance(instanceId);
++      if (instance === undefined) {
++        return yield* Effect.fail(`Provider instance ${input.route.providerInstanceId} not found.`);
++      }
++      const adapter = instance.orchestrationAdapter;
++
++      const modelSelection = toModelSelection(input);
++      const runtimePolicy = toRuntimePolicy(input);
++      const threadId = ThreadId.make(`eval-thread-${input.runId}`);
++      const providerSessionId = ProviderSessionId.make(`eval-session-${input.runId}`);
++      const runId = RunId.make(input.runId);
++      const attemptId = RunAttemptId.make(`eval-attempt-${input.runId}`);
++      const rootNodeId = NodeId.make(`eval-node-${input.runId}`);
++      const messageId = MessageId.make(`eval-msg-${input.runId}`);
++      const now = yield* DateTime.now;
++
++      return yield* Effect.scoped(
++        Effect.gen(function* () {
++          const session = yield* adapter
++            .openSession({
++              threadId,
++              providerSessionId,
++              modelSelection,
++              runtimePolicy,
++            })
++            .pipe(Effect.mapError((error) => `Failed to open eval session: ${String(error)}`));
++
++          const providerThread = yield* session
++            .ensureThread({
++              threadId,
++              title: `Eval ${input.evalDefinition.evalId}`,
++              modelSelection,
++              runtimePolicy,
++              providerSessionId,
++              forceNewNativeThread: true,
++            })
++            .pipe(Effect.mapError((error) => `Failed to create eval thread: ${String(error)}`));
++
++          const appThread: OrchestrationV2AppThread = {
++            id: threadId,
++            projectId: ProjectId.make("model-routing-eval"),
++            title: `Eval ${input.evalDefinition.evalId}`,
++            providerInstanceId: instanceId,
++            modelSelection,
++            runtimeMode: runtimePolicy.runtimeMode,
++            interactionMode: runtimePolicy.interactionMode,
++            branch: null,
++            worktreePath: null,
++            activeProviderThreadId: providerThread.id,
++            lineage: {
++              rootThreadId: threadId,
++              parentThreadId: null,
++              relationshipToParent: null,
++            },
++            forkedFrom: null,
++            archivedAt: null,
++            deletedAt: null,
++            settledOverride: null,
++            settledAt: null,
++            lastVisitedAt: null,
++            createdAt: now,
++            updatedAt: now,
++            createdBy: "system",
++            creationSource: "server",
++          };
++
++          const done = yield* Deferred.make<
++            { readonly status: string; readonly error?: string },
++            never
++          >();
++          const assistantMessages = new Map<string, string>();
++          let observedModel: string | null = null;
++
++          const eventStream =
++            session.subscribeEvents !== undefined
++              ? (yield* session.subscribeEvents).events
++              : session.events;
++
++          const eventFiber = yield* Stream.runForEach(eventStream, (event) =>
++            Effect.sync(() => {
++              if (event.type === "message.updated") {
++                if (event.message.role === "assistant") {
++                  assistantMessages.set(event.message.id, extractMessageText(event.message));
++                }
++              } else if (event.type === "provider_turn.updated") {
++                const turn = event.providerTurn;
++                if (typeof turn.model === "string" && turn.model.trim().length > 0) {
++                  observedModel = turn.model.trim();
++                }
++                if (
++                  turn.status === "completed" ||
++                  turn.status === "failed" ||
++                  turn.status === "interrupted" ||
++                  turn.status === "cancelled"
++                ) {
++                  Deferred.doneUnsafe(
++                    done,
++                    Exit.succeed({
++                      status: turn.status,
++                      ...(turn.status !== "completed"
++                        ? { error: `Eval turn ended with status ${turn.status}.` }
++                        : {}),
++                    }),
++                  );
++                }
++              }
++            }),
++          ).pipe(
++            Effect.catchCause((cause) =>
++              Deferred.succeed(done, {
++                status: "failed",
++                error: `Eval event stream failed: ${String(cause)}`,
++              }).pipe(Effect.asVoid),
++            ),
++            Effect.forkScoped,
++          );
++
++          yield* session
++            .startTurn({
++              appThread,
++              threadId,
++              runId,
++              runOrdinal: PositiveInt.make(1),
++              providerTurnOrdinal: PositiveInt.make(1),
++              attemptId,
++              rootNodeId,
++              providerThread,
++              message: {
++                messageId,
++                text: input.prompt,
++                attachments: [],
++                createdBy: "user",
++                creationSource: "server",
++              },
++              modelSelection,
++              runtimePolicy,
++            })
++            .pipe(Effect.mapError((error) => `Failed to start eval turn: ${String(error)}`));
++
++          const timeoutMs = input.evalDefinition.timeoutMs ?? DEFAULT_EVAL_TURN_TIMEOUT_MS;
++          const outcome = yield* Deferred.await(done).pipe(
++            Effect.timeoutOrElse({
++              duration: timeoutMs,
++              orElse: () =>
++                Effect.succeed({
++                  status: "failed",
++                  error: `Eval turn timed out after ${String(timeoutMs)}ms.`,
++                }),
++            }),
++          );
++          yield* Fiber.interrupt(eventFiber).pipe(Effect.ignoreCause);
++
++          if (outcome.status !== "completed") {
++            return yield* Effect.fail(outcome.error ?? `Eval turn ${outcome.status}.`);
++          }
++
++          const text = [...assistantMessages.values()].join("\n").trim();
++          const requestEvidence: ReadonlyArray<ModelRoutingRequestEvidence> = [
++            {
++              requestId: `req-${input.runId}`,
++              role: "primary",
++              rawModelId: observedModel,
++              canonicalModel: input.target.canonicalModel,
++              family: input.route.family,
++              outboundOptions: input.target.options,
++            },
++          ];
++          return { text, requestEvidence };
++        }),
++      );
++    });
++
++    return ModelRoutingTurnRunner.of({ runTurn });
++  }),
++);
 diff --git a/apps/server/src/modelRouting/turnVerification.ts b/apps/server/src/modelRouting/turnVerification.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..ef4f4a69ecb9287e81fb21f4b92bd168356b508b
@@ -14236,10 +14766,10 @@ index 0000000000000000000000000000000000000000..87e3d4cf0d509c6ec2d3f14b676a5988
 +    .catch(() => undefined);
 +}
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index 298471dca136e4da8fc2859207610792ee1cbff7..34881aecc2a57c26d65ce4238ba3b1f65bd447e0 100644
+index 5f17ee384c96678f8a4be81731ea10c3229139af..179ab26a4af1b58168fecf687e07460a27defb92 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
-@@ -21062,6 +21062,7 @@
+@@ -21046,6 +21046,7 @@
    "009cca2f3dd7fb4d": "Chat",
    "057b5e3a90013be0": "Diffs & Pull Requests",
    "6cc80e231e32f6d3": "Tastenkürzel",
@@ -14247,7 +14777,7 @@ index 298471dca136e4da8fc2859207610792ee1cbff7..34881aecc2a57c26d65ce4238ba3b1f6
    "c1d65ff684515b18": "Geplante Aufgaben",
    "6d094f19f872ffda": "Tools",
    "d539069ef50b4453": "Versionskontrolle & Issues",
-@@ -21153,6 +21154,7 @@
+@@ -21137,6 +21138,7 @@
    "5d7351a5d05c8872": "Modell testen",
    "4ee4305040332225": "spracheingabe testen sprache modell transkription erkennung",
    "6038bf222888a552": "seitenleiste inaktivität tage keine aktivität automatisch",
@@ -14255,7 +14785,7 @@ index 298471dca136e4da8fc2859207610792ee1cbff7..34881aecc2a57c26d65ce4238ba3b1f6
    "94f4f71d712505e4": "claude kontext komprimierung inaktiv cache tokens nutzung zusammenfassung fortsetzen",
    "3792d438dd71b999": "pull request merge geschlossen automatisch seitenleiste",
    "6481013eafb34fdb": "pull request inaktivität automatisch erledigen merge schließen seitenleiste",
-@@ -21456,6 +21458,23 @@
+@@ -21440,6 +21442,23 @@
    "615d2fdc0a93bb24": "Aufgeweckt",
    "3289313a9cc92802": "Fertig",
    "915c92ecde05b381": "Ausstehend",
@@ -14279,7 +14809,7 @@ index 298471dca136e4da8fc2859207610792ee1cbff7..34881aecc2a57c26d65ce4238ba3b1f6
    "231c9f85d96ddef0": ["Issue ", ["key"], ": ", ["title"], ", ", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -21684,6 +21703,8 @@
+@@ -21668,6 +21687,8 @@
    "3d9a2f6b9c114039": "Anbieter",
    "f4baf8deafbb227d": "Übersprungen",
    "f938bb483eb3d189": "startet zuletzt neu",
@@ -14288,7 +14818,7 @@ index 298471dca136e4da8fc2859207610792ee1cbff7..34881aecc2a57c26d65ce4238ba3b1f6
    "c7a96a282279387e": "T3 Code auf diesem Rechner aktualisieren",
    "4a537961b4c9ed6d": "nicht verbunden",
    "b65827a0bb2842d9": "erfordert manuelles Update",
-@@ -22878,6 +22899,212 @@
+@@ -22862,6 +22883,212 @@
    "6d7f7e9d1c304fbf": "Review-Leitfaden fehlgeschlagen",
    "3c0251c48f1b09b1": "Leitfaden öffnen",
    "f105ebba00bd4f07": "Review-Leitfaden konnte nicht gestartet werden",
@@ -14502,10 +15032,10 @@ index 298471dca136e4da8fc2859207610792ee1cbff7..34881aecc2a57c26d65ce4238ba3b1f6
    "93cd1976850fed52": ["Relay hat die Rechneranfrage abgelehnt (", ["reason"], ")."],
    "2bd26446508bc312": "Diese Rechneranfrage existiert nicht mehr.",
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index ab09be95b4a25070bd1ceaf47f5c0f1c1ff11b6f..8a95efba23a1591c67d57f3854faf2a65bc54339 100644
+index 69445015e08baa2a70249c64e70ae6e0b619a5f2..956eb8cc0d11879c49c8b787228c16ef2a9df151 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
-@@ -20728,6 +20728,7 @@
+@@ -20712,6 +20712,7 @@
    "009cca2f3dd7fb4d": "Chat",
    "057b5e3a90013be0": "Diffs & pull requests",
    "6cc80e231e32f6d3": "Keybindings",
@@ -14513,7 +15043,7 @@ index ab09be95b4a25070bd1ceaf47f5c0f1c1ff11b6f..8a95efba23a1591c67d57f3854faf2a6
    "c1d65ff684515b18": "Scheduled tasks",
    "6d094f19f872ffda": "Tools",
    "d539069ef50b4453": "Source control & issues",
-@@ -20819,6 +20820,7 @@
+@@ -20803,6 +20804,7 @@
    "5d7351a5d05c8872": "Test model",
    "4ee4305040332225": "test voice speech model transcription recognition",
    "6038bf222888a552": "sidebar inactivity days no activity automatically",
@@ -14521,7 +15051,7 @@ index ab09be95b4a25070bd1ceaf47f5c0f1c1ff11b6f..8a95efba23a1591c67d57f3854faf2a6
    "94f4f71d712505e4": "claude context compaction idle cache tokens usage summary resume",
    "3792d438dd71b999": "pull request merge closed automatically sidebar",
    "6481013eafb34fdb": "pull request inactivity auto-settle merge close sidebar",
-@@ -21107,6 +21109,23 @@
+@@ -21091,6 +21093,23 @@
    "615d2fdc0a93bb24": "Woke",
    "3289313a9cc92802": "Done",
    "915c92ecde05b381": "Pending",
@@ -14545,7 +15075,7 @@ index ab09be95b4a25070bd1ceaf47f5c0f1c1ff11b6f..8a95efba23a1591c67d57f3854faf2a6
    "231c9f85d96ddef0": ["Issue ", ["key"], ": ", ["title"], ", ", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -21332,6 +21351,8 @@
+@@ -21316,6 +21335,8 @@
    "3d9a2f6b9c114039": "Providers",
    "f4baf8deafbb227d": "Skipped",
    "f938bb483eb3d189": "restarts last",
@@ -14554,7 +15084,7 @@ index ab09be95b4a25070bd1ceaf47f5c0f1c1ff11b6f..8a95efba23a1591c67d57f3854faf2a6
    "c7a96a282279387e": "update T3 Code on that machine",
    "4a537961b4c9ed6d": "not connected",
    "b65827a0bb2842d9": "needs a manual update",
-@@ -22512,6 +22533,206 @@
+@@ -22496,6 +22517,206 @@
    "6d7f7e9d1c304fbf": "Review guide failed",
    "3c0251c48f1b09b1": "Open guide",
    "f105ebba00bd4f07": "Could not start a review guide",
@@ -14762,10 +15292,10 @@ index ab09be95b4a25070bd1ceaf47f5c0f1c1ff11b6f..8a95efba23a1591c67d57f3854faf2a6
    "93cd1976850fed52": ["Relay rejected the machine request (", ["reason"], ")."],
    "2bd26446508bc312": "This machine request no longer exists.",
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index c9aea01c4c81a58b99bf7b776f432f7e917b9b69..3a51633085e16a9892788e05add5406dc1c38840 100644
+index 337690bb04e6e22b2211ce99f2ce7d53e19ed9b0..22d00d64f3b6715731ce1cd96b756c5412e77653 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
-@@ -20974,6 +20974,7 @@
+@@ -20958,6 +20958,7 @@
    "009cca2f3dd7fb4d": "Chat",
    "057b5e3a90013be0": "Diffs y pull requests",
    "6cc80e231e32f6d3": "Atajos de teclado",
@@ -14773,7 +15303,7 @@ index c9aea01c4c81a58b99bf7b776f432f7e917b9b69..3a51633085e16a9892788e05add5406d
    "c1d65ff684515b18": "Tareas programadas",
    "6d094f19f872ffda": "Herramientas",
    "d539069ef50b4453": "Control de versiones e issues",
-@@ -21065,6 +21066,7 @@
+@@ -21049,6 +21050,7 @@
    "5d7351a5d05c8872": "Probar modelo",
    "4ee4305040332225": "probar voz habla modelo transcripción reconocimiento",
    "6038bf222888a552": "barra lateral inactividad días sin actividad automáticamente",
@@ -14781,7 +15311,7 @@ index c9aea01c4c81a58b99bf7b776f432f7e917b9b69..3a51633085e16a9892788e05add5406d
    "94f4f71d712505e4": "claude contexto compactación inactivo caché tokens uso resumen reanudar",
    "3792d438dd71b999": "pull request fusionar cerrada automáticamente barra lateral",
    "6481013eafb34fdb": "pull request inactividad resolución automática fusionar cerrar barra lateral",
-@@ -21368,6 +21370,23 @@
+@@ -21352,6 +21354,23 @@
    "615d2fdc0a93bb24": "Reactivado",
    "3289313a9cc92802": "Hecho",
    "915c92ecde05b381": "Pendiente",
@@ -14805,7 +15335,7 @@ index c9aea01c4c81a58b99bf7b776f432f7e917b9b69..3a51633085e16a9892788e05add5406d
    "231c9f85d96ddef0": ["Incidencia ", ["key"], ": ", ["title"], ", ", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -21598,6 +21617,8 @@
+@@ -21582,6 +21601,8 @@
    "3d9a2f6b9c114039": "Proveedores",
    "f4baf8deafbb227d": "Omitido",
    "f938bb483eb3d189": "se reinicia el último",
@@ -14814,7 +15344,7 @@ index c9aea01c4c81a58b99bf7b776f432f7e917b9b69..3a51633085e16a9892788e05add5406d
    "c7a96a282279387e": "actualiza T3 Code en ese equipo",
    "4a537961b4c9ed6d": "sin conexión",
    "b65827a0bb2842d9": "requiere una actualización manual",
-@@ -22804,6 +22825,212 @@
+@@ -22788,6 +22809,212 @@
    "6d7f7e9d1c304fbf": "Falló la guía de revisión",
    "3c0251c48f1b09b1": "Abrir guía",
    "f105ebba00bd4f07": "No se pudo iniciar una guía de revisión",
@@ -15028,10 +15558,10 @@ index c9aea01c4c81a58b99bf7b776f432f7e917b9b69..3a51633085e16a9892788e05add5406d
    "93cd1976850fed52": ["El relay rechazó la solicitud del equipo (", ["reason"], ")."],
    "2bd26446508bc312": "Esta solicitud de equipo ya no existe.",
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index c5f0faf84e330d9f506dcd3a121913b4fd51f069..040212cd5fd8887c8f9200ebb533832aac4f8cfe 100644
+index d70b0afd13d1a29b667310e5f5eb2be33a37abde..b7d623786b0ade29d10881d61197420bf9f91ebe 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
-@@ -21104,6 +21104,7 @@
+@@ -21088,6 +21088,7 @@
    "009cca2f3dd7fb4d": "Discussion",
    "057b5e3a90013be0": "Diffs et pull requests",
    "6cc80e231e32f6d3": "Raccourcis clavier",
@@ -15039,7 +15569,7 @@ index c5f0faf84e330d9f506dcd3a121913b4fd51f069..040212cd5fd8887c8f9200ebb533832a
    "c1d65ff684515b18": "Tâches planifiées",
    "6d094f19f872ffda": "Outils",
    "d539069ef50b4453": "Gestion de versions et tickets",
-@@ -21195,6 +21196,7 @@
+@@ -21179,6 +21180,7 @@
    "5d7351a5d05c8872": "Tester le modèle",
    "4ee4305040332225": "tester voix parole modèle transcription reconnaissance",
    "6038bf222888a552": "barre latérale inactivité jours aucune activité automatiquement",
@@ -15047,7 +15577,7 @@ index c5f0faf84e330d9f506dcd3a121913b4fd51f069..040212cd5fd8887c8f9200ebb533832a
    "94f4f71d712505e4": "claude contexte compactage inactif cache jetons utilisation résumé reprendre",
    "3792d438dd71b999": "pull request fusion fermée automatiquement barre latérale",
    "6481013eafb34fdb": "pull request inactivité clôture automatique fusion fermeture barre latérale",
-@@ -21488,6 +21490,23 @@
+@@ -21472,6 +21474,23 @@
    "615d2fdc0a93bb24": "Réveillé",
    "3289313a9cc92802": "Terminé",
    "915c92ecde05b381": "En attente",
@@ -15071,7 +15601,7 @@ index c5f0faf84e330d9f506dcd3a121913b4fd51f069..040212cd5fd8887c8f9200ebb533832a
    "231c9f85d96ddef0": ["Ticket ", ["key"], " : ", ["title"], ", ", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -21716,6 +21735,8 @@
+@@ -21700,6 +21719,8 @@
    "3d9a2f6b9c114039": "Fournisseurs",
    "f4baf8deafbb227d": "Ignorés",
    "f938bb483eb3d189": "redémarre en dernier",
@@ -15080,7 +15610,7 @@ index c5f0faf84e330d9f506dcd3a121913b4fd51f069..040212cd5fd8887c8f9200ebb533832a
    "c7a96a282279387e": "mettez à jour T3 Code sur cette machine",
    "4a537961b4c9ed6d": "non connecté",
    "b65827a0bb2842d9": "nécessite une mise à jour manuelle",
-@@ -22915,6 +22936,212 @@
+@@ -22899,6 +22920,212 @@
    "6d7f7e9d1c304fbf": "Échec du guide de revue",
    "3c0251c48f1b09b1": "Ouvrir le guide",
    "f105ebba00bd4f07": "Impossible de démarrer un guide de revue",
@@ -15294,10 +15824,10 @@ index c5f0faf84e330d9f506dcd3a121913b4fd51f069..040212cd5fd8887c8f9200ebb533832a
    "93cd1976850fed52": ["Le relais a refusé la demande de la machine (", ["reason"], ")."],
    "2bd26446508bc312": "Cette demande de machine n'existe plus.",
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index efe9511d2495cc193773cbe1d95526bdd9b5acd7..332416aafa78d2b16ab253f01cce1f979cdd4c63 100644
+index 4330c9d286c2ce325d76cd8a869f44abdc5806b4..005965667efef9ae89d8426cf07bd17a3fbb2948 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
-@@ -20091,6 +20091,7 @@
+@@ -20076,6 +20076,7 @@
    "009cca2f3dd7fb4d": "チャット",
    "057b5e3a90013be0": "差分とプルリクエスト",
    "6cc80e231e32f6d3": "キーボードショートカット",
@@ -15305,7 +15835,7 @@ index efe9511d2495cc193773cbe1d95526bdd9b5acd7..332416aafa78d2b16ab253f01cce1f97
    "c1d65ff684515b18": "スケジュールタスク",
    "6d094f19f872ffda": "ツール",
    "d539069ef50b4453": "ソース管理と Issue",
-@@ -20182,6 +20183,7 @@
+@@ -20167,6 +20168,7 @@
    "5d7351a5d05c8872": "モデルをテスト",
    "4ee4305040332225": "テスト 音声 モデル 文字起こし 認識 test voice",
    "6038bf222888a552": "サイドバー 非アクティブ 日数 アクティビティなし 自動 inactivity",
@@ -15313,7 +15843,7 @@ index efe9511d2495cc193773cbe1d95526bdd9b5acd7..332416aafa78d2b16ab253f01cce1f97
    "94f4f71d712505e4": "Claude コンテキスト 圧縮 アイドル キャッシュ トークン 使用量 要約 再開 compaction",
    "3792d438dd71b999": "プルリクエスト マージ クローズ 自動 サイドバー pull request",
    "6481013eafb34fdb": "プルリクエスト 非アクティブ 自動対応済み マージ クローズ サイドバー auto-settle",
-@@ -20467,6 +20469,23 @@
+@@ -20452,6 +20454,23 @@
    "615d2fdc0a93bb24": "再開",
    "3289313a9cc92802": "完了",
    "915c92ecde05b381": "保留中",
@@ -15337,7 +15867,7 @@ index efe9511d2495cc193773cbe1d95526bdd9b5acd7..332416aafa78d2b16ab253f01cce1f97
    "231c9f85d96ddef0": ["課題 ", ["key"], ": ", ["title"], "、", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -20681,6 +20700,8 @@
+@@ -20666,6 +20685,8 @@
    "3d9a2f6b9c114039": "プロバイダー",
    "f4baf8deafbb227d": "スキップ",
    "f938bb483eb3d189": "最後に再起動",
@@ -15346,7 +15876,7 @@ index efe9511d2495cc193773cbe1d95526bdd9b5acd7..332416aafa78d2b16ab253f01cce1f97
    "c7a96a282279387e": "そのマシンで T3 Code を更新してください",
    "4a537961b4c9ed6d": "未接続",
    "b65827a0bb2842d9": "手動での更新が必要",
-@@ -21804,6 +21825,208 @@
+@@ -21789,6 +21810,208 @@
    "6d7f7e9d1c304fbf": "レビューガイドの作成に失敗しました",
    "3c0251c48f1b09b1": "ガイドを開く",
    "f105ebba00bd4f07": "レビューガイドを開始できませんでした",
@@ -15556,10 +16086,10 @@ index efe9511d2495cc193773cbe1d95526bdd9b5acd7..332416aafa78d2b16ab253f01cce1f97
    "93cd1976850fed52": ["リレーがマシンリクエストを拒否しました (", ["reason"], ")。"],
    "2bd26446508bc312": "このマシンリクエストはもう存在しません。",
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index 109bc83afb8dc08a05f09587471b09a2cfa8a8b7..0dc703a807fff78b943109a9f7dd9ce06a88d454 100644
+index 8eb7408c0aebf6b9a64bc0e4fc6c3dee4b9ad7af..6479155e3ca1a66466646e817fc426c280dee512 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
-@@ -19949,6 +19949,7 @@
+@@ -19934,6 +19934,7 @@
    "009cca2f3dd7fb4d": "채팅",
    "057b5e3a90013be0": "변경 사항 및 풀 리퀘스트",
    "6cc80e231e32f6d3": "단축키",
@@ -15567,7 +16097,7 @@ index 109bc83afb8dc08a05f09587471b09a2cfa8a8b7..0dc703a807fff78b943109a9f7dd9ce0
    "c1d65ff684515b18": "예약된 작업",
    "6d094f19f872ffda": "도구",
    "d539069ef50b4453": "소스 제어 및 이슈",
-@@ -20040,6 +20041,7 @@
+@@ -20025,6 +20026,7 @@
    "5d7351a5d05c8872": "모델 테스트",
    "4ee4305040332225": "음성 모델 테스트 받아쓰기 인식",
    "6038bf222888a552": "사이드바 비활성 일 활동 없음 자동",
@@ -15575,7 +16105,7 @@ index 109bc83afb8dc08a05f09587471b09a2cfa8a8b7..0dc703a807fff78b943109a9f7dd9ce0
    "94f4f71d712505e4": "Claude 컨텍스트 압축 유휴 캐시 토큰 사용량 요약 재개",
    "3792d438dd71b999": "풀 리퀘스트 병합 닫힘 자동 사이드바",
    "6481013eafb34fdb": "풀 리퀘스트 비활성 자동 정리 병합 닫기 사이드바",
-@@ -20311,6 +20313,23 @@
+@@ -20296,6 +20298,23 @@
    "615d2fdc0a93bb24": "깨어남",
    "3289313a9cc92802": "완료",
    "915c92ecde05b381": "대기 중",
@@ -15599,7 +16129,7 @@ index 109bc83afb8dc08a05f09587471b09a2cfa8a8b7..0dc703a807fff78b943109a9f7dd9ce0
    "231c9f85d96ddef0": ["이슈 ", ["key"], ": ", ["title"], ", ", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -20524,6 +20543,8 @@
+@@ -20509,6 +20528,8 @@
    "3d9a2f6b9c114039": "제공자",
    "f4baf8deafbb227d": "건너뜀",
    "f938bb483eb3d189": "마지막에 다시 시작",
@@ -15608,7 +16138,7 @@ index 109bc83afb8dc08a05f09587471b09a2cfa8a8b7..0dc703a807fff78b943109a9f7dd9ce0
    "c7a96a282279387e": "해당 기기에서 T3 Code를 업데이트하세요",
    "4a537961b4c9ed6d": "연결되지 않음",
    "b65827a0bb2842d9": "수동 업데이트 필요",
-@@ -21642,6 +21663,208 @@
+@@ -21627,6 +21648,208 @@
    "6d7f7e9d1c304fbf": "검토 가이드 실패",
    "3c0251c48f1b09b1": "가이드 열기",
    "f105ebba00bd4f07": "검토 가이드를 시작할 수 없습니다",
@@ -15818,10 +16348,10 @@ index 109bc83afb8dc08a05f09587471b09a2cfa8a8b7..0dc703a807fff78b943109a9f7dd9ce0
    "93cd1976850fed52": ["릴레이가 컴퓨터 요청을 거부했습니다 (", ["reason"], ")."],
    "2bd26446508bc312": "이 컴퓨터 요청은 더 이상 존재하지 않습니다.",
 diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
-index 3f79d62d302ee437ba3456d0ef68a1dc50a7ebfb..e75d6c063054ef4887e87b6e2b15caba9ebd328c 100644
+index 09f52dca2735f3591a31be289409713b5049fe54..48c569e50710f305df88730582b9d58e446f0534 100644
 --- a/apps/web/src/i18n/translations/pl.json
 +++ b/apps/web/src/i18n/translations/pl.json
-@@ -22492,6 +22492,7 @@
+@@ -22474,6 +22474,7 @@
    "009cca2f3dd7fb4d": "Czat",
    "057b5e3a90013be0": "Diffy i pull requesty",
    "6cc80e231e32f6d3": "Skróty klawiszowe",
@@ -15829,7 +16359,7 @@ index 3f79d62d302ee437ba3456d0ef68a1dc50a7ebfb..e75d6c063054ef4887e87b6e2b15caba
    "c1d65ff684515b18": "Zaplanowane zadania",
    "6d094f19f872ffda": "Narzędzia",
    "d539069ef50b4453": "Kontrola wersji i zgłoszenia",
-@@ -22583,6 +22584,7 @@
+@@ -22565,6 +22566,7 @@
    "5d7351a5d05c8872": "Testuj model",
    "4ee4305040332225": "testuj głos mowa model transkrypcja rozpoznawanie",
    "6038bf222888a552": "panel boczny bezczynność dni brak aktywności automatycznie",
@@ -15837,7 +16367,7 @@ index 3f79d62d302ee437ba3456d0ef68a1dc50a7ebfb..e75d6c063054ef4887e87b6e2b15caba
    "94f4f71d712505e4": "claude kontekst kompakcja bezczynność pamięć podręczna tokeny użycie podsumowanie wznow",
    "3792d438dd71b999": "pull request scalenie zamknięty automatycznie panel boczny",
    "6481013eafb34fdb": "pull request bezczynność automatyczne dokończenie scal zamknij panel boczny",
-@@ -22944,6 +22946,23 @@
+@@ -22926,6 +22928,23 @@
    "615d2fdc0a93bb24": "Obudzony",
    "3289313a9cc92802": "Gotowe",
    "915c92ecde05b381": "Oczekujące",
@@ -15861,7 +16391,7 @@ index 3f79d62d302ee437ba3456d0ef68a1dc50a7ebfb..e75d6c063054ef4887e87b6e2b15caba
    "231c9f85d96ddef0": ["Zgłoszenie ", ["key"], ": ", ["title"], ", ", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -23208,6 +23227,8 @@
+@@ -23190,6 +23209,8 @@
    "3d9a2f6b9c114039": "Dostawcy",
    "f4baf8deafbb227d": "Pominięte",
    "f938bb483eb3d189": "uruchamia się ponownie jako ostatni",
@@ -15870,7 +16400,7 @@ index 3f79d62d302ee437ba3456d0ef68a1dc50a7ebfb..e75d6c063054ef4887e87b6e2b15caba
    "c7a96a282279387e": "zaktualizuj T3 Code na tym komputerze",
    "4a537961b4c9ed6d": "niepołączony",
    "b65827a0bb2842d9": "wymaga ręcznej aktualizacji",
-@@ -24445,6 +24466,214 @@
+@@ -24427,6 +24448,214 @@
    "6d7f7e9d1c304fbf": "Przewodnik przeglądu nie powiódł się",
    "3c0251c48f1b09b1": "Otwórz przewodnik",
    "f105ebba00bd4f07": "Nie udało się rozpocząć przewodnika przeglądu",
@@ -16086,10 +16616,10 @@ index 3f79d62d302ee437ba3456d0ef68a1dc50a7ebfb..e75d6c063054ef4887e87b6e2b15caba
    "93cd1976850fed52": ["Relay odrzucił żądanie komputera (", ["reason"], ")."],
    "2bd26446508bc312": "To żądanie komputera już nie istnieje.",
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index 8b7bbf26553b7a14c77652cf4e4dd7dd209ec3c1..f77db5c8af8f5f3a38c91cd70fcec7868f03ed3b 100644
+index 653c83ab7a610584d75aeff271268799d6a576f1..9c3fb39ee27d23bb1bf1b45be545f3c8f3514172 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
-@@ -21012,6 +21012,7 @@
+@@ -20996,6 +20996,7 @@
    "009cca2f3dd7fb4d": "Chat",
    "057b5e3a90013be0": "Diffs e pull requests",
    "6cc80e231e32f6d3": "Atalhos de teclado",
@@ -16097,7 +16627,7 @@ index 8b7bbf26553b7a14c77652cf4e4dd7dd209ec3c1..f77db5c8af8f5f3a38c91cd70fcec786
    "c1d65ff684515b18": "Tarefas agendadas",
    "6d094f19f872ffda": "Ferramentas",
    "d539069ef50b4453": "Controle de versão e issues",
-@@ -21103,6 +21104,7 @@
+@@ -21087,6 +21088,7 @@
    "5d7351a5d05c8872": "Testar modelo",
    "4ee4305040332225": "testar voz fala modelo transcrição reconhecimento",
    "6038bf222888a552": "barra lateral inatividade dias sem atividade automaticamente",
@@ -16105,7 +16635,7 @@ index 8b7bbf26553b7a14c77652cf4e4dd7dd209ec3c1..f77db5c8af8f5f3a38c91cd70fcec786
    "94f4f71d712505e4": "claude contexto compactação ocioso cache tokens uso resumo retomar",
    "3792d438dd71b999": "pull request merge mesclado fechado automaticamente barra lateral",
    "6481013eafb34fdb": "pull request inatividade conclusão automática merge fechar barra lateral",
-@@ -21396,6 +21398,23 @@
+@@ -21380,6 +21382,23 @@
    "615d2fdc0a93bb24": "Despertou",
    "3289313a9cc92802": "Pronta",
    "915c92ecde05b381": "Pendente",
@@ -16129,7 +16659,7 @@ index 8b7bbf26553b7a14c77652cf4e4dd7dd209ec3c1..f77db5c8af8f5f3a38c91cd70fcec786
    "231c9f85d96ddef0": ["Issue ", ["key"], ": ", ["title"], ", ", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -21624,6 +21643,8 @@
+@@ -21608,6 +21627,8 @@
    "3d9a2f6b9c114039": "Provedores",
    "f4baf8deafbb227d": "Ignorado",
    "f938bb483eb3d189": "reinicia por último",
@@ -16138,7 +16668,7 @@ index 8b7bbf26553b7a14c77652cf4e4dd7dd209ec3c1..f77db5c8af8f5f3a38c91cd70fcec786
    "c7a96a282279387e": "atualize o T3 Code nessa máquina",
    "4a537961b4c9ed6d": "não conectado",
    "b65827a0bb2842d9": "precisa de atualização manual",
-@@ -22820,6 +22841,212 @@
+@@ -22804,6 +22825,212 @@
    "6d7f7e9d1c304fbf": "O guia de revisão falhou",
    "3c0251c48f1b09b1": "Abrir guia",
    "f105ebba00bd4f07": "Não foi possível iniciar um guia de revisão",
@@ -16352,10 +16882,10 @@ index 8b7bbf26553b7a14c77652cf4e4dd7dd209ec3c1..f77db5c8af8f5f3a38c91cd70fcec786
    "93cd1976850fed52": ["O relay rejeitou a solicitação da máquina (", ["reason"], ")."],
    "2bd26446508bc312": "Esta solicitação de máquina não existe mais.",
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index 42c957255bb19178ba6e639ecea8e6a892986629..933e1deb791a89f165cb708585d7e8a2b27b3945 100644
+index ecf9b7255cec7eefe6aaed96bbf933c096762abb..fe70c22919c1909d27cf43dbdf155396e31a3b2e 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
-@@ -22315,6 +22315,7 @@
+@@ -22297,6 +22297,7 @@
    "009cca2f3dd7fb4d": "Чат",
    "057b5e3a90013be0": "Диффы и пул-реквесты",
    "6cc80e231e32f6d3": "Сочетания клавиш",
@@ -16363,7 +16893,7 @@ index 42c957255bb19178ba6e639ecea8e6a892986629..933e1deb791a89f165cb708585d7e8a2
    "c1d65ff684515b18": "Запланированные задачи",
    "6d094f19f872ffda": "Инструменты",
    "d539069ef50b4453": "Контроль версий и issue",
-@@ -22406,6 +22407,7 @@
+@@ -22388,6 +22389,7 @@
    "5d7351a5d05c8872": "Проверить модель",
    "4ee4305040332225": "проверка голос речь модель расшифровка распознавание",
    "6038bf222888a552": "боковая панель бездействие дни нет активности автоматически",
@@ -16371,7 +16901,7 @@ index 42c957255bb19178ba6e639ecea8e6a892986629..933e1deb791a89f165cb708585d7e8a2
    "94f4f71d712505e4": "claude контекст сжатие простой кеш токены использование сводка возобновить",
    "3792d438dd71b999": "пул-реквест слияние закрыт автоматически боковая панель",
    "6481013eafb34fdb": "пул-реквест бездействие авторазбор слияние закрытие боковая панель",
-@@ -22761,6 +22763,23 @@
+@@ -22743,6 +22745,23 @@
    "615d2fdc0a93bb24": "Проснулся",
    "3289313a9cc92802": "Готово",
    "915c92ecde05b381": "Ожидает",
@@ -16395,7 +16925,7 @@ index 42c957255bb19178ba6e639ecea8e6a892986629..933e1deb791a89f165cb708585d7e8a2
    "231c9f85d96ddef0": ["Задача ", ["key"], ": ", ["title"], ", ", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -23030,6 +23049,8 @@
+@@ -23012,6 +23031,8 @@
    "3d9a2f6b9c114039": "Провайдеры",
    "f4baf8deafbb227d": "Пропущено",
    "f938bb483eb3d189": "перезапуск последним",
@@ -16404,7 +16934,7 @@ index 42c957255bb19178ba6e639ecea8e6a892986629..933e1deb791a89f165cb708585d7e8a2
    "c7a96a282279387e": "обновите T3 Code на этом компьютере",
    "4a537961b4c9ed6d": "не подключено",
    "b65827a0bb2842d9": "нужно обновить вручную",
-@@ -24281,6 +24302,208 @@
+@@ -24263,6 +24284,208 @@
    "6d7f7e9d1c304fbf": "Не удалось создать гид по ревью",
    "3c0251c48f1b09b1": "Открыть гид",
    "f105ebba00bd4f07": "Не удалось запустить гид по ревью",
@@ -16614,10 +17144,10 @@ index 42c957255bb19178ba6e639ecea8e6a892986629..933e1deb791a89f165cb708585d7e8a2
    "93cd1976850fed52": ["Relay отклонил запрос компьютера (", ["reason"], ")."],
    "2bd26446508bc312": "Этого запроса компьютера больше нет.",
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index 13b38cb8dd54b684720661afd18756f665658a8d..40e7a1b9d564efc5a3b63c57570ebabe8ce79fef 100644
+index 1be5b5f262453a86835ef0ed301a57819c42f675..81f1232c118e1e4466b4abb6e8723899520377a7 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
-@@ -20879,6 +20879,7 @@
+@@ -20863,6 +20863,7 @@
    "009cca2f3dd7fb4d": "Chatt",
    "057b5e3a90013be0": "Diffar och pull requests",
    "6cc80e231e32f6d3": "Kortkommandon",
@@ -16625,7 +17155,7 @@ index 13b38cb8dd54b684720661afd18756f665658a8d..40e7a1b9d564efc5a3b63c57570ebabe
    "c1d65ff684515b18": "Schemalagda uppgifter",
    "6d094f19f872ffda": "Verktyg",
    "d539069ef50b4453": "Versionshantering och ärenden",
-@@ -20970,6 +20971,7 @@
+@@ -20954,6 +20955,7 @@
    "5d7351a5d05c8872": "Testa modell",
    "4ee4305040332225": "testa röst tal modell transkribering igenkänning",
    "6038bf222888a552": "sidofält inaktivitet dagar ingen aktivitet automatiskt",
@@ -16633,7 +17163,7 @@ index 13b38cb8dd54b684720661afd18756f665658a8d..40e7a1b9d564efc5a3b63c57570ebabe
    "94f4f71d712505e4": "claude kontext komprimering inaktiv cache token användning sammanfattning återuppta",
    "3792d438dd71b999": "pull request merge stängd automatiskt sidofält",
    "6481013eafb34fdb": "pull request inaktivitet markera som klar automatiskt merge stäng sidofält",
-@@ -21264,6 +21266,23 @@
+@@ -21248,6 +21250,23 @@
    "615d2fdc0a93bb24": "Väckt",
    "3289313a9cc92802": "Klar",
    "915c92ecde05b381": "Väntar",
@@ -16657,7 +17187,7 @@ index 13b38cb8dd54b684720661afd18756f665658a8d..40e7a1b9d564efc5a3b63c57570ebabe
    "231c9f85d96ddef0": ["Ärende ", ["key"], ": ", ["title"], ", ", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -21486,6 +21505,8 @@
+@@ -21470,6 +21489,8 @@
    "3d9a2f6b9c114039": "Leverantörer",
    "f4baf8deafbb227d": "Överhoppad",
    "f938bb483eb3d189": "startar om sist",
@@ -16666,7 +17196,7 @@ index 13b38cb8dd54b684720661afd18756f665658a8d..40e7a1b9d564efc5a3b63c57570ebabe
    "c7a96a282279387e": "uppdatera T3 Code på den datorn",
    "4a537961b4c9ed6d": "inte ansluten",
    "b65827a0bb2842d9": "behöver uppdateras manuellt",
-@@ -22653,6 +22674,212 @@
+@@ -22637,6 +22658,212 @@
    "6d7f7e9d1c304fbf": "Granskningsguiden misslyckades",
    "3c0251c48f1b09b1": "Öppna guiden",
    "f105ebba00bd4f07": "Kunde inte starta en granskningsguide",
@@ -16880,10 +17410,10 @@ index 13b38cb8dd54b684720661afd18756f665658a8d..40e7a1b9d564efc5a3b63c57570ebabe
    "93cd1976850fed52": ["Relay avvisade datorbegäran (", ["reason"], ")."],
    "2bd26446508bc312": "Den här datorbegäran finns inte längre.",
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index 9714e348d79f5e6852cc6de1dc067ecfdd275d52..803c5d96317ffb2398ea92869fd9081c9c49facc 100644
+index 383c316f29c3b988c390f163f8ce661e527f6ca5..698249b7c5217b74d5ed8a515035256863d3e988 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
-@@ -19610,6 +19610,7 @@
+@@ -19595,6 +19595,7 @@
    "009cca2f3dd7fb4d": "聊天",
    "057b5e3a90013be0": "差异与 PR",
    "6cc80e231e32f6d3": "快捷键",
@@ -16891,7 +17421,7 @@ index 9714e348d79f5e6852cc6de1dc067ecfdd275d52..803c5d96317ffb2398ea92869fd9081c
    "c1d65ff684515b18": "定时任务",
    "6d094f19f872ffda": "工具",
    "d539069ef50b4453": "版本控制与 issue",
-@@ -19701,6 +19702,7 @@
+@@ -19686,6 +19687,7 @@
    "5d7351a5d05c8872": "测试模型",
    "4ee4305040332225": "测试 语音 模型 转写 识别",
    "6038bf222888a552": "侧边栏 不活跃 天数 无活动 自动",
@@ -16899,7 +17429,7 @@ index 9714e348d79f5e6852cc6de1dc067ecfdd275d52..803c5d96317ffb2398ea92869fd9081c
    "94f4f71d712505e4": "claude 上下文 压缩 空闲 缓存 token 用量 摘要 恢复",
    "3792d438dd71b999": "PR 合并 关闭 自动 侧边栏",
    "6481013eafb34fdb": "PR 不活跃 自动搞定 合并 关闭 侧边栏",
-@@ -19958,6 +19960,23 @@
+@@ -19943,6 +19945,23 @@
    "615d2fdc0a93bb24": "已唤醒",
    "3289313a9cc92802": "完成",
    "915c92ecde05b381": "待同步",
@@ -16923,7 +17453,7 @@ index 9714e348d79f5e6852cc6de1dc067ecfdd275d52..803c5d96317ffb2398ea92869fd9081c
    "231c9f85d96ddef0": ["议题 ", ["key"], "：", ["title"], "，", ["state"]],
    "aa39617918698ec0": [
      [
-@@ -20171,6 +20190,8 @@
+@@ -20156,6 +20175,8 @@
    "3d9a2f6b9c114039": "智能体提供方",
    "f4baf8deafbb227d": "已跳过",
    "f938bb483eb3d189": "最后重启",
@@ -16932,7 +17462,7 @@ index 9714e348d79f5e6852cc6de1dc067ecfdd275d52..803c5d96317ffb2398ea92869fd9081c
    "c7a96a282279387e": "请在该机器上更新 T3 Code",
    "4a537961b4c9ed6d": "未连接",
    "b65827a0bb2842d9": "需要手动更新",
-@@ -21264,6 +21285,194 @@
+@@ -21249,6 +21270,194 @@
    "6d7f7e9d1c304fbf": "审查导览生成失败",
    "3c0251c48f1b09b1": "打开导览",
    "f105ebba00bd4f07": "无法开始生成审查导览",
@@ -17261,10 +17791,10 @@ index 4f66988d03237196b5f385ca5eacc2710904ec18..2b811788a3d53c76833327b697ebc2ee
  export * from "./settings.ts";
 diff --git a/packages/contracts/src/modelRouting.ts b/packages/contracts/src/modelRouting.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..a2e306fd0f1c9ad4000f0c0025f6124fa76c335e
+index 0000000000000000000000000000000000000000..e0d94da7d0221207c6c8271c32a885776d2d476c
 --- /dev/null
 +++ b/packages/contracts/src/modelRouting.ts
-@@ -0,0 +1,876 @@
+@@ -0,0 +1,892 @@
 +import * as Schema from "effect/Schema";
 +import { NonNegativeInt, PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
 +
@@ -18141,6 +18671,22 @@ index 0000000000000000000000000000000000000000..a2e306fd0f1c9ad4000f0c0025f6124f
 +  ledgerBranch: Schema.optionalKey(NonEmptyString),
 +});
 +export type ModelRoutingUpdateConfigRequest = typeof ModelRoutingUpdateConfigRequest.Type;
++
++export const ModelRoutingEvalTurnRequest = Schema.Struct({
++  token: NonEmptyString,
++  prompt: NonEmptyString,
++  cwd: Schema.optionalKey(NonEmptyString),
++});
++export type ModelRoutingEvalTurnRequest = typeof ModelRoutingEvalTurnRequest.Type;
++
++export const ModelRoutingEvalTurnResponse = Schema.Struct({
++  runId: NonEmptyString,
++  text: Schema.String,
++  verified: Schema.Boolean,
++  servedModelIds: Schema.Array(NonEmptyString),
++  failures: Schema.Array(ModelRoutingTurnFailure),
++});
++export type ModelRoutingEvalTurnResponse = typeof ModelRoutingEvalTurnResponse.Type;
 diff --git a/packages/contracts/src/orchestrationV2.ts b/packages/contracts/src/orchestrationV2.ts
 index 5531eedf06c8b29eead95d25f96ebe044495643b..4eeea76fb3af41e369150552302d1058739438ae 100644
 --- a/packages/contracts/src/orchestrationV2.ts
@@ -18175,10 +18721,10 @@ index 9a637e9d82f0954916669c95b0c0a98c97cb8cb7..143c70554da778f8bb031e74e881b3b2
  
 diff --git a/patcher/journeys/model-routing.mjs b/patcher/journeys/model-routing.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..1fe3a592a01cb1c7f585bcff53e17da3d131f242
+index 0000000000000000000000000000000000000000..536d62a529aca3e26e844a545c9f68f91166625e
 --- /dev/null
 +++ b/patcher/journeys/model-routing.mjs
-@@ -0,0 +1,619 @@
+@@ -0,0 +1,634 @@
 +// Journey: opens a built app on an isolated home with a fake provider and a local ledger.
 +// Proves discovery, Skip persistence and overwrite protection, the live eval gate, and MCP quota failover.
 +// Also checks that a fresh unconfigured home opens normally.
@@ -18251,6 +18797,18 @@ index 0000000000000000000000000000000000000000..1fe3a592a01cb1c7f585bcff53e17da3
 +const target = JSON.parse(process.env.T3_MODEL_ROUTING_TARGET);
 +if (!process.env.T3_MODEL_ROUTING_TARGET_TOKEN || target.canonicalModel !== ${JSON.stringify(RUN_MODEL)}) {
 +  throw new Error("Missing or unexpected eval target");
++}
++const apiUrl = process.env.T3_MODEL_ROUTING_API_URL;
++if (!apiUrl || !apiUrl.endsWith("/api/model-routing/eval-turn")) {
++  throw new Error("Missing or unexpected T3_MODEL_ROUTING_API_URL: " + String(apiUrl));
++}
++const badAuth = await fetch(apiUrl, {
++  method: "POST",
++  headers: { "content-type": "application/json" },
++  body: JSON.stringify({ token: "invalid-eval-token", prompt: "ping" }),
++});
++if (badAuth.status !== 401) {
++  throw new Error("Expected 401 for invalid eval grant token, got " + String(badAuth.status));
 +}
 +const deadline = Date.now() + 30_000;
 +while (!existsSync(${JSON.stringify(releaseFile)})) {
@@ -18709,7 +19267,10 @@ index 0000000000000000000000000000000000000000..1fe3a592a01cb1c7f585bcff53e17da3
 +  await verifyFailover(session.page, configuredT3Home);
 +
 +  current = "opening Settings -> Model Routing from the sidebar popover and verifying all 4 tabs";
-+  const settingsPopover = await openEvals(session.page);
++  const existingPopover = session.page.getByTestId("model-evals-popover");
++  const settingsPopover = (await existingPopover.isVisible())
++    ? existingPopover
++    : await openEvals(session.page);
 +  await settingsPopover
 +    .getByTestId("model-evals-open-settings")
 +    .click({ timeout: STEP_TIMEOUT_MS });
