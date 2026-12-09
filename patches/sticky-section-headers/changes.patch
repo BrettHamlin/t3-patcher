@@ -1,0 +1,1114 @@
+diff --git a/apps/mobile-nitro/src/features/home/HomeScreen.tsx b/apps/mobile-nitro/src/features/home/HomeScreen.tsx
+index 7acb2a2ff0..82251eead2 100644
+--- a/apps/mobile-nitro/src/features/home/HomeScreen.tsx
++++ b/apps/mobile-nitro/src/features/home/HomeScreen.tsx
+@@ -148,6 +148,7 @@ import {
+ } from "../keyboard/hardwareKeyboardCommands.ts";
+ import { PendingTaskRow } from "./PendingTaskRow.tsx";
+ import {
++  ActiveSectionHeader,
+   HomeEmptyState,
+   ListEmptyCard,
+   ProjectFolderHeader,
+@@ -207,6 +208,10 @@ type Rows = {
+     readonly onPress: () => void;
+     readonly sidebarPane: boolean;
+   };
++  activeHeader: {
++    readonly count: number;
++    readonly sidebarPane: boolean;
++  };
+   shelf: {
+     readonly kind: ShelfKind;
+     readonly count: number;
+@@ -248,6 +253,9 @@ const renderers: ListRenderers<Rows> = {
+     return <ProjectFolderHeader {...headerProps} />;
+   },
+   projectFolderMore: ({ item }) => <ProjectFolderMoreRow {...item.data} />,
++  activeHeader: ({ item }) => (
++    <ActiveSectionHeader count={item.data.count} sidebarPane={item.data.sidebarPane} />
++  ),
+   shelf: ({ item }) => (
+     <ShelfHeader
+       kind={item.data.kind}
+@@ -295,6 +303,8 @@ const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]
+   projectFolderMore: (left, right) =>
+     left.data.hiddenCount === right.data.hiddenCount &&
+     left.data.sidebarPane === right.data.sidebarPane,
++  activeHeader: (left, right) =>
++    left.data.count === right.data.count && left.data.sidebarPane === right.data.sidebarPane,
+   shelf: (left, right) =>
+     left.data.count === right.data.count &&
+     left.data.expanded === right.data.expanded &&
+@@ -829,6 +839,7 @@ function ChatsContent() {
+         settledCount: layout.settledCount,
+         settledShelfExpanded,
+         settledShelfHeaderIndex: layout.settledShelfHeaderIndex,
++        showActiveHeader: searchQuery.trim().length === 0,
+         snoozeLabelNow,
+         snoozeEnvironmentIds,
+         moveAvailability,
+@@ -840,6 +851,7 @@ function ChatsContent() {
+       workingShelfExpanded,
+       snoozedShelfExpanded,
+       settledShelfExpanded,
++      searchQuery,
+       snoozeLabelNow,
+       snoozeEnvironmentIds,
+       moveAvailability,
+@@ -1256,6 +1268,15 @@ function ChatsContent() {
+             onPress: () => toggleProjectFolderShowAll(entry.folderKey),
+           },
+         });
++      } else if (entry.type === "v2-active-header") {
++        listRows.push({
++          type: "activeHeader",
++          key: entry.key,
++          data: {
++            count: entry.count,
++            sidebarPane: inSidebar,
++          },
++        });
+       } else {
+         const kind: ShelfKind =
+           entry.type === "v2-working-shelf"
+diff --git a/apps/mobile-nitro/src/features/home/ThreadListParts.tsx b/apps/mobile-nitro/src/features/home/ThreadListParts.tsx
+index ea0068ac6c..c4c5f20161 100644
+--- a/apps/mobile-nitro/src/features/home/ThreadListParts.tsx
++++ b/apps/mobile-nitro/src/features/home/ThreadListParts.tsx
+@@ -4,6 +4,7 @@ import {
+   THREAD_LIST_SETTLED_PAGE_COUNT,
+   type ProjectFolderDot,
+ } from "@t3tools/client-runtime/state/thread-list";
++import { themeColorWithAlpha } from "@t3tools/shared/mobileTheme";
+ import { msg, plural, part } from "gt-i18n";
+ import { Text, View } from "nitro-ui-renderer";
+ 
+@@ -15,6 +16,8 @@ import { ProjectFavicon } from "../../ui/ProjectFavicon.tsx";
+ import { useSafeArea } from "../../ui/safeArea.ts";
+ import { useTheme, type Theme } from "../../ui/theme.ts";
+ 
++const ACTIVE_LABEL = msg({ context: "thread list section" })`Active`;
++
+ const SHELF_LABELS = {
+   working: msg({ context: "thread list section" })`Working`,
+   snoozed: msg({ context: "thread list section" })`Snoozed`,
+@@ -24,7 +27,81 @@ const SHELF_LABELS = {
+ // apps/mobile's sidebar pane: an 8 pt list gutter plus 0.75 rem (10.5 pt) of row padding.
+ const SIDEBAR_EDGE_INSET = 18.5;
+ 
+-/** apps/mobile's ThreadListV2ShelfHeader: a label, the shelf's count, and a disclosure chevron. */
++export function ActiveSectionHeader(props: {
++  readonly count: number;
++  readonly sidebarPane?: boolean;
++}) {
++  const theme = useTheme();
++  const m = useMessages();
++  const sidebarPane = props.sidebarPane === true;
++  const edge = sidebarPane ? SIDEBAR_EDGE_INSET : 20;
++  const labelColor = sidebarPane ? theme.drawerForeground : theme.foreground;
++  const ruleColor = sidebarPane ? theme.drawerBorder : theme.border;
++  const activePillBg = themeColorWithAlpha(theme.online, theme.appearance === "dark" ? 0.16 : 0.12);
++  return (
++    <View
++      style={{ background: sidebarPane ? theme.drawer : theme.screen }}
++      layout={{
++        flexDirection: "row",
++        alignItems: "center",
++        gap: 10,
++        minHeight: 48,
++        paddingTop: 12,
++        paddingBottom: 8,
++        paddingLeft: edge,
++        paddingRight: edge,
++      }}
++    >
++      <View
++        layout={{
++          width: 16,
++          height: 16,
++          alignItems: "center",
++          justifyContent: "center",
++        }}
++      >
++        <View
++          style={{
++            background: theme.online,
++            cornerRadius: 5,
++          }}
++          layout={{ width: 10, height: 10 }}
++        />
++      </View>
++      <Text
++        fontSize={18}
++        fontWeight="bold"
++        color={labelColor}
++        numberOfLines={1}
++        iosRenderer="core-text"
++      >
++        {m(ACTIVE_LABEL)}
++      </Text>
++      <View
++        style={{ background: activePillBg, cornerRadius: 999 }}
++        layout={{
++          paddingLeft: 10,
++          paddingRight: 10,
++          paddingTop: 2,
++          paddingBottom: 2,
++        }}
++      >
++        <Text
++          fontSize={12}
++          fontWeight="bold"
++          color={theme.done}
++          numberOfLines={1}
++          iosRenderer="core-text"
++        >
++          {String(props.count)}
++        </Text>
++      </View>
++      <View style={{ background: ruleColor }} layout={{ flex: 1, height: 1 }} />
++    </View>
++  );
++}
++
++/** apps/mobile's ThreadListV2ShelfHeader: semantic dot, label, count pill, hairline rule, and chevron. */
+ export function ShelfHeader(props: {
+   readonly kind: keyof typeof SHELF_LABELS;
+   readonly count: number;
+@@ -35,33 +112,115 @@ export function ShelfHeader(props: {
+ }) {
+   const theme = useTheme();
+   const m = useMessages();
+-  const color = props.sidebarPane === true ? theme.drawerForegroundMuted : theme.muted;
++  const sidebarPane = props.sidebarPane === true;
++  const edge = sidebarPane ? SIDEBAR_EDGE_INSET : 20;
++  const isWorking = props.kind === "working";
++  const isSnoozed = props.kind === "snoozed";
++  const isSettled = props.kind === "settled";
++  const labelColor = sidebarPane ? theme.drawerForeground : theme.foreground;
++  const mutedColor = sidebarPane ? theme.drawerForegroundMuted : theme.muted;
++  const ruleColor = sidebarPane ? theme.drawerBorder : theme.border;
++  const chevronColor = sidebarPane ? theme.drawerForegroundMuted : theme.secondary;
++  const workingPillBg = themeColorWithAlpha(
++    theme.working,
++    theme.appearance === "dark" ? 0.16 : 0.12,
++  );
++  const workingHaloBg = themeColorWithAlpha(theme.working, 0.24);
+   return (
+     <Pressable
+       onPress={props.onToggle}
++      style={{ background: sidebarPane ? theme.drawer : theme.screen }}
+       layout={{
+         flexDirection: "row",
+         alignItems: "center",
+-        gap: 8,
+-        minHeight: 32,
+-        paddingLeft: props.sidebarPane === true ? SIDEBAR_EDGE_INSET : 20,
+-        paddingRight: props.sidebarPane === true ? SIDEBAR_EDGE_INSET : 20,
++        gap: 10,
++        minHeight: 48,
++        paddingTop: 14,
++        paddingBottom: 8,
++        paddingLeft: edge,
++        paddingRight: edge,
+       }}
+     >
++      {isWorking ? (
++        <View
++          style={{ background: workingHaloBg, cornerRadius: 8 }}
++          layout={{
++            width: 16,
++            height: 16,
++            alignItems: "center",
++            justifyContent: "center",
++          }}
++        >
++          <View
++            style={{ background: theme.working, cornerRadius: 5 }}
++            layout={{ width: 10, height: 10 }}
++          />
++        </View>
++      ) : (
++        <View
++          layout={{
++            width: 16,
++            height: 16,
++            alignItems: "center",
++            justifyContent: "center",
++          }}
++        >
++          <View
++            style={{
++              background: isSnoozed ? theme.warningForeground : theme.danger,
++              cornerRadius: 5,
++            }}
++            layout={{ width: 10, height: 10 }}
++          />
++        </View>
++      )}
+       <Text
+-        fontSize={13}
+-        fontWeight="medium"
+-        color={color}
++        fontSize={18}
++        fontWeight="bold"
++        color={labelColor}
+         numberOfLines={1}
+         iosRenderer="core-text"
+-        layout={{ flex: 1 }}
+       >
+         {m(SHELF_LABELS[props.kind])}
+       </Text>
+-      <Text fontSize={13} color={color}>
+-        {String(props.count)}
+-      </Text>
+-      <Icon name={props.expanded ? "chevron.down" : "chevron.right"} size={12} color={color} />
++      <View
++        style={{
++          background: isWorking ? workingPillBg : isSettled ? theme.dangerBackground : theme.subtle,
++          cornerRadius: 999,
++        }}
++        layout={{
++          paddingLeft: 10,
++          paddingRight: 10,
++          paddingTop: 2,
++          paddingBottom: 2,
++        }}
++      >
++        <Text
++          fontSize={12}
++          fontWeight="bold"
++          color={isWorking ? theme.working : isSettled ? theme.danger : mutedColor}
++          numberOfLines={1}
++          iosRenderer="core-text"
++        >
++          {String(props.count)}
++        </Text>
++      </View>
++      <View style={{ background: ruleColor }} layout={{ flex: 1, height: 1 }} />
++      <View
++        style={{ background: theme.subtle, cornerRadius: 14 }}
++        layout={{
++          width: 28,
++          height: 28,
++          alignItems: "center",
++          justifyContent: "center",
++        }}
++      >
++        <Icon
++          name={props.expanded ? "chevron.down" : "chevron.right"}
++          size={13}
++          color={chevronColor}
++        />
++      </View>
+     </Pressable>
+   );
+ }
+diff --git a/apps/mobile/src/features/home/HomeScreen.tsx b/apps/mobile/src/features/home/HomeScreen.tsx
+index 9a2bb6f4df..aa925d078c 100644
+--- a/apps/mobile/src/features/home/HomeScreen.tsx
++++ b/apps/mobile/src/features/home/HomeScreen.tsx
+@@ -8,6 +8,7 @@ import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
+ import type { ThreadMoveDestination } from "../threads/threadOrder";
+ import type { LegendListRef } from "@legendapp/list/react-native";
+ import { AnimatedLegendList } from "@legendapp/list/reanimated";
++import { useSharedValue } from "react-native-reanimated";
+ import { THREAD_LIST_ROW_LAYOUT } from "../threads/threadListAnimations";
+ import {
+   type EnvironmentProject,
+@@ -83,6 +84,7 @@ import {
+   renderThreadListV2ProjectFolderRow,
+   ThreadListV2PendingRow,
+   ThreadListV2Row,
++  ThreadListV2ActiveHeader,
+   ThreadListV2SettledShelfHeader,
+   ThreadListV2ShowMoreRow,
+   ThreadListV2SnoozedShelfHeader,
+@@ -92,6 +94,7 @@ import { useThreadRowProviderInstanceResolver } from "../threads/thread-provider
+ import { useOpenThreadPullRequests } from "../threads/use-open-thread-pull-requests";
+ import type { ThreadPrPresentation } from "../../state/thread-pr-presentation";
+ import {
++  collectThreadListStickyHeaderIndices,
+   isThreadListV2ListItem,
+   threadListV2ListItemsAreEqual,
+   THREAD_LIST_V2_SETTLED_INITIAL_COUNT,
+@@ -566,6 +569,8 @@ export function HomeScreen(props: HomeScreenProps) {
+     onBeforeEnterSelection: () => openSwipeableRef.current?.close(),
+   });
+   const homeListItems = insertThreadListShelfSpacer(threadListV2Items);
++  const stickyHeaderIndices = collectThreadListStickyHeaderIndices(homeListItems);
++  const listScrollOffset = useSharedValue(Platform.OS === "ios" ? -contentTopInset : 0);
+   const hasAnyThreads =
+     props.threads.some((thread) => thread.archivedAt === null) ||
+     props.pendingTasks.length > 0 ||
+@@ -672,6 +677,11 @@ export function HomeScreen(props: HomeScreenProps) {
+         pane: sidebarSurface ? "sidebar" : "screen",
+       });
+     }
++    if (item.type === "v2-active-header") {
++      return (
++        <ThreadListV2ActiveHeader count={item.count} pane={sidebarSurface ? "sidebar" : "screen"} />
++      );
++    }
+     if (item.type === "v2-working-shelf") {
+       return (
+         <ThreadListV2WorkingShelfHeader
+@@ -1003,6 +1013,13 @@ export function HomeScreen(props: HomeScreenProps) {
+                 onTouchCancel={(event) => trackListTouches(event, false)}
+                 renderScrollComponent={Platform.OS === "ios" ? renderHomeScrollView : undefined}
+                 data={homeListItems}
++                sharedValues={{ scrollOffset: listScrollOffset }}
++                stickyHeaderIndices={stickyHeaderIndices}
++                stickyHeaderConfig={
++                  Platform.OS === "ios" && contentTopInset > 0
++                    ? { offset: contentTopInset }
++                    : undefined
++                }
+                 renderItem={renderV2Item}
+                 keyExtractor={v2KeyExtractor}
+                 getItemType={(item) =>
+diff --git a/apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx b/apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx
+index 71d320953e..bbabe371be 100644
+--- a/apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx
++++ b/apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx
+@@ -89,6 +89,7 @@ import {
+   ThreadListV2SettledShelfHeader,
+   ThreadListV2ShowMoreRow,
+   ThreadListV2SnoozedShelfHeader,
++  ThreadListV2ActiveHeader,
+   ThreadListV2WorkingShelfHeader,
+ } from "./thread-list-v2-items";
+ import { useThreadRowProviderInstanceResolver } from "./thread-provider-instance";
+@@ -96,6 +97,7 @@ import type { ThreadPrPresentation } from "../../state/thread-pr-presentation";
+ import { ThreadPrDemandProvider } from "../../state/thread-pr-demand";
+ import { showMoreOlderSettled } from "../../state/olderSettledShelf";
+ import {
++  collectThreadListStickyHeaderIndices,
+   isThreadListV2ListItem,
+   threadListV2ListItemsAreEqual,
+   THREAD_LIST_V2_SETTLED_INITIAL_COUNT,
+@@ -425,6 +427,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
+         ]
+       : threadListV2Items;
+   const listItems: readonly SidebarListItem[] = insertThreadListShelfSpacer(baseListItems);
++  const stickyHeaderIndices = collectThreadListStickyHeaderIndices(listItems);
+   const iosListPaddingBottom = Math.max(noticeClearance, Math.max(insets.bottom, 16) + 16);
+   const androidListPaddingBottom = Math.max(
+     // The list ends this inset above the bottom the notice measures from.
+@@ -680,6 +683,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
+           onToggleShowAll: toggleProjectFolderShowAll,
+           pane: "sidebar",
+         });
++      case "v2-active-header":
++        return <ThreadListV2ActiveHeader count={item.count} pane="sidebar" />;
+       case "v2-working-shelf":
+         return (
+           <ThreadListV2WorkingShelfHeader
+@@ -811,6 +816,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
+                 renderScrollComponent={NativeScrollView}
+                 itemLayoutAnimation={THREAD_LIST_ROW_LAYOUT}
+                 data={listItems}
++                stickyHeaderIndices={stickyHeaderIndices}
+                 drawDistance={500}
+                 estimatedItemSize={64}
+                 maintainVisibleContentPosition={maintainVisibleContentPosition}
+@@ -880,6 +886,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
+                 onLoad={shelfAnchor.sync}
+                 itemLayoutAnimation={THREAD_LIST_ROW_LAYOUT}
+                 data={listItems}
++                stickyHeaderIndices={stickyHeaderIndices}
+                 drawDistance={500}
+                 estimatedItemSize={64}
+                 maintainVisibleContentPosition={maintainVisibleContentPosition}
+diff --git a/apps/mobile/src/features/threads/thread-list-scroll-anchor.ts b/apps/mobile/src/features/threads/thread-list-scroll-anchor.ts
+index 59bf440fee..836081e1b2 100644
+--- a/apps/mobile/src/features/threads/thread-list-scroll-anchor.ts
++++ b/apps/mobile/src/features/threads/thread-list-scroll-anchor.ts
+@@ -53,6 +53,7 @@ export function isSimpleActiveInsertion<ItemT extends ScrollAnchorItem>(
+       if (
+         item.type !== "v2-thread" &&
+         item.type !== "v2-pending" &&
++        item.type !== "v2-active-header" &&
+         item.type !== "v2-project-folder" &&
+         item.type !== "v2-project-folder-more"
+       ) {
+diff --git a/apps/mobile/src/features/threads/thread-list-v2-items.tsx b/apps/mobile/src/features/threads/thread-list-v2-items.tsx
+index 53f6a43216..1d8678721a 100644
+--- a/apps/mobile/src/features/threads/thread-list-v2-items.tsx
++++ b/apps/mobile/src/features/threads/thread-list-v2-items.tsx
+@@ -384,12 +384,15 @@ function ThreadListV2Section(props: {
+   const sidebarPane = props.pane === "sidebar";
+   return (
+     <View
+-      className={cn("mb-1.5 mt-4 flex-row items-center gap-2.5", sidebarPane ? "px-3" : "px-5")}
++      className={cn(
++        "flex-row items-center gap-2.5 pb-2 pt-3.5",
++        sidebarPane ? "bg-drawer px-3" : "bg-screen px-5",
++      )}
+     >
+       <Text
+         className={cn(
+-          "text-xs font-t3-medium",
+-          sidebarPane ? "text-drawer-foreground-muted" : "text-foreground-tertiary",
++          "shrink-0 text-lg font-t3-bold",
++          sidebarPane ? "text-drawer-foreground" : "text-foreground",
+         )}
+       >
+         {props.label}
+@@ -406,6 +409,55 @@ const ThreadListV2SectionDivider = memo(function ThreadListV2SectionDivider(prop
+   return <ThreadListV2Section {...props} />;
+ });
+ 
++const ACTIVE_HEADER_COPY = {
++  label: msg({ context: "thread list section" })`Active`,
++  count: ({ count }: { count: number }) =>
++    msg`${plural(
++      { count },
++      {
++        one: part`${{ count }} active thread`,
++        other: part`${{ count }} active threads`,
++      },
++    )}`,
++} as const;
++
++export const ThreadListV2ActiveHeader = memo(function ThreadListV2ActiveHeader(props: {
++  readonly count: number;
++  readonly pane?: "screen" | "sidebar";
++}) {
++  const m = useMessages();
++  const sidebarPane = props.pane === "sidebar";
++  return (
++    <View
++      accessibilityLabel={m(ACTIVE_HEADER_COPY.count({ count: props.count }))}
++      accessibilityRole="header"
++      className={cn(
++        "min-h-12 flex-row items-center gap-2.5 pb-2 pt-3",
++        sidebarPane ? "bg-drawer px-3" : "bg-screen px-5",
++      )}
++    >
++      <View className="h-4 w-4 shrink-0 items-center justify-center">
++        <View className="h-2.5 w-2.5 rounded-full bg-adaptive-emerald-600-400" />
++      </View>
++      <Text
++        className={cn(
++          "shrink-0 text-lg font-t3-bold",
++          sidebarPane ? "text-drawer-foreground" : "text-foreground",
++        )}
++        numberOfLines={1}
++      >
++        {m(ACTIVE_HEADER_COPY.label)}
++      </Text>
++      <View className="shrink-0 rounded-full bg-adaptive-emerald-500-a12-a16 px-2.5 py-0.5">
++        <Text className="text-xs font-t3-bold tabular-nums text-adaptive-emerald-700-300">
++          {props.count}
++        </Text>
++      </View>
++      <View className={cn("h-px flex-1", sidebarPane ? "bg-drawer-border" : "bg-border")} />
++    </View>
++  );
++});
++
+ type ThreadListV2ShelfHeaderProps = {
+   readonly count: number;
+   readonly disabled?: boolean;
+@@ -464,7 +516,9 @@ function ThreadListV2ShelfHeader(
+   const m = useMessages();
+   const copy = SHELF_COPY[props.kind];
+   const sidebarPane = props.pane === "sidebar";
+-  const textToneClassName = sidebarPane ? "text-drawer-foreground-muted" : "text-foreground-muted";
++  const isWorking = props.kind === "working";
++  const isSnoozed = props.kind === "snoozed";
++  const isSettled = props.kind === "settled";
+   return (
+     <Pressable
+       accessibilityHint={m(props.expanded ? copy.collapse : copy.expand)}
+@@ -474,27 +528,70 @@ function ThreadListV2ShelfHeader(
+         disabled: props.disabled,
+         expanded: props.expanded,
+       }}
+-      className={cn("min-h-8 flex-row items-center gap-2", sidebarPane ? "px-3" : "px-5")}
++      className={cn(
++        "min-h-12 flex-row items-center gap-2.5 pb-2 pt-3.5",
++        sidebarPane ? "bg-drawer px-3" : "bg-screen px-5",
++      )}
+       disabled={props.disabled}
+       onPress={props.onToggle}
+       style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+     >
++      {isWorking ? (
++        <View className="h-4 w-4 shrink-0 items-center justify-center rounded-full bg-adaptive-sky-500-a25-400-a25">
++          <View className="h-2.5 w-2.5 rounded-full bg-adaptive-sky-600-400" />
++        </View>
++      ) : (
++        <View className="h-4 w-4 shrink-0 items-center justify-center">
++          <View
++            className={cn(
++              "h-2.5 w-2.5 rounded-full",
++              isSnoozed ? "bg-warning-foreground" : "bg-danger-foreground",
++            )}
++          />
++        </View>
++      )}
+       <Text
+-        className={cn("min-w-0 flex-1 text-xs font-t3-medium", textToneClassName)}
++        className={cn(
++          "shrink-0 text-lg font-t3-bold",
++          sidebarPane ? "text-drawer-foreground" : "text-foreground",
++        )}
+         numberOfLines={1}
+       >
+         {m(copy.label)}
+       </Text>
+-      <Text className={cn("shrink-0 text-xs tabular-nums", textToneClassName)}>{props.count}</Text>
+-      <SymbolView
+-        name="chevron.down"
+-        size={12}
+-        tintColorClassName={
+-          sidebarPane ? "accent-drawer-foreground-muted" : "accent-foreground-muted"
+-        }
+-        type="monochrome"
+-        style={{ transform: [{ rotate: props.expanded ? "0deg" : "-90deg" }] }}
+-      />
++      <View
++        className={cn(
++          "shrink-0 rounded-full px-2.5 py-0.5",
++          isWorking ? "bg-adaptive-sky-500-a12-a16" : isSettled ? "bg-danger" : "bg-subtle",
++        )}
++      >
++        <Text
++          className={cn(
++            "text-xs font-t3-bold tabular-nums",
++            isWorking
++              ? "text-adaptive-sky-700-300"
++              : isSettled
++                ? "text-danger-foreground"
++                : sidebarPane
++                  ? "text-drawer-foreground-muted"
++                  : "text-foreground-muted",
++          )}
++        >
++          {props.count}
++        </Text>
++      </View>
++      <View className={cn("h-px flex-1", sidebarPane ? "bg-drawer-border" : "bg-border")} />
++      <View className="h-7 w-7 shrink-0 items-center justify-center rounded-full bg-subtle">
++        <SymbolView
++          name="chevron.down"
++          size={13}
++          tintColorClassName={
++            sidebarPane ? "accent-drawer-foreground-muted" : "accent-foreground-secondary"
++          }
++          type="monochrome"
++          style={{ transform: [{ rotate: props.expanded ? "0deg" : "-90deg" }] }}
++        />
++      </View>
+     </Pressable>
+   );
+ }
+diff --git a/apps/mobile/src/features/threads/threadListV2.ts b/apps/mobile/src/features/threads/threadListV2.ts
+index b900e54f3d..8959de0540 100644
+--- a/apps/mobile/src/features/threads/threadListV2.ts
++++ b/apps/mobile/src/features/threads/threadListV2.ts
+@@ -425,6 +425,12 @@ export interface ThreadListV2PendingListItem {
+   readonly showTrailingDivider: boolean;
+ }
+ 
++export interface ThreadListV2ActiveHeaderListItem {
++  readonly type: "v2-active-header";
++  readonly key: "v2-active-header";
++  readonly count: number;
++}
++
+ export interface ThreadListV2WorkingShelfListItem {
+   readonly type: "v2-working-shelf";
+   readonly key: "v2-working-shelf";
+@@ -455,6 +461,7 @@ export type ThreadListV2ListItem =
+   | ThreadListV2PendingListItem
+   | ThreadListV2ProjectFolderListItem
+   | ThreadListV2ProjectFolderMoreListItem
++  | ThreadListV2ActiveHeaderListItem
+   | ThreadListV2WorkingShelfListItem
+   | ThreadListV2SnoozedShelfListItem
+   | ThreadListV2SettledShelfListItem;
+@@ -467,12 +474,31 @@ export function isThreadListV2ListItem(value: {
+     value.type === "v2-pending" ||
+     value.type === "v2-project-folder" ||
+     value.type === "v2-project-folder-more" ||
++    value.type === "v2-active-header" ||
+     value.type === "v2-working-shelf" ||
+     value.type === "v2-snoozed-shelf" ||
+     value.type === "v2-settled-shelf"
+   );
+ }
+ 
++export function collectThreadListStickyHeaderIndices(
++  items: ReadonlyArray<{ readonly type: string }>,
++): number[] | undefined {
++  const indices: number[] = [];
++  for (let index = 0; index < items.length; index++) {
++    const type = items[index]?.type;
++    if (
++      type === "v2-active-header" ||
++      type === "v2-working-shelf" ||
++      type === "v2-snoozed-shelf" ||
++      type === "v2-settled-shelf"
++    ) {
++      indices.push(index);
++    }
++  }
++  return indices.length > 0 ? indices : undefined;
++}
++
+ /** Compare rebuilt items by content so minute ticks and partition runs do not re-render every mounted row. */
+ export function threadListV2ListItemsAreEqual(
+   previous: ThreadListV2ListItem,
+@@ -508,6 +534,8 @@ export function threadListV2ListItemsAreEqual(
+     case "v2-project-folder":
+     case "v2-project-folder-more":
+       return projectFolderListItemsAreEqual(previous, item);
++    case "v2-active-header":
++      return previous.type === "v2-active-header" && previous.count === item.count;
+     case "v2-working-shelf":
+       return (
+         previous.type === "v2-working-shelf" &&
+@@ -573,6 +601,7 @@ export function buildThreadListV2ListItems(input: {
+   readonly pinReorderEnvironmentIds?: ReadonlySet<EnvironmentId>;
+   readonly activeReorderEnvironmentIds?: ReadonlySet<EnvironmentId>;
+   readonly workingShelfEnabled?: boolean;
++  readonly showActiveHeader?: boolean;
+   readonly queuedThreadKeys?: ReadonlySet<string>;
+   readonly moveAvailability?: ReadonlyMap<string, ThreadMoveAvailability>;
+   readonly shelfPreferencesLoading?: boolean;
+@@ -635,11 +664,22 @@ export function buildThreadListV2ListItems(input: {
+   const workingEnd = snoozedShelfHeaderIndex ?? snoozedEnd;
+   const activeEnd = workingShelfHeaderIndex ?? workingEnd;
+   const shelfDisabled = input.shelfPreferencesLoading === true;
++  const activeItems =
++    input.projectFolders != null
++      ? spliceProjectFolderListItems(threadItems, activeEnd, input.projectFolders, shelfDisabled)
++      : threadItems.slice(0, activeEnd);
+   const result: ThreadListV2ListItem[] = [
+     ...pendingItems,
+-    ...(input.projectFolders != null
+-      ? spliceProjectFolderListItems(threadItems, activeEnd, input.projectFolders, shelfDisabled)
+-      : threadItems.slice(0, activeEnd)),
++    ...(input.showActiveHeader === true && input.projectFolders == null && activeEnd > 0
++      ? [
++          {
++            type: "v2-active-header" as const,
++            key: "v2-active-header" as const,
++            count: activeEnd,
++          },
++        ]
++      : []),
++    ...activeItems,
+   ];
+   if (workingShelfHeaderIndex !== null && workingCount > 0) {
+     result.push({
+diff --git a/apps/mobile/src/features/threads/useThreadListV2.test.tsx b/apps/mobile/src/features/threads/useThreadListV2.test.tsx
+index e1372f6296..13c46bea41 100644
+--- a/apps/mobile/src/features/threads/useThreadListV2.test.tsx
++++ b/apps/mobile/src/features/threads/useThreadListV2.test.tsx
+@@ -708,6 +708,7 @@ it("anchors a scrolled thread list only when new active chats are inserted", ()
+     buildThreadListV2ListItems({
+       items: ids,
+       pendingTasks: [],
++      showActiveHeader: true,
+       settledCount: 1,
+       settledShelfExpanded: true,
+       settledShelfHeaderIndex: ids.length - 1,
+diff --git a/apps/mobile/src/features/threads/useThreadListV2.ts b/apps/mobile/src/features/threads/useThreadListV2.ts
+index 9c959e2ae1..b3766fdb1a 100644
+--- a/apps/mobile/src/features/threads/useThreadListV2.ts
++++ b/apps/mobile/src/features/threads/useThreadListV2.ts
+@@ -416,6 +416,7 @@ export function useThreadListV2(input: {
+       pinReorderEnvironmentIds: visibleReorderEnvironmentIds.pinReorderEnvironmentIds,
+       activeReorderEnvironmentIds: visibleReorderEnvironmentIds.activeReorderEnvironmentIds,
+       workingShelfEnabled: activeReorderDisabled,
++      showActiveHeader: input.searchQuery.trim().length === 0,
+       queuedThreadKeys: input.queuedThreadKeys,
+       moveAvailability,
+       shelfPreferencesLoading: !input.shelfPreferencesLoaded,
+@@ -431,6 +432,7 @@ export function useThreadListV2(input: {
+     input.snoozeEnvironmentIds,
+     visibleReorderMask,
+     activeReorderDisabled,
++    input.searchQuery,
+     input.queuedThreadKeys,
+     moveAvailability,
+     input.shelfPreferencesLoaded,
+diff --git a/apps/mobile/src/i18n/translations/de.json b/apps/mobile/src/i18n/translations/de.json
+index 865362b008..21c0aad400 100644
+--- a/apps/mobile/src/i18n/translations/de.json
++++ b/apps/mobile/src/i18n/translations/de.json
+@@ -14048,5 +14048,15 @@
+   "ee904ce2d9eb12e8": "Dieses Bild konnte nicht geladen werden.",
+   "3b4425712658dc07": "Erlaube T3 Code in den Einstellungen, Fotos hinzuzufügen.",
+   "9cbfb8fc9be6b579": ["Pull Requests ", ["references"], " werden beobachtet"],
+-  "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung."
++  "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung.",
++  "9a31e58c08c70b10": [
++    [
++      "count",
++      "plural",
++      {
++        "one": [["count"], " aktiver Thread"],
++        "other": [["count"], " aktive Threads"]
++      }
++    ]
++  ]
+ }
+diff --git a/apps/mobile/src/i18n/translations/en.json b/apps/mobile/src/i18n/translations/en.json
+index 584c66ab6e..0f9325bcb0 100644
+--- a/apps/mobile/src/i18n/translations/en.json
++++ b/apps/mobile/src/i18n/translations/en.json
+@@ -13795,5 +13795,15 @@
+   "ee904ce2d9eb12e8": "This image could not be loaded.",
+   "3b4425712658dc07": "Allow T3 Code to add photos in Settings.",
+   "9cbfb8fc9be6b579": ["Watching pull requests ", ["references"]],
+-  "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment."
++  "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment.",
++  "9a31e58c08c70b10": [
++    [
++      "count",
++      "plural",
++      {
++        "one": [["count"], " active thread"],
++        "other": [["count"], " active threads"]
++      }
++    ]
++  ]
+ }
+diff --git a/apps/mobile/src/i18n/translations/es.json b/apps/mobile/src/i18n/translations/es.json
+index 64eacabada..ff40bb2b9c 100644
+--- a/apps/mobile/src/i18n/translations/es.json
++++ b/apps/mobile/src/i18n/translations/es.json
+@@ -14010,5 +14010,15 @@
+   "ee904ce2d9eb12e8": "No se pudo cargar esta imagen.",
+   "3b4425712658dc07": "Permite que T3 Code añada fotos en Ajustes.",
+   "9cbfb8fc9be6b579": ["Siguiendo las solicitudes de incorporación ", ["references"]],
+-  "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno."
++  "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno.",
++  "9a31e58c08c70b10": [
++    [
++      "count",
++      "plural",
++      {
++        "one": [["count"], " hilo activo"],
++        "other": [["count"], " hilos activos"]
++      }
++    ]
++  ]
+ }
+diff --git a/apps/mobile/src/i18n/translations/fr.json b/apps/mobile/src/i18n/translations/fr.json
+index 53747b50c6..bc3f331cf3 100644
+--- a/apps/mobile/src/i18n/translations/fr.json
++++ b/apps/mobile/src/i18n/translations/fr.json
+@@ -14055,5 +14055,15 @@
+   "ee904ce2d9eb12e8": "Impossible de charger cette image.",
+   "3b4425712658dc07": "Autorisez T3 Code à ajouter des photos dans Réglages.",
+   "9cbfb8fc9be6b579": ["Suivi des demandes de fusion ", ["references"]],
+-  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement."
++  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement.",
++  "9a31e58c08c70b10": [
++    [
++      "count",
++      "plural",
++      {
++        "one": [["count"], " fil actif"],
++        "other": [["count"], " fils actifs"]
++      }
++    ]
++  ]
+ }
+diff --git a/apps/mobile/src/i18n/translations/ja.json b/apps/mobile/src/i18n/translations/ja.json
+index b7ba294ded..b7292ea998 100644
+--- a/apps/mobile/src/i18n/translations/ja.json
++++ b/apps/mobile/src/i18n/translations/ja.json
+@@ -13239,5 +13239,14 @@
+   "ee904ce2d9eb12e8": "この画像を読み込めませんでした。",
+   "3b4425712658dc07": "設定で T3 Code に写真の追加を許可してください。",
+   "9cbfb8fc9be6b579": ["プルリクエスト ", ["references"], " を監視中"],
+-  "8aa9ad39cfb09049": "リレーがこの環境からのエージェントアクティビティの更新を制限しています。"
++  "8aa9ad39cfb09049": "リレーがこの環境からのエージェントアクティビティの更新を制限しています。",
++  "9a31e58c08c70b10": [
++    [
++      "count",
++      "plural",
++      {
++        "other": ["アクティブなスレッド ", ["count"], " 件"]
++      }
++    ]
++  ]
+ }
+diff --git a/apps/mobile/src/i18n/translations/ko.json b/apps/mobile/src/i18n/translations/ko.json
+index be9b1a6d67..dc99445ea1 100644
+--- a/apps/mobile/src/i18n/translations/ko.json
++++ b/apps/mobile/src/i18n/translations/ko.json
+@@ -13158,5 +13158,14 @@
+   "ee904ce2d9eb12e8": "이 이미지를 불러올 수 없습니다.",
+   "3b4425712658dc07": "설정에서 T3 Code가 사진을 추가하도록 허용하세요.",
+   "9cbfb8fc9be6b579": ["풀 리퀘스트 ", ["references"], " 감시 중"],
+-  "8aa9ad39cfb09049": "릴레이가 이 환경의 에이전트 활동 업데이트를 제한하고 있습니다."
++  "8aa9ad39cfb09049": "릴레이가 이 환경의 에이전트 활동 업데이트를 제한하고 있습니다.",
++  "9a31e58c08c70b10": [
++    [
++      "count",
++      "plural",
++      {
++        "other": ["활성 스레드 ", ["count"], "개"]
++      }
++    ]
++  ]
+ }
+diff --git a/apps/mobile/src/i18n/translations/pl.json b/apps/mobile/src/i18n/translations/pl.json
+index a0cfa2a679..f5425ea57c 100644
+--- a/apps/mobile/src/i18n/translations/pl.json
++++ b/apps/mobile/src/i18n/translations/pl.json
+@@ -15097,5 +15097,17 @@
+   "ee904ce2d9eb12e8": "Nie udało się wczytać tego obrazu.",
+   "3b4425712658dc07": "Zezwól aplikacji T3 Code na dodawanie zdjęć w Ustawieniach.",
+   "9cbfb8fc9be6b579": ["Obserwowanie pull requestów ", ["references"]],
+-  "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska."
++  "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska.",
++  "9a31e58c08c70b10": [
++    [
++      "count",
++      "plural",
++      {
++        "few": [["count"], " aktywne wątki"],
++        "many": [["count"], " aktywnych wątków"],
++        "one": [["count"], " aktywny wątek"],
++        "other": [["count"], " aktywnych wątków"]
++      }
++    ]
++  ]
+ }
+diff --git a/apps/mobile/src/i18n/translations/pt-BR.json b/apps/mobile/src/i18n/translations/pt-BR.json
+index 3f5bad5f52..ba0ea00222 100644
+--- a/apps/mobile/src/i18n/translations/pt-BR.json
++++ b/apps/mobile/src/i18n/translations/pt-BR.json
+@@ -13998,5 +13998,15 @@
+   "ee904ce2d9eb12e8": "Não foi possível carregar esta imagem.",
+   "3b4425712658dc07": "Permita que o T3 Code adicione fotos nos Ajustes.",
+   "9cbfb8fc9be6b579": ["Monitorando os pull requests ", ["references"]],
+-  "8aa9ad39cfb09049": "O relay está limitando as atualizações de atividade do agente deste ambiente."
++  "8aa9ad39cfb09049": "O relay está limitando as atualizações de atividade do agente deste ambiente.",
++  "9a31e58c08c70b10": [
++    [
++      "count",
++      "plural",
++      {
++        "one": [["count"], " thread ativa"],
++        "other": [["count"], " threads ativas"]
++      }
++    ]
++  ]
+ }
+diff --git a/apps/mobile/src/i18n/translations/ru.json b/apps/mobile/src/i18n/translations/ru.json
+index c1c9a2f350..963601a059 100644
+--- a/apps/mobile/src/i18n/translations/ru.json
++++ b/apps/mobile/src/i18n/translations/ru.json
+@@ -14871,5 +14871,17 @@
+   "ee904ce2d9eb12e8": "Не удалось загрузить это изображение.",
+   "3b4425712658dc07": "Разрешите T3 Code добавлять фото в Настройках.",
+   "9cbfb8fc9be6b579": ["Отслеживание пул-реквестов ", ["references"]],
+-  "8aa9ad39cfb09049": "Relay ограничивает обновления активности агента из этой среды."
++  "8aa9ad39cfb09049": "Relay ограничивает обновления активности агента из этой среды.",
++  "9a31e58c08c70b10": [
++    [
++      "count",
++      "plural",
++      {
++        "few": [["count"], " активных треда"],
++        "many": [["count"], " активных тредов"],
++        "one": [["count"], " активный тред"],
++        "other": [["count"], " активного треда"]
++      }
++    ]
++  ]
+ }
+diff --git a/apps/mobile/src/i18n/translations/sv.json b/apps/mobile/src/i18n/translations/sv.json
+index 84021ba7ba..15dbe38030 100644
+--- a/apps/mobile/src/i18n/translations/sv.json
++++ b/apps/mobile/src/i18n/translations/sv.json
+@@ -13860,5 +13860,15 @@
+   "ee904ce2d9eb12e8": "Det gick inte att läsa in den här bilden.",
+   "3b4425712658dc07": "Tillåt T3 Code att lägga till bilder i Inställningar.",
+   "9cbfb8fc9be6b579": ["Bevakar pull requests ", ["references"]],
+-  "8aa9ad39cfb09049": "Reläet begränsar uppdateringar av agentaktivitet från den här miljön."
++  "8aa9ad39cfb09049": "Reläet begränsar uppdateringar av agentaktivitet från den här miljön.",
++  "9a31e58c08c70b10": [
++    [
++      "count",
++      "plural",
++      {
++        "one": [["count"], " aktiv tråd"],
++        "other": [["count"], " aktiva trådar"]
++      }
++    ]
++  ]
+ }
+diff --git a/apps/mobile/src/i18n/translations/zh.json b/apps/mobile/src/i18n/translations/zh.json
+index 6784899389..6edd63c60b 100644
+--- a/apps/mobile/src/i18n/translations/zh.json
++++ b/apps/mobile/src/i18n/translations/zh.json
+@@ -12849,5 +12849,14 @@
+   "ee904ce2d9eb12e8": "无法加载此图片。",
+   "3b4425712658dc07": "请在“设置”中允许 T3 Code 添加照片。",
+   "9cbfb8fc9be6b579": ["正在监视拉取请求 ", ["references"]],
+-  "8aa9ad39cfb09049": "中继正在限制来自此环境的智能体活动更新。"
++  "8aa9ad39cfb09049": "中继正在限制来自此环境的智能体活动更新。",
++  "9a31e58c08c70b10": [
++    [
++      "count",
++      "plural",
++      {
++        "other": [["count"], " 个活跃会话"]
++      }
++    ]
++  ]
+ }
+diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
+index 8377ced3ae..4462cf5c88 100644
+--- a/apps/web/src/components/Sidebar.tsx
++++ b/apps/web/src/components/Sidebar.tsx
+@@ -3921,6 +3921,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+                               label={gt({ context: "sidebar section" })`Active`}
+                               visible={from !== null}
+                               isDropTarget={dragTargetSection === "active"}
++                              activeCount={activeThreads.length}
+                             />,
+                           );
+                           break;
+diff --git a/apps/web/src/components/sidebar/SidebarListMarkers.tsx b/apps/web/src/components/sidebar/SidebarListMarkers.tsx
+index 7edcf34f72..c9ed0aacb6 100644
+--- a/apps/web/src/components/sidebar/SidebarListMarkers.tsx
++++ b/apps/web/src/components/sidebar/SidebarListMarkers.tsx
+@@ -16,6 +16,7 @@ function SortableSidebarMarker(props: {
+   children?: ReactNode;
+   revealOverflow?: boolean;
+   "data-testid"?: string;
++  "data-active-count"?: number | undefined;
+ }) {
+   const { node, setNodeRef, transform, transition } = useSortable({
+     id: sidebarMarkerId(props.marker),
+@@ -33,6 +34,7 @@ function SortableSidebarMarker(props: {
+       ref={setNodeRef}
+       data-thread-selection-safe
+       data-testid={props["data-testid"]}
++      data-active-count={props["data-active-count"]}
+       className={cn("list-none", props.className)}
+       style={{
+         transform: CSS.Translate.toString(transform),
+@@ -80,11 +82,13 @@ export function SidebarDragBoundary(props: {
+   label: string;
+   visible: boolean;
+   isDropTarget: boolean;
++  activeCount?: number | undefined;
+ }) {
+   return (
+     <SortableSidebarMarker
+       marker={props.marker}
+       data-testid={`sidebar-${props.marker}`}
++      data-active-count={props.activeCount}
+       className={cn("pointer-events-none relative mx-0.5 -mb-px", props.visible ? "h-6" : "h-0")}
+     >
+       {props.visible ? (
+diff --git a/packages/client-runtime/src/state/threadListV2.test.ts b/packages/client-runtime/src/state/threadListV2.test.ts
+index de8f13e95b..44d5118969 100644
+--- a/packages/client-runtime/src/state/threadListV2.test.ts
++++ b/packages/client-runtime/src/state/threadListV2.test.ts
+@@ -51,10 +51,12 @@ describe("buildThreadListV2Items", () => {
+     const rows = buildThreadListV2ListItems({
+       ...layout,
+       pendingTasks: [],
++      showActiveHeader: true,
+       workingShelfExpanded: true,
+       settledShelfExpanded: false,
+     });
+     expect(rows.map((row) => (row.type === "v2-thread" ? row.item.thread.id : row.type))).toEqual([
++      "v2-active-header",
+       pinned!.id,
+       active!.id,
+       "v2-working-shelf",
+@@ -62,5 +64,10 @@ describe("buildThreadListV2Items", () => {
+       "v2-settled-shelf",
+       settledOpen!.id,
+     ]);
++    expect(rows[0]).toEqual({
++      type: "v2-active-header",
++      key: "v2-active-header",
++      count: 2,
++    });
+   });
+ });
+diff --git a/packages/client-runtime/src/state/threadListV2.ts b/packages/client-runtime/src/state/threadListV2.ts
+index 38c631733b..84a1d99270 100644
+--- a/packages/client-runtime/src/state/threadListV2.ts
++++ b/packages/client-runtime/src/state/threadListV2.ts
+@@ -492,6 +492,12 @@ export interface ThreadListV2PendingListItem<
+   readonly showTrailingDivider: boolean;
+ }
+ 
++export interface ThreadListV2ActiveHeaderListItem {
++  readonly type: "v2-active-header";
++  readonly key: "v2-active-header";
++  readonly count: number;
++}
++
+ export interface ThreadListV2WorkingShelfListItem {
+   readonly type: "v2-working-shelf";
+   readonly key: "v2-working-shelf";
+@@ -539,6 +545,7 @@ export type ThreadListV2ListItem<P extends ThreadListPendingTask = ThreadListPen
+   | ThreadListV2PendingListItem<P>
+   | ThreadListV2ProjectFolderListItem
+   | ThreadListV2ProjectFolderMoreListItem
++  | ThreadListV2ActiveHeaderListItem
+   | ThreadListV2WorkingShelfListItem
+   | ThreadListV2SnoozedShelfListItem
+   | ThreadListV2SettledShelfListItem;
+@@ -632,6 +639,8 @@ export function threadListV2ListItemsAreEqual<P extends ThreadListPendingTask>(
+     case "v2-project-folder":
+     case "v2-project-folder-more":
+       return projectFolderListItemsAreEqual(previous, item);
++    case "v2-active-header":
++      return previous.type === "v2-active-header" && previous.count === item.count;
+     case "v2-working-shelf":
+       return (
+         previous.type === "v2-working-shelf" &&
+@@ -692,6 +701,7 @@ export function buildThreadListV2ListItems<P extends ThreadListPendingTask>(inpu
+   readonly settledCount?: number;
+   readonly settledShelfExpanded?: boolean;
+   readonly settledShelfHeaderIndex?: number | null;
++  readonly showActiveHeader?: boolean;
+   readonly snoozeLabelNow?: string;
+   readonly snoozeEnvironmentIds?: ReadonlySet<EnvironmentId>;
+   readonly queuedThreadKeys?: ReadonlySet<string>;
+@@ -749,11 +759,22 @@ export function buildThreadListV2ListItems<P extends ThreadListPendingTask>(inpu
+   const workingEnd = snoozedShelfHeaderIndex ?? snoozedEnd;
+   const activeEnd = workingShelfHeaderIndex ?? workingEnd;
+   const shelfDisabled = input.shelfPreferencesLoading === true;
++  const activeItems =
++    input.projectFolders != null
++      ? spliceProjectFolderListItems(threadItems, activeEnd, input.projectFolders, shelfDisabled)
++      : threadItems.slice(0, activeEnd);
+   const result: ThreadListV2ListItem<P>[] = [
+     ...pendingItems,
+-    ...(input.projectFolders != null
+-      ? spliceProjectFolderListItems(threadItems, activeEnd, input.projectFolders, shelfDisabled)
+-      : threadItems.slice(0, activeEnd)),
++    ...(input.showActiveHeader === true && input.projectFolders == null && activeEnd > 0
++      ? [
++          {
++            type: "v2-active-header" as const,
++            key: "v2-active-header" as const,
++            count: activeEnd,
++          },
++        ]
++      : []),
++    ...activeItems,
+   ];
+   if (workingShelfHeaderIndex !== null && workingCount > 0) {
+     result.push({

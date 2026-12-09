@@ -1,0 +1,31 @@
+{
+  "id": "sticky-section-headers",
+  "title": "Sticky section headers",
+  "summary": "Adds sticky section headers for Active, Working, Snoozed, and Settled thread groups in the mobile thread list (both Expo mobile and mobile-nitro) with green Active and red Settled status dots and tinted count pills, pinned scroll offsets, and localized active-thread counts, and exposes data-active-count on desktop's sidebar-pinned-divider so themes can show the Active thread count pill.",
+  "version": 1,
+  "base": {
+    "version": "0.1.15",
+    "commit": "4a68c84103da3859d8b363a009216590b1b795ed"
+  },
+  "checks": [
+    {
+      "name": "client-runtime threadListV2 sticky header logic",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest packages/client-runtime/src/state/threadListV2.test.ts"
+    },
+    {
+      "name": "mobile useThreadListV2 sticky headers",
+      "run": ". \"$T3_PATCHER_ENV\" && pnpm --dir apps/mobile exec vp test run src/features/threads/useThreadListV2.test.tsx"
+    },
+    {
+      "name": "translations",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs i18n"
+    }
+  ],
+  "journeys": [
+    {
+      "name": "sticky_section_headers",
+      "proves": "The shared threadListV2 state and mobile thread list emit sticky Active, Working, Snoozed, and Settled section headers with localized active-thread counts.",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest packages/client-runtime/src/state/threadListV2.test.ts && pnpm --dir apps/mobile exec vp test run src/features/threads/useThreadListV2.test.tsx"
+    }
+  ]
+}
