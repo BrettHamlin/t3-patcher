@@ -7393,10 +7393,10 @@ index 0000000000000000000000000000000000000000..0f7ecc7b5234f99dc0bad977e7a87e51
 +});
 diff --git a/apps/server/src/modelRouting/modelRouting.test.ts b/apps/server/src/modelRouting/modelRouting.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..4ab8b8fe045de63f0f5cf2f3ae9b94e87010db04
+index 0000000000000000000000000000000000000000..4088925b239a7d41f1aadd9b55b43878c8840aba
 --- /dev/null
 +++ b/apps/server/src/modelRouting/modelRouting.test.ts
-@@ -0,0 +1,1488 @@
+@@ -0,0 +1,1463 @@
 +import * as NodeServices from "@effect/platform-node/NodeServices";
 +import { expect, it } from "@effect/vitest";
 +import {
@@ -7422,6 +7422,7 @@ index 0000000000000000000000000000000000000000..4ab8b8fe045de63f0f5cf2f3ae9b94e8
 +import * as TestClock from "effect/testing/TestClock";
 +import * as ChildProcess from "effect/process/ChildProcess";
 +import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
++import { vi } from "vite-plus/test";
 +
 +import * as ServerConfig from "../config.ts";
 +import { BUNDLED_MODEL_MANIFEST } from "../provider/ModelManifest.ts";
@@ -8731,53 +8732,27 @@ index 0000000000000000000000000000000000000000..4ab8b8fe045de63f0f5cf2f3ae9b94e8
 +    const emptyHome = path.join(sandbox, "empty-home");
 +    yield* fs.makeDirectory(emptyHome, { recursive: true });
 +
-+    const envKeys = [
-+      "HOME",
-+      "XDG_CONFIG_HOME",
-+      "GIT_CONFIG_NOSYSTEM",
-+      "GIT_CONFIG_GLOBAL",
-+      "GIT_CONFIG_COUNT",
-+      "GIT_CONFIG_KEY_0",
-+      "GIT_CONFIG_VALUE_0",
-+      "GIT_AUTHOR_NAME",
-+      "GIT_AUTHOR_EMAIL",
-+      "GIT_AUTHOR_DATE",
-+      "GIT_COMMITTER_NAME",
-+      "GIT_COMMITTER_EMAIL",
-+      "GIT_COMMITTER_DATE",
-+    ] as const;
-+
 +    yield* Effect.acquireRelease(
 +      Effect.sync(() => {
-+        const saved = new Map<string, string | undefined>();
-+        for (const key of envKeys) {
-+          saved.set(key, process.env[key]);
++        vi.stubEnv("HOME", emptyHome);
++        vi.stubEnv("XDG_CONFIG_HOME", emptyHome);
++        vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
++        vi.stubEnv("GIT_CONFIG_GLOBAL", "/dev/null");
++        vi.stubEnv("GIT_CONFIG_COUNT", "1");
++        vi.stubEnv("GIT_CONFIG_KEY_0", "user.useConfigOnly");
++        vi.stubEnv("GIT_CONFIG_VALUE_0", "true");
++        for (const name of [
++          "GIT_AUTHOR_NAME",
++          "GIT_AUTHOR_EMAIL",
++          "GIT_AUTHOR_DATE",
++          "GIT_COMMITTER_NAME",
++          "GIT_COMMITTER_EMAIL",
++          "GIT_COMMITTER_DATE",
++        ]) {
++          vi.stubEnv(name, undefined);
 +        }
-+        process.env.HOME = emptyHome;
-+        process.env.XDG_CONFIG_HOME = emptyHome;
-+        process.env.GIT_CONFIG_NOSYSTEM = "1";
-+        process.env.GIT_CONFIG_GLOBAL = "/dev/null";
-+        process.env.GIT_CONFIG_COUNT = "1";
-+        process.env.GIT_CONFIG_KEY_0 = "user.useConfigOnly";
-+        process.env.GIT_CONFIG_VALUE_0 = "true";
-+        delete process.env.GIT_AUTHOR_NAME;
-+        delete process.env.GIT_AUTHOR_EMAIL;
-+        delete process.env.GIT_AUTHOR_DATE;
-+        delete process.env.GIT_COMMITTER_NAME;
-+        delete process.env.GIT_COMMITTER_EMAIL;
-+        delete process.env.GIT_COMMITTER_DATE;
-+        return saved;
 +      }),
-+      (saved) =>
-+        Effect.sync(() => {
-+          for (const [key, value] of saved) {
-+            if (value === undefined) {
-+              delete process.env[key];
-+            } else {
-+              process.env[key] = value;
-+            }
-+          }
-+        }),
++      () => Effect.sync(() => vi.unstubAllEnvs()),
 +    );
 +
 +    const originDir = path.join(sandbox, "origin.git");
