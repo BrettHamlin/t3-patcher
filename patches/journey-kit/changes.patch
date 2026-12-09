@@ -696,32 +696,30 @@ index 0000000000000000000000000000000000000000..5be2249dc3375717bee632ef9e0ac6d3
 +}
 diff --git a/patcher/journeys/app-opens.mjs b/patcher/journeys/app-opens.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..7258764f516719f15ac086486fb6769ddbfd5e6b
+index 0000000000000000000000000000000000000000..2264b2353b816d660e0b1df28d91921941ca4ee9
 --- /dev/null
 +++ b/patcher/journeys/app-opens.mjs
-@@ -0,0 +1,16 @@
+@@ -0,0 +1,14 @@
 +// Journey: the built app opens, shows the seeded thread in the sidebar and renders its messages.
 +//   T3_PATCHER_APP=<built .app> T3_PATCHER_EVIDENCE=<dir> node patcher/journeys/app-opens.mjs
-+import { FIXTURE_THREAD_TITLE, STEP_TIMEOUT_MS, journey } from "./support.mjs";
++import { FIXTURE_THREAD_TITLE, journey } from "./support.mjs";
 +
 +await journey("app-opens", async ({ page, screenshot }, step) => {
 +  step(`finding "${FIXTURE_THREAD_TITLE}" in the sidebar`);
 +  const thread = page.locator("li[data-thread-item]", { hasText: FIXTURE_THREAD_TITLE });
-+  await thread.waitFor({ timeout: STEP_TIMEOUT_MS });
++  await thread.waitFor();
 +  step("opening the thread");
 +  await thread.click();
-+  await page
-+    .getByText("The release opens and shows this thread.")
-+    .waitFor({ timeout: STEP_TIMEOUT_MS });
++  await page.getByText("The release opens and shows this thread.").waitFor();
 +  step("taking the screenshot");
 +  console.log(await screenshot("app-opens"));
 +});
 diff --git a/patcher/journeys/support.mjs b/patcher/journeys/support.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..1e514c0676866d64742317c1b2a3aaf7d624d275
+index 0000000000000000000000000000000000000000..e5f0abbe107c7f3e2626f70ce5428ba55e949dee
 --- /dev/null
 +++ b/patcher/journeys/support.mjs
-@@ -0,0 +1,502 @@
+@@ -0,0 +1,504 @@
 +// Launches a built app for t3-patcher journeys, isolated from the installed app and the keychain.
 +// Env: T3_PATCHER_APP (built .app), T3_PATCHER_EVIDENCE (screenshots, logs), optional
 +// T3_PATCHER_TMP (parent of the throwaway home; defaults to $TMPDIR).
@@ -1153,6 +1151,8 @@ index 0000000000000000000000000000000000000000..1e514c0676866d64742317c1b2a3aaf7
 +      context.pages().find((candidate) => !candidate.url().startsWith("devtools://")) ??
 +      context.pages()[0] ??
 +      (await context.waitForEvent("page", { timeout: budgetMs }));
++    context.setDefaultTimeout(STEP_TIMEOUT_MS);
++    page.setDefaultTimeout(STEP_TIMEOUT_MS);
 +    await waitForAppReady(page, budgetMs);
 +  } catch (error) {
 +    await teardown();

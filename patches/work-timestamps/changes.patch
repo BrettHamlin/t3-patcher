@@ -783,7 +783,7 @@ index 0000000000000000000000000000000000000000..a3511622457bae9a5f8c0b6c3814d604
 +});
 diff --git a/patcher/journeys/work-timestamps.mjs b/patcher/journeys/work-timestamps.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..3f50f0dfe4b15cf3dba0f39b007fcbe2c1b284b4
+index 0000000000000000000000000000000000000000..6055ae8a3467710b66b5e8e59a7327f3b44763fb
 --- /dev/null
 +++ b/patcher/journeys/work-timestamps.mjs
 @@ -0,0 +1,145 @@
@@ -879,13 +879,13 @@ index 0000000000000000000000000000000000000000..3f50f0dfe4b15cf3dba0f39b007fcbe2
 +
 +      step("opening the thread");
 +      const thread = page.getByTestId("sidebar-row-card").filter({ hasText: THREAD_TITLE });
-+      await thread.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await thread.waitFor();
 +      await thread.press("Enter");
-+      await page.getByText("Checked the workspace.").waitFor({ timeout: STEP_TIMEOUT_MS });
++      await page.getByText("Checked the workspace.").waitFor();
 +
 +      step("reading the fold row");
 +      const fold = page.getByRole("button", { name: /^Worked for / });
-+      await fold.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await fold.waitFor();
 +      const label = (await fold.textContent())?.trim() ?? "";
 +      console.log(`fold row: ${label}`);
 +      const match = /^Worked for ([0-9hms. ]+) · (.+)$/.exec(label);

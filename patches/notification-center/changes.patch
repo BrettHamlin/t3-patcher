@@ -5775,10 +5775,10 @@ index 0000000000000000000000000000000000000000..478d9271e9269ebd2bef18b66cb8b51e
 +});
 diff --git a/patcher/journeys/notification-center.mjs b/patcher/journeys/notification-center.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..423e770cfd01f0b24f71ac2489ca585776713f94
+index 0000000000000000000000000000000000000000..6241080d27e9d0671fe17f9a383b092ca73906e1
 --- /dev/null
 +++ b/patcher/journeys/notification-center.mjs
-@@ -0,0 +1,337 @@
+@@ -0,0 +1,319 @@
 +// Journey: background threads finish, fail, and request Picks; tapping notifications deep-links
 +// to the exact scrolled target or Picks batch darkroom, works collapsed, and persists on reload.
 +//   T3_PATCHER_APP=<built .app> T3_PATCHER_EVIDENCE=<dir> node patcher/journeys/notification-center.mjs
@@ -5851,7 +5851,7 @@ index 0000000000000000000000000000000000000000..423e770cfd01f0b24f71ac2489ca5857
 +}
 +
 +async function waitForBadgeText(badge, expected) {
-+  await badge.waitFor({ timeout: STEP_TIMEOUT_MS });
++  await badge.waitFor();
 +  const deadline = Date.now() + STEP_TIMEOUT_MS;
 +  while ((await badge.textContent())?.trim() !== expected) {
 +    if (Date.now() > deadline) {
@@ -5888,24 +5888,21 @@ index 0000000000000000000000000000000000000000..423e770cfd01f0b24f71ac2489ca5857
 +        "--json",
 +      );
 +      const activeRow = page.getByTestId("sidebar-row-card").filter({ hasText: ACTIVE_TITLE });
-+      await activeRow.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await activeRow.waitFor();
 +      await activeRow.press("Enter");
-+      await page
-+        .getByText("Refactored the billing webhook.")
-+        .first()
-+        .waitFor({ timeout: STEP_TIMEOUT_MS });
++      await page.getByText("Refactored the billing webhook.").first().waitFor();
 +
 +      const trigger = page.getByTestId("notification-center-trigger");
-+      await trigger.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await trigger.waitFor();
 +      await trigger.click();
 +      const popover = page.getByTestId("notification-center-popover");
-+      await popover.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await popover.waitFor();
 +      if ((await popover.getByTestId("notification-center-clear-all").count()) > 0) {
 +        await popover.getByTestId("notification-center-clear-all").click();
 +      }
-+      await popover.getByTestId("notification-center-empty").waitFor({ timeout: STEP_TIMEOUT_MS });
++      await popover.getByTestId("notification-center-empty").waitFor();
 +      await trigger.click();
-+      await popover.waitFor({ state: "hidden", timeout: STEP_TIMEOUT_MS });
++      await popover.waitFor({ state: "hidden" });
 +
 +      step("starting background threads that complete, fail, and request Picks");
 +      const completedStarted = JSON.parse(
@@ -5960,7 +5957,7 @@ index 0000000000000000000000000000000000000000..423e770cfd01f0b24f71ac2489ca5857
 +
 +      step("tapping the bell to inspect thread and Picks alerts in the popover");
 +      await trigger.click();
-+      await popover.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await popover.waitFor();
 +      await settleAnimations(page);
 +      const items = popover.getByTestId("notification-center-item");
 +      if ((await items.count()) !== 4) {
@@ -5988,11 +5985,8 @@ index 0000000000000000000000000000000000000000..423e770cfd01f0b24f71ac2489ca5857
 +        "clicking the completed thread notification, scrolling to top, then verifying follow-up notification scrolls back to the bottom",
 +      );
 +      await items.filter({ hasText: COMPLETED_TITLE }).click();
-+      await popover.waitFor({ state: "hidden", timeout: STEP_TIMEOUT_MS });
-+      await page
-+        .getByText("Refactored the billing webhook.")
-+        .first()
-+        .waitFor({ timeout: STEP_TIMEOUT_MS });
++      await popover.waitFor({ state: "hidden" });
++      await page.getByText("Refactored the billing webhook.").first().waitFor();
 +      await waitForBadgeText(badge, "3");
 +
 +      // Scroll all the way to the top of this tall thread so mid-thread position is saved at top.
@@ -6002,18 +5996,14 @@ index 0000000000000000000000000000000000000000..423e770cfd01f0b24f71ac2489ca5857
 +        scroller.scrollTop = 0;
 +        scroller.dispatchEvent(new Event("scroll"));
 +      });
-+      await page.waitForFunction(
-+        () => {
-+          const scroller = document.querySelector(".messages-timeline-scroll");
-+          return (
-+            scroller !== null &&
-+            scroller.scrollHeight > scroller.clientHeight + 150 &&
-+            scroller.scrollTop < 20
-+          );
-+        },
-+        undefined,
-+        { timeout: STEP_TIMEOUT_MS },
-+      );
++      await page.waitForFunction(() => {
++        const scroller = document.querySelector(".messages-timeline-scroll");
++        return (
++          scroller !== null &&
++          scroller.scrollHeight > scroller.clientHeight + 150 &&
++          scroller.scrollTop < 20
++        );
++      });
 +
 +      // Switch back to the active thread, send a follow-up turn to the scrolled-up thread, and tap its new notification.
 +      await activeRow.press("Enter");
@@ -6026,56 +6016,48 @@ index 0000000000000000000000000000000000000000..423e770cfd01f0b24f71ac2489ca5857
 +      );
 +      await waitForBadgeText(badge, "4");
 +      await trigger.click();
-+      await popover.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await popover.waitFor();
 +      await items.filter({ hasText: COMPLETED_TITLE }).first().click();
-+      await popover.waitFor({ state: "hidden", timeout: STEP_TIMEOUT_MS });
++      await popover.waitFor({ state: "hidden" });
 +      await page
 +        .getByText("Completed final webhook rollout verification at bottom.")
 +        .first()
-+        .waitFor({ timeout: STEP_TIMEOUT_MS });
-+      await page.waitForFunction(
-+        () => {
-+          const scroller = document.querySelector(".messages-timeline-scroll");
-+          return (
-+            scroller !== null &&
-+            scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 64
-+          );
-+        },
-+        undefined,
-+        { timeout: STEP_TIMEOUT_MS },
-+      );
++        .waitFor();
++      await page.waitForFunction(() => {
++        const scroller = document.querySelector(".messages-timeline-scroll");
++        return (
++          scroller !== null &&
++          scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 64
++        );
++      });
 +      await settleAnimations(page);
 +      console.log(await screenshot("notification-center-jumped"));
 +
 +      step("tapping the Picks notification to jump straight into the batch darkroom");
 +      await trigger.click();
-+      await popover.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await popover.waitFor();
 +      await items.filter({ hasText: PICKS_BATCH_TITLE }).click();
-+      await popover.waitFor({ state: "hidden", timeout: STEP_TIMEOUT_MS });
++      await popover.waitFor({ state: "hidden" });
 +      await page
 +        .getByTestId("picker-progress")
 +        .getByText("Question 1 of 1", { exact: true })
-+        .waitFor({ timeout: STEP_TIMEOUT_MS });
-+      await page
-+        .getByTestId("picker-stage-1")
-+        .waitFor({ state: "visible", timeout: STEP_TIMEOUT_MS });
++        .waitFor();
++      await page.getByTestId("picker-stage-1").waitFor({ state: "visible" });
 +      await waitForBadgeText(badge, "2");
 +      await settleAnimations(page);
 +      console.log(await screenshot("notification-center-picks-jump"));
 +
 +      // Leave the darkroom back to the main workspace and verify collapsed sidebar mode.
 +      await page.getByRole("link", { name: "Picks", exact: true }).click();
-+      await activeRow.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await activeRow.waitFor();
 +      await activeRow.press("Enter");
 +
 +      step("collapsing the sidebar and opening the bell beside the sidebar toggle");
 +      await page.keyboard.press("Meta+b");
-+      await page
-+        .locator('[data-slot="sidebar-wrapper"][data-sidebar-state="collapsed"]')
-+        .waitFor({ timeout: STEP_TIMEOUT_MS });
-+      await trigger.waitFor({ state: "visible", timeout: STEP_TIMEOUT_MS });
++      await page.locator('[data-slot="sidebar-wrapper"][data-sidebar-state="collapsed"]').waitFor();
++      await trigger.waitFor({ state: "visible" });
 +      await trigger.click();
-+      await popover.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await popover.waitFor();
 +      await settleAnimations(page);
 +      const picksItem = items.filter({ hasText: PICKS_BATCH_TITLE });
 +      const failedItem = items.filter({ hasText: FAILED_TITLE });
@@ -6094,9 +6076,9 @@ index 0000000000000000000000000000000000000000..423e770cfd01f0b24f71ac2489ca5857
 +      }
 +
 +      await page.reload();
-+      await trigger.waitFor({ state: "visible", timeout: STEP_TIMEOUT_MS });
++      await trigger.waitFor({ state: "visible" });
 +      await trigger.click();
-+      await popover.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await popover.waitFor();
 +      if ((await items.count()) < 4) {
 +        throw new Error(
 +          `expected notifications persisted across reload, got ${await items.count()}`,
@@ -6104,7 +6086,7 @@ index 0000000000000000000000000000000000000000..423e770cfd01f0b24f71ac2489ca5857
 +      }
 +
 +      await popover.getByTestId("notification-center-clear-all").click();
-+      await popover.getByTestId("notification-center-empty").waitFor({ timeout: STEP_TIMEOUT_MS });
++      await popover.getByTestId("notification-center-empty").waitFor();
 +    },
 +    { seed: false, env: { T3CODE_HOME: t3Home } },
 +  );

@@ -9275,7 +9275,7 @@ index 0000000000000000000000000000000000000000..a15c33715163a2fc2f9e3c65ce19307b
 +  };
 +}
 diff --git a/apps/server/src/provider/AgentContextBudget.test.ts b/apps/server/src/provider/AgentContextBudget.test.ts
-index cce4b394d918539f00bfc74aea3978ef9b62a85d..7ee7f9e4509812d28da48271a48008e7d7b8e128 100644
+index e9200efb7bb9f879d40463e4441d0f6faee2b164..d09a94cbbef2ac05380700d7be488b23aea47ce3 100644
 --- a/apps/server/src/provider/AgentContextBudget.test.ts
 +++ b/apps/server/src/provider/AgentContextBudget.test.ts
 @@ -39,6 +39,7 @@ import { ThreadManagementService } from "../orchestration-v2/ThreadManagementSer
@@ -9286,7 +9286,7 @@ index cce4b394d918539f00bfc74aea3978ef9b62a85d..7ee7f9e4509812d28da48271a48008e7
  import { PeerLinks } from "../peer/PeerLinks.ts";
  import { RemoteDelegation } from "../peer/RemoteDelegation.ts";
  import { PreviewManager } from "../preview/Manager.ts";
-@@ -86,6 +87,7 @@ const toolHandlerServices = Layer.mergeAll(
+@@ -91,6 +92,7 @@ const toolHandlerServices = Layer.mergeAll(
    Layer.mock(OrchestratorV2)({}),
    Layer.mock(PeerForwarding)({}),
    Layer.mock(PeerLinkRequests)({}),
@@ -9294,7 +9294,7 @@ index cce4b394d918539f00bfc74aea3978ef9b62a85d..7ee7f9e4509812d28da48271a48008e7
    Layer.mock(PeerLinks)({}),
    Layer.mock(PreviewAutomationBroker)({}),
    Layer.mock(PreviewBrowser)({}),
-@@ -151,7 +153,7 @@ const layerAdvertisedTools = McpHttpServer.layerTools.pipe(
+@@ -156,7 +158,7 @@ const layerAdvertisedTools = McpHttpServer.layerTools.pipe(
  
  // Claude Code loads these tools up front instead of behind ToolSearch, outside this budget.
  it.effect(
@@ -9303,7 +9303,7 @@ index cce4b394d918539f00bfc74aea3978ef9b62a85d..7ee7f9e4509812d28da48271a48008e7
    () =>
      Effect.gen(function* () {
        const mcp = yield* McpServer.McpServer;
-@@ -162,6 +164,7 @@ it.effect(
+@@ -167,6 +169,7 @@ it.effect(
          ["t3_background_wait", { "anthropic/alwaysLoad": true }],
          ["request_secret", { "anthropic/alwaysLoad": true }],
          ["send_to_user", { "anthropic/alwaysLoad": true }],
@@ -25292,10 +25292,10 @@ HcmV?d00001
 
 diff --git a/patcher/journeys/picks.mjs b/patcher/journeys/picks.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..8c54de4fa112f1fe72f4b7be81f043923fc01ef6
+index 0000000000000000000000000000000000000000..84f30daed1e567f89aff9d65197637940e24686d
 --- /dev/null
 +++ b/patcher/journeys/picks.mjs
-@@ -0,0 +1,314 @@
+@@ -0,0 +1,280 @@
 +// Journey: an agent (fixtures/picks-agent.mjs) asks for two batches of picks over the real MCP
 +// endpoint; the user leaves one unsent, sends the other, and the thread wakes with every answer.
 +// Then the user deletes the unsent, required batch, and the agent is told to ask what next.
@@ -25379,23 +25379,18 @@ index 0000000000000000000000000000000000000000..8c54de4fa112f1fe72f4b7be81f04392
 +      const progress = page.getByTestId("picker-progress");
 +      const status = page.getByTestId("picker-status");
 +      const at = (number, total) =>
-+        progress
-+          .getByText(`Question ${number} of ${total}`, { exact: true })
-+          .waitFor({ timeout: STEP_TIMEOUT_MS });
++        progress.getByText(`Question ${number} of ${total}`, { exact: true }).waitFor();
 +      // Stages show once every option of the question has loaded; then all of them are drawn.
-+      const stageShown = () =>
-+        page.getByTestId("picker-stage-1").waitFor({ state: "visible", timeout: STEP_TIMEOUT_MS });
++      const stageShown = () => page.getByTestId("picker-stage-1").waitFor({ state: "visible" });
 +      const settled = () =>
 +        page.waitForFunction(
 +          () =>
 +            [...document.querySelectorAll("img")].every((image) => image.complete) &&
 +            document.getAnimations().every((animation) => animation.playState !== "running"),
-+          undefined,
-+          { timeout: STEP_TIMEOUT_MS },
 +        );
 +      const toInbox = async () => {
 +        await page.getByRole("link", { name: "Picks", exact: true }).click();
-+        await page.getByTestId("picks-list").waitFor({ timeout: STEP_TIMEOUT_MS });
++        await page.getByTestId("picks-list").waitFor();
 +      };
 +      const row = (title) => page.getByTestId("picks-row").filter({ hasText: title });
 +
@@ -25422,9 +25417,9 @@ index 0000000000000000000000000000000000000000..8c54de4fa112f1fe72f4b7be81f04392
 +
 +      step("finding the waiting batches in the sidebar");
 +      const picksButton = page.getByRole("button", { name: "Picks, 2 waiting" });
-+      await picksButton.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await picksButton.waitFor();
 +      await picksButton.click();
-+      await page.getByTestId("picks-list").waitFor({ timeout: STEP_TIMEOUT_MS });
++      await page.getByTestId("picks-list").waitFor();
 +
 +      step("opening the frame batch, whose 640×480 boxes don't fit side by side");
 +      await row(FRAME_PICKS_TITLE).getByRole("link", { name: FRAME_PICKS_TITLE }).click();
@@ -25433,13 +25428,13 @@ index 0000000000000000000000000000000000000000..8c54de4fa112f1fe72f4b7be81f04392
 +      await page
 +        .getByTestId("picker-flip-status")
 +        .getByText("Option 1 of 2", { exact: true })
-+        .waitFor({ timeout: STEP_TIMEOUT_MS });
++        .waitFor();
 +      step("flipping to option 2");
 +      await page.keyboard.press("f");
 +      await page
 +        .getByTestId("picker-flip-status")
 +        .getByText("Option 2 of 2", { exact: true })
-+        .waitFor({ timeout: STEP_TIMEOUT_MS });
++        .waitFor();
 +      await settled();
 +      console.log(await screenshot("picks-flip"));
 +      step("answering the frame batch with pure radio choices and leaving it unsent");
@@ -25448,17 +25443,13 @@ index 0000000000000000000000000000000000000000..8c54de4fa112f1fe72f4b7be81f04392
 +      await at(2, 2);
 +      await stageShown();
 +      await page.keyboard.press("1");
-+      await status
-+        .getByText(`All 2 answered · resumes "${THREAD_TITLE}"`)
-+        .waitFor({ timeout: STEP_TIMEOUT_MS });
-+      await page
-+        .getByRole("button", { name: /^Send picks/ })
-+        .waitFor({ state: "visible", timeout: STEP_TIMEOUT_MS });
++      await status.getByText(`All 2 answered · resumes "${THREAD_TITLE}"`).waitFor();
++      await page.getByRole("button", { name: /^Send picks/ }).waitFor({ state: "visible" });
 +      await settled();
 +      console.log(await screenshot("picks-ready"));
 +      await toInbox();
-+      await row(FRAME_PICKS_TITLE).getByText("Not sent").waitFor({ timeout: STEP_TIMEOUT_MS });
-+      await row(PICKS_TITLE).getByText("0 of 4 answered").waitFor({ timeout: STEP_TIMEOUT_MS });
++      await row(FRAME_PICKS_TITLE).getByText("Not sent").waitFor();
++      await row(PICKS_TITLE).getByText("0 of 4 answered").waitFor();
 +      await settled();
 +      console.log(await screenshot("picks-inbox"));
 +
@@ -25466,20 +25457,17 @@ index 0000000000000000000000000000000000000000..8c54de4fa112f1fe72f4b7be81f04392
 +      await row(PICKS_TITLE).getByRole("link", { name: PICKS_TITLE }).click();
 +      await at(1, 4);
 +      await stageShown();
-+      await page
-+        .getByTestId("picker-size")
-+        .getByText("Actual size · 160 × 160 px")
-+        .waitFor({ timeout: STEP_TIMEOUT_MS });
++      await page.getByTestId("picker-size").getByText("Actual size · 160 × 160 px").waitFor();
 +      await settled();
 +      console.log(await screenshot("picks-question"));
 +
 +      step("selecting question 1's radio choice");
 +      await page.keyboard.press("2");
-+      await status.getByText("3 left · saved as you go").waitFor({ timeout: STEP_TIMEOUT_MS });
++      await status.getByText("3 left · saved as you go").waitFor();
 +      step("leaving and reopening the batch");
 +      await toInbox();
-+      await row(PICKS_TITLE).getByText("1 of 4 answered").waitFor({ timeout: STEP_TIMEOUT_MS });
-+      await row(PICKS_TITLE).getByText("Resume").waitFor({ timeout: STEP_TIMEOUT_MS });
++      await row(PICKS_TITLE).getByText("1 of 4 answered").waitFor();
++      await row(PICKS_TITLE).getByText("Resume").waitFor();
 +      await row(PICKS_TITLE).getByRole("link", { name: PICKS_TITLE }).click();
 +      // It reopens on the saved answer, at the first blank.
 +      await at(2, 4);
@@ -25498,8 +25486,6 @@ index 0000000000000000000000000000000000000000..8c54de4fa112f1fe72f4b7be81f04392
 +          [...document.querySelectorAll("video")].every(
 +            (video) => !video.paused && video.readyState >= 2 && !video.controls,
 +          ),
-+        undefined,
-+        { timeout: STEP_TIMEOUT_MS },
 +      );
 +      await page.keyboard.press("n");
 +      await page.keyboard.type("both loop cleanly");
@@ -25507,48 +25493,34 @@ index 0000000000000000000000000000000000000000..8c54de4fa112f1fe72f4b7be81f04392
 +      await page
 +        .getByTestId("picker-playback-status")
 +        .getByText(/^Playing · 1× · frame \d+ of 24$/)
-+        .waitFor({ timeout: STEP_TIMEOUT_MS });
++        .waitFor();
 +      console.log(await screenshot("picks-video-question"));
 +      await page.keyboard.press("1");
 +      await page.keyboard.press("ArrowRight");
 +      await at(4, 4);
 +      await stageShown();
-+      await page
-+        .getByTestId("picker-size")
-+        .getByText("Markdown · 2 options")
-+        .waitFor({ timeout: STEP_TIMEOUT_MS });
++      await page.getByTestId("picker-size").getByText("Markdown · 2 options").waitFor();
 +      await page.keyboard.press("d");
-+      await page
-+        .getByTestId("picker-diff-mark")
-+        .first()
-+        .waitFor({ state: "visible", timeout: STEP_TIMEOUT_MS });
++      await page.getByTestId("picker-diff-mark").first().waitFor({ state: "visible" });
 +      await settled();
 +      console.log(await screenshot("picks-text-question"));
 +      step("selecting the text question's radio choice and clicking Send picks");
 +      await page.keyboard.press("1");
 +      const sendButton = page.getByRole("button", { name: /^Send picks/ });
-+      await page.waitForFunction(
-+        () => {
-+          const button = [...document.querySelectorAll("button")].find((item) =>
-+            item.textContent?.startsWith("Send picks"),
-+          );
-+          return button !== undefined && !button.disabled;
-+        },
-+        undefined,
-+        { timeout: STEP_TIMEOUT_MS },
-+      );
++      await page.waitForFunction(() => {
++        const button = [...document.querySelectorAll("button")].find((item) =>
++          item.textContent?.startsWith("Send picks"),
++        );
++        return button !== undefined && !button.disabled;
++      });
 +      await sendButton.click();
-+      await status
-+        .getByText(`Sent 4 picks to "${THREAD_TITLE}".`)
-+        .waitFor({ timeout: STEP_TIMEOUT_MS });
++      await status.getByText(`Sent 4 picks to "${THREAD_TITLE}".`).waitFor();
 +
 +      step("opening the asking thread");
 +      await page.getByRole("link", { name: "Open thread" }).click();
 +      step("waiting for the wake message and the agent's reply");
-+      await page.getByText(`Sent 4 picks: ${PICKS_TITLE}`).waitFor({ timeout: STEP_TIMEOUT_MS });
-+      await page
-+        .getByText(`Answers to picks: ${PICKS_TITLE}`)
-+        .waitFor({ timeout: STEP_TIMEOUT_MS });
++      await page.getByText(`Sent 4 picks: ${PICKS_TITLE}`).waitFor();
++      await page.getByText(`Answers to picks: ${PICKS_TITLE}`).waitFor();
 +      // The agent read the wake's JSON: every question unblinded, the tie, the note, and the text pick.
 +      await page
 +        .getByText(
@@ -25556,48 +25528,42 @@ index 0000000000000000000000000000000000000000..8c54de4fa112f1fe72f4b7be81f04392
 +            `^${PICKS_REPLY} face=(mandelbrot|gradient), icon=tie, walk=(testsrc|testsrc2) \\(both loop cleanly\\), copy=(concise|detailed)\\.$`,
 +          ),
 +        )
-+        .waitFor({ timeout: STEP_TIMEOUT_MS });
++        .waitFor();
 +      // The card lists what was sent, by place, with the note.
 +      const answers = page.getByTestId("pick-answers");
-+      await answers.getByText("both loop cleanly").waitFor({ timeout: STEP_TIMEOUT_MS });
-+      await answers.getByText("Can't tell").waitFor({ timeout: STEP_TIMEOUT_MS });
++      await answers.getByText("both loop cleanly").waitFor();
++      await answers.getByText("Can't tell").waitFor();
 +      console.log(await screenshot("picks-woken-thread"));
 +
 +      step("deleting the unsent frame batch from the inbox");
 +      await page.getByRole("button", { name: "Picks, 1 waiting" }).click();
-+      await page.getByTestId("picks-list").waitFor({ timeout: STEP_TIMEOUT_MS });
-+      await row(FRAME_PICKS_TITLE).getByText("Not sent").waitFor({ timeout: STEP_TIMEOUT_MS });
++      await page.getByTestId("picks-list").waitFor();
++      await row(FRAME_PICKS_TITLE).getByText("Not sent").waitFor();
 +      await row(FRAME_PICKS_TITLE).getByTestId("picks-row-delete").click();
 +      const confirm = page.getByRole("alertdialog");
-+      await confirm
-+        .getByText(`Delete the picks "${FRAME_PICKS_TITLE}"?`)
-+        .waitFor({ timeout: STEP_TIMEOUT_MS });
++      await confirm.getByText(`Delete the picks "${FRAME_PICKS_TITLE}"?`).waitFor();
 +      await confirm
 +        .getByText(
 +          "The agent marked these picks required, so it will stop and ask you what to do next.",
 +        )
-+        .waitFor({ timeout: STEP_TIMEOUT_MS });
++        .waitFor();
 +      await settled();
 +      console.log(await screenshot("picks-delete-confirm"));
 +      await confirm.getByRole("button", { name: "Confirm" }).click();
-+      await page.getByText("No picks waiting").waitFor({ timeout: STEP_TIMEOUT_MS });
++      await page.getByText("No picks waiting").waitFor();
 +      console.log(await screenshot("picks-inbox-empty"));
 +
 +      step(
 +        "going back to the thread: the deleted card, the notice, and the agent asking what next",
 +      );
 +      await page.goBack();
-+      await page
-+        .getByText(`You deleted the picks: ${FRAME_PICKS_TITLE}`)
-+        .waitFor({ timeout: STEP_TIMEOUT_MS });
-+      await page
-+        .getByText(`Picks deleted: ${FRAME_PICKS_TITLE}`)
-+        .waitFor({ timeout: STEP_TIMEOUT_MS });
++      await page.getByText(`You deleted the picks: ${FRAME_PICKS_TITLE}`).waitFor();
++      await page.getByText(`Picks deleted: ${FRAME_PICKS_TITLE}`).waitFor();
 +      await page
 +        .getByText(
 +          `${PICKS_DELETED_REPLY} "${FRAME_PICKS_TITLE}" (deleted, required=true): what should I do next?`,
 +        )
-+        .waitFor({ timeout: STEP_TIMEOUT_MS });
++        .waitFor();
 +      console.log(await screenshot("picks-deleted-thread"));
 +    },
 +    { seed: false, env: { T3CODE_HOME: t3Home } },

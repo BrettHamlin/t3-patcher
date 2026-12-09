@@ -4933,7 +4933,7 @@ index ea99e7f1d0cab25cd364dc1a36f2d1498e035fc0..29c697f7b7d60247a051eaca173d4a8e
      install: () => Promise<DesktopCliCommandState>;
 diff --git a/patcher/journeys/patch-updates.mjs b/patcher/journeys/patch-updates.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..840ec5fcbdf73afd8ce5320d85fbf777b8dba43f
+index 0000000000000000000000000000000000000000..9d5fdf871ff82d87d09ac56b2d2e968015793deb
 --- /dev/null
 +++ b/patcher/journeys/patch-updates.mjs
 @@ -0,0 +1,260 @@
@@ -5100,13 +5100,13 @@ index 0000000000000000000000000000000000000000..840ec5fcbdf73afd8ce5320d85fbf777
 +      step("waiting for the update pill to offer the patcher's update");
 +      const pill = page.getByTestId("patch-update-pill");
 +      // The first checks run 15 seconds after start.
-+      await pill.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await pill.waitFor();
 +      step("opening the popover");
 +      await pill.click();
 +      const popover = page.getByTestId("patch-update-popover");
-+      await popover.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await popover.waitFor();
 +      // The patch feed and T3 Code's feed are checked side by side; wait for all three rows.
-+      await page.getByTestId("patch-update-row").nth(2).waitFor({ timeout: STEP_TIMEOUT_MS });
++      await page.getByTestId("patch-update-row").nth(2).waitFor();
 +      const rows = await page.getByTestId("patch-update-row").allTextContents();
 +      const listed = [
 +        `T3 Code${CURRENT} → ${NEXT}`,
@@ -5134,7 +5134,7 @@ index 0000000000000000000000000000000000000000..840ec5fcbdf73afd8ce5320d85fbf777
 +      assertEqual(NodeFS.readFileSync(pathFile, "utf8"), STUB_PATH, "the update command's PATH");
 +
 +      step("following the run's steps");
-+      await page.getByText("Step 2 of 4").waitFor({ timeout: STEP_TIMEOUT_MS });
++      await page.getByText("Step 2 of 4").waitFor();
 +      assertEqual(
 +        await page.getByTestId("patch-update-row").allTextContents(),
 +        [`T3 Code${CURRENT} → ${NEXT}`, "Journey kit1 → 3"],
@@ -5148,7 +5148,7 @@ index 0000000000000000000000000000000000000000..840ec5fcbdf73afd8ce5320d85fbf777
 +      await settled(page);
 +      console.log(await screenshot("patch-updates-progress"));
 +      NodeFS.writeFileSync(releasePipe, "ok\n");
-+      await page.getByText("Step 4 of 4").waitFor({ timeout: STEP_TIMEOUT_MS });
++      await page.getByText("Step 4 of 4").waitFor();
 +      assertEqual(
 +        await page.getByTestId("patch-update-step").allTextContents(),
 +        ["✓Get patches", `✓Get T3 Code ${NEXT} source`, "✓Build app", "✓Install"],
