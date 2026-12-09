@@ -957,10 +957,10 @@ index 0000000000..cd641726ac
 +);
 diff --git a/apps/server/src/mcp/toolkits/modelRouting/handlers.ts b/apps/server/src/mcp/toolkits/modelRouting/handlers.ts
 new file mode 100644
-index 0000000000..6d6106435a
+index 0000000000..a43cd462b1
 --- /dev/null
 +++ b/apps/server/src/mcp/toolkits/modelRouting/handlers.ts
-@@ -0,0 +1,287 @@
+@@ -0,0 +1,294 @@
 +import { OrchestratorMcpFailure } from "@t3tools/contracts";
 +import * as Effect from "effect/Effect";
 +
@@ -1094,6 +1094,13 @@ index 0000000000..6d6106435a
 +            harnessAccess: input.harnessAccess,
 +            requiresStructuredOutput: input.requiresStructuredOutput,
 +            ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}),
++            ...(input.turnTimeoutMs !== undefined ? { turnTimeoutMs: input.turnTimeoutMs } : {}),
++            ...(input.maxConcurrentRuns !== undefined
++              ? { maxConcurrentRuns: input.maxConcurrentRuns }
++              : {}),
++            ...(input.maxConsecutiveTurnFailures !== undefined
++              ? { maxConsecutiveTurnFailures: input.maxConsecutiveTurnFailures }
++              : {}),
 +          })
 +          .pipe(
 +            Effect.mapError(
@@ -3192,10 +3199,10 @@ index 0000000000..4394e9f5ba
 +}
 diff --git a/apps/server/src/modelRouting/http.ts b/apps/server/src/modelRouting/http.ts
 new file mode 100644
-index 0000000000..73ea60c8ef
+index 0000000000..5603ee9e41
 --- /dev/null
 +++ b/apps/server/src/modelRouting/http.ts
-@@ -0,0 +1,278 @@
+@@ -0,0 +1,288 @@
 +import {
 +  AuthOrchestrationOperateScope,
 +  AuthOrchestrationReadScope,
@@ -3218,6 +3225,7 @@ index 0000000000..73ea60c8ef
 +
 +import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 +import { ModelRoutingService } from "./service.ts";
++import { classifyEvalTurnError, evalTurnHttpStatus } from "./turnRunner.ts";
 +
 +const MODEL_ROUTING_STATUS_PATH = "/api/model-routing/status";
 +const MODEL_ROUTING_SETTINGS_PATH = "/api/model-routing/settings";
@@ -3450,11 +3458,20 @@ index 0000000000..73ea60c8ef
 +    const routing = yield* ModelRoutingService;
 +    return yield* routing.executeEvalTurn(body.value).pipe(
 +      Effect.map((result) => json(result, 200)),
-+      Effect.catch((detail) =>
-+        Effect.succeed(
-+          json({ error: detail }, detail.includes("Invalid or expired eval grant") ? 401 : 409),
-+        ),
-+      ),
++      Effect.catch((rawError) => {
++        const err = classifyEvalTurnError(rawError);
++        return Effect.succeed(
++          json(
++            {
++              error: err.detail,
++              code: err.code,
++              retryable: err.retryable,
++              ...(err.retryAfterMs !== undefined ? { retryAfterMs: err.retryAfterMs } : {}),
++            },
++            evalTurnHttpStatus(err.code),
++          ),
++        );
++      }),
 +    );
 +  }),
 +);
@@ -3579,10 +3596,10 @@ index 0000000000..a60ddf758f
 +} from "./turnVerification.ts";
 diff --git a/apps/server/src/modelRouting/ledgerService.ts b/apps/server/src/modelRouting/ledgerService.ts
 new file mode 100644
-index 0000000000..887a72c80b
+index 0000000000..382281b773
 --- /dev/null
 +++ b/apps/server/src/modelRouting/ledgerService.ts
-@@ -0,0 +1,2317 @@
+@@ -0,0 +1,2331 @@
 +import {
 +  DEFAULT_MAX_OFFLINE_POLICY_AGE_MS,
 +  MODEL_ROUTING_SYNC_INTERVAL_MS,
@@ -5672,6 +5689,13 @@ index 0000000000..887a72c80b
 +            harnessAccess: input.harnessAccess,
 +            requiresStructuredOutput: input.requiresStructuredOutput,
 +            ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}),
++            ...(input.turnTimeoutMs !== undefined ? { turnTimeoutMs: input.turnTimeoutMs } : {}),
++            ...(input.maxConcurrentRuns !== undefined
++              ? { maxConcurrentRuns: input.maxConcurrentRuns }
++              : {}),
++            ...(input.maxConsecutiveTurnFailures !== undefined
++              ? { maxConsecutiveTurnFailures: input.maxConsecutiveTurnFailures }
++              : {}),
 +          };
 +          existingList[existingIdx] = nextDef;
 +        } else {
@@ -5685,6 +5709,13 @@ index 0000000000..887a72c80b
 +            harnessAccess: input.harnessAccess,
 +            requiresStructuredOutput: input.requiresStructuredOutput,
 +            ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}),
++            ...(input.turnTimeoutMs !== undefined ? { turnTimeoutMs: input.turnTimeoutMs } : {}),
++            ...(input.maxConcurrentRuns !== undefined
++              ? { maxConcurrentRuns: input.maxConcurrentRuns }
++              : {}),
++            ...(input.maxConsecutiveTurnFailures !== undefined
++              ? { maxConsecutiveTurnFailures: input.maxConsecutiveTurnFailures }
++              : {}),
 +          };
 +          existingList.push(nextDef);
 +        }
@@ -5902,10 +5933,10 @@ index 0000000000..887a72c80b
 +  );
 diff --git a/apps/server/src/modelRouting/modelRouting.runtime.test.ts b/apps/server/src/modelRouting/modelRouting.runtime.test.ts
 new file mode 100644
-index 0000000000..043392dce8
+index 0000000000..33bec9cef1
 --- /dev/null
 +++ b/apps/server/src/modelRouting/modelRouting.runtime.test.ts
-@@ -0,0 +1,1676 @@
+@@ -0,0 +1,2062 @@
 +import * as NodeServices from "@effect/platform-node/NodeServices";
 +import { describe, expect, it } from "@effect/vitest";
 +import {
@@ -5928,6 +5959,7 @@ index 0000000000..043392dce8
 +  type ServerProvider,
 +} from "@t3tools/contracts";
 +import * as DateTime from "effect/DateTime";
++import * as Deferred from "effect/Deferred";
 +import * as Effect from "effect/Effect";
 +import * as FileSystem from "effect/FileSystem";
 +import * as Layer from "effect/Layer";
@@ -5962,8 +5994,14 @@ index 0000000000..043392dce8
 +  type SolverCandidate,
 +  type StoredHealth,
 +} from "./index.ts";
++import { harnessProfileVersionFor } from "./harnessProfiles.ts";
 +import { offeredModelsFromProviders, routeCandidatesFromProviders } from "./service.ts";
-+import { ModelRoutingTurnRunner, toRuntimePolicy } from "./turnRunner.ts";
++import {
++  ModelRoutingTurnRunner,
++  classifyEvalTurnError,
++  evalTurnHttpStatus,
++  toRuntimePolicy,
++} from "./turnRunner.ts";
 +
 +const catalog = createCanonicalCatalog();
 +const DIGEST = "a".repeat(64);
@@ -7348,10 +7386,12 @@ index 0000000000..043392dce8
 +                  if (serviceRef === undefined) {
 +                    return yield* Effect.fail("missing service");
 +                  }
-+                  const res = yield* serviceRef.executeEvalTurn({
-+                    token: execution.targetToken,
-+                    prompt: "Return 42",
-+                  });
++                  const res = yield* serviceRef
++                    .executeEvalTurn({
++                      token: execution.targetToken,
++                      prompt: "Return 42",
++                    })
++                    .pipe(Effect.mapError((err) => err.detail));
 +                  turnResponse = {
 +                    text: res.text,
 +                    verified: res.verified,
@@ -7375,7 +7415,9 @@ index 0000000000..043392dce8
 +              yield* routing.awaitRun;
 +              const status = yield* routing.getStatus;
 +              return {
-+                badTokenRejected: badTokenError.includes("Invalid or expired eval grant"),
++                badTokenRejected:
++                  badTokenError.code === "invalid_grant" &&
++                  badTokenError.detail.includes("Invalid or expired eval grant"),
 +                started,
 +                turnResponse,
 +                steps: status.activeRun.steps.map((step) => step.status),
@@ -7415,6 +7457,381 @@ index 0000000000..043392dce8
 +          steps: ["gate_failed"],
 +          written: 0,
 +        });
++      }),
++  );
++
++  it("classifyEvalTurnError and evalTurnHttpStatus map provider errors to typed HTTP statuses", () => {
++    const fatal = classifyEvalTurnError("ProviderAdapterTurnStartError: HTTP 409 conflict");
++    const rateLimited = classifyEvalTurnError("429 Too Many Requests");
++    const timeout = classifyEvalTurnError("Eval turn timed out after 300000ms.");
++    const transient = classifyEvalTurnError("upstream reset");
++    expect({
++      fatal,
++      rateLimited,
++      timeout,
++      transient,
++      statuses: [
++        evalTurnHttpStatus("invalid_grant"),
++        evalTurnHttpStatus("admission_refused"),
++        evalTurnHttpStatus("provider_fatal"),
++        evalTurnHttpStatus("circuit_open"),
++        evalTurnHttpStatus("rate_limited"),
++        evalTurnHttpStatus("turn_timeout"),
++        evalTurnHttpStatus("provider_transient"),
++      ],
++    }).toEqual({
++      fatal: {
++        code: "provider_fatal",
++        detail: "ProviderAdapterTurnStartError: HTTP 409 conflict",
++        retryable: false,
++      },
++      rateLimited: {
++        code: "rate_limited",
++        detail: "429 Too Many Requests",
++        retryable: true,
++      },
++      timeout: {
++        code: "turn_timeout",
++        detail: "Eval turn timed out after 300000ms.",
++        retryable: true,
++      },
++      transient: {
++        code: "provider_transient",
++        detail: "upstream reset",
++        retryable: true,
++      },
++      statuses: [401, 403, 422, 423, 429, 504, 503],
++    });
++  });
++
++  it.effect(
++    "startRun enforces global per-eval maxConcurrentRuns semaphore and rejects duplicate targets",
++    () =>
++      Effect.gen(function* () {
++        const fs = yield* FileSystem.FileSystem;
++        const path = yield* Path.Path;
++        const dir = yield* fs.makeTempDirectoryScoped();
++        yield* fs.writeFileString(path.join(dir, "run.sh"), "#!/bin/sh\n");
++        const written: Array<ModelRoutingRecord> = [];
++        const { ledger } = makeLayer(dir, written);
++        const limitedLedger = Layer.succeed(ModelRoutingLedgerService, {
++          ...(yield* Effect.provide(ModelRoutingLedgerService, ledger)),
++          getActiveSnapshot: Effect.succeed({
++            schemaVersion: MODEL_ROUTING_SCHEMA_VERSION,
++            headCommit: "abc",
++            policyDigest: DIGEST,
++            evals: {
++              defaultOptionTargets: [],
++              evals: [
++                evalDef("e1", {
++                  command: ["./run.sh"],
++                  inputs: ["run.sh"],
++                  maxConcurrentRuns: 2,
++                }),
++              ],
++            },
++            catalogAdditions: { schemaVersion: MODEL_ROUTING_SCHEMA_VERSION, additions: [] },
++            overrides: { schemaVersion: MODEL_ROUTING_SCHEMA_VERSION, bans: [] },
++            records: {},
++          }),
++        });
++        const multiSource = Layer.succeed(ModelRoutingRouteSource, {
++          environmentId: Effect.succeed("env-1"),
++          routeCandidates: Effect.succeed([
++            {
++              environmentId: "env-1",
++              providerInstanceId: "claudeAgent",
++              driverKind: "claudeAgent",
++              model: "claude-opus-5-5",
++              reportsRequestEvidence: true,
++            },
++            {
++              environmentId: "env-1",
++              providerInstanceId: "codex",
++              driverKind: "codex",
++              model: "gpt-6.1-sol",
++              reportsRequestEvidence: true,
++            },
++            {
++              environmentId: "env-1",
++              providerInstanceId: "claudeAgent",
++              driverKind: "claudeAgent",
++              model: "claude-sonnet-5-5",
++              reportsRequestEvidence: true,
++            },
++          ]),
++          offeredModels: Effect.succeed([]),
++        });
++        let inFlight = 0;
++        let maxInFlight = 0;
++        const releaseGate = yield* Deferred.make<void>();
++        const twoStarted = yield* Deferred.make<void>();
++        let serviceRef: ModelRoutingServiceShape | undefined;
++        const executor = Layer.succeed(ModelRoutingEvalExecutor, {
++          run: (execution) =>
++            Effect.gen(function* () {
++              inFlight += 1;
++              if (inFlight > maxInFlight) maxInFlight = inFlight;
++              if (inFlight >= 2) {
++                yield* Deferred.succeed(twoStarted, undefined).pipe(Effect.ignore);
++              }
++              yield* Deferred.await(releaseGate);
++              inFlight -= 1;
++              if (serviceRef !== undefined) {
++                yield* serviceRef.captureRun(
++                  execution.targetToken,
++                  runRecord(`r-${execution.target.canonicalModel}`, {
++                    route: {
++                      environmentId: execution.route.environmentId,
++                      providerInstanceId: execution.route.providerInstanceId,
++                      model: execution.route.model,
++                      accountPoolId: execution.route.accountPoolId,
++                    },
++                    driverKind: execution.target.driverKind,
++                    canonicalModel: execution.target.canonicalModel,
++                    family: execution.route.family,
++                    options: execution.target.options,
++                    requestEvidence: [
++                      {
++                        requestId: `req-${execution.target.canonicalModel}`,
++                        role: "primary",
++                        rawModelId:
++                          execution.target.canonicalModel === "claude-opus-5-5"
++                            ? "claude-opus-5-5-20261001"
++                            : execution.target.canonicalModel === "gpt-6.1-sol"
++                              ? "gpt-6.1-sol"
++                              : "claude-sonnet-5-5-20261001",
++                        canonicalModel: execution.target.canonicalModel,
++                        family: execution.route.family,
++                        outboundOptions: execution.target.options,
++                      },
++                    ],
++                  }),
++                  harnessProfileVersionFor(execution.target.driverKind),
++                );
++              }
++              return {
++                runIds: [`r-${execution.target.canonicalModel}`],
++                sampleCount: 1,
++                score: 0.95,
++              };
++            }),
++        });
++
++        const result = yield* Effect.gen(function* () {
++          const routing = yield* ModelRoutingService;
++          serviceRef = routing;
++          const dupInRequest = yield* routing.startRun({
++            driverKind: "claudeAgent",
++            providerModelId: "claude-opus-5-5",
++            canonicalModel: "claude-opus-5-5",
++            options: {},
++            additionalTargets: [
++              {
++                driverKind: "claudeAgent",
++                providerModelId: "claude-opus-5-5",
++                canonicalModel: "claude-opus-5-5",
++                options: {},
++              },
++            ],
++          });
++          const batch1 = yield* routing.startRun({
++            driverKind: "claudeAgent",
++            providerModelId: "claude-opus-5-5",
++            canonicalModel: "claude-opus-5-5",
++            options: {},
++            additionalTargets: [
++              {
++                driverKind: "codex",
++                providerModelId: "gpt-6.1-sol",
++                canonicalModel: "gpt-6.1-sol",
++                options: {},
++              },
++            ],
++          });
++          yield* Deferred.await(twoStarted);
++          const dupActive = yield* routing.startRun({
++            driverKind: "claudeAgent",
++            providerModelId: "claude-opus-5-5",
++            canonicalModel: "claude-opus-5-5",
++            options: {},
++          });
++          const batch2 = yield* routing.startRun({
++            driverKind: "claudeAgent",
++            providerModelId: "claude-sonnet-5-5",
++            canonicalModel: "claude-sonnet-5-5",
++            options: {},
++          });
++          yield* Effect.yieldNow;
++          const midStatus = yield* routing.getStatus;
++          yield* Deferred.succeed(releaseGate, undefined);
++          yield* routing.awaitRun;
++          const endStatus = yield* routing.getStatus;
++          return {
++            dupInRequestCode:
++              dupInRequest.status === "error" ? dupInRequest.code : dupInRequest.status,
++            batch1Status: batch1.status,
++            dupActiveStatus: dupActive.status,
++            batch2Status: batch2.status,
++            midPendingCount: (midStatus.activeRun.runningTargets ?? []).filter(
++              (t) => t.status === "pending",
++            ).length,
++            maxInFlight,
++            endRunning: endStatus.activeRun.running,
++            writtenCount: written.length,
++          };
++        }).pipe(
++          Effect.provide(
++            layerModelRoutingService.pipe(
++              Layer.provide(
++                Layer.mergeAll(limitedLedger, multiSource, executor, NodeServices.layer),
++              ),
++            ),
++          ),
++        );
++
++        expect(result).toEqual({
++          dupInRequestCode: "duplicate_target",
++          batch1Status: "started",
++          dupActiveStatus: "busy",
++          batch2Status: "started",
++          midPendingCount: 1,
++          maxInFlight: 2,
++          endRunning: false,
++          writtenCount: 3,
++        });
++      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
++  );
++
++  it.effect(
++    "executeEvalTurn circuit-breaks immediately on provider_fatal and after consecutive timeouts",
++    () =>
++      Effect.gen(function* () {
++        const runBreakerScenario = (mode: "fatal" | "timeout_streak") =>
++          Effect.gen(function* () {
++            const fs = yield* FileSystem.FileSystem;
++            const path = yield* Path.Path;
++            const dir = yield* fs.makeTempDirectoryScoped();
++            yield* fs.writeFileString(path.join(dir, "run.sh"), "#!/bin/sh\n");
++            const written: Array<ModelRoutingRecord> = [];
++            const { ledger, source } = makeLayer(dir, written);
++            const configuredLedger = Layer.succeed(ModelRoutingLedgerService, {
++              ...(yield* Effect.provide(ModelRoutingLedgerService, ledger)),
++              getActiveSnapshot: Effect.succeed({
++                schemaVersion: MODEL_ROUTING_SCHEMA_VERSION,
++                headCommit: "abc",
++                policyDigest: DIGEST,
++                evals: {
++                  defaultOptionTargets: [],
++                  evals: [
++                    evalDef("e1", {
++                      command: ["./run.sh"],
++                      inputs: ["run.sh"],
++                      maxConsecutiveTurnFailures: 2,
++                    }),
++                  ],
++                },
++                catalogAdditions: { schemaVersion: MODEL_ROUTING_SCHEMA_VERSION, additions: [] },
++                overrides: { schemaVersion: MODEL_ROUTING_SCHEMA_VERSION, bans: [] },
++                records: {},
++              }),
++            });
++            let serviceRef: ModelRoutingServiceShape | undefined;
++            let turnCalls = 0;
++            const turnRunner = Layer.succeed(ModelRoutingTurnRunner, {
++              runTurn: () => {
++                turnCalls += 1;
++                if (mode === "fatal") {
++                  return Effect.fail({
++                    code: "provider_fatal" as const,
++                    detail: "ProviderAdapterTurnStartError: HTTP 409",
++                    retryable: false,
++                  });
++                }
++                return Effect.fail({
++                  code: "turn_timeout" as const,
++                  detail: "Eval turn timed out after 300000ms.",
++                  retryable: true,
++                });
++              },
++            });
++            const errorCodes: Array<string> = [];
++            const executor = Layer.succeed(ModelRoutingEvalExecutor, {
++              run: (execution) =>
++                Effect.gen(function* () {
++                  if (serviceRef === undefined) return yield* Effect.fail("missing service");
++                  for (let i = 0; i < 4; i++) {
++                    const err = yield* serviceRef
++                      .executeEvalTurn({
++                        token: execution.targetToken,
++                        prompt: `Case ${String(i)}`,
++                      })
++                      .pipe(
++                        Effect.flip,
++                        Effect.mapError(() => "expected eval turn failure"),
++                      );
++                    errorCodes.push(err.code);
++                    yield* Effect.yieldNow;
++                  }
++                  return { runIds: [], sampleCount: 0, score: 0 };
++                }),
++            });
++
++            return yield* Effect.gen(function* () {
++              const routing = yield* ModelRoutingService;
++              serviceRef = routing;
++              yield* routing.startRun({
++                driverKind: "claudeAgent",
++                providerModelId: "claude-opus-5-5",
++                canonicalModel: "claude-opus-5-5",
++                options: {},
++              });
++              yield* routing.awaitRun;
++              const status = yield* routing.getStatus;
++              return {
++                turnCalls,
++                firstErrorCode: errorCodes[0],
++                stepStatus: status.activeRun.steps[0]?.status,
++                stepDetailContainsTrip:
++                  status.activeRun.steps[0]?.detail?.includes("Circuit breaker tripped") ?? false,
++                writtenCount: written.length,
++              };
++            }).pipe(
++              Effect.provide(
++                layerModelRoutingService.pipe(
++                  Layer.provide(
++                    Layer.mergeAll(
++                      configuredLedger,
++                      source,
++                      executor,
++                      turnRunner,
++                      NodeServices.layer,
++                    ),
++                  ),
++                ),
++              ),
++            );
++          }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
++
++        expect([
++          yield* runBreakerScenario("fatal"),
++          yield* runBreakerScenario("timeout_streak"),
++        ]).toEqual([
++          {
++            turnCalls: 1,
++            firstErrorCode: undefined,
++            stepStatus: "error",
++            stepDetailContainsTrip: true,
++            writtenCount: 0,
++          },
++          {
++            turnCalls: 2,
++            firstErrorCode: "turn_timeout",
++            stepStatus: "error",
++            stepDetailContainsTrip: true,
++            writtenCount: 0,
++          },
++        ]);
 +      }),
 +  );
 +
@@ -9805,11 +10222,13 @@ index 0000000000..53890d09b4
 +});
 diff --git a/apps/server/src/modelRouting/service.ts b/apps/server/src/modelRouting/service.ts
 new file mode 100644
-index 0000000000..94306b833a
+index 0000000000..c3ffbe48a9
 --- /dev/null
 +++ b/apps/server/src/modelRouting/service.ts
-@@ -0,0 +1,1381 @@
+@@ -0,0 +1,1693 @@
 +import {
++  MODEL_ROUTING_DEFAULT_MAX_CONCURRENT_EVALS,
++  MODEL_ROUTING_DEFAULT_MAX_CONSECUTIVE_TURN_FAILURES,
 +  MODEL_ROUTING_SCHEMA_VERSION,
 +  ModelRoutingEvalReport,
 +  type ModelRoutingActiveRunCompleted,
@@ -9854,8 +10273,9 @@ index 0000000000..94306b833a
 +import * as Clock from "effect/Clock";
 +import * as Context from "effect/Context";
 +import * as DateTime from "effect/DateTime";
++import * as Deferred from "effect/Deferred";
 +import * as Effect from "effect/Effect";
-+import * as Fiber from "effect/Fiber";
++import * as Exit from "effect/Exit";
 +import * as FileSystem from "effect/FileSystem";
 +import * as Layer from "effect/Layer";
 +import * as Option from "effect/Option";
@@ -9863,6 +10283,7 @@ index 0000000000..94306b833a
 +import type * as PlatformError from "effect/PlatformError";
 +import * as Ref from "effect/Ref";
 +import * as Schema from "effect/Schema";
++import * as Semaphore from "effect/Semaphore";
 +import * as Stream from "effect/Stream";
 +import { HttpServer } from "effect/http";
 +import * as ChildProcess from "effect/process/ChildProcess";
@@ -9909,7 +10330,12 @@ index 0000000000..94306b833a
 +  type RouteCandidate,
 +} from "./routes.ts";
 +import { solve, validateAssignment, type SolverCandidate, type SolverContext } from "./solver.ts";
-+import { layerLiveTurnRunner, ModelRoutingTurnRunner } from "./turnRunner.ts";
++import {
++  classifyEvalTurnError,
++  layerLiveTurnRunner,
++  ModelRoutingTurnRunner,
++  type EvalTurnError,
++} from "./turnRunner.ts";
 +import { verifyTurn } from "./turnVerification.ts";
 +
 +/** Where routes and offered models come from; the server reads its provider registry. */
@@ -9961,7 +10387,7 @@ index 0000000000..94306b833a
 +  }>;
 +  readonly executeEvalTurn: (
 +    input: ModelRoutingEvalTurnRequest,
-+  ) => Effect.Effect<ModelRoutingEvalTurnResponse, string>;
++  ) => Effect.Effect<ModelRoutingEvalTurnResponse, EvalTurnError>;
 +  readonly getStatus: Effect.Effect<ModelRoutingStatusResponse>;
 +  readonly getSettings: Effect.Effect<ModelRoutingSettingsResponse>;
 +  readonly saveBenchmark: (
@@ -9994,14 +10420,78 @@ index 0000000000..94306b833a
 +  ModelRoutingServiceShape
 +>()("t3/modelRouting/service/ModelRoutingService") {}
 +
++interface InternalActiveRunTarget extends ModelRoutingActiveRunTarget {
++  readonly executionId: string;
++}
++
 +interface ActiveRunState {
 +  readonly running: boolean;
 +  readonly targetLabel?: string;
 +  readonly evalId?: string;
 +  readonly passBar?: number;
++  readonly stepEvalIds: ReadonlyArray<string>;
 +  readonly steps: ReadonlyArray<ModelRoutingRunStep>;
-+  readonly runningTargets: ReadonlyArray<ModelRoutingActiveRunTarget>;
++  readonly runningTargets: ReadonlyArray<InternalActiveRunTarget>;
 +  readonly completedTargets: ReadonlyArray<ModelRoutingActiveRunCompleted>;
++}
++
++interface EvalCircuitBreaker {
++  readonly maxConsecutiveFailures: number;
++  consecutiveFailures: number;
++  tripped: EvalTurnError | null;
++  readonly tripDeferred: Deferred.Deferred<EvalTurnError>;
++}
++
++interface BatchTrackerState {
++  readonly activeCount: number;
++  readonly idle: Deferred.Deferred<void>;
++}
++
++const targetIdentityKey = (t: {
++  readonly driverKind: string;
++  readonly canonicalModel: string;
++  readonly optionsSummary: string;
++}) => `${t.driverKind}\0${t.canonicalModel}\0${t.optionsSummary}`;
++
++function deriveSteps(
++  stepEvalIds: ReadonlyArray<string>,
++  runningTargets: ReadonlyArray<InternalActiveRunTarget>,
++  completedTargets: ReadonlyArray<ModelRoutingActiveRunCompleted>,
++): ReadonlyArray<ModelRoutingRunStep> {
++  return stepEvalIds.map((evalId): ModelRoutingRunStep => {
++    const anyRunning = runningTargets.some(
++      (entry) => entry.evalId === evalId && entry.status === "running",
++    );
++    if (anyRunning) {
++      return { evalId, status: "running" };
++    }
++    const matching = completedTargets.filter((entry) => entry.evalId === evalId);
++    if (matching.length === 0) {
++      return { evalId, status: "pending" };
++    }
++    const priority: ReadonlyArray<ModelRoutingRunStep["status"]> = [
++      "error",
++      "gate_failed",
++      "failed",
++      "passed",
++    ];
++    for (const status of priority) {
++      const hit = matching.findLast((entry) => entry.status === status);
++      if (hit !== undefined) {
++        return {
++          evalId,
++          status: hit.status,
++          ...(hit.detail === undefined ? {} : { detail: hit.detail }),
++        };
++      }
++    }
++    const last = matching.at(-1);
++    return {
++      evalId,
++      status: last?.status ?? "pending",
++      ...(last?.detail === undefined ? {} : { detail: last.detail }),
++    };
++  });
 +}
 +
 +const EMPTY_DISCOVERY: ModelRoutingDiscovery = {
@@ -10127,16 +10617,46 @@ index 0000000000..94306b833a
 +      readonly ledgerDir: string;
 +      readonly target: EvalTarget;
 +      readonly route: ModelRoutingRoute;
++      readonly breaker: EvalCircuitBreaker;
 +    }
 +  >();
++  const evalSemaphores = new Map<
++    string,
++    { limit: number; readonly semaphore: Semaphore.Semaphore }
++  >();
++  const semaphoreForEval = Effect.fn("ModelRoutingService.semaphoreForEval")(function* (
++    definition: ModelRoutingEvalDefinition,
++  ) {
++    const limit = Math.max(
++      1,
++      definition.maxConcurrentRuns ?? MODEL_ROUTING_DEFAULT_MAX_CONCURRENT_EVALS,
++    );
++    const existing = evalSemaphores.get(definition.evalId);
++    if (existing !== undefined) {
++      if (existing.limit !== limit) {
++        existing.limit = limit;
++        yield* existing.semaphore.resize(limit);
++      }
++      return existing.semaphore;
++    }
++    const created = Semaphore.makeUnsafe(limit);
++    evalSemaphores.set(definition.evalId, { limit, semaphore: created });
++    return created;
++  });
 +  const servedRawModelIds = new Set<string>();
++  const initialIdle = Deferred.makeUnsafe<void>();
++  Deferred.doneUnsafe(initialIdle, Exit.void);
++  const batchTracker = yield* Ref.make<BatchTrackerState>({
++    activeCount: 0,
++    idle: initialIdle,
++  });
 +  const activeRun = yield* Ref.make<ActiveRunState>({
 +    running: false,
++    stepEvalIds: [],
 +    steps: [],
 +    runningTargets: [],
 +    completedTargets: [],
 +  });
-+  const runDone = yield* Ref.make<Effect.Effect<void>>(Effect.void);
 +  const routesFilePath = path.join(ledger.rootDir, ROUTES_FILE_NAME);
 +  const provideFs = <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>) =>
 +    effect.pipe(
@@ -10278,39 +10798,34 @@ index 0000000000..94306b833a
 +        ...(run.evalId === undefined ? {} : { evalId: run.evalId }),
 +        ...(run.passBar === undefined ? {} : { passBar: run.passBar }),
 +        steps: run.steps,
-+        runningTargets: run.runningTargets,
++        runningTargets: run.runningTargets.map(({ executionId: _id, ...rest }) => rest),
 +        completedTargets: run.completedTargets,
 +      },
 +    };
 +  });
 +
-+  const setStep = (evalId: string, step: Omit<ModelRoutingRunStep, "evalId">) =>
-+    Ref.update(activeRun, (state) => ({
-+      ...state,
-+      steps: state.steps.map((entry) => (entry.evalId === evalId ? { evalId, ...step } : entry)),
-+    }));
-+
 +  const markTargetRunning = (
-+    target: EvalTarget,
++    executionId: string,
 +    evalId: string,
 +    stepIndex: number,
 +    totalSteps: number,
-+  ) => {
-+    const summary = optionsSummaryOf(target.options);
-+    return Ref.update(activeRun, (state) => ({
-+      ...state,
-+      evalId,
-+      runningTargets: state.runningTargets.map((entry) =>
-+        entry.canonicalModel === target.canonicalModel &&
-+        entry.driverKind === target.driverKind &&
-+        entry.optionsSummary === summary
++  ) =>
++    Ref.update(activeRun, (state) => {
++      const runningTargets = state.runningTargets.map((entry) =>
++        entry.executionId === executionId
 +          ? { ...entry, evalId, stepIndex, totalSteps, status: "running" as const }
 +          : entry,
-+      ),
-+    }));
-+  };
++      );
++      return {
++        ...state,
++        evalId,
++        runningTargets,
++        steps: deriveSteps(state.stepEvalIds, runningTargets, state.completedTargets),
++      };
++    });
 +
 +  const recordTargetCompleted = (
++    executionId: string,
 +    target: EvalTarget,
 +    definition: ModelRoutingEvalDefinition,
 +    outcome: {
@@ -10319,7 +10834,9 @@ index 0000000000..94306b833a
 +      readonly status: ModelRoutingRunStep["status"];
 +      readonly detail?: string;
 +    },
-+    isLastStep: boolean,
++    nextEvalId: string | undefined,
++    stepIndex: number,
++    totalSteps: number,
 +  ) => {
 +    const summary = optionsSummaryOf(target.options);
 +    const completed: ModelRoutingActiveRunCompleted = {
@@ -10333,221 +10850,291 @@ index 0000000000..94306b833a
 +      status: outcome.status,
 +      ...(outcome.detail === undefined ? {} : { detail: outcome.detail }),
 +    };
-+    return Ref.update(activeRun, (state) => ({
-+      ...state,
-+      runningTargets: isLastStep
-+        ? state.runningTargets.filter(
-+            (entry) =>
-+              !(
-+                entry.canonicalModel === target.canonicalModel &&
-+                entry.driverKind === target.driverKind &&
-+                entry.optionsSummary === summary
-+              ),
-+          )
-+        : state.runningTargets,
-+      completedTargets: [...state.completedTargets, completed],
-+    }));
++    const isLastStep = stepIndex >= totalSteps;
++    return Ref.update(activeRun, (state) => {
++      const runningTargets = isLastStep
++        ? state.runningTargets.filter((entry) => entry.executionId !== executionId)
++        : state.runningTargets.map((entry) =>
++            entry.executionId === executionId
++              ? {
++                  ...entry,
++                  evalId: nextEvalId ?? entry.evalId,
++                  stepIndex: stepIndex + 1,
++                  status: "pending" as const,
++                }
++              : entry,
++          );
++      const completedTargets = [...state.completedTargets, completed];
++      return {
++        ...state,
++        running: runningTargets.length > 0,
++        runningTargets,
++        completedTargets,
++        steps: deriveSteps(state.stepEvalIds, runningTargets, completedTargets),
++      };
++    });
 +  };
 +
 +  const runOneEval = Effect.fn("ModelRoutingService.runOneEval")(
 +    function* (
++      executionId: string,
 +      definition: ModelRoutingEvalDefinition,
 +      target: EvalTarget,
 +      route: ModelRoutingRoute,
 +      environmentId: string,
 +      stepIndex: number,
 +      totalSteps: number,
++      nextEvalId: string | undefined,
 +    ) {
-+      yield* setStep(definition.evalId, { status: "running" });
-+      yield* markTargetRunning(target, definition.evalId, stepIndex, totalSteps);
-+      const pinnedDigest = yield* provideFs(computeEvalDigest(ledger.ledgerDir, definition));
-+      const issued = grants.issue({
-+        evalId: definition.evalId,
-+        evalDigest: pinnedDigest,
-+        route: routeIdOf({ ...route, reportsRequestEvidence: true }),
-+        canonicalModel: route.canonicalModel,
-+        withGrader: definition.grader !== undefined,
-+      });
-+      activeExecutions.set(issued.targetToken, {
-+        kind: "eval_target",
-+        evalDefinition: definition,
-+        ledgerDir: ledger.ledgerDir,
-+        target,
-+        route,
-+      });
-+      if (issued.graderToken !== null) {
-+        activeExecutions.set(issued.graderToken, {
-+          kind: "eval_grader",
-+          evalDefinition: definition,
-+          ledgerDir: ledger.ledgerDir,
-+          target,
-+          route,
-+        });
-+      }
-+      const report = yield* executor
-+        .run({
-+          evalDefinition: definition,
-+          ledgerDir: ledger.ledgerDir,
-+          targetToken: issued.targetToken,
-+          graderToken: issued.graderToken,
-+          target,
-+          route,
-+        })
-+        .pipe(
-+          Effect.ensuring(
-+            Effect.sync(() => {
-+              activeExecutions.delete(issued.targetToken);
-+              if (issued.graderToken !== null) {
-+                activeExecutions.delete(issued.graderToken);
-+                grants.revoke(issued.graderToken);
-+              }
-+            }),
-+          ),
-+        );
-+      const currentDigest = yield* provideFs(computeEvalDigest(ledger.ledgerDir, definition));
-+      const observed = grants.observedTargetRuns(issued.targetToken);
-+      grants.revoke(issued.targetToken);
-+      const { catalog } = yield* context;
-+      const gate = evaluateEvalGate({
-+        evalDefinition: definition,
-+        report,
-+        observedTargetRuns: observed,
-+        pinnedEvalDigest: pinnedDigest,
-+        currentEvalDigest: currentDigest,
-+        target: {
-+          ...target,
-+          family: route.family,
-+          harnessProfileVersion: harnessProfileVersionFor(target.driverKind),
-+        },
-+        catalog,
-+      });
-+      if (!gate.ok) {
-+        const failedNow = yield* DateTime.now;
-+        const failedAt = DateTime.formatIso(failedNow);
-+        const rejectedEntry: ModelRoutingRunLogEntry = {
-+          schemaVersion: MODEL_ROUTING_SCHEMA_VERSION,
-+          evalSessionId: `run-${String(DateTime.toEpochMillis(failedNow))}-${randomToken().slice(0, 8)}`,
-+          completedAt: failedAt,
-+          host: environmentId,
-+          evalId: definition.evalId,
-+          evalVersion: definition.evalVersion,
-+          evalDigest: pinnedDigest,
-+          driverKind: target.driverKind,
-+          harnessProfileVersion: harnessProfileVersionFor(target.driverKind),
-+          canonicalModel: target.canonicalModel,
-+          family: route.family,
-+          options: target.options,
-+          optionsHash: normalizedOptionsHash(target.options),
-+          score: null,
-+          passed: false,
-+          rejected: true,
-+          note: gate.failures.join(" "),
-+          servedModelIds: [],
-+          sampleCount: report.sampleCount,
-+        };
-+        yield* ledger.appendRunLog(rejectedEntry).pipe(Effect.ignoreCause);
-+        const failDetail = gate.failures.join(" ");
-+        yield* setStep(definition.evalId, {
-+          status: "gate_failed",
-+          detail: failDetail,
-+        });
-+        yield* recordTargetCompleted(
-+          target,
-+          definition,
-+          { score: null, passed: false, status: "gate_failed", detail: failDetail },
-+          stepIndex >= totalSteps,
-+        );
-+        return;
-+      }
-+      const passed = report.score >= definition.passBar;
-+      const evalNow = yield* DateTime.now;
-+      const evaluatedAt = DateTime.formatIso(evalNow);
-+      const pricingTables = yield* loadPricing;
-+      const turnUsages = observed.flatMap((run) =>
-+        run.tokenUsage !== undefined ? [run.tokenUsage] : [],
-+      );
-+      const usageSummary = summarizeEvalTurnUsages(
-+        pricingTables,
-+        target.providerModelId,
-+        target.canonicalModel,
-+        turnUsages,
-+      );
-+      const record: ModelRoutingRecord = {
-+        schemaVersion: MODEL_ROUTING_SCHEMA_VERSION,
-+        driverKind: target.driverKind,
-+        harnessProfileVersion: harnessProfileVersionFor(target.driverKind),
-+        canonicalModel: target.canonicalModel,
-+        family: route.family,
-+        options: target.options,
-+        optionsHash: normalizedOptionsHash(target.options),
-+        evalId: definition.evalId,
-+        evalVersion: definition.evalVersion,
-+        evalDigest: pinnedDigest,
-+        status: passed ? "passed" : "failed",
-+        score: report.score,
-+        sampleCount: report.sampleCount,
-+        servedModelIds: [...gate.servedModelIds],
-+        evaluatedAt,
-+        evaluatedOnMachine: environmentId,
-+        ...usageSummary,
-+      };
-+      yield* ledger.writeRecord(record);
-+      const acceptedEntry: ModelRoutingRunLogEntry = {
-+        schemaVersion: MODEL_ROUTING_SCHEMA_VERSION,
-+        evalSessionId: `run-${String(DateTime.toEpochMillis(evalNow))}-${randomToken().slice(0, 8)}`,
-+        completedAt: evaluatedAt,
-+        host: environmentId,
-+        evalId: definition.evalId,
-+        evalVersion: definition.evalVersion,
-+        evalDigest: pinnedDigest,
-+        driverKind: target.driverKind,
-+        harnessProfileVersion: harnessProfileVersionFor(target.driverKind),
-+        canonicalModel: target.canonicalModel,
-+        family: route.family,
-+        options: target.options,
-+        optionsHash: normalizedOptionsHash(target.options),
-+        score: report.score,
-+        passed,
-+        rejected: false,
-+        servedModelIds: [...gate.servedModelIds],
-+        sampleCount: report.sampleCount,
-+      };
-+      yield* ledger.appendRunLog(acceptedEntry).pipe(Effect.ignoreCause);
-+      const scoreDetail = `score ${report.score.toFixed(3)} vs passBar ${definition.passBar}`;
-+      yield* setStep(definition.evalId, {
-+        status: passed ? "passed" : "failed",
-+        detail: scoreDetail,
-+      });
-+      yield* recordTargetCompleted(
-+        target,
-+        definition,
-+        {
-+          score: report.score,
-+          passed,
-+          status: passed ? "passed" : "failed",
-+          detail: scoreDetail,
-+        },
-+        stepIndex >= totalSteps,
-+      );
-+    },
-+    (effect, definition, target, _route, _environmentId, stepIndex, totalSteps) =>
-+      effect.pipe(
-+        Effect.catch((error) => {
-+          const detail = typeof error === "string" ? error : error.message;
-+          return setStep(definition.evalId, {
-+            status: "error",
-+            detail,
-+          }).pipe(
-+            Effect.andThen(
-+              recordTargetCompleted(
++      const semaphore = yield* semaphoreForEval(definition);
++      yield* semaphore.withPermits(1)(
++        Effect.gen(function* () {
++          yield* markTargetRunning(executionId, definition.evalId, stepIndex, totalSteps);
++          const pinnedDigest = yield* provideFs(computeEvalDigest(ledger.ledgerDir, definition));
++          const issued = grants.issue({
++            evalId: definition.evalId,
++            evalDigest: pinnedDigest,
++            route: routeIdOf({ ...route, reportsRequestEvidence: true }),
++            canonicalModel: route.canonicalModel,
++            withGrader: definition.grader !== undefined,
++          });
++          const tripDeferred = yield* Deferred.make<EvalTurnError>();
++          const breaker: EvalCircuitBreaker = {
++            maxConsecutiveFailures: Math.max(
++              1,
++              definition.maxConsecutiveTurnFailures ??
++                MODEL_ROUTING_DEFAULT_MAX_CONSECUTIVE_TURN_FAILURES,
++            ),
++            consecutiveFailures: 0,
++            tripped: null,
++            tripDeferred,
++          };
++          activeExecutions.set(issued.targetToken, {
++            kind: "eval_target",
++            evalDefinition: definition,
++            ledgerDir: ledger.ledgerDir,
++            target,
++            route,
++            breaker,
++          });
++          if (issued.graderToken !== null) {
++            activeExecutions.set(issued.graderToken, {
++              kind: "eval_grader",
++              evalDefinition: definition,
++              ledgerDir: ledger.ledgerDir,
++              target,
++              route,
++              breaker,
++            });
++          }
++          const runBody = Effect.gen(function* () {
++            const report = yield* Effect.raceFirst(
++              executor.run({
++                evalDefinition: definition,
++                ledgerDir: ledger.ledgerDir,
++                targetToken: issued.targetToken,
++                graderToken: issued.graderToken,
++                target,
++                route,
++              }),
++              Deferred.await(tripDeferred).pipe(
++                Effect.flatMap((trippedError) =>
++                  Effect.fail(
++                    `Circuit breaker tripped (${trippedError.code}): ${trippedError.detail}`,
++                  ),
++                ),
++              ),
++            );
++            const currentDigest = yield* provideFs(computeEvalDigest(ledger.ledgerDir, definition));
++            const observed = grants.observedTargetRuns(issued.targetToken);
++            const { catalog } = yield* context;
++            const gate = evaluateEvalGate({
++              evalDefinition: definition,
++              report,
++              observedTargetRuns: observed,
++              pinnedEvalDigest: pinnedDigest,
++              currentEvalDigest: currentDigest,
++              target: {
++                ...target,
++                family: route.family,
++                harnessProfileVersion: harnessProfileVersionFor(target.driverKind),
++              },
++              catalog,
++            });
++            if (!gate.ok) {
++              const failedNow = yield* DateTime.now;
++              const failedAt = DateTime.formatIso(failedNow);
++              const rejectedEntry: ModelRoutingRunLogEntry = {
++                schemaVersion: MODEL_ROUTING_SCHEMA_VERSION,
++                evalSessionId: `run-${String(DateTime.toEpochMillis(failedNow))}-${randomToken().slice(0, 8)}`,
++                completedAt: failedAt,
++                host: environmentId,
++                evalId: definition.evalId,
++                evalVersion: definition.evalVersion,
++                evalDigest: pinnedDigest,
++                driverKind: target.driverKind,
++                harnessProfileVersion: harnessProfileVersionFor(target.driverKind),
++                canonicalModel: target.canonicalModel,
++                family: route.family,
++                options: target.options,
++                optionsHash: normalizedOptionsHash(target.options),
++                score: null,
++                passed: false,
++                rejected: true,
++                note: gate.failures.join(" "),
++                servedModelIds: [],
++                sampleCount: report.sampleCount,
++              };
++              yield* ledger.appendRunLog(rejectedEntry).pipe(Effect.ignoreCause);
++              const failDetail = gate.failures.join(" ");
++              yield* recordTargetCompleted(
++                executionId,
 +                target,
 +                definition,
-+                { score: null, passed: false, status: "error", detail },
-+                stepIndex >= totalSteps,
-+              ),
++                { score: null, passed: false, status: "gate_failed", detail: failDetail },
++                nextEvalId,
++                stepIndex,
++                totalSteps,
++              );
++              return;
++            }
++            const passed = report.score >= definition.passBar;
++            const evalNow = yield* DateTime.now;
++            const evaluatedAt = DateTime.formatIso(evalNow);
++            const pricingTables = yield* loadPricing;
++            const turnUsages = observed.flatMap((run) =>
++              run.tokenUsage !== undefined ? [run.tokenUsage] : [],
++            );
++            const usageSummary = summarizeEvalTurnUsages(
++              pricingTables,
++              target.providerModelId,
++              target.canonicalModel,
++              turnUsages,
++            );
++            const record: ModelRoutingRecord = {
++              schemaVersion: MODEL_ROUTING_SCHEMA_VERSION,
++              driverKind: target.driverKind,
++              harnessProfileVersion: harnessProfileVersionFor(target.driverKind),
++              canonicalModel: target.canonicalModel,
++              family: route.family,
++              options: target.options,
++              optionsHash: normalizedOptionsHash(target.options),
++              evalId: definition.evalId,
++              evalVersion: definition.evalVersion,
++              evalDigest: pinnedDigest,
++              status: passed ? "passed" : "failed",
++              score: report.score,
++              sampleCount: report.sampleCount,
++              servedModelIds: [...gate.servedModelIds],
++              evaluatedAt,
++              evaluatedOnMachine: environmentId,
++              ...usageSummary,
++            };
++            yield* ledger.writeRecord(record);
++            const acceptedEntry: ModelRoutingRunLogEntry = {
++              schemaVersion: MODEL_ROUTING_SCHEMA_VERSION,
++              evalSessionId: `run-${String(DateTime.toEpochMillis(evalNow))}-${randomToken().slice(0, 8)}`,
++              completedAt: evaluatedAt,
++              host: environmentId,
++              evalId: definition.evalId,
++              evalVersion: definition.evalVersion,
++              evalDigest: pinnedDigest,
++              driverKind: target.driverKind,
++              harnessProfileVersion: harnessProfileVersionFor(target.driverKind),
++              canonicalModel: target.canonicalModel,
++              family: route.family,
++              options: target.options,
++              optionsHash: normalizedOptionsHash(target.options),
++              score: report.score,
++              passed,
++              rejected: false,
++              servedModelIds: [...gate.servedModelIds],
++              sampleCount: report.sampleCount,
++            };
++            yield* ledger.appendRunLog(acceptedEntry).pipe(Effect.ignoreCause);
++            const scoreDetail = `score ${report.score.toFixed(3)} vs passBar ${definition.passBar}`;
++            yield* recordTargetCompleted(
++              executionId,
++              target,
++              definition,
++              {
++                score: report.score,
++                passed,
++                status: passed ? "passed" : "failed",
++                detail: scoreDetail,
++              },
++              nextEvalId,
++              stepIndex,
++              totalSteps,
++            );
++          }).pipe(
++            Effect.ensuring(
++              Effect.sync(() => {
++                activeExecutions.delete(issued.targetToken);
++                grants.revoke(issued.targetToken);
++                if (issued.graderToken !== null) {
++                  activeExecutions.delete(issued.graderToken);
++                  grants.revoke(issued.graderToken);
++                }
++              }),
 +            ),
 +          );
++          yield* runBody;
 +        }),
++      );
++    },
++    (
++      effect,
++      executionId,
++      definition,
++      target,
++      route,
++      environmentId,
++      stepIndex,
++      totalSteps,
++      nextEvalId,
++    ) =>
++      effect.pipe(
++        Effect.catch((error) =>
++          Effect.gen(function* () {
++            const detail = typeof error === "string" ? error : error.message;
++            const failedNow = yield* DateTime.now;
++            const evalDigest = yield* provideFs(
++              computeEvalDigest(ledger.ledgerDir, definition),
++            ).pipe(Effect.orElseSucceed(() => "0".repeat(64)));
++            const errorEntry: ModelRoutingRunLogEntry = {
++              schemaVersion: MODEL_ROUTING_SCHEMA_VERSION,
++              evalSessionId: `run-${String(DateTime.toEpochMillis(failedNow))}-${randomToken().slice(0, 8)}`,
++              completedAt: DateTime.formatIso(failedNow),
++              host: environmentId,
++              evalId: definition.evalId,
++              evalVersion: definition.evalVersion,
++              evalDigest,
++              driverKind: target.driverKind,
++              harnessProfileVersion: harnessProfileVersionFor(target.driverKind),
++              canonicalModel: target.canonicalModel,
++              family: route.family,
++              options: target.options,
++              optionsHash: normalizedOptionsHash(target.options),
++              score: null,
++              passed: false,
++              rejected: true,
++              note: detail,
++              servedModelIds: [],
++              sampleCount: 0,
++            };
++            yield* ledger.appendRunLog(errorEntry).pipe(Effect.ignoreCause);
++            yield* recordTargetCompleted(
++              executionId,
++              target,
++              definition,
++              { score: null, passed: false, status: "error", detail },
++              nextEvalId,
++              stepIndex,
++              totalSteps,
++            );
++          }),
++        ),
 +      ),
 +  );
 +
@@ -10564,13 +11151,26 @@ index 0000000000..94306b833a
 +      primaryTarget,
 +      ...(request.additionalTargets ?? []),
 +    ];
++    const seenRequestKeys = new Set<string>();
++    for (const target of requestedTargets) {
++      const key = targetIdentityKey({
++        driverKind: target.driverKind,
++        canonicalModel: target.canonicalModel,
++        optionsSummary: optionsSummaryOf(target.options),
++      });
++      if (seenRequestKeys.has(key)) {
++        return {
++          status: "error",
++          code: "duplicate_target",
++          detail: `Duplicate target in run request: ${targetLabelOf(target)}.`,
++        } as const;
++      }
++      seenRequestKeys.add(key);
++    }
 +    const label =
 +      requestedTargets.length === 1
 +        ? targetLabelOf(primaryTarget)
 +        : `${targetLabelOf(primaryTarget)} (+${requestedTargets.length - 1} more)`;
-+    const current = yield* Ref.get(activeRun);
-+    if (current.running)
-+      return { status: "busy", targetLabel: current.targetLabel ?? label } as const;
 +    const { snapshot, routes, catalog } = yield* context;
 +    if (snapshot === null) {
 +      return {
@@ -10585,7 +11185,11 @@ index 0000000000..94306b833a
 +    if (definitions.length === 0) {
 +      return { status: "error", code: "no_evals", detail: "No matching evals to run." } as const;
 +    }
-+    const planned: Array<{ readonly target: EvalTarget; readonly route: ModelRoutingRoute }> = [];
++    const planned: Array<{
++      readonly executionId: string;
++      readonly target: EvalTarget;
++      readonly route: ModelRoutingRoute;
++    }> = [];
 +    for (const target of requestedTargets) {
 +      const resolved = catalog.resolveProviderModel(target.driverKind, target.providerModelId);
 +      if (!resolved.mapped) {
@@ -10617,40 +11221,117 @@ index 0000000000..94306b833a
 +          detail: `No attested route serves ${target.providerModelId}; evals refuse unattested routes.`,
 +        } as const;
 +      }
-+      planned.push({ target, route });
++      planned.push({ executionId: `exec-${randomToken().slice(0, 12)}`, target, route });
 +    }
 +    const firstDef = definitions[0];
 +    const environmentId = yield* source.environmentId;
-+    yield* Ref.set(activeRun, {
-+      running: true,
-+      targetLabel: label,
-+      ...(firstDef === undefined ? {} : { evalId: firstDef.evalId, passBar: firstDef.passBar }),
-+      steps: definitions.map((definition): ModelRoutingRunStep => ({
-+        evalId: definition.evalId,
-+        status: "pending",
-+      })),
-+      runningTargets: planned.map(({ target }, index): ModelRoutingActiveRunTarget => ({
++    const plannedTargets: ReadonlyArray<InternalActiveRunTarget> = planned.map(
++      ({ executionId, target }): InternalActiveRunTarget => ({
++        executionId,
 +        canonicalModel: target.canonicalModel,
 +        driverKind: target.driverKind,
 +        optionsSummary: optionsSummaryOf(target.options),
 +        evalId: firstDef?.evalId ?? "",
 +        stepIndex: 1,
 +        totalSteps: definitions.length,
-+        status: index === 0 ? "running" : "pending",
-+      })),
-+      completedTargets: [],
-+    });
-+    const fiber = yield* Effect.forEach(planned, ({ target, route }) =>
-+      Effect.forEach(definitions, (definition, index) =>
-+        runOneEval(definition, target, route, environmentId, index + 1, definitions.length),
-+      ),
++        status: "pending",
++      }),
++    );
++    const plannedExecutionIds = new Set(plannedTargets.map((entry) => entry.executionId));
++    const reservation = yield* Ref.modify(
++      activeRun,
++      (
++        state,
++      ): readonly [
++        { readonly reserved: true } | { readonly reserved: false; readonly busyLabel: string },
++        ActiveRunState,
++      ] => {
++        const activeTargetKeys = new Set(state.runningTargets.map(targetIdentityKey));
++        const hasDuplicateRunning = plannedTargets.some((entry) =>
++          activeTargetKeys.has(targetIdentityKey(entry)),
++        );
++        if (hasDuplicateRunning) {
++          return [{ reserved: false, busyLabel: state.targetLabel ?? label }, state];
++        }
++        const mergedTargets = [...state.runningTargets, ...plannedTargets];
++        const stepEvalIds = state.running
++          ? Array.from(new Set([...state.stepEvalIds, ...definitions.map((d) => d.evalId)]))
++          : definitions.map((d) => d.evalId);
++        const completedTargets = state.running ? state.completedTargets : [];
++        return [
++          { reserved: true },
++          {
++            running: true,
++            targetLabel:
++              mergedTargets.length === 1
++                ? label
++                : `${mergedTargets[0]?.driverKind ?? ""}/${mergedTargets[0]?.canonicalModel ?? ""} (+${mergedTargets.length - 1} more)`,
++            ...(firstDef === undefined
++              ? {}
++              : { evalId: firstDef.evalId, passBar: firstDef.passBar }),
++            stepEvalIds,
++            steps: deriveSteps(stepEvalIds, mergedTargets, completedTargets),
++            runningTargets: mergedTargets,
++            completedTargets,
++          },
++        ];
++      },
++    );
++    if (!reservation.reserved) {
++      return { status: "busy", targetLabel: reservation.busyLabel } as const;
++    }
++    yield* Ref.update(batchTracker, (tracker) =>
++      tracker.activeCount === 0
++        ? { activeCount: 1, idle: Deferred.makeUnsafe<void>() }
++        : { ...tracker, activeCount: tracker.activeCount + 1 },
++    );
++    yield* Effect.forEach(
++      planned,
++      ({ executionId, target, route }) =>
++        Effect.forEach(definitions, (definition, index) =>
++          runOneEval(
++            executionId,
++            definition,
++            target,
++            route,
++            environmentId,
++            index + 1,
++            definitions.length,
++            definitions[index + 1]?.evalId,
++          ),
++        ),
++      { concurrency: "unbounded" },
 +    ).pipe(
 +      Effect.ensuring(
-+        Ref.update(activeRun, (state) => ({ ...state, running: false, runningTargets: [] })),
++        Ref.update(activeRun, (state) => {
++          const remaining = state.runningTargets.filter(
++            (entry) => !plannedExecutionIds.has(entry.executionId),
++          );
++          return {
++            ...state,
++            running: remaining.length > 0,
++            runningTargets: remaining,
++            steps: deriveSteps(state.stepEvalIds, remaining, state.completedTargets),
++          };
++        }).pipe(
++          Effect.andThen(
++            Ref.modify(batchTracker, (tracker) => {
++              const nextCount = Math.max(0, tracker.activeCount - 1);
++              return [
++                nextCount === 0 ? tracker.idle : null,
++                { ...tracker, activeCount: nextCount },
++              ] as const;
++            }),
++          ),
++          Effect.flatMap((idleToComplete) =>
++            idleToComplete === null
++              ? Effect.void
++              : Deferred.succeed(idleToComplete, undefined).pipe(Effect.asVoid),
++          ),
++        ),
 +      ),
 +      Effect.forkDetach,
 +    );
-+    yield* Ref.set(runDone, Effect.asVoid(Fiber.await(fiber)));
 +    return { status: "started", targetLabel: label } as const;
 +  });
 +
@@ -10934,14 +11615,29 @@ index 0000000000..94306b833a
 +
 +  const executeEvalTurn = Effect.fn("ModelRoutingService.executeEvalTurn")(function* (
 +    input: ModelRoutingEvalTurnRequest,
-+  ): Effect.fn.Return<ModelRoutingEvalTurnResponse, string> {
++  ): Effect.fn.Return<ModelRoutingEvalTurnResponse, EvalTurnError> {
 +    if (Option.isNone(turnRunnerOption)) {
-+      return yield* Effect.fail("Eval turn runner is not configured on this server.");
++      return yield* Effect.fail<EvalTurnError>({
++        code: "provider_fatal",
++        detail: "Eval turn runner is not configured on this server.",
++        retryable: false,
++      });
 +    }
 +    const grant = grants.lookup(input.token);
 +    const active = activeExecutions.get(input.token);
 +    if (grant === undefined || active === undefined) {
-+      return yield* Effect.fail("Invalid or expired eval grant token.");
++      return yield* Effect.fail<EvalTurnError>({
++        code: "invalid_grant",
++        detail: "Invalid or expired eval grant token.",
++        retryable: false,
++      });
++    }
++    if (active.breaker.tripped !== null) {
++      return yield* Effect.fail<EvalTurnError>({
++        code: "circuit_open",
++        detail: `Eval aborted by circuit breaker (${active.breaker.tripped.code}): ${active.breaker.tripped.detail}`,
++        retryable: false,
++      });
 +    }
 +    const harnessProfileVersion = harnessProfileVersionFor(active.target.driverKind);
 +    const admission = yield* admit({
@@ -10952,17 +11648,44 @@ index 0000000000..94306b833a
 +      requiresEvals: [active.evalDefinition.evalId],
 +    });
 +    if (!admission.admitted) {
-+      return yield* Effect.fail(admission.reasons.join(" "));
++      return yield* Effect.fail<EvalTurnError>({
++        code: "admission_refused",
++        detail: admission.reasons.join(" "),
++        retryable: false,
++      });
 +    }
 +    const runId = `eval-run-${randomToken().slice(0, 12)}`;
-+    const turnResult = yield* turnRunnerOption.value.runTurn({
-+      runId,
-+      route: active.route,
-+      target: active.target,
-+      evalDefinition: active.evalDefinition,
-+      prompt: input.prompt,
-+      cwd: input.cwd ?? active.ledgerDir,
-+    });
++    const turnResult = yield* turnRunnerOption.value
++      .runTurn({
++        runId,
++        route: active.route,
++        target: active.target,
++        evalDefinition: active.evalDefinition,
++        prompt: input.prompt,
++        cwd: input.cwd ?? active.ledgerDir,
++      })
++      .pipe(
++        Effect.mapError((rawError) => classifyEvalTurnError(rawError)),
++        Effect.tapError((turnError) =>
++          Effect.gen(function* () {
++            if (turnError.code === "provider_fatal" || !turnError.retryable) {
++              active.breaker.tripped = turnError;
++              yield* Deferred.succeed(active.breaker.tripDeferred, turnError).pipe(Effect.ignore);
++            } else if (
++              turnError.code === "turn_timeout" ||
++              turnError.code === "provider_transient" ||
++              turnError.code === "turn_failed"
++            ) {
++              active.breaker.consecutiveFailures += 1;
++              if (active.breaker.consecutiveFailures >= active.breaker.maxConsecutiveFailures) {
++                active.breaker.tripped = turnError;
++                yield* Deferred.succeed(active.breaker.tripDeferred, turnError).pipe(Effect.ignore);
++              }
++            }
++          }),
++        ),
++      );
++    active.breaker.consecutiveFailures = 0;
 +    const runRecord: ModelRoutingRunRecord = {
 +      runId,
 +      route: routeIdOf({ ...active.route, reportsRequestEvidence: true }),
@@ -11031,7 +11754,13 @@ index 0000000000..94306b833a
 +    updateConfig,
 +    startRun,
 +    skip,
-+    awaitRun: Effect.flatten(Ref.get(runDone)),
++    awaitRun: Effect.gen(function* () {
++      while (true) {
++        const tracker = yield* Ref.get(batchTracker);
++        if (tracker.activeCount === 0) return;
++        yield* Deferred.await(tracker.idle);
++      }
++    }),
 +  });
 +});
 +
@@ -11875,11 +12604,12 @@ index 0000000000..530adbcc73
 +}
 diff --git a/apps/server/src/modelRouting/turnRunner.ts b/apps/server/src/modelRouting/turnRunner.ts
 new file mode 100644
-index 0000000000..13696d219f
+index 0000000000..8859c3929a
 --- /dev/null
 +++ b/apps/server/src/modelRouting/turnRunner.ts
-@@ -0,0 +1,306 @@
+@@ -0,0 +1,407 @@
 +import {
++  MODEL_ROUTING_DEFAULT_TURN_TIMEOUT_MS,
 +  MessageId,
 +  NodeId,
 +  PositiveInt,
@@ -11890,6 +12620,7 @@ index 0000000000..13696d219f
 +  RunId,
 +  ThreadId,
 +  type ModelRoutingEvalDefinition,
++  type ModelRoutingEvalTurnErrorCode,
 +  type ModelRoutingRequestEvidence,
 +  type ModelRoutingRoute,
 +  type ModelRoutingTurnTokenUsage,
@@ -11924,16 +12655,96 @@ index 0000000000..13696d219f
 +  readonly tokenUsage?: ModelRoutingTurnTokenUsage;
 +}
 +
++export interface EvalTurnError {
++  readonly code: ModelRoutingEvalTurnErrorCode;
++  readonly detail: string;
++  readonly retryable: boolean;
++  readonly retryAfterMs?: number;
++}
++
++export function evalTurnHttpStatus(code: ModelRoutingEvalTurnErrorCode): number {
++  switch (code) {
++    case "invalid_grant":
++      return 401;
++    case "admission_refused":
++      return 403;
++    case "provider_fatal":
++      return 422;
++    case "circuit_open":
++      return 423;
++    case "rate_limited":
++      return 429;
++    case "turn_timeout":
++      return 504;
++    case "provider_transient":
++    case "turn_failed":
++      return 503;
++  }
++}
++
++export function classifyEvalTurnError(
++  raw: unknown,
++  fallbackCode: ModelRoutingEvalTurnErrorCode = "provider_transient",
++): EvalTurnError {
++  if (
++    typeof raw === "object" &&
++    raw !== null &&
++    "code" in raw &&
++    "detail" in raw &&
++    "retryable" in raw
++  ) {
++    return raw as EvalTurnError;
++  }
++  const detail = raw instanceof Error ? raw.message : String(raw);
++  const lower = detail.toLowerCase();
++  if (lower.includes("invalid or expired eval grant")) {
++    return { code: "invalid_grant", detail, retryable: false };
++  }
++  if (
++    lower.includes("429") ||
++    lower.includes("rate limit") ||
++    lower.includes("too many requests")
++  ) {
++    return { code: "rate_limited", detail, retryable: true };
++  }
++  if (lower.includes("timed out") || lower.includes("timeout")) {
++    return { code: "turn_timeout", detail, retryable: true };
++  }
++  if (
++    lower.includes("provideradapterturnstarterror") ||
++    lower.includes("not found") ||
++    lower.includes("unauthorized") ||
++    lower.includes("forbidden") ||
++    lower.includes("authentication") ||
++    lower.includes("invalid_api_key") ||
++    lower.includes("invalid api key") ||
++    lower.includes("unsupported model") ||
++    lower.includes("invalid request") ||
++    /\b40[01349]\b/.test(lower)
++  ) {
++    return { code: "provider_fatal", detail, retryable: false };
++  }
++  return {
++    code: fallbackCode,
++    detail,
++    retryable:
++      fallbackCode === "provider_transient" ||
++      fallbackCode === "rate_limited" ||
++      fallbackCode === "turn_timeout" ||
++      fallbackCode === "turn_failed",
++  };
++}
++
 +export class ModelRoutingTurnRunner extends Context.Service<
 +  ModelRoutingTurnRunner,
 +  {
 +    readonly runTurn: (
 +      input: EvalTurnExecutionInput,
-+    ) => Effect.Effect<EvalTurnExecutionResult, string>;
++    ) => Effect.Effect<EvalTurnExecutionResult, string | EvalTurnError>;
 +  }
 +>()("t3/modelRouting/turnRunner/ModelRoutingTurnRunner") {}
 +
-+const DEFAULT_EVAL_TURN_TIMEOUT_MS = 10 * 60 * 1000;
++const DEFAULT_EVAL_TURN_TIMEOUT_MS = MODEL_ROUTING_DEFAULT_TURN_TIMEOUT_MS;
 +
 +function toModelSelection(input: EvalTurnExecutionInput): ModelSelection {
 +  const options = Object.entries(input.target.options).map(([id, value]) => ({ id, value }));
@@ -11973,11 +12784,15 @@ index 0000000000..13696d219f
 +
 +    const runTurn = Effect.fn("ModelRoutingTurnRunner.runTurn")(function* (
 +      input: EvalTurnExecutionInput,
-+    ): Effect.fn.Return<EvalTurnExecutionResult, string> {
++    ): Effect.fn.Return<EvalTurnExecutionResult, EvalTurnError> {
 +      const instanceId = ProviderInstanceId.make(input.route.providerInstanceId);
 +      const instance = yield* instances.getInstance(instanceId);
 +      if (instance === undefined) {
-+        return yield* Effect.fail(`Provider instance ${input.route.providerInstanceId} not found.`);
++        return yield* Effect.fail<EvalTurnError>({
++          code: "provider_fatal",
++          detail: `Provider instance ${input.route.providerInstanceId} not found.`,
++          retryable: false,
++        });
 +      }
 +      const adapter = instance.orchestrationAdapter;
 +
@@ -11990,6 +12805,7 @@ index 0000000000..13696d219f
 +      const rootNodeId = NodeId.make(`eval-node-${input.runId}`);
 +      const messageId = MessageId.make(`eval-msg-${input.runId}`);
 +      const now = yield* DateTime.now;
++      const turnTimeoutMs = input.evalDefinition.turnTimeoutMs ?? DEFAULT_EVAL_TURN_TIMEOUT_MS;
 +
 +      return yield* Effect.scoped(
 +        Effect.gen(function* () {
@@ -12000,7 +12816,11 @@ index 0000000000..13696d219f
 +              modelSelection,
 +              runtimePolicy,
 +            })
-+            .pipe(Effect.mapError((error) => `Failed to open eval session: ${String(error)}`));
++            .pipe(
++              Effect.mapError((error) =>
++                classifyEvalTurnError(`Failed to open eval session: ${String(error)}`),
++              ),
++            );
 +
 +          const providerThread = yield* session
 +            .ensureThread({
@@ -12011,7 +12831,11 @@ index 0000000000..13696d219f
 +              providerSessionId,
 +              forceNewNativeThread: true,
 +            })
-+            .pipe(Effect.mapError((error) => `Failed to create eval thread: ${String(error)}`));
++            .pipe(
++              Effect.mapError((error) =>
++                classifyEvalTurnError(`Failed to create eval thread: ${String(error)}`),
++              ),
++            );
 +
 +          const appThread: OrchestrationV2AppThread = {
 +            id: threadId,
@@ -12143,23 +12967,19 @@ index 0000000000..13696d219f
 +              modelSelection,
 +              runtimePolicy,
 +            })
-+            .pipe(Effect.mapError((error) => `Failed to start eval turn: ${String(error)}`));
++            .pipe(
++              Effect.mapError((error) =>
++                classifyEvalTurnError(`Failed to start eval turn: ${String(error)}`),
++              ),
++            );
 +
-+          const timeoutMs = input.evalDefinition.timeoutMs ?? DEFAULT_EVAL_TURN_TIMEOUT_MS;
-+          const outcome = yield* Deferred.await(done).pipe(
-+            Effect.timeoutOrElse({
-+              duration: timeoutMs,
-+              orElse: () =>
-+                Effect.succeed({
-+                  status: "failed",
-+                  error: `Eval turn timed out after ${String(timeoutMs)}ms.`,
-+                }),
-+            }),
-+          );
++          const outcome = yield* Deferred.await(done);
 +          yield* Fiber.interrupt(eventFiber).pipe(Effect.ignoreCause);
 +
 +          if (outcome.status !== "completed") {
-+            return yield* Effect.fail(outcome.error ?? `Eval turn ${outcome.status}.`);
++            return yield* Effect.fail(
++              classifyEvalTurnError(outcome.error ?? `Eval turn ${outcome.status}.`, "turn_failed"),
++            );
 +          }
 +
 +          const text = [...assistantMessages.values()].join("\n").trim();
@@ -12178,6 +12998,16 @@ index 0000000000..13696d219f
 +            requestEvidence,
 +            ...(observedTokenUsage !== undefined ? { tokenUsage: observedTokenUsage } : {}),
 +          };
++        }),
++      ).pipe(
++        Effect.timeoutOrElse({
++          duration: turnTimeoutMs,
++          orElse: () =>
++            Effect.fail<EvalTurnError>({
++              code: "turn_timeout",
++              detail: `Eval turn timed out after ${String(turnTimeoutMs)}ms.`,
++              retryable: true,
++            }),
 +        }),
 +      );
 +    });
@@ -12410,7 +13240,7 @@ index 1c6eadbfda..b304a34b3b 100644
        ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
        dispatchMode,
 diff --git a/apps/server/src/provider/AgentContextBudget.test.ts b/apps/server/src/provider/AgentContextBudget.test.ts
-index 6943a2be3f..79c5cb4df2 100644
+index 6943a2be3f..019c3bf981 100644
 --- a/apps/server/src/provider/AgentContextBudget.test.ts
 +++ b/apps/server/src/provider/AgentContextBudget.test.ts
 @@ -25,6 +25,7 @@ import { WorkspaceFolders } from "../workspace/WorkspaceFolders.ts";
@@ -12430,7 +13260,7 @@ index 6943a2be3f..79c5cb4df2 100644
 +
 +const budget = {
 +  ...rawBudget,
-+  mcpToolListJsonBytes: rawBudget.mcpToolListJsonBytes + 5385,
++  mcpToolListJsonBytes: rawBudget.mcpToolListJsonBytes + 5543,
 +};
  
  // Registration only stores tool definitions, so the handlers' services are never called.
@@ -12707,17 +13537,18 @@ index 0000000000..18523f7bba
 +});
 diff --git a/apps/web/src/components/settings/modelRouting/ModelRoutingSettingsPanel.tsx b/apps/web/src/components/settings/modelRouting/ModelRoutingSettingsPanel.tsx
 new file mode 100644
-index 0000000000..cc633247e0
+index 0000000000..41ada0d674
 --- /dev/null
 +++ b/apps/web/src/components/settings/modelRouting/ModelRoutingSettingsPanel.tsx
-@@ -0,0 +1,2423 @@
+@@ -0,0 +1,2457 @@
 +import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
-+import type {
-+  ModelRoutingAccessMode,
-+  ModelRoutingEvalDefinition,
-+  ModelRoutingRunLogEntry,
-+  ModelRoutingSettingsResponse,
-+  ModelRoutingSettingsRoute,
++import {
++  MODEL_ROUTING_DEFAULT_MAX_CONCURRENT_EVALS,
++  type ModelRoutingAccessMode,
++  type ModelRoutingEvalDefinition,
++  type ModelRoutingRunLogEntry,
++  type ModelRoutingSettingsResponse,
++  type ModelRoutingSettingsRoute,
 +} from "@t3tools/contracts";
 +import * as Option from "effect/Option";
 +import { Atom } from "effect/reactivity";
@@ -13076,6 +13907,9 @@ index 0000000000..cc633247e0
 +  const [bmCmd, setBmCmd] = useState("");
 +  const [bmInputs, setBmInputs] = useState("");
 +  const [bmPassBar, setBmPassBar] = useState("0.85");
++  const [bmMaxConcurrent, setBmMaxConcurrent] = useState(
++    String(MODEL_ROUTING_DEFAULT_MAX_CONCURRENT_EVALS),
++  );
 +  const [bmStructuredJson, setBmStructuredJson] = useState(true);
 +
 +  // Evals picker state
@@ -13148,6 +13982,7 @@ index 0000000000..cc633247e0
 +    setBmCmd("");
 +    setBmInputs("");
 +    setBmPassBar("0.85");
++    setBmMaxConcurrent(String(MODEL_ROUTING_DEFAULT_MAX_CONCURRENT_EVALS));
 +    setBmStructuredJson(true);
 +    setBmFormOpen(true);
 +  };
@@ -13160,12 +13995,18 @@ index 0000000000..cc633247e0
 +    setBmCmd(def.command.join(" "));
 +    setBmInputs(def.inputs.join(", "));
 +    setBmPassBar(def.passBar.toFixed(2));
++    setBmMaxConcurrent(String(def.maxConcurrentRuns ?? MODEL_ROUTING_DEFAULT_MAX_CONCURRENT_EVALS));
 +    setBmStructuredJson(def.requiresStructuredOutput);
 +    setBmFormOpen(true);
 +  };
 +
 +  const parsedPassBar = Number.parseFloat(bmPassBar);
 +  const passBarValid = Number.isFinite(parsedPassBar) && parsedPassBar >= 0 && parsedPassBar <= 1;
++  const trimmedMaxConcurrent = bmMaxConcurrent.trim();
++  const parsedMaxConcurrent =
++    trimmedMaxConcurrent.length > 0 ? Number(trimmedMaxConcurrent) : Number.NaN;
++  const maxConcurrentValid =
++    Number.isInteger(parsedMaxConcurrent) && parsedMaxConcurrent >= 1 && parsedMaxConcurrent <= 16;
 +  const parsedCmd = parseCommandString(bmCmd);
 +  const parsedInputs = parseInputsString(bmInputs);
 +  const editingDef =
@@ -13183,7 +14024,11 @@ index 0000000000..cc633247e0
 +      requiresStructuredOutput: bmStructuredJson,
 +    });
 +  const canSaveBenchmark =
-+    bmName.trim().length > 0 && parsedCmd.length > 0 && parsedInputs.length > 0 && passBarValid;
++    bmName.trim().length > 0 &&
++    parsedCmd.length > 0 &&
++    parsedInputs.length > 0 &&
++    passBarValid &&
++    maxConcurrentValid;
 +
 +  const handleSaveBenchmark = async (andRun: boolean) => {
 +    if (!canSaveBenchmark) return;
@@ -13197,6 +14042,10 @@ index 0000000000..cc633247e0
 +        passBar: parsedPassBar,
 +        harnessAccess: bmAccess,
 +        requiresStructuredOutput: bmStructuredJson,
++        ...(parsedMaxConcurrent !== MODEL_ROUTING_DEFAULT_MAX_CONCURRENT_EVALS ||
++        editingDef?.maxConcurrentRuns !== undefined
++          ? { maxConcurrentRuns: parsedMaxConcurrent }
++          : {}),
 +      });
 +      setBmFormOpen(false);
 +      await reload();
@@ -14216,6 +15065,21 @@ index 0000000000..cc633247e0
 +                      value={bmPassBar}
 +                      onChange={(e) => setBmPassBar(e.target.value)}
 +                      data-testid="mr-bm-passbar-input"
++                    />
++                  </label>
++                  <label className="flex flex-col gap-1 text-2xs text-muted-foreground">
++                    <span>
++                      <T>Max Concurrent Runs</T>
++                    </span>
++                    <input
++                      type="number"
++                      min="1"
++                      max="16"
++                      step="1"
++                      className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground"
++                      value={bmMaxConcurrent}
++                      onChange={(e) => setBmMaxConcurrent(e.target.value)}
++                      data-testid="mr-bm-max-concurrent-input"
 +                    />
 +                  </label>
 +                  <label className="flex items-center gap-2 pt-4 text-xs">
@@ -17332,7 +18196,7 @@ index 0000000000..87e3d4cf0d
 +    .catch(() => undefined);
 +}
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index 298471dca1..62e96ce57b 100644
+index 298471dca1..a27ec96eac 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
 @@ -21062,6 +21062,7 @@
@@ -17390,7 +18254,7 @@ index 298471dca1..62e96ce57b 100644
    "c7a96a282279387e": "T3 Code auf diesem Rechner aktualisieren",
    "4a537961b4c9ed6d": "nicht verbunden",
    "b65827a0bb2842d9": "erfordert manuelles Update",
-@@ -22878,6 +22905,212 @@
+@@ -22878,6 +22905,213 @@
    "6d7f7e9d1c304fbf": "Review-Leitfaden fehlgeschlagen",
    "3c0251c48f1b09b1": "Leitfaden öffnen",
    "f105ebba00bd4f07": "Review-Leitfaden konnte nicht gestartet werden",
@@ -17566,6 +18430,7 @@ index 298471dca1..62e96ce57b 100644
 +  "35bd38d4c90b3c14": "Runner-Befehl (im synchronisierten Ledger)",
 +  "7b1f6f76432f7724": "Deklarierte Eingaben (Pfade relativ zum Ledger, kommagetrennt)",
 +  "432f32c207dab631": "Bestehensgrenze (0.00 – 1.00)",
++  "cfeb578679345361": "Max. gleichzeitige Ausführungen",
 +  "840c7feba359a47d": "Strukturierte JSON-Ausgabe erforderlich",
 +  "5ccf35aa0c8bedf1": "Strukturiertes JSON",
 +  "a3471ce3accc740c": "Neuer Eval-Lauf",
@@ -17604,7 +18469,7 @@ index 298471dca1..62e96ce57b 100644
    "93cd1976850fed52": ["Relay hat die Rechneranfrage abgelehnt (", ["reason"], ")."],
    "2bd26446508bc312": "Diese Rechneranfrage existiert nicht mehr.",
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index ab09be95b4..2b5a95de31 100644
+index ab09be95b4..f2fab1f782 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
 @@ -20728,6 +20728,7 @@
@@ -17662,7 +18527,7 @@ index ab09be95b4..2b5a95de31 100644
    "c7a96a282279387e": "update T3 Code on that machine",
    "4a537961b4c9ed6d": "not connected",
    "b65827a0bb2842d9": "needs a manual update",
-@@ -22512,6 +22539,206 @@
+@@ -22512,6 +22539,207 @@
    "6d7f7e9d1c304fbf": "Review guide failed",
    "3c0251c48f1b09b1": "Open guide",
    "f105ebba00bd4f07": "Could not start a review guide",
@@ -17832,6 +18697,7 @@ index ab09be95b4..2b5a95de31 100644
 +  "35bd38d4c90b3c14": "Runner Command (inside synced ledger)",
 +  "7b1f6f76432f7724": "Declared Inputs (ledger-relative paths, comma-separated)",
 +  "432f32c207dab631": "Pass Bar (0.00 – 1.00)",
++  "cfeb578679345361": "Max Concurrent Runs",
 +  "840c7feba359a47d": "Require structured JSON output",
 +  "5ccf35aa0c8bedf1": "Structured JSON",
 +  "a3471ce3accc740c": "New Eval Run",
@@ -17870,7 +18736,7 @@ index ab09be95b4..2b5a95de31 100644
    "93cd1976850fed52": ["Relay rejected the machine request (", ["reason"], ")."],
    "2bd26446508bc312": "This machine request no longer exists.",
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index c9aea01c4c..807f91c7ed 100644
+index c9aea01c4c..a7d4be6e10 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
 @@ -20974,6 +20974,7 @@
@@ -17928,7 +18794,7 @@ index c9aea01c4c..807f91c7ed 100644
    "c7a96a282279387e": "actualiza T3 Code en ese equipo",
    "4a537961b4c9ed6d": "sin conexión",
    "b65827a0bb2842d9": "requiere una actualización manual",
-@@ -22804,6 +22831,212 @@
+@@ -22804,6 +22831,213 @@
    "6d7f7e9d1c304fbf": "Falló la guía de revisión",
    "3c0251c48f1b09b1": "Abrir guía",
    "f105ebba00bd4f07": "No se pudo iniciar una guía de revisión",
@@ -18104,6 +18970,7 @@ index c9aea01c4c..807f91c7ed 100644
 +  "35bd38d4c90b3c14": "Comando de ejecución (dentro del registro sincronizado)",
 +  "7b1f6f76432f7724": "Entradas declaradas (rutas relativas al registro, separadas por comas)",
 +  "432f32c207dab631": "Umbral de aprobación (0.00 – 1.00)",
++  "cfeb578679345361": "Ejecuciones simultáneas máximas",
 +  "840c7feba359a47d": "Requerir salida en JSON estructurado",
 +  "5ccf35aa0c8bedf1": "JSON estructurado",
 +  "a3471ce3accc740c": "Nueva ejecución de evaluación",
@@ -18142,7 +19009,7 @@ index c9aea01c4c..807f91c7ed 100644
    "93cd1976850fed52": ["El relay rechazó la solicitud del equipo (", ["reason"], ")."],
    "2bd26446508bc312": "Esta solicitud de equipo ya no existe.",
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index c5f0faf84e..0074760969 100644
+index c5f0faf84e..13e6c8994c 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
 @@ -21104,6 +21104,7 @@
@@ -18200,7 +19067,7 @@ index c5f0faf84e..0074760969 100644
    "c7a96a282279387e": "mettez à jour T3 Code sur cette machine",
    "4a537961b4c9ed6d": "non connecté",
    "b65827a0bb2842d9": "nécessite une mise à jour manuelle",
-@@ -22915,6 +22942,212 @@
+@@ -22915,6 +22942,213 @@
    "6d7f7e9d1c304fbf": "Échec du guide de revue",
    "3c0251c48f1b09b1": "Ouvrir le guide",
    "f105ebba00bd4f07": "Impossible de démarrer un guide de revue",
@@ -18376,6 +19243,7 @@ index c5f0faf84e..0074760969 100644
 +  "35bd38d4c90b3c14": "Commande d’exécution (dans le registre synchronisé)",
 +  "7b1f6f76432f7724": "Entrées déclarées (chemins relatifs au registre, séparés par des virgules)",
 +  "432f32c207dab631": "Seuil de réussite (0.00 – 1.00)",
++  "cfeb578679345361": "Exécutions simultanées max.",
 +  "840c7feba359a47d": "Exiger une sortie JSON structurée",
 +  "5ccf35aa0c8bedf1": "JSON structuré",
 +  "a3471ce3accc740c": "Nouvelle exécution d’éval",
@@ -18414,7 +19282,7 @@ index c5f0faf84e..0074760969 100644
    "93cd1976850fed52": ["Le relais a refusé la demande de la machine (", ["reason"], ")."],
    "2bd26446508bc312": "Cette demande de machine n'existe plus.",
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index efe9511d24..daf25d811a 100644
+index efe9511d24..3028ea225e 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
 @@ -20091,6 +20091,7 @@
@@ -18472,7 +19340,7 @@ index efe9511d24..daf25d811a 100644
    "c7a96a282279387e": "そのマシンで T3 Code を更新してください",
    "4a537961b4c9ed6d": "未接続",
    "b65827a0bb2842d9": "手動での更新が必要",
-@@ -21804,6 +21831,208 @@
+@@ -21804,6 +21831,209 @@
    "6d7f7e9d1c304fbf": "レビューガイドの作成に失敗しました",
    "3c0251c48f1b09b1": "ガイドを開く",
    "f105ebba00bd4f07": "レビューガイドを開始できませんでした",
@@ -18644,6 +19512,7 @@ index efe9511d24..daf25d811a 100644
 +  "35bd38d4c90b3c14": "ランナーコマンド（同期済み台帳内）",
 +  "7b1f6f76432f7724": "宣言された入力（台帳からの相対パス、カンマ区切り）",
 +  "432f32c207dab631": "合格基準（0.00 – 1.00）",
++  "cfeb578679345361": "最大同時実行数",
 +  "840c7feba359a47d": "構造化 JSON 出力を必須にする",
 +  "5ccf35aa0c8bedf1": "構造化 JSON",
 +  "a3471ce3accc740c": "新規評価を実行",
@@ -18682,7 +19551,7 @@ index efe9511d24..daf25d811a 100644
    "93cd1976850fed52": ["リレーがマシンリクエストを拒否しました (", ["reason"], ")。"],
    "2bd26446508bc312": "このマシンリクエストはもう存在しません。",
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index 109bc83afb..4da96b2112 100644
+index 109bc83afb..dc362be52c 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
 @@ -19949,6 +19949,7 @@
@@ -18740,7 +19609,7 @@ index 109bc83afb..4da96b2112 100644
    "c7a96a282279387e": "해당 기기에서 T3 Code를 업데이트하세요",
    "4a537961b4c9ed6d": "연결되지 않음",
    "b65827a0bb2842d9": "수동 업데이트 필요",
-@@ -21642,6 +21669,208 @@
+@@ -21642,6 +21669,209 @@
    "6d7f7e9d1c304fbf": "검토 가이드 실패",
    "3c0251c48f1b09b1": "가이드 열기",
    "f105ebba00bd4f07": "검토 가이드를 시작할 수 없습니다",
@@ -18912,6 +19781,7 @@ index 109bc83afb..4da96b2112 100644
 +  "35bd38d4c90b3c14": "러너 명령 (동기화된 원장 내부)",
 +  "7b1f6f76432f7724": "선언된 입력 (원장 기준 상대 경로, 쉼표로 구분)",
 +  "432f32c207dab631": "통과 기준 (0.00 – 1.00)",
++  "cfeb578679345361": "최대 동시 실행 수",
 +  "840c7feba359a47d": "구조화된 JSON 출력 필수",
 +  "5ccf35aa0c8bedf1": "구조화된 JSON",
 +  "a3471ce3accc740c": "새 평가 실행",
@@ -18950,7 +19820,7 @@ index 109bc83afb..4da96b2112 100644
    "93cd1976850fed52": ["릴레이가 컴퓨터 요청을 거부했습니다 (", ["reason"], ")."],
    "2bd26446508bc312": "이 컴퓨터 요청은 더 이상 존재하지 않습니다.",
 diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
-index 3f79d62d30..f400a6cd07 100644
+index 3f79d62d30..942eccfd2f 100644
 --- a/apps/web/src/i18n/translations/pl.json
 +++ b/apps/web/src/i18n/translations/pl.json
 @@ -22492,6 +22492,7 @@
@@ -19008,7 +19878,7 @@ index 3f79d62d30..f400a6cd07 100644
    "c7a96a282279387e": "zaktualizuj T3 Code na tym komputerze",
    "4a537961b4c9ed6d": "niepołączony",
    "b65827a0bb2842d9": "wymaga ręcznej aktualizacji",
-@@ -24445,6 +24472,214 @@
+@@ -24445,6 +24472,215 @@
    "6d7f7e9d1c304fbf": "Przewodnik przeglądu nie powiódł się",
    "3c0251c48f1b09b1": "Otwórz przewodnik",
    "f105ebba00bd4f07": "Nie udało się rozpocząć przewodnika przeglądu",
@@ -19186,6 +20056,7 @@ index 3f79d62d30..f400a6cd07 100644
 +  "35bd38d4c90b3c14": "Polecenie uruchomieniowe (w zsynchronizowanym rejestrze)",
 +  "7b1f6f76432f7724": "Zadeklarowane wejścia (ścieżki względne wobec rejestru, rozdzielone przecinkami)",
 +  "432f32c207dab631": "Próg zaliczenia (0.00 – 1.00)",
++  "cfeb578679345361": "Maks. liczba równoczesnych uruchomień",
 +  "840c7feba359a47d": "Wymagaj strukturalnego wyjścia JSON",
 +  "5ccf35aa0c8bedf1": "Strukturalny JSON",
 +  "a3471ce3accc740c": "Nowe uruchomienie ewaluacji",
@@ -19224,7 +20095,7 @@ index 3f79d62d30..f400a6cd07 100644
    "93cd1976850fed52": ["Relay odrzucił żądanie komputera (", ["reason"], ")."],
    "2bd26446508bc312": "To żądanie komputera już nie istnieje.",
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index 8b7bbf2655..af1570204b 100644
+index 8b7bbf2655..8ce2e9a18e 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
 @@ -21012,6 +21012,7 @@
@@ -19282,7 +20153,7 @@ index 8b7bbf2655..af1570204b 100644
    "c7a96a282279387e": "atualize o T3 Code nessa máquina",
    "4a537961b4c9ed6d": "não conectado",
    "b65827a0bb2842d9": "precisa de atualização manual",
-@@ -22820,6 +22847,212 @@
+@@ -22820,6 +22847,213 @@
    "6d7f7e9d1c304fbf": "O guia de revisão falhou",
    "3c0251c48f1b09b1": "Abrir guia",
    "f105ebba00bd4f07": "Não foi possível iniciar um guia de revisão",
@@ -19458,6 +20329,7 @@ index 8b7bbf2655..af1570204b 100644
 +  "35bd38d4c90b3c14": "Comando de execução (dentro do registro sincronizado)",
 +  "7b1f6f76432f7724": "Entradas declaradas (caminhos relativos ao registro, separados por vírgula)",
 +  "432f32c207dab631": "Nota de corte (0.00 – 1.00)",
++  "cfeb578679345361": "Máx. de execuções simultâneas",
 +  "840c7feba359a47d": "Exigir saída em JSON estruturado",
 +  "5ccf35aa0c8bedf1": "JSON estruturado",
 +  "a3471ce3accc740c": "Nova execução de avaliação",
@@ -19496,7 +20368,7 @@ index 8b7bbf2655..af1570204b 100644
    "93cd1976850fed52": ["O relay rejeitou a solicitação da máquina (", ["reason"], ")."],
    "2bd26446508bc312": "Esta solicitação de máquina não existe mais.",
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index 42c957255b..02711f6abf 100644
+index 42c957255b..f9fb4ce497 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
 @@ -22315,6 +22315,7 @@
@@ -19554,7 +20426,7 @@ index 42c957255b..02711f6abf 100644
    "c7a96a282279387e": "обновите T3 Code на этом компьютере",
    "4a537961b4c9ed6d": "не подключено",
    "b65827a0bb2842d9": "нужно обновить вручную",
-@@ -24281,6 +24308,208 @@
+@@ -24281,6 +24308,209 @@
    "6d7f7e9d1c304fbf": "Не удалось создать гид по ревью",
    "3c0251c48f1b09b1": "Открыть гид",
    "f105ebba00bd4f07": "Не удалось запустить гид по ревью",
@@ -19726,6 +20598,7 @@ index 42c957255b..02711f6abf 100644
 +  "35bd38d4c90b3c14": "Команда раннера (внутри синхронизированного реестра)",
 +  "7b1f6f76432f7724": "Объявленные входные данные (пути относительно реестра, через запятую)",
 +  "432f32c207dab631": "Порог прохождения (0.00 – 1.00)",
++  "cfeb578679345361": "Макс. параллельных запусков",
 +  "840c7feba359a47d": "Требовать структурированный JSON",
 +  "5ccf35aa0c8bedf1": "Структурированный JSON",
 +  "a3471ce3accc740c": "Новый запуск оценки",
@@ -19764,7 +20637,7 @@ index 42c957255b..02711f6abf 100644
    "93cd1976850fed52": ["Relay отклонил запрос компьютера (", ["reason"], ")."],
    "2bd26446508bc312": "Этого запроса компьютера больше нет.",
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index 13b38cb8dd..3ad8f10c6f 100644
+index 13b38cb8dd..42c095d412 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
 @@ -20879,6 +20879,7 @@
@@ -19822,7 +20695,7 @@ index 13b38cb8dd..3ad8f10c6f 100644
    "c7a96a282279387e": "uppdatera T3 Code på den datorn",
    "4a537961b4c9ed6d": "inte ansluten",
    "b65827a0bb2842d9": "behöver uppdateras manuellt",
-@@ -22653,6 +22680,212 @@
+@@ -22653,6 +22680,213 @@
    "6d7f7e9d1c304fbf": "Granskningsguiden misslyckades",
    "3c0251c48f1b09b1": "Öppna guiden",
    "f105ebba00bd4f07": "Kunde inte starta en granskningsguide",
@@ -19998,6 +20871,7 @@ index 13b38cb8dd..3ad8f10c6f 100644
 +  "35bd38d4c90b3c14": "Körkommando (i synkroniserat register)",
 +  "7b1f6f76432f7724": "Deklarerade indata (sökvägar relativa till registret, kommaseparerade)",
 +  "432f32c207dab631": "Godkäntgräns (0.00 – 1.00)",
++  "cfeb578679345361": "Max samtidiga körningar",
 +  "840c7feba359a47d": "Kräv strukturerad JSON-utdata",
 +  "5ccf35aa0c8bedf1": "Strukturerad JSON",
 +  "a3471ce3accc740c": "Ny utvärderingskörning",
@@ -20036,7 +20910,7 @@ index 13b38cb8dd..3ad8f10c6f 100644
    "93cd1976850fed52": ["Relay avvisade datorbegäran (", ["reason"], ")."],
    "2bd26446508bc312": "Den här datorbegäran finns inte längre.",
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index 9714e348d7..c11f4141e6 100644
+index 9714e348d7..41f94a3ea0 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
 @@ -19610,6 +19610,7 @@
@@ -20094,7 +20968,7 @@ index 9714e348d7..c11f4141e6 100644
    "c7a96a282279387e": "请在该机器上更新 T3 Code",
    "4a537961b4c9ed6d": "未连接",
    "b65827a0bb2842d9": "需要手动更新",
-@@ -21264,6 +21291,194 @@
+@@ -21264,6 +21291,195 @@
    "6d7f7e9d1c304fbf": "审查导览生成失败",
    "3c0251c48f1b09b1": "打开导览",
    "f105ebba00bd4f07": "无法开始生成审查导览",
@@ -20252,6 +21126,7 @@ index 9714e348d7..c11f4141e6 100644
 +  "35bd38d4c90b3c14": "运行命令（位于同步账本内）",
 +  "7b1f6f76432f7724": "声明的输入（相对账本的路径，逗号分隔）",
 +  "432f32c207dab631": "通过门槛（0.00 – 1.00）",
++  "cfeb578679345361": "最大并发运行数",
 +  "840c7feba359a47d": "要求结构化 JSON 输出",
 +  "5ccf35aa0c8bedf1": "结构化 JSON",
 +  "a3471ce3accc740c": "新建评测运行",
@@ -20443,10 +21318,10 @@ index 4f66988d03..2b811788a3 100644
  export * from "./settings.ts";
 diff --git a/packages/contracts/src/modelRouting.ts b/packages/contracts/src/modelRouting.ts
 new file mode 100644
-index 0000000000..b5a4703d12
+index 0000000000..f100b2356e
 --- /dev/null
 +++ b/packages/contracts/src/modelRouting.ts
-@@ -0,0 +1,956 @@
+@@ -0,0 +1,977 @@
 +import * as Schema from "effect/Schema";
 +import { NonNegativeInt, PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
 +
@@ -20696,6 +21571,9 @@ index 0000000000..b5a4703d12
 +  harnessAccess: ModelRoutingAccessMode,
 +  requiresStructuredOutput: Schema.Boolean,
 +  timeoutMs: Schema.optionalKey(PositiveInt),
++  turnTimeoutMs: Schema.optionalKey(PositiveInt),
++  maxConcurrentRuns: Schema.optionalKey(PositiveInt),
++  maxConsecutiveTurnFailures: Schema.optionalKey(PositiveInt),
 +  grader: Schema.optionalKey(ModelRoutingGraderConfig),
 +});
 +export type ModelRoutingEvalDefinition = typeof ModelRoutingEvalDefinition.Type;
@@ -20822,6 +21700,9 @@ index 0000000000..b5a4703d12
 +export const MODEL_ROUTING_LOW_POOL_BELOW_PERCENT = 50;
 +export const MODEL_ROUTING_FAILOVER_SCORE_DROP_WARNING = 0.05;
 +export const MODEL_ROUTING_SCORE_COST_BAND = 0.02;
++export const MODEL_ROUTING_DEFAULT_MAX_CONCURRENT_EVALS = 3 as const;
++export const MODEL_ROUTING_DEFAULT_TURN_TIMEOUT_MS = 300_000 as const;
++export const MODEL_ROUTING_DEFAULT_MAX_CONSECUTIVE_TURN_FAILURES = 3 as const;
 +
 +export const ModelRoutingAttestation = Schema.Literals(["attested", "unattested"]);
 +export type ModelRoutingAttestation = typeof ModelRoutingAttestation.Type;
@@ -21330,6 +22211,9 @@ index 0000000000..b5a4703d12
 +  harnessAccess: ModelRoutingAccessMode,
 +  requiresStructuredOutput: Schema.Boolean,
 +  timeoutMs: Schema.optionalKey(PositiveInt),
++  turnTimeoutMs: Schema.optionalKey(PositiveInt),
++  maxConcurrentRuns: Schema.optionalKey(PositiveInt),
++  maxConsecutiveTurnFailures: Schema.optionalKey(PositiveInt),
 +});
 +export type ModelRoutingSaveBenchmarkRequest = typeof ModelRoutingSaveBenchmarkRequest.Type;
 +
@@ -21394,6 +22278,18 @@ index 0000000000..b5a4703d12
 +  cwd: Schema.optionalKey(NonEmptyString),
 +});
 +export type ModelRoutingEvalTurnRequest = typeof ModelRoutingEvalTurnRequest.Type;
++
++export const ModelRoutingEvalTurnErrorCode = Schema.Literals([
++  "invalid_grant",
++  "admission_refused",
++  "provider_fatal",
++  "provider_transient",
++  "rate_limited",
++  "turn_timeout",
++  "turn_failed",
++  "circuit_open",
++]);
++export type ModelRoutingEvalTurnErrorCode = typeof ModelRoutingEvalTurnErrorCode.Type;
 +
 +export const ModelRoutingEvalTurnResponse = Schema.Struct({
 +  runId: NonEmptyString,
