@@ -14,8 +14,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The two checks below are required on main, so they report on every pull request: they skip (which passes) when
-  # neither the patches nor this workflow changed, and run if this job fails so a broken detector can't pass them.
+  # The two checks below are required on main, so they run on every pull request and report a real pass: their steps
+  # skip when neither the patches nor this workflow changed, and run if this job fails so a broken detector can't
+  # pass them.
   changes:
     name: Upstream patches (what changed)
     runs-on: ubuntu-latest
@@ -46,15 +47,23 @@ jobs:
   upstream-patches:
     name: Upstream patches (checks only; macOS journeys not run)
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.patches == 'true') }}
+    if: ${{ !cancelled() }}
+    env:
+      RUN_CHECKS: ${{ needs.changes.result != 'success' || needs.changes.outputs.patches == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - name: Nothing to check (this pull request changes neither the patches nor this workflow)
+        if: env.RUN_CHECKS != 'true'
+        run: echo "No change under patches/ or to this workflow; nothing to check."
       - uses: actions/checkout@v7.0.1
+        if: env.RUN_CHECKS == 'true'
       - uses: actions/setup-python@v7.1.0
+        if: env.RUN_CHECKS == 'true'
         with:
           python-version: "3.13"
       - name: Clone newest upstream T3 Code release and apply patch stack
+        if: env.RUN_CHECKS == 'true'
         id: apply
         shell: bash
         run: |
@@ -115,9 +124,11 @@ jobs:
             echo "__PATCHES_EOF__"
           } >> "$GITHUB_ENV"
       - uses: actions/setup-node@v7.1.0
+        if: env.RUN_CHECKS == 'true'
         with:
           node-version: ${{ steps.apply.outputs.node_version }}
       - name: Install upstream dependencies and Playwright Chromium
+        if: env.RUN_CHECKS == 'true'
         shell: bash
         working-directory: ${{ runner.temp }}/t3code
         run: |
@@ -127,6 +138,7 @@ jobs:
           pnpm --dir apps/web exec playwright install chromium --with-deps
           test -f .env || cp .env.example .env
       - name: Check changed files (format, lint, typecheck, i18n, compiler, unit & browser tests)
+        if: env.RUN_CHECKS == 'true'
         shell: bash
         working-directory: ${{ runner.temp }}/t3code
         env:
@@ -135,6 +147,7 @@ jobs:
           set -euo pipefail
           pnpm exec vp run check:changed "${{ steps.apply.outputs.latest_tag }}"
       - name: Run per-patch checks (remaining unit, browser, mobile & i18n checks; macOS journeys not run)
+        if: env.RUN_CHECKS == 'true'
         shell: bash
         working-directory: ${{ runner.temp }}/t3code
         env:
@@ -160,15 +173,23 @@ jobs:
   upstream-journeys:
     name: Upstream patches (macOS journeys)
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.patches == 'true') }}
+    if: ${{ !cancelled() }}
+    env:
+      RUN_CHECKS: ${{ needs.changes.result != 'success' || needs.changes.outputs.patches == 'true' }}
     runs-on: macos-26
     timeout-minutes: 45
     steps:
+      - name: Nothing to check (this pull request changes neither the patches nor this workflow)
+        if: env.RUN_CHECKS != 'true'
+        run: echo "No change under patches/ or to this workflow; nothing to check."
       - uses: actions/checkout@v7.0.1
+        if: env.RUN_CHECKS == 'true'
       - uses: actions/setup-python@v7.1.0
+        if: env.RUN_CHECKS == 'true'
         with:
           python-version: "3.13"
       - name: Clone newest upstream T3 Code release and apply patch stack
+        if: env.RUN_CHECKS == 'true'
         id: apply
         shell: bash
         run: |
@@ -230,9 +251,11 @@ jobs:
             echo "__PATCHES_EOF__"
           } >> "$GITHUB_ENV"
       - uses: actions/setup-node@v7.1.0
+        if: env.RUN_CHECKS == 'true'
         with:
           node-version: ${{ steps.apply.outputs.node_version }}
       - name: Install upstream dependencies and build macOS desktop app
+        if: env.RUN_CHECKS == 'true'
         shell: bash
         working-directory: ${{ runner.temp }}/t3code
         env:
@@ -250,6 +273,7 @@ jobs:
             exit 1
           }
       - name: Run macOS journeys
+        if: env.RUN_CHECKS == 'true'
         shell: bash
         working-directory: ${{ runner.temp }}/t3code
         env:
