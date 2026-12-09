@@ -67,6 +67,25 @@ jobs:
           done
           NODE_VERSION=$(python3 -c 'import json; print(json.load(open("package.json"))["engines"]["node"])')
           echo "node_version=$NODE_VERSION" >> "$GITHUB_OUTPUT"
+          {
+            echo "T3_PATCHER_VERSION=${LATEST_TAG#v}"
+            echo "T3_PATCHER_SOURCE=$RUNNER_TEMP/t3code"
+            echo "T3_PATCHER_PATCHES<<__PATCHES_EOF__"
+            python3 - "$GITHUB_WORKSPACE" <<'PY'
+          import glob, json, pathlib, sys
+          workspace = sys.argv[1]
+          ids = sorted(pathlib.Path(p).parent.name for p in glob.glob(f"{workspace}/patches/*/patch.json"))
+          if "journey-kit" in ids:
+            ids.remove("journey-kit")
+            ids.insert(0, "journey-kit")
+          items = []
+          for pid in ids:
+            m = json.load(open(f"{workspace}/patches/{pid}/patch.json"))
+            items.append({"id": m["id"], "title": m["title"], "summary": m["summary"], "version": m["version"]})
+          print(json.dumps(items))
+          PY
+            echo "__PATCHES_EOF__"
+          } >> "$GITHUB_ENV"
       - uses: actions/setup-node@v7.1.0
         with:
           node-version: ${{ steps.apply.outputs.node_version }}
@@ -161,6 +180,25 @@ jobs:
           done
           NODE_VERSION=$(python3 -c 'import json; print(json.load(open("package.json"))["engines"]["node"])')
           echo "node_version=$NODE_VERSION" >> "$GITHUB_OUTPUT"
+          {
+            echo "T3_PATCHER_VERSION=${LATEST_TAG#v}"
+            echo "T3_PATCHER_SOURCE=$RUNNER_TEMP/t3code"
+            echo "T3_PATCHER_PATCHES<<__PATCHES_EOF__"
+            python3 - "$GITHUB_WORKSPACE" <<'PY'
+          import glob, json, pathlib, sys
+          workspace = sys.argv[1]
+          ids = sorted(pathlib.Path(p).parent.name for p in glob.glob(f"{workspace}/patches/*/patch.json"))
+          if "journey-kit" in ids:
+            ids.remove("journey-kit")
+            ids.insert(0, "journey-kit")
+          items = []
+          for pid in ids:
+            m = json.load(open(f"{workspace}/patches/{pid}/patch.json"))
+            items.append({"id": m["id"], "title": m["title"], "summary": m["summary"], "version": m["version"]})
+          print(json.dumps(items))
+          PY
+            echo "__PATCHES_EOF__"
+          } >> "$GITHUB_ENV"
       - uses: actions/setup-node@v7.1.0
         with:
           node-version: ${{ steps.apply.outputs.node_version }}
