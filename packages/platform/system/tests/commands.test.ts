@@ -1,6 +1,6 @@
-import { Resolver, Shell } from "@app/apply";
+import { Resolver, RunLog, Shell } from "@app/apply";
 import { Commit, PatchId, StepFailed } from "@app/contracts";
-import { commandResolver, commandShell } from "@app/system";
+import { commandResolver, commandShell, runLog } from "@app/system";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -764,5 +764,29 @@ describe("commandResolver", () => {
       expect(failed).toEqual(
         new StepFailed({ reason: `resolver failed (exit 2; log ${path.join(logs, "resolve-dark-mode.log")}): gave up` }),
       );
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+});
+
+describe("runLog", () => {
+  it.live("writes diagnostic lines to <logs>/run.log and clears stale output on reset", () =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      const root = yield* temporary;
+      const logs = path.join(root, "logs");
+      const file = path.join(logs, "run.log");
+      const logger = yield* RunLog.useSync((service) => service).pipe(
+        Effect.provide(runLog(logs).pipe(Layer.provide(NodeServices.layer))),
+      );
+      yield* logger.write("journeys: 6 at once (load 0.00 on 12 cores)");
+      const first = yield* read(file);
+      yield* logger.reset;
+      const afterReset = yield* exists(file);
+      yield* logger.write("journeys: 1 at once (load 36.00 on 12 cores, serialized after checks)");
+      const second = yield* read(file);
+      expect({ first, afterReset, second }).toEqual({
+        first: "journeys: 6 at once (load 0.00 on 12 cores)\n",
+        afterReset: false,
+        second: "journeys: 1 at once (load 36.00 on 12 cores, serialized after checks)\n",
+      });
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 });

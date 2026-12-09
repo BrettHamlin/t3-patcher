@@ -367,4 +367,32 @@ describe("report", () => {
         new StorageFailed({ what: "the last run" }),
       ]);
     }).pipe(Effect.provide(NodeServices.layer)));
+
+  it.effect("loads a legacy last-run.json with journeyConcurrency and omits it when saving", () =>
+    Effect.gen(function* () {
+      const { fs, at } = yield* temporary;
+      const legacy = JSON.stringify({
+        version: "0.1.11",
+        install: false,
+        journeyConcurrency: { atOnce: 4, cores: 12, load: 3.5, alongsideChecks: true },
+        steps: [{ kind: "source", name: "T3 Code source", status: "passed", note: "0.1.11 (v0.1.11)" }],
+      });
+      yield* fs.makeDirectory(at("user"), { recursive: true });
+      yield* fs.writeFileString(at("user", "last-run.json"), `${legacy}\n`);
+      const loaded = yield* loadReport(at("user"));
+      const expected: RunReport = {
+        version: "0.1.11",
+        install: false,
+        steps: [{ kind: "source", name: "T3 Code source", status: "passed", note: "0.1.11 (v0.1.11)" }],
+      };
+      yield* saveReport(at("user"), expected);
+      const savedText = yield* fs.readFileString(at("user", "last-run.json"));
+      expect({
+        loaded,
+        savedHasJourneyConcurrency: savedText.includes("journeyConcurrency"),
+      }).toEqual({
+        loaded: Option.some(expected),
+        savedHasJourneyConcurrency: false,
+      });
+    }).pipe(Effect.provide(NodeServices.layer)));
 });

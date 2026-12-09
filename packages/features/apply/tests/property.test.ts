@@ -1,7 +1,7 @@
 // Random stacks with random outcomes for every step, checked against a model of the spec. Seeded, so a failure
 // prints a seed and the stack that reproduces it; no library.
 import type { Command, Patch, StepKind } from "@app/contracts";
-import { planJourneyConcurrency, run } from "@app/apply";
+import { run } from "@app/apply";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
@@ -76,12 +76,9 @@ it.effect("matches the model over 300 random stacks, in turn and with setup", ()
       const journeyLoad = Math.round(random() * cores * 3 * 100) / 100;
       const verifySnapshot = { cores, load: verifyLoad };
       const journeySnapshot = { cores, load: journeyLoad };
-      const verifyConcurrency = planJourneyConcurrency(verifySnapshot);
-      const journeyConcurrencyPlan = planJourneyConcurrency(journeySnapshot);
-      const expectedConcurrency = {
-        ...journeyConcurrencyPlan,
-        alongsideChecks: verifyConcurrency.alongsideChecks,
-      };
+      const expectedAtOnce = Math.max(1, Math.min(8, Math.floor((cores - journeyLoad) / 2)));
+      const expectedAlongsideChecks = cores - verifyLoad >= 2;
+      const expectedLogLine = `journeys: ${expectedAtOnce} at once (load ${journeyLoad.toFixed(2)} on ${cores} cores${expectedAlongsideChecks ? "" : ", serialized after checks"})`;
 
       const plan: ReadonlyArray<Planned> = [
         { kind: "source", name: "T3 Code source", broken: false },
@@ -135,12 +132,13 @@ it.effect("matches the model over 300 random stacks, in turn and with setup", ()
         written: savedAll ? needsSave : [],
         installed: install && firstFailure === -1 ? ["/work/stack/release/T3 Code.app"] : [],
         lastReportIsResult: true,
-        journeyConcurrency: reachedJourneys ? expectedConcurrency : undefined,
+        hasJourneyConcurrency: false,
+        runLog: reachedJourneys ? [expectedLogLine] : [],
         concurrencyInRange:
-          expectedConcurrency.atOnce >= 1 &&
-          expectedConcurrency.atOnce <= 8 &&
-          (journeyLoad >= cores ? expectedConcurrency.atOnce === 1 : true) &&
-          (verifyLoad >= cores ? !expectedConcurrency.alongsideChecks : true),
+          expectedAtOnce >= 1 &&
+          expectedAtOnce <= 8 &&
+          (journeyLoad >= cores ? expectedAtOnce === 1 : true) &&
+          (verifyLoad >= cores ? !expectedAlongsideChecks : true),
         journeyAttempts: expectedJourneyAttempts,
       };
 
@@ -170,7 +168,8 @@ it.effect("matches the model over 300 random stacks, in turn and with setup", ()
         written: (yield* Ref.get(fake.written)).map((saved) => saved.manifest.id),
         installed: yield* Ref.get(fake.installed),
         lastReportIsResult: (yield* Ref.get(fake.reports)).at(-1) === report,
-        journeyConcurrency: report.journeyConcurrency,
+        hasJourneyConcurrency: "journeyConcurrency" in report,
+        runLog: yield* Ref.get(fake.runLog),
         concurrencyInRange: true,
         journeyAttempts: journeyCalls,
       };

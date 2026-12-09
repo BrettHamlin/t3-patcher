@@ -1,3 +1,4 @@
+import { concurrencyLine } from "@app/apply";
 import { Commit, type LibraryView, PatchId, type PatchManifest, type RunReport } from "@app/contracts";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
@@ -11,7 +12,6 @@ import {
   parseVerifyWorkers,
   refreshBuildEnv,
   stackLines,
-  concurrencyLine,
   stepLine,
   updatingLine,
 } from "../src/text.ts";

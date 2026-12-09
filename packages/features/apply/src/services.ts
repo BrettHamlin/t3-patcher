@@ -140,3 +140,10 @@ export interface HostLoadShape {
   readonly snapshot: Effect.Effect<HostLoadSnapshot>;
 }
 export class HostLoad extends Context.Service<HostLoad, HostLoadShape>()("@app/apply/services/HostLoad") {}
+
+/** Writes run-level diagnostics to the run's log under `<work>/logs`. */
+export interface RunLogShape {
+  readonly reset: Effect.Effect<void>;
+  readonly write: (line: string) => Effect.Effect<void>;
+}
+export class RunLog extends Context.Service<RunLog, RunLogShape>()("@app/apply/services/RunLog") {}

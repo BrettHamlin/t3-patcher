@@ -1,5 +1,5 @@
 // The apply and dev features' outside world on macOS: git (Source), commands (Shell, Resolver), host load, dev runner and the installed app.
-export { commandResolver, commandShell } from "./commands.ts";
+export { commandResolver, commandShell, runLog } from "./commands.ts";
 export { processDevRunner } from "./dev.ts";
 export { cloneName, gitPublishedPatches, gitSource } from "./git.ts";
 export { macInstallation } from "./installation.ts";

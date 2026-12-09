@@ -66,7 +66,6 @@ describe("run", () => {
       expect(report).toEqual({
         version: "0.1.11",
         install: true,
-        journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: true },
         steps: [
           { kind: "source", name: "T3 Code source", status: "passed", note: "0.1.11 (v0.1.11)" },
           { kind: "patch", name: "a", status: "passed", note: "applied" },
@@ -98,6 +97,7 @@ describe("run", () => {
       ]);
       expect(yield* Ref.get(fake.written)).toEqual([]);
       expect(yield* Ref.get(fake.installed)).toEqual(["/work/stack/release/T3 Code.app"]);
+      expect(yield* Ref.get(fake.runLog)).toEqual(["journeys: 6 at once (load 0.00 on 12 cores)"]);
     }));
 
   it.effect("passes the version, source, patches, app and evidence folders to commands", () =>
@@ -138,7 +138,6 @@ describe("run", () => {
       expect(report).toEqual({
         version: "0.1.11",
         install: false,
-        journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: true },
         steps: [
           { kind: "source", name: "T3 Code source", status: "passed", note: "0.1.11 (v0.1.11)" },
           { kind: "patch", name: "b", status: "passed", note: "applied" },
@@ -206,7 +205,6 @@ describe("run", () => {
       expect(report).toEqual({
         version: "0.1.11",
         install: false,
-        journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: true },
         steps: [
           { kind: "source", name: "T3 Code source", status: "passed", note: "0.1.11 (v0.1.11)" },
           {
@@ -310,7 +308,6 @@ describe("run", () => {
       expect(report).toEqual({
         version: "0.1.12",
         install: true,
-        journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: true },
         updating,
         steps: [
           { kind: "source", name: "T3 Code source", status: "passed", note: "0.1.12 (v0.1.12)" },
@@ -599,7 +596,6 @@ describe("run", () => {
         {
           version: "0.1.11",
           install: true,
-          journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: true },
           steps: [
             { kind: "source", name: "T3 Code source", status: "passed", note: "0.1.11 (v0.1.11)" },
             { kind: "patch", name: "a", status: "passed", note: "applied" },
@@ -1097,11 +1093,13 @@ describe("updates", () => {
       const aEnd = events.indexOf("end:a-journey");
       const bStart = events.indexOf("start:b-journey");
       expect({
-        journeyConcurrency: report.journeyConcurrency,
+        hasJourneyConcurrency: "journeyConcurrency" in report,
+        runLog: yield* Ref.get(fake.runLog),
         journeysAfterPatchChecks: firstJourneyStart > unitEnd,
         journeysSerialized: bStart > aEnd,
       }).toEqual({
-        journeyConcurrency: { atOnce: 1, cores: 12, load: 36, alongsideChecks: false },
+        hasJourneyConcurrency: false,
+        runLog: ["journeys: 1 at once (load 36.00 on 12 cores, serialized after checks)"],
         journeysAfterPatchChecks: true,
         journeysSerialized: true,
       });
@@ -1132,10 +1130,12 @@ describe("updates", () => {
         Effect.provide(Layer.merge(fake.layer, shell)),
       );
       expect({
-        journeyConcurrency: report.journeyConcurrency,
+        hasJourneyConcurrency: "journeyConcurrency" in report,
+        runLog: yield* Ref.get(fake.runLog),
         peakJourneys: yield* Ref.get(peak),
       }).toEqual({
-        journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: false },
+        hasJourneyConcurrency: false,
+        runLog: ["journeys: 6 at once (load 0.00 on 12 cores, serialized after checks)"],
         peakJourneys: 2,
       });
     }));

@@ -1,5 +1,5 @@
 // The CLI's words: its command line in, and the stack and runs as lines of text out.
-import type { JourneyConcurrency, LibraryView, RunReport, Step, UpdateItem } from "@app/contracts";
+import type { LibraryView, RunReport, Step, UpdateItem } from "@app/contracts";
 
 /** The command line: words that aren't options, each option's value, and the flags given. */
 export interface Line {
@@ -80,10 +80,6 @@ const changeText = (item: UpdateItem): string =>
 /** "updating: <change>, …", or "updating: nothing new (rebuilding)" when nothing changes. */
 export const updatingLine = (items: ReadonlyArray<UpdateItem>): string =>
   `updating: ${items.length === 0 ? "nothing new (rebuilding)" : items.map(changeText).join(", ")}`;
-
-/** "journeys: <n> at once (load <x> on <cores> cores[, serialized after checks])". */
-export const concurrencyLine = (concurrency: JourneyConcurrency): string =>
-  `journeys: ${concurrency.atOnce} at once (load ${concurrency.load.toFixed(2)} on ${concurrency.cores} cores${concurrency.alongsideChecks ? "" : ", serialized after checks"})`;
 
 /** `text` as one shell word that the shell takes literally. */
 const quoted = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`;

@@ -162,22 +162,12 @@ export type Step = typeof Step.Type;
 export const UpdateItem = Schema.Struct({ name: Text, from: Schema.String, to: Text });
 export type UpdateItem = typeof UpdateItem.Type;
 
-/** Chosen journey concurrency and the host load snapshot it was derived from. */
-export const JourneyConcurrency = Schema.Struct({
-  atOnce: Schema.Int.pipe(Schema.check(Schema.isGreaterThan(0))),
-  cores: Schema.Int.pipe(Schema.check(Schema.isGreaterThan(0))),
-  load: Schema.Number,
-  alongsideChecks: Schema.Boolean,
-});
-export type JourneyConcurrency = typeof JourneyConcurrency.Type;
-
 /** One run of the stack over the installed version, step by step. An update's run says what it updates. */
 export const RunReport = Schema.Struct({
   version: Schema.String,
   install: Schema.Boolean,
   platform: Schema.optionalKey(BuildPlatform),
   updating: Schema.optionalKey(Schema.Array(UpdateItem)),
-  journeyConcurrency: Schema.optionalKey(JourneyConcurrency),
   steps: Schema.Array(Step),
 });
 export type RunReport = typeof RunReport.Type;
