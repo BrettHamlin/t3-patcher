@@ -122,6 +122,16 @@ it.effect("matches the model over 300 random stacks, in turn and with setup", ()
       const firstJourneyIndex = plan.findIndex((step) => step.kind === "journey");
       const reachedJourneys = firstFailure === -1 || firstFailure >= firstJourneyIndex;
       const savedAll = passedUpTo > plan.findIndex((step) => step.kind === "save");
+      const expectedJourneyAttempts = !reachedJourneys
+        ? []
+        : patches.flatMap((p) =>
+            p.manifest.journeys.flatMap((journey) => {
+              const initial = `${journey.name}:initial:/e/${p.manifest.id}/${journey.name}`;
+              return firstFailedIsJourney && failing.has(journey.name)
+                ? [initial, `${journey.name}:solo-rerun:/e/${p.manifest.id}/${journey.name}-solo-rerun`]
+                : [initial];
+            }),
+          ).toSorted();
       const expected = {
         steps: expectedSteps,
         written: savedAll ? needsSave : [],
@@ -133,6 +143,7 @@ it.effect("matches the model over 300 random stacks, in turn and with setup", ()
           expectedConcurrency.atOnce <= 8 &&
           (journeyLoad >= cores ? expectedConcurrency.atOnce === 1 : true) &&
           (verifyLoad >= cores ? !expectedConcurrency.alongsideChecks : true),
+        journeyAttempts: expectedJourneyAttempts,
       };
 
       const journeyCache = new Set<string>();
@@ -152,6 +163,10 @@ it.effect("matches the model over 300 random stacks, in turn and with setup", ()
       const report = yield* run(target({ setup, checks: targetChecks, build }), patches, install, { evidence: "/e" }).pipe(
         Effect.provide(fake.layer),
       );
+      const journeyCalls = (yield* Ref.get(fake.shellCalls))
+        .filter((call) => call.env["T3_PATCHER_EVIDENCE"] !== undefined)
+        .map((call) => `${call.command.name}:${call.attempt}:${call.env["T3_PATCHER_EVIDENCE"] ?? ""}`)
+        .toSorted();
       const actual = {
         steps: report.steps.map((step) => `${step.kind} ${step.name}: ${step.status}`),
         written: (yield* Ref.get(fake.written)).map((saved) => saved.manifest.id),
@@ -159,6 +174,7 @@ it.effect("matches the model over 300 random stacks, in turn and with setup", ()
         lastReportIsResult: (yield* Ref.get(fake.reports)).at(-1) === report,
         journeyConcurrency: report.journeyConcurrency,
         concurrencyInRange: true,
+        journeyAttempts: journeyCalls,
       };
       expect(actual, `seed ${seed}, setup ${setupLength}: ${story.join(", ")}`).toEqual(expected);
 
