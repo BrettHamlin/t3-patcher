@@ -9301,10 +9301,10 @@ index 0000000000..cfd6a8a704
 +);
 diff --git a/apps/server/src/modelRouting/pricing.ts b/apps/server/src/modelRouting/pricing.ts
 new file mode 100644
-index 0000000000..f690222f42
+index 0000000000..032aafee61
 --- /dev/null
 +++ b/apps/server/src/modelRouting/pricing.ts
-@@ -0,0 +1,181 @@
+@@ -0,0 +1,180 @@
 +import type {
 +  ModelRoutingRecord,
 +  ModelRoutingRoute,
@@ -9342,31 +9342,30 @@ index 0000000000..f690222f42
 +  totalTokens: 12_000,
 +} as const;
 +
-+export const loadModelRoutingPricingTables = (
++export const loadModelRoutingPricingTables = Effect.fn("ModelRoutingPricing.loadTables")(function* (
 +  stateDir: string,
 +  priceOverrides?: Readonly<Record<string, UsageModelPriceOverride>>,
-+): Effect.Effect<ModelRoutingPricingTables, never, FileSystem.FileSystem | Path.Path> =>
-+  Effect.gen(function* () {
-+    const fs = yield* FileSystem.FileSystem;
-+    const path = yield* Path.Path;
-+    const ratesPath = path.join(stateDir, "usage-model-rates.json");
-+    const rates = yield* fs.readFileString(ratesPath).pipe(
-+      Effect.map((raw) => {
-+        try {
-+          const parsed = JSON.parse(raw) as { readonly document?: unknown };
-+          return parseRateTable(parsed.document ?? parsed);
-+        } catch {
-+          return new Map() as RateTable;
-+        }
-+      }),
-+      Effect.catch(() => Effect.succeed(new Map() as RateTable)),
-+    );
-+    const overrides =
-+      priceOverrides !== undefined
-+        ? createOverrideRateTable(priceOverrides)
-+        : (new Map() as RateTable);
-+    return { rates, overrides };
-+  });
++): Effect.fn.Return<ModelRoutingPricingTables, never, FileSystem.FileSystem | Path.Path> {
++  const fs = yield* FileSystem.FileSystem;
++  const path = yield* Path.Path;
++  const ratesPath = path.join(stateDir, "usage-model-rates.json");
++  const rates = yield* fs.readFileString(ratesPath).pipe(
++    Effect.map((raw) => {
++      try {
++        const parsed = JSON.parse(raw) as { readonly document?: unknown };
++        return parseRateTable(parsed.document ?? parsed);
++      } catch {
++        return new Map() as RateTable;
++      }
++    }),
++    Effect.catch(() => Effect.succeed(new Map() as RateTable)),
++  );
++  const overrides =
++    priceOverrides !== undefined
++      ? createOverrideRateTable(priceOverrides)
++      : (new Map() as RateTable);
++  return { rates, overrides };
++});
 +
 +function toTotals(usage: ModelRoutingTurnTokenUsage) {
 +  const uncachedInputTokens = Math.max(0, usage.inputTokens - usage.cachedInputTokens);
