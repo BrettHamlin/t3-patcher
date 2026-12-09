@@ -477,7 +477,7 @@ export const runDevCli = (
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
         const repoRoot = path.resolve(import.meta.dirname, "../../..");
         const cliPath = path.join(repoRoot, "apps", "desktop", "dist", "cli.cjs");
-        yield* fs.remove(options.recordFile, { force: true }).pipe(Effect.ignore);
+        yield* fs.remove(options.recordFile, { force: true });
         const handle = yield* spawner.spawn(
           ChildProcess.make(process.execPath, [cliPath, "dev", id, "--userdata", data], {
             cwd: repoRoot,
