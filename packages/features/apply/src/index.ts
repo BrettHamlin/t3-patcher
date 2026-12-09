@@ -44,6 +44,8 @@ export interface RunOptions {
    * patches come from a published clone, which nothing but a sync changes, so its run has no save step.
    */
   readonly save?: boolean;
+  /** At most this many journeys run at once (default 8): each drives its own app, so a machine's worker count. */
+  readonly journeysAtOnce?: number;
   /** Records an install of `patches` at `version`, right after the app is replaced (before it's opened again). */
   readonly record?: (version: string, patches: ReadonlyArray<Patch>) => Effect.Effect<void, StepFailed>;
 }
@@ -265,7 +267,7 @@ const inTurn = (actions: ReadonlyArray<Action>, kind?: "verify"): Phase => ({
 
 /** Patch checks mostly find their tests already passed in the target's checks, so they're cheap side by side. */
 const CHECKS_AT_ONCE = 8;
-/** Each journey drives its own app; up to eight at once finishes an 8-patch stack in a single wave. */
+/** Each journey drives its own app; up to eight at once finishes an 8-patch stack in a single wave on a big machine. */
 const JOURNEYS_AT_ONCE = 8;
 
 const phaseActions = (phase: Phase): ReadonlyArray<Action> =>
@@ -342,7 +344,7 @@ const phases = (
     actions: (mobileTarget !== undefined ? mobileTarget.build : target.build).map(shell("build")),
   };
   const journeys: Stage = {
-    atOnce: JOURNEYS_AT_ONCE,
+    atOnce: Math.max(1, Math.min(JOURNEYS_AT_ONCE, options.journeysAtOnce ?? JOURNEYS_AT_ONCE)),
     actions:
       platform !== "desktop"
         ? []

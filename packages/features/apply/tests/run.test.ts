@@ -471,6 +471,37 @@ describe("run", () => {
       ]);
     }));
 
+  it.effect("runs no more journeys at once than journeysAtOnce allows", () =>
+    Effect.gen(function* () {
+      const fake = yield* fakes();
+      const baseCommit = yield* commit("b");
+      const patches = yield* Effect.forEach(["a", "b", "c"], (id) =>
+        patch(id, { baseCommit, journeys: [{ name: `j-${id}`, proves: id, run: `j-${id}` }] }),
+      );
+      const active = yield* Ref.make(0);
+      const most = yield* Ref.make(0);
+      const counting = Layer.succeed(Shell)({
+        run: Effect.fn("counting.run")(function* (_folder, command) {
+          if (!command.name.startsWith("j-")) return;
+          const now = yield* Ref.updateAndGet(active, (n) => n + 1);
+          yield* Ref.update(most, (m) => Math.max(m, now));
+          for (let turn = 0; turn < 5; turn += 1) yield* Effect.yieldNow;
+          yield* Ref.update(active, (n) => n - 1);
+        }),
+      });
+      const report = yield* run(
+        target({ setup: [{ name: "deps", run: "bun install" }], checks: [], build: [] }),
+        patches,
+        false,
+        folders,
+        { journeysAtOnce: 2 },
+      ).pipe(Effect.provide(Layer.merge(fake.layer, counting)));
+      expect([yield* Ref.get(most), report.steps.filter((step) => step.kind === "journey").map((step) => step.status)]).toEqual([
+        2,
+        ["passed", "passed", "passed"],
+      ]);
+    }));
+
   it.effect("with setup, runs it first, then the checks alongside the build and journeys", () =>
     Effect.gen(function* () {
       const fake = yield* fakes();

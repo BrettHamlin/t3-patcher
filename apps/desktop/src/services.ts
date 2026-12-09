@@ -222,18 +222,22 @@ export const resolvedVerifyWorkers = Effect.fn("resolvedVerifyWorkers")(function
   return parsed === 0 ? yield* hostVerifyWorkers : parsed;
 });
 
+/** This machine's worker count: `verify_workers` in the b-stack config, else what its cores and memory allow. */
+const machineVerifyWorkers = Effect.gen(function* () {
+  const home = Option.getOrElse(
+    yield* Config.option(Config.String("HOME")).pipe(Effect.orElseSucceed(() => Option.none<string>())),
+    () => "",
+  );
+  return (home === "" ? undefined : yield* resolvedVerifyWorkers(home)) ?? (yield* hostVerifyWorkers);
+});
+
 /** Every real service for `settings`: the patches and stack, git, commands and the installed app. */
 export const servicesFor = (userdata: string, settings: Settings): Layer.Layer<Services> =>
   Layer.unwrap(
     Effect.gen(function* () {
       const path = yield* Path.Path;
       const logs = path.join(settings.work, "logs");
-      const home = Option.getOrElse(
-        yield* Config.option(Config.String("HOME")).pipe(Effect.orElseSucceed(() => Option.none<string>())),
-        () => "",
-      );
-      const verifyWorkers =
-        (home === "" ? undefined : yield* resolvedVerifyWorkers(home)) ?? (yield* hostVerifyWorkers);
+      const verifyWorkers = yield* machineVerifyWorkers;
       const shellDefaults = {
         BSTACK_VERIFY_WORKERS: String(verifyWorkers),
         NODE_COMPILE_CACHE: path.join(settings.work, "build-env/node-compile-cache"),
@@ -313,6 +317,7 @@ export const applyStack = Effect.fn("applyStack")(function* (
       const chosen = selected(stack, patches);
       const report: RunReport = yield* run(settings.target, chosen, install, { evidence }, {
         record: recorder(userdata, source),
+        journeysAtOnce: yield* machineVerifyWorkers,
         ...(options?.platform === undefined ? {} : { platform: options.platform }),
         ...(options?.device === undefined ? {} : { device: options.device }),
       });
@@ -462,6 +467,7 @@ const applyPulled = Effect.fn("applyPulled")(function* (
     updating,
     save: false,
     record: recorder(userdata, source),
+    journeysAtOnce: yield* machineVerifyWorkers,
     ...(request.t3 === undefined ? {} : { version: request.t3 }),
     ...(request.relaunch === undefined ? {} : { relaunch: request.relaunch }),
   };
