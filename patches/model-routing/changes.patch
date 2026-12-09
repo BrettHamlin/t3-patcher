@@ -1,5 +1,5 @@
 diff --git a/apps/server/src/mcp/McpHttpServer.ts b/apps/server/src/mcp/McpHttpServer.ts
-index a82fcd2d4bc24d4a2d75e92bd6598ddabb7d5794..c534cf334912b1dfab8620f2347e8cc1d0098e8c 100644
+index a82fcd2d4b..c534cf3349 100644
 --- a/apps/server/src/mcp/McpHttpServer.ts
 +++ b/apps/server/src/mcp/McpHttpServer.ts
 @@ -120,6 +120,8 @@ import {
@@ -31,7 +31,7 @@ index a82fcd2d4bc24d4a2d75e92bd6598ddabb7d5794..c534cf334912b1dfab8620f2347e8cc1
    layerMessageToolkit,
  );
 diff --git a/apps/server/src/mcp/OrchestratorMcpService.ts b/apps/server/src/mcp/OrchestratorMcpService.ts
-index 4b247e5b30a8df60a78dd27ab707f1283ae65490..78f838195ef35eaa13e319a2799cd85b466e2661 100644
+index 4b247e5b30..78f838195e 100644
 --- a/apps/server/src/mcp/OrchestratorMcpService.ts
 +++ b/apps/server/src/mcp/OrchestratorMcpService.ts
 @@ -5,7 +5,7 @@ import {
@@ -91,7 +91,7 @@ index 4b247e5b30a8df60a78dd27ab707f1283ae65490..78f838195ef35eaa13e319a2799cd85b
            ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
 diff --git a/apps/server/src/mcp/toolkits/modelRouting/handlers.test.ts b/apps/server/src/mcp/toolkits/modelRouting/handlers.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..cd641726acc86df6ca807c9901397e1bc2437158
+index 0000000000..cd641726ac
 --- /dev/null
 +++ b/apps/server/src/mcp/toolkits/modelRouting/handlers.test.ts
 @@ -0,0 +1,860 @@
@@ -957,7 +957,7 @@ index 0000000000000000000000000000000000000000..cd641726acc86df6ca807c9901397e1b
 +);
 diff --git a/apps/server/src/mcp/toolkits/modelRouting/handlers.ts b/apps/server/src/mcp/toolkits/modelRouting/handlers.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..6d6106435a5e90a1d02344b0411eacdb58d0b06c
+index 0000000000..6d6106435a
 --- /dev/null
 +++ b/apps/server/src/mcp/toolkits/modelRouting/handlers.ts
 @@ -0,0 +1,287 @@
@@ -1250,7 +1250,7 @@ index 0000000000000000000000000000000000000000..6d6106435a5e90a1d02344b0411eacdb
 +});
 diff --git a/apps/server/src/mcp/toolkits/modelRouting/tools.ts b/apps/server/src/mcp/toolkits/modelRouting/tools.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..a17e21ced8fa46be6f69d90e377954e5295d29bf
+index 0000000000..a17e21ced8
 --- /dev/null
 +++ b/apps/server/src/mcp/toolkits/modelRouting/tools.ts
 @@ -0,0 +1,289 @@
@@ -1544,7 +1544,7 @@ index 0000000000000000000000000000000000000000..a17e21ced8fa46be6f69d90e377954e5
 +  ModelRoutingUpdateConfigTool,
 +);
 diff --git a/apps/server/src/mcp/toolkits/orchestrator/handlers.ts b/apps/server/src/mcp/toolkits/orchestrator/handlers.ts
-index c8d25c3dfd34ceb9ffd7c152c3a971ef2db81b25..346fdb402e55d68b8d69134ad65e4876f7231827 100644
+index c8d25c3dfd..346fdb402e 100644
 --- a/apps/server/src/mcp/toolkits/orchestrator/handlers.ts
 +++ b/apps/server/src/mcp/toolkits/orchestrator/handlers.ts
 @@ -1,13 +1,15 @@
@@ -1613,7 +1613,7 @@ index c8d25c3dfd34ceb9ffd7c152c3a971ef2db81b25..346fdb402e55d68b8d69134ad65e4876
            return yield* service.sendToThread(scope, input);
          }),
 diff --git a/apps/server/src/mcp/toolkits/project/handlers.ts b/apps/server/src/mcp/toolkits/project/handlers.ts
-index 20b2da22cac4e1a0562452fd770f3cc734dfb882..626638dbf76f39d970bd96df8fd1328dd3ed6931 100644
+index 20b2da22ca..626638dbf7 100644
 --- a/apps/server/src/mcp/toolkits/project/handlers.ts
 +++ b/apps/server/src/mcp/toolkits/project/handlers.ts
 @@ -2,7 +2,7 @@ import {
@@ -1762,7 +1762,7 @@ index 20b2da22cac4e1a0562452fd770f3cc734dfb882..626638dbf76f39d970bd96df8fd1328d
          const projectSettings =
            replaying || project === undefined
 diff --git a/apps/server/src/mcp/toolkits/project/tools.ts b/apps/server/src/mcp/toolkits/project/tools.ts
-index 219241d8c53a04bc192628162973cd7760921ccc..21dd76c760a064897868cf8d1494084c3ffc86a5 100644
+index 219241d8c5..21dd76c760 100644
 --- a/apps/server/src/mcp/toolkits/project/tools.ts
 +++ b/apps/server/src/mcp/toolkits/project/tools.ts
 @@ -3,6 +3,7 @@ import {
@@ -1783,7 +1783,7 @@ index 219241d8c53a04bc192628162973cd7760921ccc..21dd76c760a064897868cf8d1494084c
      threadId: ThreadId,
 diff --git a/apps/server/src/modelRouting/admission.ts b/apps/server/src/modelRouting/admission.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..4a2899c4e9d8c678105e037d8f8572c962d4dfbd
+index 0000000000..4a2899c4e9
 --- /dev/null
 +++ b/apps/server/src/modelRouting/admission.ts
 @@ -0,0 +1,149 @@
@@ -1938,7 +1938,7 @@ index 0000000000000000000000000000000000000000..4a2899c4e9d8c678105e037d8f8572c9
 +}
 diff --git a/apps/server/src/modelRouting/canonicalCatalog.ts b/apps/server/src/modelRouting/canonicalCatalog.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..f0c556276c2d194155942b5201a6f6c0c31d0e27
+index 0000000000..f0c556276c
 --- /dev/null
 +++ b/apps/server/src/modelRouting/canonicalCatalog.ts
 @@ -0,0 +1,239 @@
@@ -2183,7 +2183,7 @@ index 0000000000000000000000000000000000000000..f0c556276c2d194155942b5201a6f6c0
 +}
 diff --git a/apps/server/src/modelRouting/canonicalJson.ts b/apps/server/src/modelRouting/canonicalJson.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..6925671e62407d02908cea146ddf6413f3ebe5c2
+index 0000000000..6925671e62
 --- /dev/null
 +++ b/apps/server/src/modelRouting/canonicalJson.ts
 @@ -0,0 +1,132 @@
@@ -2321,7 +2321,7 @@ index 0000000000000000000000000000000000000000..6925671e62407d02908cea146ddf6413
 +}
 diff --git a/apps/server/src/modelRouting/evalRunner.ts b/apps/server/src/modelRouting/evalRunner.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..a6c72ed6f63e2e12f0baf87d367d73539d30b8f4
+index 0000000000..a6c72ed6f6
 --- /dev/null
 +++ b/apps/server/src/modelRouting/evalRunner.ts
 @@ -0,0 +1,304 @@
@@ -2631,7 +2631,7 @@ index 0000000000000000000000000000000000000000..a6c72ed6f63e2e12f0baf87d367d7353
 +}
 diff --git a/apps/server/src/modelRouting/evals.ts b/apps/server/src/modelRouting/evals.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d2705c573e763e288eb1eae18ae95148bd74006f
+index 0000000000..d2705c573e
 --- /dev/null
 +++ b/apps/server/src/modelRouting/evals.ts
 @@ -0,0 +1,221 @@
@@ -2858,7 +2858,7 @@ index 0000000000000000000000000000000000000000..d2705c573e763e288eb1eae18ae95148
 +});
 diff --git a/apps/server/src/modelRouting/harnessProfiles.ts b/apps/server/src/modelRouting/harnessProfiles.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..e77c51fb449ce22bac86479467ad7eec8b1bc271
+index 0000000000..e77c51fb44
 --- /dev/null
 +++ b/apps/server/src/modelRouting/harnessProfiles.ts
 @@ -0,0 +1,100 @@
@@ -2964,7 +2964,7 @@ index 0000000000000000000000000000000000000000..e77c51fb449ce22bac86479467ad7eec
 +}
 diff --git a/apps/server/src/modelRouting/health.ts b/apps/server/src/modelRouting/health.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..4394e9f5ba401c21c8957eb03f6a26627aa239eb
+index 0000000000..4394e9f5ba
 --- /dev/null
 +++ b/apps/server/src/modelRouting/health.ts
 @@ -0,0 +1,222 @@
@@ -3192,7 +3192,7 @@ index 0000000000000000000000000000000000000000..4394e9f5ba401c21c8957eb03f6a2662
 +}
 diff --git a/apps/server/src/modelRouting/http.ts b/apps/server/src/modelRouting/http.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..73ea60c8ef0dd7564ab9e02be18a2a188926913f
+index 0000000000..73ea60c8ef
 --- /dev/null
 +++ b/apps/server/src/modelRouting/http.ts
 @@ -0,0 +1,278 @@
@@ -3476,7 +3476,7 @@ index 0000000000000000000000000000000000000000..73ea60c8ef0dd7564ab9e02be18a2a18
 +);
 diff --git a/apps/server/src/modelRouting/index.ts b/apps/server/src/modelRouting/index.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..a60ddf758f3bb9fdcbb29cfeefa83b463f677db8
+index 0000000000..a60ddf758f
 --- /dev/null
 +++ b/apps/server/src/modelRouting/index.ts
 @@ -0,0 +1,97 @@
@@ -3579,7 +3579,7 @@ index 0000000000000000000000000000000000000000..a60ddf758f3bb9fdcbb29cfeefa83b46
 +} from "./turnVerification.ts";
 diff --git a/apps/server/src/modelRouting/ledgerService.ts b/apps/server/src/modelRouting/ledgerService.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..887a72c80b639485ad6942de996c92649a28f2e5
+index 0000000000..887a72c80b
 --- /dev/null
 +++ b/apps/server/src/modelRouting/ledgerService.ts
 @@ -0,0 +1,2317 @@
@@ -5902,10 +5902,10 @@ index 0000000000000000000000000000000000000000..887a72c80b639485ad6942de996c9264
 +  );
 diff --git a/apps/server/src/modelRouting/modelRouting.runtime.test.ts b/apps/server/src/modelRouting/modelRouting.runtime.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..614c67aac496d7cfe59a91808e9c7899f61de1a9
+index 0000000000..043392dce8
 --- /dev/null
 +++ b/apps/server/src/modelRouting/modelRouting.runtime.test.ts
-@@ -0,0 +1,1601 @@
+@@ -0,0 +1,1676 @@
 +import * as NodeServices from "@effect/platform-node/NodeServices";
 +import { describe, expect, it } from "@effect/vitest";
 +import {
@@ -6842,6 +6842,81 @@ index 0000000000000000000000000000000000000000..614c67aac496d7cfe59a91808e9c7899
 +      { valid: false, violations: ["Slot a: y on x is not a usable qualified route."] },
 +    ]);
 +  });
++
++  it("prefers cheaper candidate within 0.02 score band and keeps higher score outside band", () => {
++    const expensive = {
++      ...claude,
++      evalScores: { e1: 0.9 },
++      evalCosts: { e1: 0.05 },
++    };
++    const cheaperNearTie = {
++      ...codex,
++      evalScores: { e1: 0.89 },
++      evalCosts: { e1: 0.01 },
++    };
++    const withinBand = solve(
++      { slots: [slot("review", { requiresEvals: ["e1"] })] },
++      { candidates: [expensive, cheaperNearTie], evals },
++    );
++    expect(withinBand.status).toBe("ok");
++    if (withinBand.status === "ok") {
++      expect(withinBand.assignments[0]?.candidate.canonicalModel).toBe(
++        cheaperNearTie.ref.canonicalModel,
++      );
++      expect(withinBand.assignments[0]?.estimatedCostUsd).toBe(0.01);
++      expect(withinBand.assignments[0]?.backups?.map((b) => b.candidate.canonicalModel)).toEqual([
++        expensive.ref.canonicalModel,
++      ]);
++    }
++
++    const muchBetterExpensive = {
++      ...claude,
++      evalScores: { e1: 0.95 },
++      evalCosts: { e1: 0.05 },
++    };
++    const outsideBand = solve(
++      { slots: [slot("review", { requiresEvals: ["e1"] })] },
++      { candidates: [muchBetterExpensive, cheaperNearTie], evals },
++    );
++    expect(outsideBand.status).toBe("ok");
++    if (outsideBand.status === "ok") {
++      expect(outsideBand.assignments[0]?.candidate.canonicalModel).toBe(
++        muchBetterExpensive.ref.canonicalModel,
++      );
++      expect(outsideBand.assignments[0]?.backups?.map((b) => b.candidate.canonicalModel)).toEqual([
++        cheaperNearTie.ref.canonicalModel,
++      ]);
++    }
++  });
++
++  it("returns ordered backups per slot respecting constraints and cost tie-breaking", () => {
++    const cheapAlt = candidate("antigravity", "gemini-4-neon", "google", {
++      evalScores: { e1: 0.91 },
++      evalCosts: { e1: 0.008 },
++    });
++    const midAlt = {
++      ...codex,
++      evalScores: { e1: 0.92 },
++      evalCosts: { e1: 0.03 },
++    };
++    const topPrimary = {
++      ...claude,
++      evalScores: { e1: 0.98 },
++      evalCosts: { e1: 0.06 },
++    };
++    const res = solve(
++      { slots: [slot("review", { requiresEvals: ["e1"] })] },
++      { candidates: [midAlt, topPrimary, cheapAlt], evals },
++    );
++    expect(res.status).toBe("ok");
++    if (res.status === "ok") {
++      expect(res.assignments[0]?.candidate.canonicalModel).toBe(topPrimary.ref.canonicalModel);
++      expect(res.assignments[0]?.backups?.map((b) => b.candidate.canonicalModel)).toEqual([
++        cheapAlt.ref.canonicalModel,
++        midAlt.ref.canonicalModel,
++      ]);
++    }
++  });
 +});
 +
 +const prng = (seed: number) => {
@@ -7509,7 +7584,7 @@ index 0000000000000000000000000000000000000000..614c67aac496d7cfe59a91808e9c7899
 +});
 diff --git a/apps/server/src/modelRouting/modelRouting.test.ts b/apps/server/src/modelRouting/modelRouting.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..4088925b239a7d41f1aadd9b55b43878c8840aba
+index 0000000000..4088925b23
 --- /dev/null
 +++ b/apps/server/src/modelRouting/modelRouting.test.ts
 @@ -0,0 +1,1463 @@
@@ -8978,7 +9053,7 @@ index 0000000000000000000000000000000000000000..4088925b239a7d41f1aadd9b55b43878
 +);
 diff --git a/apps/server/src/modelRouting/options.ts b/apps/server/src/modelRouting/options.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..855c907aab179a2e03773f28bd39dfb99313962f
+index 0000000000..855c907aab
 --- /dev/null
 +++ b/apps/server/src/modelRouting/options.ts
 @@ -0,0 +1,114 @@
@@ -9098,7 +9173,7 @@ index 0000000000000000000000000000000000000000..855c907aab179a2e03773f28bd39dfb9
 +}
 diff --git a/apps/server/src/modelRouting/policyDigest.ts b/apps/server/src/modelRouting/policyDigest.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..cfd6a8a704bae3633be82f68b47c5cf08e32cff8
+index 0000000000..cfd6a8a704
 --- /dev/null
 +++ b/apps/server/src/modelRouting/policyDigest.ts
 @@ -0,0 +1,121 @@
@@ -9223,9 +9298,195 @@ index 0000000000000000000000000000000000000000..cfd6a8a704bae3633be82f68b47c5cf0
 +    });
 +  },
 +);
+diff --git a/apps/server/src/modelRouting/pricing.ts b/apps/server/src/modelRouting/pricing.ts
+new file mode 100644
+index 0000000000..60a97401f6
+--- /dev/null
++++ b/apps/server/src/modelRouting/pricing.ts
+@@ -0,0 +1,180 @@
++import type {
++  ModelRoutingRecord,
++  ModelRoutingRoute,
++  ModelRoutingTurnTokenUsage,
++  UsageModelPriceOverride,
++} from "@t3tools/contracts";
++import { Effect, FileSystem, Path } from "effect";
++
++import {
++  createOverrideRateTable,
++  lookupRate,
++  parseRateTable,
++  priceUsage,
++  type RateTable,
++} from "../usage/usagePricing.ts";
++
++export interface ModelRoutingPricingTables {
++  readonly rates: RateTable;
++  readonly overrides: RateTable;
++}
++
++export const EMPTY_PRICING_TABLES: ModelRoutingPricingTables = {
++  rates: new Map(),
++  overrides: new Map(),
++};
++
++/** Reference turn profile used only when a legacy eval record lacks measured token counts. */
++const REFERENCE_TURN_TOTALS = {
++  inputTokens: 10_000,
++  uncachedInputTokens: 10_000,
++  cachedInputTokens: 0,
++  cacheCreationTokens: 0,
++  outputTokens: 2_000,
++  reasoningTokens: 0,
++  totalTokens: 12_000,
++} as const;
++
++export const loadModelRoutingPricingTables = Effect.fn("ModelRoutingPricing.loadTables")(function* (
++  stateDir: string,
++  priceOverrides?: Readonly<Record<string, UsageModelPriceOverride>>,
++): Effect.fn.Return<ModelRoutingPricingTables, never, FileSystem.FileSystem | Path.Path> {
++  const fs = yield* FileSystem.FileSystem;
++  const path = yield* Path.Path;
++  const ratesPath = path.join(stateDir, "usage-model-rates.json");
++  const rates = yield* fs.readFileString(ratesPath).pipe(
++    Effect.map((raw) => {
++      try {
++        const parsed = JSON.parse(raw) as { readonly document?: unknown };
++        return parseRateTable(parsed.document ?? parsed);
++      } catch {
++        return new Map() as RateTable;
++      }
++    }),
++    Effect.orElseSucceed(() => new Map() as RateTable),
++  );
++  const overrides =
++    priceOverrides !== undefined
++      ? createOverrideRateTable(priceOverrides)
++      : (new Map() as RateTable);
++  return { rates, overrides };
++});
++
++function toTotals(usage: ModelRoutingTurnTokenUsage) {
++  const uncachedInputTokens = Math.max(0, usage.inputTokens - usage.cachedInputTokens);
++  return {
++    inputTokens: usage.inputTokens,
++    uncachedInputTokens,
++    cachedInputTokens: usage.cachedInputTokens,
++    cacheCreationTokens: usage.cacheCreationTokens,
++    outputTokens: usage.outputTokens,
++    reasoningTokens: 0,
++    totalTokens: usage.inputTokens + usage.outputTokens,
++  };
++}
++
++function priceEvalTurnUsage(
++  tables: ModelRoutingPricingTables,
++  model: string,
++  canonicalModel: string,
++  usage: ModelRoutingTurnTokenUsage,
++): number | null {
++  const rateModel =
++    tables.overrides.has(model.trim()) || lookupRate(tables.rates, model) !== null
++      ? model
++      : canonicalModel;
++  const priced = priceUsage(
++    tables.rates,
++    {
++      model: rateModel,
++      totals: toTotals(usage),
++      reportedCostUsd: usage.reportedCostUsd,
++      speed: "standard",
++    },
++    tables.overrides,
++  );
++  if (priced.costSource === "unpriced") return null;
++  return Number.isFinite(priced.costUsd) ? priced.costUsd : null;
++}
++
++export interface EvalUsageSummary {
++  readonly meanInputTokens?: number;
++  readonly meanOutputTokens?: number;
++  readonly meanCachedInputTokens?: number;
++  readonly meanCostUsd?: number;
++}
++
++export function summarizeEvalTurnUsages(
++  tables: ModelRoutingPricingTables,
++  model: string,
++  canonicalModel: string,
++  usages: ReadonlyArray<ModelRoutingTurnTokenUsage>,
++): EvalUsageSummary {
++  if (usages.length === 0) return {};
++  let sumInput = 0;
++  let sumOutput = 0;
++  let sumCached = 0;
++  let sumCost = 0;
++  let pricedCount = 0;
++  for (const usage of usages) {
++    sumInput += usage.inputTokens;
++    sumOutput += usage.outputTokens;
++    sumCached += usage.cachedInputTokens;
++    const cost = priceEvalTurnUsage(tables, model, canonicalModel, usage);
++    if (cost !== null) {
++      sumCost += cost;
++      pricedCount += 1;
++    }
++  }
++  const n = usages.length;
++  return {
++    meanInputTokens: Math.round(sumInput / n),
++    meanOutputTokens: Math.round(sumOutput / n),
++    meanCachedInputTokens: Math.round(sumCached / n),
++    ...(pricedCount > 0 ? { meanCostUsd: Number((sumCost / pricedCount).toFixed(6)) } : {}),
++  };
++}
++
++export function estimateRouteEvalCostUsd(
++  tables: ModelRoutingPricingTables,
++  route: Pick<ModelRoutingRoute, "model" | "canonicalModel">,
++  record: Pick<
++    ModelRoutingRecord,
++    "meanCostUsd" | "meanInputTokens" | "meanOutputTokens" | "meanCachedInputTokens"
++  >,
++): number | null {
++  if (
++    record.meanInputTokens !== undefined &&
++    record.meanOutputTokens !== undefined &&
++    Number.isFinite(record.meanInputTokens) &&
++    Number.isFinite(record.meanOutputTokens)
++  ) {
++    const priced = priceEvalTurnUsage(tables, route.model, route.canonicalModel, {
++      inputTokens: Math.max(0, Math.round(record.meanInputTokens)),
++      outputTokens: Math.max(0, Math.round(record.meanOutputTokens)),
++      cachedInputTokens: Math.max(0, Math.round(record.meanCachedInputTokens ?? 0)),
++      cacheCreationTokens: 0,
++      reportedCostUsd: null,
++    });
++    if (priced !== null) return Number(priced.toFixed(6));
++  }
++  if (record.meanCostUsd !== undefined && Number.isFinite(record.meanCostUsd)) {
++    return Number(record.meanCostUsd.toFixed(6));
++  }
++  const rateModel =
++    tables.overrides.has(route.model.trim()) || lookupRate(tables.rates, route.model) !== null
++      ? route.model
++      : route.canonicalModel;
++  const fallback = priceUsage(
++    tables.rates,
++    {
++      model: rateModel,
++      totals: REFERENCE_TURN_TOTALS,
++      reportedCostUsd: null,
++      speed: "standard",
++    },
++    tables.overrides,
++  );
++  if (fallback.costSource === "unpriced") return null;
++  return Number.isFinite(fallback.costUsd) ? Number(fallback.costUsd.toFixed(6)) : null;
++}
 diff --git a/apps/server/src/modelRouting/records.ts b/apps/server/src/modelRouting/records.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c1f56becd44610ca5fc8e01f427431812e6f0617
+index 0000000000..c1f56becd4
 --- /dev/null
 +++ b/apps/server/src/modelRouting/records.ts
 @@ -0,0 +1,165 @@
@@ -9396,7 +9657,7 @@ index 0000000000000000000000000000000000000000..c1f56becd44610ca5fc8e01f42743181
 +}
 diff --git a/apps/server/src/modelRouting/routes.ts b/apps/server/src/modelRouting/routes.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..53890d09b4ca676afc80b87ae2a84020012b3e7b
+index 0000000000..53890d09b4
 --- /dev/null
 +++ b/apps/server/src/modelRouting/routes.ts
 @@ -0,0 +1,142 @@
@@ -9544,10 +9805,10 @@ index 0000000000000000000000000000000000000000..53890d09b4ca676afc80b87ae2a84020
 +});
 diff --git a/apps/server/src/modelRouting/service.ts b/apps/server/src/modelRouting/service.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..91fe21ad635eeb1288d6719eff7b38e3af5147f9
+index 0000000000..94306b833a
 --- /dev/null
 +++ b/apps/server/src/modelRouting/service.ts
-@@ -0,0 +1,1324 @@
+@@ -0,0 +1,1381 @@
 +import {
 +  MODEL_ROUTING_SCHEMA_VERSION,
 +  ModelRoutingEvalReport,
@@ -9609,7 +9870,15 @@ index 0000000000000000000000000000000000000000..91fe21ad635eeb1288d6719eff7b38e3
 +
 +import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 +import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
++import { ServerSettingsService } from "../serverSettings.ts";
 +import { loopbackUrlHostForAddress } from "../startupAccess.ts";
++import {
++  EMPTY_PRICING_TABLES,
++  estimateRouteEvalCostUsd,
++  loadModelRoutingPricingTables,
++  summarizeEvalTurnUsages,
++  type ModelRoutingPricingTables,
++} from "./pricing.ts";
 +import {
 +  admitResolvedRoute,
 +  type AdmissionResult,
@@ -9764,6 +10033,7 @@ index 0000000000000000000000000000000000000000..91fe21ad635eeb1288d6719eff7b38e3
 +  routes: ReadonlyArray<ModelRoutingRoute>,
 +  snapshot: ModelRoutingPolicySnapshot | null,
 +  healthOf: (route: ModelRoutingRoute) => ModelRoutingEffectiveHealth,
++  pricingTables: ModelRoutingPricingTables = EMPTY_PRICING_TABLES,
 +): ReadonlyArray<SolverCandidate> {
 +  if (snapshot === null) return [];
 +  const records = Object.values(snapshot.records);
@@ -9772,7 +10042,11 @@ index 0000000000000000000000000000000000000000..91fe21ad635eeb1288d6719eff7b38e3
 +    const harness = harnessProfileVersionFor(route.driverKind);
 +    const byOptions = new Map<
 +      string,
-+      { options: ModelRoutingRecord["options"]; scores: Record<string, number> }
++      {
++        options: ModelRoutingRecord["options"];
++        scores: Record<string, number>;
++        costs: Record<string, number>;
++      }
 +    >();
 +    for (const record of records) {
 +      if (
@@ -9786,10 +10060,22 @@ index 0000000000000000000000000000000000000000..91fe21ad635eeb1288d6719eff7b38e3
 +      }
 +      const definition = snapshot.evals.evals.find((entry) => entry.evalId === record.evalId);
 +      if (definition === undefined || definition.evalVersion !== record.evalVersion) continue;
-+      const entry = byOptions.get(record.optionsHash) ?? { options: record.options, scores: {} };
-+      entry.scores[record.evalId] = Math.max(entry.scores[record.evalId] ?? 0, record.score);
++      const entry = byOptions.get(record.optionsHash) ?? {
++        options: record.options,
++        scores: {},
++        costs: {},
++      };
++      const prevScore = entry.scores[record.evalId];
++      if (prevScore === undefined || record.score >= prevScore) {
++        entry.scores[record.evalId] = record.score;
++        const estimated = estimateRouteEvalCostUsd(pricingTables, route, record);
++        if (estimated !== null) {
++          entry.costs[record.evalId] = estimated;
++        }
++      }
 +      byOptions.set(record.optionsHash, entry);
 +    }
++    const fallbackCostUsd = estimateRouteEvalCostUsd(pricingTables, route, {});
 +    const banned = snapshot.overrides.bans.some(
 +      (ban) =>
 +        ban.canonicalModel === route.canonicalModel &&
@@ -9813,6 +10099,8 @@ index 0000000000000000000000000000000000000000..91fe21ad635eeb1288d6719eff7b38e3
 +        structuredOutput: route.structuredOutput,
 +        health: healthOf(route),
 +        evalScores: entry.scores,
++        ...(Object.keys(entry.costs).length > 0 ? { evalCosts: entry.costs } : {}),
++        ...(fallbackCostUsd !== null ? { fallbackCostUsd } : {}),
 +        banned,
 +      });
 +    }
@@ -9825,8 +10113,10 @@ index 0000000000000000000000000000000000000000..91fe21ad635eeb1288d6719eff7b38e3
 +  const source = yield* ModelRoutingRouteSource;
 +  const executor = yield* ModelRoutingEvalExecutor;
 +  const turnRunnerOption = yield* Effect.serviceOption(ModelRoutingTurnRunner);
++  const serverSettingsOption = yield* Effect.serviceOption(ServerSettingsService);
 +  const fs = yield* FileSystem.FileSystem;
 +  const path = yield* Path.Path;
++  const stateDir = path.resolve(ledger.rootDir, "..", "..");
 +  const health: RouteHealthStore = makeRouteHealthStore(createCanonicalCatalog());
 +  const grants: EvalGrantRegistry = makeEvalGrantRegistry(randomToken);
 +  const activeExecutions = new Map<
@@ -9874,11 +10164,27 @@ index 0000000000000000000000000000000000000000..91fe21ad635eeb1288d6719eff7b38e3
 +      now,
 +    );
 +
++  const loadPricing = Effect.gen(function* () {
++    const overrides = Option.isSome(serverSettingsOption)
++      ? yield* serverSettingsOption.value.getSettings.pipe(
++          Effect.map((s) => s.usagePriceOverrides),
++          Effect.orElseSucceed(() => undefined),
++        )
++      : undefined;
++    return yield* provideFs(loadModelRoutingPricingTables(stateDir, overrides));
++  });
++
 +  const solverContext = Effect.gen(function* () {
 +    const { snapshot, routes } = yield* context;
 +    const now = yield* Clock.currentTimeMillis;
++    const pricingTables = yield* loadPricing;
 +    const solverCtx: SolverContext = {
-+      candidates: solverCandidates(routes, snapshot, (route) => healthOfRoute(route, now)),
++      candidates: solverCandidates(
++        routes,
++        snapshot,
++        (route) => healthOfRoute(route, now),
++        pricingTables,
++      ),
 +      evals: snapshot?.evals.evals ?? [],
 +    };
 +    return solverCtx;
@@ -10156,6 +10462,16 @@ index 0000000000000000000000000000000000000000..91fe21ad635eeb1288d6719eff7b38e3
 +      const passed = report.score >= definition.passBar;
 +      const evalNow = yield* DateTime.now;
 +      const evaluatedAt = DateTime.formatIso(evalNow);
++      const pricingTables = yield* loadPricing;
++      const turnUsages = observed.flatMap((run) =>
++        run.tokenUsage !== undefined ? [run.tokenUsage] : [],
++      );
++      const usageSummary = summarizeEvalTurnUsages(
++        pricingTables,
++        target.providerModelId,
++        target.canonicalModel,
++        turnUsages,
++      );
 +      const record: ModelRoutingRecord = {
 +        schemaVersion: MODEL_ROUTING_SCHEMA_VERSION,
 +        driverKind: target.driverKind,
@@ -10173,6 +10489,7 @@ index 0000000000000000000000000000000000000000..91fe21ad635eeb1288d6719eff7b38e3
 +        servedModelIds: [...gate.servedModelIds],
 +        evaluatedAt,
 +        evaluatedOnMachine: environmentId,
++        ...usageSummary,
 +      };
 +      yield* ledger.writeRecord(record);
 +      const acceptedEntry: ModelRoutingRunLogEntry = {
@@ -10657,6 +10974,7 @@ index 0000000000000000000000000000000000000000..91fe21ad635eeb1288d6719eff7b38e3
 +      effectiveAccess: admission.effectiveAccess,
 +      structuredOutput: active.route.structuredOutput,
 +      requestEvidence: turnResult.requestEvidence,
++      ...(turnResult.tokenUsage !== undefined ? { tokenUsage: turnResult.tokenUsage } : {}),
 +    };
 +    const captured = yield* captureRun(
 +      grant.kind === "eval_target" ? input.token : null,
@@ -10874,17 +11192,19 @@ index 0000000000000000000000000000000000000000..91fe21ad635eeb1288d6719eff7b38e3
 +}
 diff --git a/apps/server/src/modelRouting/solver.ts b/apps/server/src/modelRouting/solver.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..38ab91077cac63ea5aacf858a06335c55e53757b
+index 0000000000..530adbcc73
 --- /dev/null
 +++ b/apps/server/src/modelRouting/solver.ts
-@@ -0,0 +1,496 @@
+@@ -0,0 +1,677 @@
 +import {
 +  MODEL_ROUTING_FAILOVER_SCORE_DROP_WARNING,
 +  MODEL_ROUTING_LOW_POOL_BELOW_PERCENT,
++  MODEL_ROUTING_SCORE_COST_BAND,
 +  MODEL_ROUTING_UNKNOWN,
 +  type ModelRoutingAccessMode,
 +  type ModelRoutingAssignment,
 +  type ModelRoutingAttestation,
++  type ModelRoutingBackupCandidate,
 +  type ModelRoutingCandidateRef,
 +  type ModelRoutingConstraint,
 +  type ModelRoutingEffectiveHealth,
@@ -10912,6 +11232,10 @@ index 0000000000000000000000000000000000000000..38ab91077cac63ea5aacf858a06335c5
 +  readonly health: ModelRoutingEffectiveHealth;
 +  /** Scores of passed qualification records, by evalId. */
 +  readonly evalScores: Readonly<Record<string, number>>;
++  /** Estimated per-turn USD cost of passed qualification records, by evalId. */
++  readonly evalCosts?: Readonly<Record<string, number>>;
++  /** Fallback per-turn USD cost from the route's rate table when evalCosts lacks an entry. */
++  readonly fallbackCostUsd?: number | null;
 +  readonly banned: boolean;
 +}
 +
@@ -11007,6 +11331,21 @@ index 0000000000000000000000000000000000000000..38ab91077cac63ea5aacf858a06335c5
 +  return total / slot.requiresEvals.length;
 +}
 +
++function slotCostUsd(slot: ModelRoutingSlot, candidate: SolverCandidate): number | null {
++  if (slot.requiresEvals.length === 0) return candidate.fallbackCostUsd ?? null;
++  let total = 0;
++  let count = 0;
++  for (const evalId of slot.requiresEvals) {
++    const cost = candidate.evalCosts?.[evalId];
++    if (cost !== undefined && Number.isFinite(cost)) {
++      total += cost;
++      count += 1;
++    }
++  }
++  if (count === slot.requiresEvals.length && count > 0) return total / count;
++  return candidate.fallbackCostUsd ?? null;
++}
++
 +interface ActiveSlot {
 +  readonly slot: ModelRoutingSlot;
 +  readonly domain: ReadonlyArray<SolverCandidate>;
@@ -11059,6 +11398,7 @@ index 0000000000000000000000000000000000000000..38ab91077cac63ea5aacf858a06335c5
 +  readonly objective: Objective;
 +  readonly tieBreak: ReadonlyArray<string>;
 +  readonly weightedScore: number;
++  readonly weightedCostUsd: number | null;
 +}
 +
 +function evaluate(
@@ -11071,6 +11411,8 @@ index 0000000000000000000000000000000000000000..38ab91077cac63ea5aacf858a06335c5
 +  const heavyByLowPool = new Map<string, number>();
 +  let weightedTotal = 0;
 +  let weightTotal = 0;
++  let weightedCostTotal = 0;
++  let allPriced = true;
 +  let minHeavyHeadroom = Number.POSITIVE_INFINITY;
 +  let preferredKept = 0;
 +  const tieBreak: Array<string> = [];
@@ -11091,6 +11433,12 @@ index 0000000000000000000000000000000000000000..38ab91077cac63ea5aacf858a06335c5
 +    const weight = WEIGHTS[slot.weight];
 +    weightedTotal += weight * slotScore(slot, pick);
 +    weightTotal += weight;
++    const cost = slotCostUsd(slot, pick);
++    if (cost === null) {
++      allPriced = false;
++    } else {
++      weightedCostTotal += weight * cost;
++    }
 +    if (
 +      !entry.fixed &&
 +      slot.preferredRoute !== undefined &&
@@ -11113,9 +11461,11 @@ index 0000000000000000000000000000000000000000..38ab91077cac63ea5aacf858a06335c5
 +  let colocated = 0;
 +  for (const count of heavyByLowPool.values()) if (count >= 2) colocated += count;
 +  const weightedScore = weightTotal === 0 ? 0 : weightedTotal / weightTotal;
++  const weightedCostUsd = allPriced && weightTotal > 0 ? weightedCostTotal / weightTotal : null;
 +  return {
 +    picks,
 +    weightedScore,
++    weightedCostUsd,
 +    tieBreak,
 +    objective: [
 +      newFamilies.size,
@@ -11126,6 +11476,24 @@ index 0000000000000000000000000000000000000000..38ab91077cac63ea5aacf858a06335c5
 +      -preferredKept,
 +    ],
 +  };
++}
++
++function sameTopTier(left: Evaluated, right: Evaluated): boolean {
++  for (let index = 0; index < 3; index += 1) {
++    if (Math.abs((left.objective[index] ?? 0) - (right.objective[index] ?? 0)) > 1e-12) {
++      return false;
++    }
++  }
++  return true;
++}
++
++function betterWithinCostBand(left: Evaluated, right: Evaluated): boolean {
++  const leftCost = left.weightedCostUsd;
++  const rightCost = right.weightedCostUsd;
++  if (leftCost !== null && rightCost !== null && Math.abs(leftCost - rightCost) > 1e-12) {
++    return leftCost < rightCost;
++  }
++  return better(left, right);
 +}
 +
 +function better(left: Evaluated, right: Evaluated): boolean {
@@ -11195,7 +11563,136 @@ index 0000000000000000000000000000000000000000..38ab91077cac63ea5aacf858a06335c5
 +    picks.length = index;
 +  };
 +  step(0);
++  if (best !== undefined && !truncated) {
++    const anyPriced = active.some((entry) =>
++      entry.domain.some((candidate) => slotCostUsd(entry.slot, candidate) !== null),
++    );
++    if (anyPriced) {
++      const anchor = best;
++      const minBandScore = anchor.weightedScore - MODEL_ROUTING_SCORE_COST_BAND - 1e-12;
++      let costBest = anchor;
++      let pass2Leaves = 0;
++      const stepCost = (index: number): void => {
++        if (pass2Leaves > MAX_SEARCH_LEAVES) return;
++        if (index === active.length) {
++          pass2Leaves += 1;
++          const evaluated = evaluate(active, [...picks], historicalFamilies);
++          if (
++            sameTopTier(evaluated, anchor) &&
++            evaluated.weightedScore >= minBandScore &&
++            betterWithinCostBand(evaluated, costBest)
++          ) {
++            costBest = evaluated;
++          }
++          return;
++        }
++        const entry = active[index];
++        if (entry === undefined) return;
++        for (const candidate of entry.domain) {
++          picks[index] = candidate;
++          const consistent = relevant.every((constraint) => {
++            const left = indexBySlot.get(constraint.slots[0]) ?? -1;
++            const right = indexBySlot.get(constraint.slots[1]) ?? -1;
++            if (left > index || right > index) return true;
++            const leftPick = picks[left];
++            const rightPick = picks[right];
++            return (
++              leftPick !== undefined &&
++              rightPick !== undefined &&
++              constraintHolds(constraint, leftPick, rightPick)
++            );
++          });
++          if (consistent) stepCost(index + 1);
++        }
++        picks.length = index;
++      };
++      picks.length = 0;
++      stepCost(0);
++      best = costBest;
++    }
++  }
 +  return { best, bestWeightedScore, truncated };
++}
++
++function rankBackupsForSlot(
++  active: ReadonlyArray<ActiveSlot>,
++  slotIndex: number,
++  chosenPicks: ReadonlyArray<SolverCandidate>,
++  constraints: ReadonlyArray<ModelRoutingConstraint>,
++): ReadonlyArray<ModelRoutingBackupCandidate> {
++  const entry = active[slotIndex];
++  const primary = chosenPicks[slotIndex];
++  if (entry === undefined || primary === undefined || entry.fixed) return [];
++
++  const indexBySlot = new Map(active.map((item, idx) => [item.slot.slot, idx]));
++  const slotConstraints = constraints.filter(
++    (c) => c.slots[0] === entry.slot.slot || c.slots[1] === entry.slot.slot,
++  );
++  const primaryKey = candidateKey(primary.ref);
++  const remaining = entry.domain.filter((candidate) => {
++    if (candidateKey(candidate.ref) === primaryKey) return false;
++    return slotConstraints.every((c) => {
++      const otherName = c.slots[0] === entry.slot.slot ? c.slots[1] : c.slots[0];
++      const otherIdx = indexBySlot.get(otherName);
++      if (otherIdx === undefined) return true;
++      const otherPick = chosenPicks[otherIdx];
++      return otherPick !== undefined && constraintHolds(c, candidate, otherPick);
++    });
++  });
++
++  const pool = remaining.map((candidate) => ({
++    candidate,
++    score: slotScore(entry.slot, candidate),
++    estimatedCostUsd: slotCostUsd(entry.slot, candidate),
++    degraded: candidate.health.tier === "degraded" ? 1 : 0,
++    headroom: headroomRank(candidate.health),
++    key: candidateKey(candidate.ref),
++  }));
++
++  const ordered: Array<ModelRoutingBackupCandidate> = [];
++  while (pool.length > 0) {
++    const minDegraded = Math.min(...pool.map((item) => item.degraded));
++    const tierItems = pool.filter((item) => item.degraded === minDegraded);
++    const maxScore = Math.max(...tierItems.map((item) => item.score));
++    const minBandScore = maxScore - MODEL_ROUTING_SCORE_COST_BAND - 1e-12;
++    const bandItems = tierItems.filter((item) => item.score >= minBandScore);
++
++    let winner = bandItems[0];
++    for (let i = 1; i < bandItems.length; i += 1) {
++      const cand = bandItems[i];
++      if (cand === undefined || winner === undefined) continue;
++      const bothPriced = cand.estimatedCostUsd !== null && winner.estimatedCostUsd !== null;
++      if (
++        bothPriced &&
++        Math.abs((cand.estimatedCostUsd ?? 0) - (winner.estimatedCostUsd ?? 0)) > 1e-12
++      ) {
++        if ((cand.estimatedCostUsd ?? 0) < (winner.estimatedCostUsd ?? 0)) winner = cand;
++        continue;
++      }
++      if (Math.abs(cand.score - winner.score) > 1e-12) {
++        if (cand.score > winner.score) winner = cand;
++        continue;
++      }
++      if (Math.abs(cand.headroom - winner.headroom) > 1e-12) {
++        if (cand.headroom > winner.headroom) winner = cand;
++        continue;
++      }
++      if (compareCodeUnits(cand.key, winner.key) < 0) winner = cand;
++    }
++    if (winner === undefined) break;
++    ordered.push({
++      candidate: winner.candidate.ref,
++      family: winner.candidate.family,
++      optionsHash: winner.candidate.optionsHash,
++      attestation: winner.candidate.attestation,
++      healthTier: winner.candidate.health.tier,
++      score: winner.score,
++      estimatedCostUsd: winner.estimatedCostUsd,
++    });
++    const removeIdx = pool.indexOf(winner);
++    if (removeIdx >= 0) pool.splice(removeIdx, 1);
++  }
++  return ordered;
 +}
 +
 +function buildActive(
@@ -11330,6 +11827,8 @@ index 0000000000000000000000000000000000000000..38ab91077cac63ea5aacf858a06335c5
 +            healthTier: pick.health.tier,
 +            score: slotScore(entry.slot, pick),
 +            pinned: entry.fixed,
++            estimatedCostUsd: slotCostUsd(entry.slot, pick),
++            backups: rankBackupsForSlot(active, index, best.picks, constraints),
 +          },
 +        ];
 +  });
@@ -11376,10 +11875,10 @@ index 0000000000000000000000000000000000000000..38ab91077cac63ea5aacf858a06335c5
 +}
 diff --git a/apps/server/src/modelRouting/turnRunner.ts b/apps/server/src/modelRouting/turnRunner.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..09355ccbe00c3756d0b88e870082d5d591412c34
+index 0000000000..13696d219f
 --- /dev/null
 +++ b/apps/server/src/modelRouting/turnRunner.ts
-@@ -0,0 +1,269 @@
+@@ -0,0 +1,306 @@
 +import {
 +  MessageId,
 +  NodeId,
@@ -11393,6 +11892,7 @@ index 0000000000000000000000000000000000000000..09355ccbe00c3756d0b88e870082d5d5
 +  type ModelRoutingEvalDefinition,
 +  type ModelRoutingRequestEvidence,
 +  type ModelRoutingRoute,
++  type ModelRoutingTurnTokenUsage,
 +  type ModelSelection,
 +  type OrchestrationV2AppThread,
 +} from "@t3tools/contracts";
@@ -11421,6 +11921,7 @@ index 0000000000000000000000000000000000000000..09355ccbe00c3756d0b88e870082d5d5
 +export interface EvalTurnExecutionResult {
 +  readonly text: string;
 +  readonly requestEvidence: ReadonlyArray<ModelRoutingRequestEvidence>;
++  readonly tokenUsage?: ModelRoutingTurnTokenUsage;
 +}
 +
 +export class ModelRoutingTurnRunner extends Context.Service<
@@ -11546,6 +12047,7 @@ index 0000000000000000000000000000000000000000..09355ccbe00c3756d0b88e870082d5d5
 +          >();
 +          const assistantMessages = new Map<string, string>();
 +          let observedModel: string | null = null;
++          let observedTokenUsage: ModelRoutingTurnTokenUsage | undefined;
 +
 +          const eventStream =
 +            session.subscribeEvents !== undefined
@@ -11562,6 +12064,36 @@ index 0000000000000000000000000000000000000000..09355ccbe00c3756d0b88e870082d5d5
 +                const turn = event.providerTurn;
 +                if (typeof turn.model === "string" && turn.model.trim().length > 0) {
 +                  observedModel = turn.model.trim();
++                }
++                if (turn.turnTokenUsage !== undefined) {
++                  const u = turn.turnTokenUsage;
++                  const inputTokens = u.inputTokens ?? 0;
++                  const outputTokens = u.outputTokens ?? 0;
++                  const cachedInputTokens = u.cachedInputTokens ?? 0;
++                  const cacheCreationTokens = u.cacheCreationTokens ?? 0;
++                  if (inputTokens > 0 || outputTokens > 0) {
++                    observedTokenUsage = {
++                      inputTokens,
++                      outputTokens,
++                      cachedInputTokens,
++                      cacheCreationTokens,
++                      reportedCostUsd: null,
++                    };
++                  }
++                } else if (turn.tokenUsage !== undefined) {
++                  const u = turn.tokenUsage;
++                  const inputTokens = u.inputTokens ?? 0;
++                  const outputTokens = u.outputTokens ?? 0;
++                  const cachedInputTokens = u.cachedInputTokens ?? 0;
++                  if (inputTokens > 0 || outputTokens > 0) {
++                    observedTokenUsage = {
++                      inputTokens,
++                      outputTokens,
++                      cachedInputTokens,
++                      cacheCreationTokens: 0,
++                      reportedCostUsd: null,
++                    };
++                  }
 +                }
 +                if (
 +                  turn.status === "completed" ||
@@ -11641,7 +12173,11 @@ index 0000000000000000000000000000000000000000..09355ccbe00c3756d0b88e870082d5d5
 +              outboundOptions: input.target.options,
 +            },
 +          ];
-+          return { text, requestEvidence };
++          return {
++            text,
++            requestEvidence,
++            ...(observedTokenUsage !== undefined ? { tokenUsage: observedTokenUsage } : {}),
++          };
 +        }),
 +      );
 +    });
@@ -11651,7 +12187,7 @@ index 0000000000000000000000000000000000000000..09355ccbe00c3756d0b88e870082d5d5
 +);
 diff --git a/apps/server/src/modelRouting/turnVerification.ts b/apps/server/src/modelRouting/turnVerification.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ef4f4a69ecb9287e81fb21f4b92bd168356b508b
+index 0000000000..ef4f4a69ec
 --- /dev/null
 +++ b/apps/server/src/modelRouting/turnVerification.ts
 @@ -0,0 +1,150 @@
@@ -11806,7 +12342,7 @@ index 0000000000000000000000000000000000000000..ef4f4a69ecb9287e81fb21f4b92bd168
 +  return supported.includes(requested) ? requested : null;
 +}
 diff --git a/apps/server/src/orchestration-v2/Orchestrator.ts b/apps/server/src/orchestration-v2/Orchestrator.ts
-index ad11f451718f456342f0eebdab30de413b8ba83f..7a0a67d360c838a19f52724f8e4d695bc5a58bdf 100644
+index ad11f45171..7a0a67d360 100644
 --- a/apps/server/src/orchestration-v2/Orchestrator.ts
 +++ b/apps/server/src/orchestration-v2/Orchestrator.ts
 @@ -8552,6 +8552,40 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
@@ -11851,7 +12387,7 @@ index ad11f451718f456342f0eebdab30de413b8ba83f..7a0a67d360c838a19f52724f8e4d695b
        yield* ensureGoalCommandSupported(command, command, modelSelection.instanceId);
        yield* dispatchSteerIntoRun({
 diff --git a/apps/server/src/orchestration-v2/ThreadManagementService.ts b/apps/server/src/orchestration-v2/ThreadManagementService.ts
-index 1c6eadbfda1d18b61c7706364a50757dd105e0d1..b304a34b3bf1a367360b7b7d5e298cd028b7be9c 100644
+index 1c6eadbfda..b304a34b3b 100644
 --- a/apps/server/src/orchestration-v2/ThreadManagementService.ts
 +++ b/apps/server/src/orchestration-v2/ThreadManagementService.ts
 @@ -166,6 +166,8 @@ export interface ThreadManagementSendInput {
@@ -11874,7 +12410,7 @@ index 1c6eadbfda1d18b61c7706364a50757dd105e0d1..b304a34b3bf1a367360b7b7d5e298cd0
        ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
        dispatchMode,
 diff --git a/apps/server/src/provider/AgentContextBudget.test.ts b/apps/server/src/provider/AgentContextBudget.test.ts
-index 6943a2be3f7550fe470bd30b97ee13438b8992a6..79c5cb4df2cc6bdb41c07c2db88aca93938e9bb6 100644
+index 6943a2be3f..79c5cb4df2 100644
 --- a/apps/server/src/provider/AgentContextBudget.test.ts
 +++ b/apps/server/src/provider/AgentContextBudget.test.ts
 @@ -25,6 +25,7 @@ import { WorkspaceFolders } from "../workspace/WorkspaceFolders.ts";
@@ -11908,7 +12444,7 @@ index 6943a2be3f7550fe470bd30b97ee13438b8992a6..79c5cb4df2cc6bdb41c07c2db88aca93
    Layer.mock(McpProviderSessions)({}),
    ThreadViewers.layer,
 diff --git a/apps/server/src/provider/agentContextBudget.json b/apps/server/src/provider/agentContextBudget.json
-index eb9eb56cc728717340d15180dc6b232439b0f224..250e4a937ac701636f8d93a69aba7e9503e2719f 100644
+index eb9eb56cc7..250e4a937a 100644
 --- a/apps/server/src/provider/agentContextBudget.json
 +++ b/apps/server/src/provider/agentContextBudget.json
 @@ -1,5 +1,5 @@
@@ -11919,7 +12455,7 @@ index eb9eb56cc728717340d15180dc6b232439b0f224..250e4a937ac701636f8d93a69aba7e95
 +  "mcpToolListJsonBytes": 72229
  }
 diff --git a/apps/server/src/server.ts b/apps/server/src/server.ts
-index 9211cd7942ce1966cb7cbe259e4b6be5b16e51ff..bc2f13626147f88dedd13ff8307b7727902224ab 100644
+index 9211cd7942..bc2f136261 100644
 --- a/apps/server/src/server.ts
 +++ b/apps/server/src/server.ts
 @@ -143,6 +143,9 @@ import { hasCloudPublicConfig } from "./cloud/publicConfig.ts";
@@ -11954,7 +12490,7 @@ index 9211cd7942ce1966cb7cbe259e4b6be5b16e51ff..bc2f13626147f88dedd13ff8307b7727
        Layer.provideMerge(layerRuntimeServices),
        // One gateway for the sessions that route through it and the /mcp/up route that serves them.
 diff --git a/apps/web/src/components/settings/SettingsSidebarNav.tsx b/apps/web/src/components/settings/SettingsSidebarNav.tsx
-index 70c0d9eb062dfab1e975fe19fd70c56fb3028605..7dd8d9ff583a0df19720c47c13e4d080ce536d62 100644
+index 70c0d9eb06..7dd8d9ff58 100644
 --- a/apps/web/src/components/settings/SettingsSidebarNav.tsx
 +++ b/apps/web/src/components/settings/SettingsSidebarNav.tsx
 @@ -26,6 +26,7 @@ import {
@@ -11975,7 +12511,7 @@ index 70c0d9eb062dfab1e975fe19fd70c56fb3028605..7dd8d9ff583a0df19720c47c13e4d080
    "/settings/devices": SmartphoneIcon,
 diff --git a/apps/web/src/components/settings/modelRouting/ModelRoutingSettingsPanel.browser.test.tsx b/apps/web/src/components/settings/modelRouting/ModelRoutingSettingsPanel.browser.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..18523f7bba64ce7036e89a87fd173e64ca2f89f9
+index 0000000000..18523f7bba
 --- /dev/null
 +++ b/apps/web/src/components/settings/modelRouting/ModelRoutingSettingsPanel.browser.test.tsx
 @@ -0,0 +1,190 @@
@@ -12171,10 +12707,10 @@ index 0000000000000000000000000000000000000000..18523f7bba64ce7036e89a87fd173e64
 +});
 diff --git a/apps/web/src/components/settings/modelRouting/ModelRoutingSettingsPanel.tsx b/apps/web/src/components/settings/modelRouting/ModelRoutingSettingsPanel.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..a8c70e13e6d804f950f15be52b78fd887fb4ef14
+index 0000000000..cc633247e0
 --- /dev/null
 +++ b/apps/web/src/components/settings/modelRouting/ModelRoutingSettingsPanel.tsx
-@@ -0,0 +1,2408 @@
+@@ -0,0 +1,2423 @@
 +import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 +import type {
 +  ModelRoutingAccessMode,
@@ -13275,9 +13811,19 @@ index 0000000000000000000000000000000000000000..a8c70e13e6d804f950f15be52b78fd88
 +                                    : x.eff.outcome === "rejected"
 +                                      ? 2
 +                                      : 1;
-+                          return (
-+                            rankOrder(b) - rankOrder(a) || (b.eff.score ?? 0) - (a.eff.score ?? 0)
-+                          );
++                          const tierDiff = rankOrder(b) - rankOrder(a);
++                          if (tierDiff !== 0) return tierDiff;
++                          const aScore = a.eff.score ?? 0;
++                          const bScore = b.eff.score ?? 0;
++                          if (
++                            Math.abs(aScore - bScore) <= 0.02 &&
++                            a.eff.meanCostUsd !== undefined &&
++                            b.eff.meanCostUsd !== undefined &&
++                            Math.abs(a.eff.meanCostUsd - b.eff.meanCostUsd) > 1e-12
++                          ) {
++                            return a.eff.meanCostUsd - b.eff.meanCostUsd;
++                          }
++                          return bScore - aScore;
 +                        });
 +
 +                      const rankByKey = new Map<string, number>();
@@ -13335,6 +13881,11 @@ index 0000000000000000000000000000000000000000..a8c70e13e6d804f950f15be52b78fd88
 +                                >
 +                                  {t.family}
 +                                </span>
++                                {eff.meanCostUsd !== undefined ? (
++                                  <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-3xs text-muted-foreground">
++                                    {`$${eff.meanCostUsd < 0.01 ? eff.meanCostUsd.toFixed(4) : eff.meanCostUsd.toFixed(3)}`}
++                                  </span>
++                                ) : null}
 +                                {ban ? (
 +                                  <span className="rounded-full bg-destructive/15 px-1.5 py-0.5 text-3xs font-medium text-destructive">
 +                                    {ban.driverKind
@@ -14585,7 +15136,7 @@ index 0000000000000000000000000000000000000000..a8c70e13e6d804f950f15be52b78fd88
 +}
 diff --git a/apps/web/src/components/settings/modelRouting/modelRoutingApi.ts b/apps/web/src/components/settings/modelRouting/modelRoutingApi.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..1bc23896873bfdd07edea75e9aba37b1b85d88db
+index 0000000000..1bc2389687
 --- /dev/null
 +++ b/apps/web/src/components/settings/modelRouting/modelRoutingApi.ts
 @@ -0,0 +1,169 @@
@@ -14760,7 +15311,7 @@ index 0000000000000000000000000000000000000000..1bc23896873bfdd07edea75e9aba37b1
 +}
 diff --git a/apps/web/src/components/settings/modelRouting/modelRoutingSettings.logic.test.ts b/apps/web/src/components/settings/modelRouting/modelRoutingSettings.logic.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..1ebe79708b29f54887d2a1f0f9bdf6db56883b1b
+index 0000000000..1ebe79708b
 --- /dev/null
 +++ b/apps/web/src/components/settings/modelRouting/modelRoutingSettings.logic.test.ts
 @@ -0,0 +1,358 @@
@@ -15124,10 +15675,10 @@ index 0000000000000000000000000000000000000000..1ebe79708b29f54887d2a1f0f9bdf6db
 +});
 diff --git a/apps/web/src/components/settings/modelRouting/modelRoutingSettings.logic.ts b/apps/web/src/components/settings/modelRouting/modelRoutingSettings.logic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..cbd0a2538ad3d57b72195c653a3cfe14d6d9bf32
+index 0000000000..45f6be8e63
 --- /dev/null
 +++ b/apps/web/src/components/settings/modelRouting/modelRoutingSettings.logic.ts
-@@ -0,0 +1,497 @@
+@@ -0,0 +1,510 @@
 +import type {
 +  ModelRoutingBan,
 +  ModelRoutingEvalDefinition,
@@ -15160,6 +15711,7 @@ index 0000000000000000000000000000000000000000..cbd0a2538ad3d57b72195c653a3cfe14
 +
 +export interface EffectiveTargetStatus {
 +  readonly score: number | null;
++  readonly meanCostUsd?: number;
 +  readonly outcome: TargetOutcome;
 +  readonly note: string | null;
 +  readonly lastRejectedNote: string | null;
@@ -15277,6 +15829,10 @@ index 0000000000000000000000000000000000000000..cbd0a2538ad3d57b72195c653a3cfe14
 +      : null;
 +
 +  if (exactRecord !== undefined) {
++    const meanCostField =
++      exactRecord.meanCostUsd !== undefined && Number.isFinite(exactRecord.meanCostUsd)
++        ? { meanCostUsd: exactRecord.meanCostUsd }
++        : {};
 +    if (exactRecord.status === "skipped") {
 +      return {
 +        score: null,
@@ -15294,6 +15850,7 @@ index 0000000000000000000000000000000000000000..cbd0a2538ad3d57b72195c653a3cfe14
 +    ) {
 +      return {
 +        score: exactRecord.score,
++        ...meanCostField,
 +        outcome: "stale",
 +        note: "Benchmark files changed since this run",
 +        lastRejectedNote,
@@ -15304,6 +15861,7 @@ index 0000000000000000000000000000000000000000..cbd0a2538ad3d57b72195c653a3cfe14
 +    if (exactRecord.status === "passed" && score >= evalDef.passBar) {
 +      return {
 +        score,
++        ...meanCostField,
 +        outcome: "pass",
 +        note: null,
 +        lastRejectedNote,
@@ -15313,6 +15871,7 @@ index 0000000000000000000000000000000000000000..cbd0a2538ad3d57b72195c653a3cfe14
 +    if (exactRecord.status === "failed" && score >= evalDef.passBar) {
 +      return {
 +        score,
++        ...meanCostField,
 +        outcome: "didnt_pass",
 +        note: "Runner reported passed: false",
 +        lastRejectedNote,
@@ -15321,6 +15880,7 @@ index 0000000000000000000000000000000000000000..cbd0a2538ad3d57b72195c653a3cfe14
 +    }
 +    return {
 +      score,
++      ...meanCostField,
 +      outcome: "fail",
 +      note: null,
 +      lastRejectedNote,
@@ -15341,6 +15901,10 @@ index 0000000000000000000000000000000000000000..cbd0a2538ad3d57b72195c653a3cfe14
 +  if (otherProfileRecord !== undefined && otherProfileRecord.score !== null) {
 +    return {
 +      score: otherProfileRecord.score,
++      ...(otherProfileRecord.meanCostUsd !== undefined &&
++      Number.isFinite(otherProfileRecord.meanCostUsd)
++        ? { meanCostUsd: otherProfileRecord.meanCostUsd }
++        : {}),
 +      outcome: "stale",
 +      note: `Scored on ${otherProfileRecord.harnessProfileVersion}; this machine runs ${activeHarnessProfile}`,
 +      lastRejectedNote: null,
@@ -15626,7 +16190,7 @@ index 0000000000000000000000000000000000000000..cbd0a2538ad3d57b72195c653a3cfe14
 +  );
 +}
 diff --git a/apps/web/src/components/settings/settingsSearch.ts b/apps/web/src/components/settings/settingsSearch.ts
-index 747c23944984220d1ddac06f69de8ebb7a383546..3acbd9694bce2d7127492d900c60ffa79df3c26b 100644
+index 747c239449..3acbd9694b 100644
 --- a/apps/web/src/components/settings/settingsSearch.ts
 +++ b/apps/web/src/components/settings/settingsSearch.ts
 @@ -29,6 +29,7 @@ export type SettingsPath =
@@ -15677,7 +16241,7 @@ index 747c23944984220d1ddac06f69de8ebb7a383546..3acbd9694bce2d7127492d900c60ffa7
    "/settings/browser": null,
    "/settings/devices": null,
 diff --git a/apps/web/src/components/sidebar/SidebarChrome.tsx b/apps/web/src/components/sidebar/SidebarChrome.tsx
-index 41d7914bb71c2eb5b732a67e90bd247220f624b7..87b63ada2c32c29dbe1176524507290532c27ade 100644
+index 41d7914bb7..87b63ada2c 100644
 --- a/apps/web/src/components/sidebar/SidebarChrome.tsx
 +++ b/apps/web/src/components/sidebar/SidebarChrome.tsx
 @@ -37,6 +37,7 @@ import { readPullRequestListPreferences } from "../pullRequest/pullRequestListPr
@@ -15698,7 +16262,7 @@ index 41d7914bb71c2eb5b732a67e90bd247220f624b7..87b63ada2c32c29dbe11765245072905
  });
 diff --git a/apps/web/src/components/sidebar/SidebarModelEvalsPill.browser.test.tsx b/apps/web/src/components/sidebar/SidebarModelEvalsPill.browser.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..d2c0e22de568bc8f50d8a0566b25d9e3a06df5ff
+index 0000000000..d2c0e22de5
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/SidebarModelEvalsPill.browser.test.tsx
 @@ -0,0 +1,225 @@
@@ -15929,7 +16493,7 @@ index 0000000000000000000000000000000000000000..d2c0e22de568bc8f50d8a0566b25d9e3
 +});
 diff --git a/apps/web/src/components/sidebar/SidebarModelEvalsPill.tsx b/apps/web/src/components/sidebar/SidebarModelEvalsPill.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..b0c855e58a694b59c4b906f389241702c526c478
+index 0000000000..b0c855e58a
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/SidebarModelEvalsPill.tsx
 @@ -0,0 +1,537 @@
@@ -16472,7 +17036,7 @@ index 0000000000000000000000000000000000000000..b0c855e58a694b59c4b906f389241702
 +}
 diff --git a/apps/web/src/components/sidebar/modelEvals.logic.test.ts b/apps/web/src/components/sidebar/modelEvals.logic.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3e9e6d29023c1879eb8ef58f8064f18d2c00c2c2
+index 0000000000..3e9e6d2902
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/modelEvals.logic.test.ts
 @@ -0,0 +1,162 @@
@@ -16640,7 +17204,7 @@ index 0000000000000000000000000000000000000000..3e9e6d29023c1879eb8ef58f8064f18d
 +});
 diff --git a/apps/web/src/components/sidebar/modelEvals.logic.ts b/apps/web/src/components/sidebar/modelEvals.logic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..02258a7bc7d2de970adc8299c859a1b4541b484f
+index 0000000000..02258a7bc7
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/modelEvals.logic.ts
 @@ -0,0 +1,67 @@
@@ -16713,7 +17277,7 @@ index 0000000000000000000000000000000000000000..02258a7bc7d2de970adc8299c859a1b4
 +}
 diff --git a/apps/web/src/components/sidebar/modelEvalsNotification.ts b/apps/web/src/components/sidebar/modelEvalsNotification.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..87e3d4cf0d509c6ec2d3f14b676a5988a0750adc
+index 0000000000..87e3d4cf0d
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/modelEvalsNotification.ts
 @@ -0,0 +1,50 @@
@@ -16768,7 +17332,7 @@ index 0000000000000000000000000000000000000000..87e3d4cf0d509c6ec2d3f14b676a5988
 +    .catch(() => undefined);
 +}
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index 298471dca136e4da8fc2859207610792ee1cbff7..62e96ce57bca9639046b5bd9693046a1cc202a12 100644
+index 298471dca1..62e96ce57b 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
 @@ -21062,6 +21062,7 @@
@@ -17040,7 +17604,7 @@ index 298471dca136e4da8fc2859207610792ee1cbff7..62e96ce57bca9639046b5bd9693046a1
    "93cd1976850fed52": ["Relay hat die Rechneranfrage abgelehnt (", ["reason"], ")."],
    "2bd26446508bc312": "Diese Rechneranfrage existiert nicht mehr.",
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index ab09be95b4a25070bd1ceaf47f5c0f1c1ff11b6f..2b5a95de318b9b3d54d80272cfa008cea2187b0d 100644
+index ab09be95b4..2b5a95de31 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
 @@ -20728,6 +20728,7 @@
@@ -17306,7 +17870,7 @@ index ab09be95b4a25070bd1ceaf47f5c0f1c1ff11b6f..2b5a95de318b9b3d54d80272cfa008ce
    "93cd1976850fed52": ["Relay rejected the machine request (", ["reason"], ")."],
    "2bd26446508bc312": "This machine request no longer exists.",
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index c9aea01c4c81a58b99bf7b776f432f7e917b9b69..807f91c7edb95cfb54e8df4fd6ff3cc76bd19f16 100644
+index c9aea01c4c..807f91c7ed 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
 @@ -20974,6 +20974,7 @@
@@ -17578,7 +18142,7 @@ index c9aea01c4c81a58b99bf7b776f432f7e917b9b69..807f91c7edb95cfb54e8df4fd6ff3cc7
    "93cd1976850fed52": ["El relay rechazó la solicitud del equipo (", ["reason"], ")."],
    "2bd26446508bc312": "Esta solicitud de equipo ya no existe.",
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index c5f0faf84e330d9f506dcd3a121913b4fd51f069..007476096927ba1b591ba837f4fa9047c7d51a51 100644
+index c5f0faf84e..0074760969 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
 @@ -21104,6 +21104,7 @@
@@ -17850,7 +18414,7 @@ index c5f0faf84e330d9f506dcd3a121913b4fd51f069..007476096927ba1b591ba837f4fa9047
    "93cd1976850fed52": ["Le relais a refusé la demande de la machine (", ["reason"], ")."],
    "2bd26446508bc312": "Cette demande de machine n'existe plus.",
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index efe9511d2495cc193773cbe1d95526bdd9b5acd7..daf25d811a9bc9467f96701cd3164037b21452f1 100644
+index efe9511d24..daf25d811a 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
 @@ -20091,6 +20091,7 @@
@@ -18118,7 +18682,7 @@ index efe9511d2495cc193773cbe1d95526bdd9b5acd7..daf25d811a9bc9467f96701cd3164037
    "93cd1976850fed52": ["リレーがマシンリクエストを拒否しました (", ["reason"], ")。"],
    "2bd26446508bc312": "このマシンリクエストはもう存在しません。",
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index 109bc83afb8dc08a05f09587471b09a2cfa8a8b7..4da96b2112b72660084ecfbf03dac1a6a89e8055 100644
+index 109bc83afb..4da96b2112 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
 @@ -19949,6 +19949,7 @@
@@ -18386,7 +18950,7 @@ index 109bc83afb8dc08a05f09587471b09a2cfa8a8b7..4da96b2112b72660084ecfbf03dac1a6
    "93cd1976850fed52": ["릴레이가 컴퓨터 요청을 거부했습니다 (", ["reason"], ")."],
    "2bd26446508bc312": "이 컴퓨터 요청은 더 이상 존재하지 않습니다.",
 diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
-index 3f79d62d302ee437ba3456d0ef68a1dc50a7ebfb..f400a6cd07b15a3d1eaf8d15acfa366dc9483ae5 100644
+index 3f79d62d30..f400a6cd07 100644
 --- a/apps/web/src/i18n/translations/pl.json
 +++ b/apps/web/src/i18n/translations/pl.json
 @@ -22492,6 +22492,7 @@
@@ -18660,7 +19224,7 @@ index 3f79d62d302ee437ba3456d0ef68a1dc50a7ebfb..f400a6cd07b15a3d1eaf8d15acfa366d
    "93cd1976850fed52": ["Relay odrzucił żądanie komputera (", ["reason"], ")."],
    "2bd26446508bc312": "To żądanie komputera już nie istnieje.",
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index 8b7bbf26553b7a14c77652cf4e4dd7dd209ec3c1..af1570204b536656df95a8ee391dd7d01741b709 100644
+index 8b7bbf2655..af1570204b 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
 @@ -21012,6 +21012,7 @@
@@ -18932,7 +19496,7 @@ index 8b7bbf26553b7a14c77652cf4e4dd7dd209ec3c1..af1570204b536656df95a8ee391dd7d0
    "93cd1976850fed52": ["O relay rejeitou a solicitação da máquina (", ["reason"], ")."],
    "2bd26446508bc312": "Esta solicitação de máquina não existe mais.",
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index 42c957255bb19178ba6e639ecea8e6a892986629..02711f6abf31439fce4e39407977d2cd304535e2 100644
+index 42c957255b..02711f6abf 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
 @@ -22315,6 +22315,7 @@
@@ -19200,7 +19764,7 @@ index 42c957255bb19178ba6e639ecea8e6a892986629..02711f6abf31439fce4e39407977d2cd
    "93cd1976850fed52": ["Relay отклонил запрос компьютера (", ["reason"], ")."],
    "2bd26446508bc312": "Этого запроса компьютера больше нет.",
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index 13b38cb8dd54b684720661afd18756f665658a8d..3ad8f10c6f96d219ec505f15d47befe304593fae 100644
+index 13b38cb8dd..3ad8f10c6f 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
 @@ -20879,6 +20879,7 @@
@@ -19472,7 +20036,7 @@ index 13b38cb8dd54b684720661afd18756f665658a8d..3ad8f10c6f96d219ec505f15d47befe3
    "93cd1976850fed52": ["Relay avvisade datorbegäran (", ["reason"], ")."],
    "2bd26446508bc312": "Den här datorbegäran finns inte längre.",
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index 9714e348d79f5e6852cc6de1dc067ecfdd275d52..c11f4141e646968ee9d94e590743ed7ecf3f1440 100644
+index 9714e348d7..c11f4141e6 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
 @@ -19610,6 +19610,7 @@
@@ -19726,7 +20290,7 @@ index 9714e348d79f5e6852cc6de1dc067ecfdd275d52..c11f4141e646968ee9d94e590743ed7e
    "93cd1976850fed52": ["中继拒绝了机器请求（", ["reason"], "）。"],
    "2bd26446508bc312": "此机器请求已不存在。",
 diff --git a/apps/web/src/routeTree.gen.ts b/apps/web/src/routeTree.gen.ts
-index adae0ab0915696172116e1cda060d39dfb71617e..b56bc7b1ddfeea7592170b2a04707a02d23f7360 100644
+index adae0ab091..b56bc7b1dd 100644
 --- a/apps/web/src/routeTree.gen.ts
 +++ b/apps/web/src/routeTree.gen.ts
 @@ -37,6 +37,7 @@ import { Route as ChatSettingsScheduledTasksRouteImport } from './routes/_chat.s
@@ -19830,7 +20394,7 @@ index adae0ab0915696172116e1cda060d39dfb71617e..b56bc7b1ddfeea7592170b2a04707a02
    ChatSettingsProvidersRoute: ChatSettingsProvidersRoute,
 diff --git a/apps/web/src/routes/_chat.settings.model-routing.tsx b/apps/web/src/routes/_chat.settings.model-routing.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..23553ada149cb15f8ace441d038e10ab70e4df1a
+index 0000000000..23553ada14
 --- /dev/null
 +++ b/apps/web/src/routes/_chat.settings.model-routing.tsx
 @@ -0,0 +1,31 @@
@@ -19866,7 +20430,7 @@ index 0000000000000000000000000000000000000000..23553ada149cb15f8ace441d038e10ab
 +  component: SettingsModelRoutingRoute,
 +});
 diff --git a/packages/contracts/src/index.ts b/packages/contracts/src/index.ts
-index 4f66988d03237196b5f385ca5eacc2710904ec18..2b811788a3d53c76833327b697ebc2ee57bf9ccf 100644
+index 4f66988d03..2b811788a3 100644
 --- a/packages/contracts/src/index.ts
 +++ b/packages/contracts/src/index.ts
 @@ -26,6 +26,7 @@ export * from "./modelSelection.ts";
@@ -19879,10 +20443,10 @@ index 4f66988d03237196b5f385ca5eacc2710904ec18..2b811788a3d53c76833327b697ebc2ee
  export * from "./settings.ts";
 diff --git a/packages/contracts/src/modelRouting.ts b/packages/contracts/src/modelRouting.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..7cb2b9807d4aa4b52fb2cab510267d9d768b6bb9
+index 0000000000..b5a4703d12
 --- /dev/null
 +++ b/packages/contracts/src/modelRouting.ts
-@@ -0,0 +1,928 @@
+@@ -0,0 +1,956 @@
 +import * as Schema from "effect/Schema";
 +import { NonNegativeInt, PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
 +
@@ -20190,6 +20754,10 @@ index 0000000000000000000000000000000000000000..7cb2b9807d4aa4b52fb2cab510267d9d
 +  servedModelIds: Schema.Array(NonEmptyString),
 +  evaluatedAt: StrictUtcIsoDateTime,
 +  evaluatedOnMachine: NonEmptyString,
++  meanInputTokens: Schema.optionalKey(Schema.Finite),
++  meanOutputTokens: Schema.optionalKey(Schema.Finite),
++  meanCachedInputTokens: Schema.optionalKey(Schema.Finite),
++  meanCostUsd: Schema.optionalKey(Schema.Finite),
 +});
 +
 +export const ModelRoutingRecord = ModelRoutingRecordRaw.check(
@@ -20253,6 +20821,7 @@ index 0000000000000000000000000000000000000000..7cb2b9807d4aa4b52fb2cab510267d9d
 +export const MODEL_ROUTING_DEGRADED_BELOW_PERCENT = 30;
 +export const MODEL_ROUTING_LOW_POOL_BELOW_PERCENT = 50;
 +export const MODEL_ROUTING_FAILOVER_SCORE_DROP_WARNING = 0.05;
++export const MODEL_ROUTING_SCORE_COST_BAND = 0.02;
 +
 +export const ModelRoutingAttestation = Schema.Literals(["attested", "unattested"]);
 +export type ModelRoutingAttestation = typeof ModelRoutingAttestation.Type;
@@ -20382,6 +20951,15 @@ index 0000000000000000000000000000000000000000..7cb2b9807d4aa4b52fb2cab510267d9d
 +});
 +export type ModelRoutingTurnFailure = typeof ModelRoutingTurnFailure.Type;
 +
++export const ModelRoutingTurnTokenUsage = Schema.Struct({
++  inputTokens: NonNegativeInt,
++  outputTokens: NonNegativeInt,
++  cachedInputTokens: NonNegativeInt,
++  cacheCreationTokens: NonNegativeInt,
++  reportedCostUsd: Schema.NullOr(Schema.Finite),
++});
++export type ModelRoutingTurnTokenUsage = typeof ModelRoutingTurnTokenUsage.Type;
++
 +export const ModelRoutingRunRecord = Schema.Struct({
 +  runId: NonEmptyString,
 +  threadId: Schema.optionalKey(Schema.String),
@@ -20394,6 +20972,7 @@ index 0000000000000000000000000000000000000000..7cb2b9807d4aa4b52fb2cab510267d9d
 +  effectiveAccess: ModelRoutingAccessMode,
 +  structuredOutput: Schema.Boolean,
 +  requestEvidence: Schema.Array(ModelRoutingRequestEvidence),
++  tokenUsage: Schema.optionalKey(ModelRoutingTurnTokenUsage),
 +});
 +export type ModelRoutingRunRecord = typeof ModelRoutingRunRecord.Type;
 +
@@ -20439,6 +21018,17 @@ index 0000000000000000000000000000000000000000..7cb2b9807d4aa4b52fb2cab510267d9d
 +});
 +export type ModelRoutingResolveInput = typeof ModelRoutingResolveInput.Type;
 +
++export const ModelRoutingBackupCandidate = Schema.Struct({
++  candidate: ModelRoutingCandidateRef,
++  family: NonEmptyString,
++  optionsHash: Sha256Hex,
++  attestation: ModelRoutingAttestation,
++  healthTier: ModelRoutingHealthTier,
++  score: Schema.Finite,
++  estimatedCostUsd: Schema.NullOr(Schema.Finite),
++});
++export type ModelRoutingBackupCandidate = typeof ModelRoutingBackupCandidate.Type;
++
 +export const ModelRoutingAssignment = Schema.Struct({
 +  slot: NonEmptyString,
 +  candidate: ModelRoutingCandidateRef,
@@ -20448,6 +21038,8 @@ index 0000000000000000000000000000000000000000..7cb2b9807d4aa4b52fb2cab510267d9d
 +  healthTier: ModelRoutingHealthTier,
 +  score: Schema.Finite,
 +  pinned: Schema.Boolean,
++  estimatedCostUsd: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
++  backups: Schema.optionalKey(Schema.Array(ModelRoutingBackupCandidate)),
 +});
 +export type ModelRoutingAssignment = typeof ModelRoutingAssignment.Type;
 +
@@ -20812,7 +21404,7 @@ index 0000000000000000000000000000000000000000..7cb2b9807d4aa4b52fb2cab510267d9d
 +});
 +export type ModelRoutingEvalTurnResponse = typeof ModelRoutingEvalTurnResponse.Type;
 diff --git a/packages/contracts/src/orchestrationV2.ts b/packages/contracts/src/orchestrationV2.ts
-index 5531eedf06c8b29eead95d25f96ebe044495643b..4eeea76fb3af41e369150552302d1058739438ae 100644
+index 5531eedf06..4eeea76fb3 100644
 --- a/packages/contracts/src/orchestrationV2.ts
 +++ b/packages/contracts/src/orchestrationV2.ts
 @@ -3960,6 +3960,7 @@ export const OrchestrationV2Command = Schema.Union([
@@ -20824,7 +21416,7 @@ index 5531eedf06c8b29eead95d25f96ebe044495643b..4eeea76fb3af41e369150552302d1058
      restartContinuationOfRunId: Schema.optional(RunId),
      usageLimitContinuationOfRunId: Schema.optional(RunId),
 diff --git a/packages/contracts/src/orchestratorMcp.ts b/packages/contracts/src/orchestratorMcp.ts
-index 9a637e9d82f0954916669c95b0c0a98c97cb8cb7..143c70554da778f8bb031e74e881b3b23ac6df14 100644
+index 9a637e9d82..143c70554d 100644
 --- a/packages/contracts/src/orchestratorMcp.ts
 +++ b/packages/contracts/src/orchestratorMcp.ts
 @@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
@@ -20845,7 +21437,7 @@ index 9a637e9d82f0954916669c95b0c0a98c97cb8cb7..143c70554da778f8bb031e74e881b3b2
  
 diff --git a/patcher/journeys/model-routing.mjs b/patcher/journeys/model-routing.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..76dc624d81cf8442013403b2922f7b03345a135e
+index 0000000000..76dc624d81
 --- /dev/null
 +++ b/patcher/journeys/model-routing.mjs
 @@ -0,0 +1,682 @@
