@@ -5933,10 +5933,10 @@ index 0000000000..382281b773
 +  );
 diff --git a/apps/server/src/modelRouting/modelRouting.runtime.test.ts b/apps/server/src/modelRouting/modelRouting.runtime.test.ts
 new file mode 100644
-index 0000000000..bf36c8bb51
+index 0000000000..33bec9cef1
 --- /dev/null
 +++ b/apps/server/src/modelRouting/modelRouting.runtime.test.ts
-@@ -0,0 +1,2059 @@
+@@ -0,0 +1,2062 @@
 +import * as NodeServices from "@effect/platform-node/NodeServices";
 +import { describe, expect, it } from "@effect/vitest";
 +import {
@@ -7766,7 +7766,10 @@ index 0000000000..bf36c8bb51
 +                        token: execution.targetToken,
 +                        prompt: `Case ${String(i)}`,
 +                      })
-+                      .pipe(Effect.flip);
++                      .pipe(
++                        Effect.flip,
++                        Effect.mapError(() => "expected eval turn failure"),
++                      );
 +                    errorCodes.push(err.code);
 +                    yield* Effect.yieldNow;
 +                  }
@@ -10219,10 +10222,10 @@ index 0000000000..53890d09b4
 +});
 diff --git a/apps/server/src/modelRouting/service.ts b/apps/server/src/modelRouting/service.ts
 new file mode 100644
-index 0000000000..7aeca3adee
+index 0000000000..c3ffbe48a9
 --- /dev/null
 +++ b/apps/server/src/modelRouting/service.ts
-@@ -0,0 +1,1691 @@
+@@ -0,0 +1,1693 @@
 +import {
 +  MODEL_ROUTING_DEFAULT_MAX_CONCURRENT_EVALS,
 +  MODEL_ROUTING_DEFAULT_MAX_CONSECUTIVE_TURN_FAILURES,
@@ -10621,7 +10624,9 @@ index 0000000000..7aeca3adee
 +    string,
 +    { limit: number; readonly semaphore: Semaphore.Semaphore }
 +  >();
-+  const semaphoreForEval = (definition: ModelRoutingEvalDefinition) => {
++  const semaphoreForEval = Effect.fn("ModelRoutingService.semaphoreForEval")(function* (
++    definition: ModelRoutingEvalDefinition,
++  ) {
 +    const limit = Math.max(
 +      1,
 +      definition.maxConcurrentRuns ?? MODEL_ROUTING_DEFAULT_MAX_CONCURRENT_EVALS,
@@ -10630,14 +10635,14 @@ index 0000000000..7aeca3adee
 +    if (existing !== undefined) {
 +      if (existing.limit !== limit) {
 +        existing.limit = limit;
-+        return existing.semaphore.resize(limit).pipe(Effect.as(existing.semaphore));
++        yield* existing.semaphore.resize(limit);
 +      }
-+      return Effect.succeed(existing.semaphore);
++      return existing.semaphore;
 +    }
 +    const created = Semaphore.makeUnsafe(limit);
 +    evalSemaphores.set(definition.evalId, { limit, semaphore: created });
-+    return Effect.succeed(created);
-+  };
++    return created;
++  });
 +  const servedRawModelIds = new Set<string>();
 +  const initialIdle = Deferred.makeUnsafe<void>();
 +  Deferred.doneUnsafe(initialIdle, Exit.void);
@@ -13269,7 +13274,7 @@ index 6943a2be3f..79c5cb4df2 100644
    Layer.mock(McpProviderSessions)({}),
    ThreadViewers.layer,
 diff --git a/apps/server/src/provider/agentContextBudget.json b/apps/server/src/provider/agentContextBudget.json
-index eb9eb56cc7..250e4a937a 100644
+index eb9eb56cc7..7d02f53621 100644
 --- a/apps/server/src/provider/agentContextBudget.json
 +++ b/apps/server/src/provider/agentContextBudget.json
 @@ -1,5 +1,5 @@
@@ -13277,7 +13282,7 @@ index eb9eb56cc7..250e4a937a 100644
    "claudeSystemAppendBytes": 6348,
    "codexAdditionalContextBytes": 7936,
 -  "mcpToolListJsonBytes": 63243
-+  "mcpToolListJsonBytes": 72229
++  "mcpToolListJsonBytes": 72387
  }
 diff --git a/apps/server/src/server.ts b/apps/server/src/server.ts
 index 9211cd7942..bc2f136261 100644
