@@ -5902,14 +5902,16 @@ index 0000000000000000000000000000000000000000..887a72c80b639485ad6942de996c9264
 +  );
 diff --git a/apps/server/src/modelRouting/modelRouting.runtime.test.ts b/apps/server/src/modelRouting/modelRouting.runtime.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..0f7ecc7b5234f99dc0bad977e7a87e518705f7e0
+index 0000000000000000000000000000000000000000..614c67aac496d7cfe59a91808e9c7899f61de1a9
 --- /dev/null
 +++ b/apps/server/src/modelRouting/modelRouting.runtime.test.ts
-@@ -0,0 +1,1485 @@
+@@ -0,0 +1,1601 @@
 +import * as NodeServices from "@effect/platform-node/NodeServices";
 +import { describe, expect, it } from "@effect/vitest";
 +import {
 +  MODEL_ROUTING_SCHEMA_VERSION,
++  ProviderDriverKind,
++  ProviderInstanceId,
 +  type ModelRoutingCandidateRef,
 +  type ModelRoutingEffectiveHealth,
 +  type ModelRoutingEvalDefinition,
@@ -5923,6 +5925,7 @@ index 0000000000000000000000000000000000000000..0f7ecc7b5234f99dc0bad977e7a87e51
 +  type ModelRoutingRunRecord,
 +  type ModelRoutingSlot,
 +  type ProviderOptionDescriptor,
++  type ServerProvider,
 +} from "@t3tools/contracts";
 +import * as DateTime from "effect/DateTime";
 +import * as Effect from "effect/Effect";
@@ -5959,6 +5962,7 @@ index 0000000000000000000000000000000000000000..0f7ecc7b5234f99dc0bad977e7a87e51
 +  type SolverCandidate,
 +  type StoredHealth,
 +} from "./index.ts";
++import { offeredModelsFromProviders, routeCandidatesFromProviders } from "./service.ts";
 +import { ModelRoutingTurnRunner, toRuntimePolicy } from "./turnRunner.ts";
 +
 +const catalog = createCanonicalCatalog();
@@ -7389,6 +7393,118 @@ index 0000000000000000000000000000000000000000..0f7ecc7b5234f99dc0bad977e7a87e51
 +        sandboxPolicy: { type: "workspaceWrite" },
 +      },
 +    ]);
++  });
++});
++
++describe("provider filtering for discovery and routes", () => {
++  const makeProvider = (
++    overrides: Partial<Omit<ServerProvider, "instanceId" | "driver">> & {
++      readonly instanceId: string;
++      readonly driver: string;
++      readonly models: ServerProvider["models"];
++    },
++  ): ServerProvider => ({
++    enabled: true,
++    installed: true,
++    version: "1.0.0",
++    status: "ready",
++    auth: { status: "authenticated" },
++    checkedAt: iso(T0),
++    slashCommands: [],
++    skills: [],
++    ...overrides,
++    instanceId: ProviderInstanceId.make(overrides.instanceId),
++    driver: ProviderDriverKind.make(overrides.driver),
++  });
++
++  const modelEntry = (slug: string) => ({
++    slug,
++    name: slug,
++    isCustom: false,
++    capabilities: null,
++  });
++
++  it("excludes disabled, uninstalled, unavailable, error, and unauthenticated providers", () => {
++    const providers: ReadonlyArray<ServerProvider> = [
++      makeProvider({
++        instanceId: "journeyCodex",
++        driver: "codex",
++        models: [modelEntry("gpt-6.1-sol"), modelEntry("journey-uncataloged")],
++      }),
++      makeProvider({
++        instanceId: "claudeAgent",
++        driver: "claudeAgent",
++        status: "warning",
++        auth: { status: "unauthenticated" },
++        models: [modelEntry("claude-opus-5-5")],
++      }),
++      makeProvider({
++        instanceId: "fx",
++        driver: "fx",
++        enabled: false,
++        status: "disabled",
++        models: [modelEntry("default")],
++      }),
++      makeProvider({
++        instanceId: "uninstalledCodex",
++        driver: "codex",
++        installed: false,
++        models: [modelEntry("gpt-5.4")],
++      }),
++      makeProvider({
++        instanceId: "erroredCodex",
++        driver: "codex",
++        status: "error",
++        models: [modelEntry("gpt-5.4-mini")],
++      }),
++      makeProvider({
++        instanceId: "unavailableCodex",
++        driver: "codex",
++        availability: "unavailable",
++        models: [modelEntry("gpt-5.4-nano")],
++      }),
++    ];
++
++    const offered = offeredModelsFromProviders(providers);
++    const routes = routeCandidatesFromProviders("env-1", providers);
++    const discovery = computeDiscovery({
++      catalog,
++      offeredModels: offered,
++      servedRawModelIds: [],
++      evals: { defaultOptionTargets: [], evals: [evalDef("e1")] },
++      records: [],
++      harnessProfileVersionFor: () => "codex-v1",
++    });
++
++    expect({
++      offered,
++      routes,
++      awaitingEvals: discovery.unevaluatedModels.length,
++      unmappedModels: discovery.uncatalogedModels.length + discovery.uncatalogedSnapshots.length,
++    }).toEqual({
++      offered: [
++        { driverKind: "codex", providerModelId: "gpt-6.1-sol", optionDescriptors: [] },
++        { driverKind: "codex", providerModelId: "journey-uncataloged", optionDescriptors: [] },
++      ],
++      routes: [
++        {
++          environmentId: "env-1",
++          providerInstanceId: "journeyCodex",
++          driverKind: "codex",
++          model: "gpt-6.1-sol",
++          reportsRequestEvidence: true,
++        },
++        {
++          environmentId: "env-1",
++          providerInstanceId: "journeyCodex",
++          driverKind: "codex",
++          model: "journey-uncataloged",
++          reportsRequestEvidence: true,
++        },
++      ],
++      awaitingEvals: 1,
++      unmappedModels: 1,
++    });
 +  });
 +});
 diff --git a/apps/server/src/modelRouting/modelRouting.test.ts b/apps/server/src/modelRouting/modelRouting.test.ts
@@ -9428,10 +9544,10 @@ index 0000000000000000000000000000000000000000..53890d09b4ca676afc80b87ae2a84020
 +});
 diff --git a/apps/server/src/modelRouting/service.ts b/apps/server/src/modelRouting/service.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..866b5a0396bbab70334d52712e6e8a8688ae96ac
+index 0000000000000000000000000000000000000000..91fe21ad635eeb1288d6719eff7b38e3af5147f9
 --- /dev/null
 +++ b/apps/server/src/modelRouting/service.ts
-@@ -0,0 +1,1313 @@
+@@ -0,0 +1,1324 @@
 +import {
 +  MODEL_ROUTING_SCHEMA_VERSION,
 +  ModelRoutingEvalReport,
@@ -10714,12 +10830,23 @@ index 0000000000000000000000000000000000000000..866b5a0396bbab70334d52712e6e8a86
 +  ),
 +);
 +
++function isActiveRoutingProvider(provider: ServerProvider): boolean {
++  return (
++    provider.enabled &&
++    provider.installed &&
++    provider.availability !== "unavailable" &&
++    provider.status !== "error" &&
++    provider.status !== "disabled" &&
++    provider.auth.status !== "unauthenticated"
++  );
++}
++
 +/** Routes from this server's provider registry: built-in drivers are direct, custom models proxied. */
-+function routeCandidatesFromProviders(
++export function routeCandidatesFromProviders(
 +  environmentId: string,
 +  providers: ReadonlyArray<ServerProvider>,
 +): ReadonlyArray<RouteCandidate> {
-+  return providers.flatMap((provider) => {
++  return providers.filter(isActiveRoutingProvider).flatMap((provider) => {
 +    const profile = lookupHarnessProfile(harnessProfileVersionFor(provider.driver));
 +    return provider.models.map((model) => ({
 +      environmentId,
@@ -10734,10 +10861,10 @@ index 0000000000000000000000000000000000000000..866b5a0396bbab70334d52712e6e8a86
 +  });
 +}
 +
-+function offeredModelsFromProviders(
++export function offeredModelsFromProviders(
 +  providers: ReadonlyArray<ServerProvider>,
 +): ReadonlyArray<OfferedModel> {
-+  return providers.flatMap((provider) =>
++  return providers.filter(isActiveRoutingProvider).flatMap((provider) =>
 +    provider.models.map((model) => ({
 +      driverKind: provider.driver,
 +      providerModelId: model.slug,
@@ -20718,10 +20845,10 @@ index 9a637e9d82f0954916669c95b0c0a98c97cb8cb7..143c70554da778f8bb031e74e881b3b2
  
 diff --git a/patcher/journeys/model-routing.mjs b/patcher/journeys/model-routing.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..62ca642da8caee1557ed5412dd7a9b87ae8752a0
+index 0000000000000000000000000000000000000000..76dc624d81cf8442013403b2922f7b03345a135e
 --- /dev/null
 +++ b/patcher/journeys/model-routing.mjs
-@@ -0,0 +1,680 @@
+@@ -0,0 +1,682 @@
 +// Journey: opens a built app on an isolated home with a fake provider and a local ledger.
 +// Proves discovery, Skip persistence and overwrite protection, the live eval gate, and MCP quota failover.
 +// Also checks that a fresh unconfigured home opens normally.
@@ -21230,6 +21357,8 @@ index 0000000000000000000000000000000000000000..62ca642da8caee1557ed5412dd7a9b87
 +  await awaitingRow.click();
 +  await session.page.getByText("New Eval Run").waitFor();
 +  await session.page.getByText("Eval History").waitFor();
++  await session.page.keyboard.press("Escape");
++  await session.page.getByText("New Eval Run").waitFor({ state: "hidden" });
 +
 +  current = "skipping a discovered target and verifying the persisted ledger record";
 +  const skipResult = await api(session.page, "/api/model-routing/skip", {
