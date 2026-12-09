@@ -140,6 +140,10 @@ const GIT_IDENTITY = [
   "user.email=grade@fixture.local",
   "-c",
   "commit.gpgsign=false",
+  "-c",
+  "gc.auto=0",
+  "-c",
+  "core.fsync=none",
 ] as const;
 
 const RECORDER_SCRIPT = [
@@ -485,24 +489,29 @@ const evaluateCase = Effect.fn("evaluateCase")(function* (repoRoot: string, inpu
             : (input.stack.find((s) => s.enabled)?.id ?? input.patches[0]?.id ?? null)
           : null;
 
-      const scratch = path.join(root, "scratch");
       for (const patchSpec of input.patches) {
-        yield* fs.remove(scratch, { recursive: true, force: true }).pipe(Effect.ignore);
-        yield* git(root, ["clone", "--quiet", upstream, scratch]);
         const isConflictPatch = conflictTargetId !== null && patchSpec.id === conflictTargetId;
-        yield* git(scratch, ["checkout", "--quiet", isConflictPatch ? earlierCommit : releaseTag]);
+        const baseRef = isConflictPatch ? earlierCommit : releaseCommit;
+        if (isConflictPatch) {
+          yield* git(upstream, ["checkout", "--quiet", "--detach", earlierCommit]);
+        }
         const filesToWrite = isConflictPatch
           ? { ...patchSpec.files, "conflict.txt": "patch conflicting line 1\nbase line 2\n" }
           : patchSpec.files;
-        yield* writeFiles(scratch, filesToWrite);
-        yield* git(scratch, ["add", "--all"]);
-        const diff = yield* git(scratch, ["diff", "--cached", "--binary", "--full-index"]);
+        yield* writeFiles(upstream, filesToWrite);
+        yield* git(upstream, ["add", "--all"]);
+        const diff = yield* git(upstream, ["diff", "--cached", "--binary", "--full-index"]);
+        yield* git(upstream, ["reset", "--quiet", "--hard", baseRef]);
+        yield* git(upstream, ["clean", "-ffdq"]);
+        if (isConflictPatch) {
+          yield* git(upstream, ["checkout", "--quiet", "main"]);
+        }
         const manifestJson = yield* encodeJson({
           id: patchSpec.id,
           title: `Patch ${patchSpec.id}`,
           summary: `Applies ${patchSpec.id}`,
           version: 1,
-          base: { version: input.installed_version, commit: isConflictPatch ? earlierCommit : releaseCommit },
+          base: { version: input.installed_version, commit: baseRef },
           checks: [{ name: "check", run: `printf 'check\\n' >> '${shippingMarker}'` }],
           journeys: [{ name: "j", proves: "proves", run: `printf 'journey\\n' >> '${shippingMarker}'` }],
         }).pipe(Effect.mapError((error) => new DevGradeError({ message: error.message })));
@@ -511,7 +520,6 @@ const evaluateCase = Effect.fn("evaluateCase")(function* (repoRoot: string, inpu
           [`${patchSpec.id}/changes.patch`]: diff,
         });
       }
-      yield* fs.remove(scratch, { recursive: true, force: true }).pipe(Effect.ignore);
 
       const resolverPath = path.join(root, "resolver.sh");
       yield* fs.writeFileString(resolverPath, "#!/bin/sh\nexit 0\n");
@@ -824,11 +832,12 @@ const program = Effect.gen(function* () {
   const rawInput = yield* Stream.mkString(Stream.decodeText(stdio.stdin));
   const payload = yield* decodeInput(rawInput);
   const repoRoot = path.resolve(import.meta.dirname, "../../../..");
-  const results: Array<{ readonly ok: true; readonly value: Observation }> = [];
-  for (const entry of payload.cases) {
-    const value = yield* evaluateCase(repoRoot, entry.input);
-    results.push({ ok: true, value });
-  }
+  // Warm/build apps/desktop/dist/cli.cjs once before fanning out cases in parallel so concurrent runs never race on build.
+  yield* runCmd("python3", [path.join(repoRoot, "scripts", "patcher.py")], repoRoot);
+  const values = yield* Effect.forEach(payload.cases, (entry) => evaluateCase(repoRoot, entry.input), {
+    concurrency: 4,
+  });
+  const results = values.map((value) => ({ ok: true as const, value }));
   const encoded = yield* encodeOutput({ status: "ok", results });
   process.stdout.write(`${encoded}\n`);
 }).pipe(Effect.provide(NodeServices.layer));
