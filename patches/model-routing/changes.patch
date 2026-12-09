@@ -11194,10 +11194,10 @@ index 0000000000..50a5c8fa16
 +}
 diff --git a/apps/server/src/modelRouting/solver.ts b/apps/server/src/modelRouting/solver.ts
 new file mode 100644
-index 0000000000..4d547478ff
+index 0000000000..530adbcc73
 --- /dev/null
 +++ b/apps/server/src/modelRouting/solver.ts
-@@ -0,0 +1,678 @@
+@@ -0,0 +1,677 @@
 +import {
 +  MODEL_ROUTING_FAILOVER_SCORE_DROP_WARNING,
 +  MODEL_ROUTING_LOW_POOL_BELOW_PERCENT,
@@ -11463,8 +11463,7 @@ index 0000000000..4d547478ff
 +  let colocated = 0;
 +  for (const count of heavyByLowPool.values()) if (count >= 2) colocated += count;
 +  const weightedScore = weightTotal === 0 ? 0 : weightedTotal / weightTotal;
-+  const weightedCostUsd =
-+    allPriced && weightTotal > 0 ? weightedCostTotal / weightTotal : null;
++  const weightedCostUsd = allPriced && weightTotal > 0 ? weightedCostTotal / weightTotal : null;
 +  return {
 +    picks,
 +    weightedScore,
