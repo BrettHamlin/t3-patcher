@@ -11,7 +11,7 @@ import * as Ref from "effect/Ref";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 
-import { exists, PROCESS_TEST_TIMEOUT_MS, read, temporary, write } from "./support/repo.ts";
+import { exists, read, temporary, write } from "./support/repo.ts";
 
 /** A stand-in .app: an Info.plist with `version`, a marker file, and a copy of sleep as its executable. */
 const fakeApp = (app: string, version: string) =>
@@ -63,7 +63,7 @@ describe("macInstallation", () => {
       expect(yield* Effect.flip((yield* installationOf(missing)).version)).toEqual(
         new StepFailed({ reason: `couldn't read the installed version of ${missing}` }),
       );
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("installs the built app, keeping the previous one as a numbered backup", () =>
     Effect.gen(function* () {
@@ -87,7 +87,7 @@ describe("macInstallation", () => {
         yield* marker(join(backups, "T3 Code-0.1.13-2.app")),
         yield* exists(built),
       ]).toEqual(["0.1.14", "0.1.14", "0.1.11", "0.1.12", "0.1.13", true]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("fails, changing nothing, when the built app is missing", () =>
     Effect.gen(function* () {
@@ -97,7 +97,7 @@ describe("macInstallation", () => {
         new StepFailed({ reason: `no built app at ${missing}` }),
       );
       expect([yield* marker(installed), yield* exists(backups)]).toEqual(["0.1.11", false]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("refuses while the installed app is running", () =>
     Effect.gen(function* () {
@@ -109,7 +109,7 @@ describe("macInstallation", () => {
         new StepFailed({ reason: "quit T3 Code first" }),
       );
       expect(yield* marker(installed)).toBe("0.1.11");
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("fails, changing nothing, when the installed version is no longer the one the build was made from", () =>
     Effect.gen(function* () {
@@ -119,7 +119,7 @@ describe("macInstallation", () => {
         new StepFailed({ reason: "T3 Code is now 0.1.12, not 0.1.11: apply again" }),
       );
       expect([yield* marker(installed), yield* exists(backups)]).toEqual(["0.1.12", false]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("with relaunch, quits the running app, replaces it, records the install, then opens it, in that order", () =>
     Effect.gen(function* () {
@@ -149,7 +149,7 @@ describe("macInstallation", () => {
         `recorded: running false, installed 0.1.12\nopened ${installed}\n`,
         "0.1.11",
       ]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("with relaunch, keeps the install and its record when the app can't be opened again, and says so", () =>
     Effect.gen(function* () {
@@ -171,7 +171,7 @@ describe("macInstallation", () => {
         true,
         "0.1.12",
       ]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("records the install right after replacing the app, and says when the record can't be saved", () =>
     Effect.gen(function* () {
@@ -193,7 +193,7 @@ describe("macInstallation", () => {
         new StepFailed({ reason: "installed, but couldn't record the install: disk full" }),
         "0.1.13",
       ]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("with relaunch, fails changing nothing when the app doesn't quit in time", () =>
     Effect.gen(function* () {
@@ -218,7 +218,7 @@ describe("macInstallation", () => {
         false,
         false,
       ]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("with relaunch, terminates detached processes running the app's executable after the app quits", () =>
     Effect.gen(function* () {
@@ -251,7 +251,7 @@ describe("macInstallation", () => {
         "0.1.12",
         `opened ${installed}\n`,
       ]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("with relaunch on a headless serve process, restarts serve directly instead of opening the GUI app", () =>
     Effect.gen(function* () {
@@ -314,7 +314,7 @@ describe("macInstallation", () => {
         "recorded\n",
         [`0.1.12|1|unset|s3cr3t|${workDir}`, ...serverArgs].join("\n") + "\n",
       ]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 });
 
 const setInternalEnv = (key: string, value: string | undefined): string | undefined => {

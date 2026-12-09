@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 
-import { applyElsewhere, exists, git, PATCHED, PROCESS_TEST_TIMEOUT_MS, read, sh, temporary, upstream, V11, write } from "./support/repo.ts";
+import { applyElsewhere, exists, git, PATCHED, read, sh, temporary, upstream, V11, write } from "./support/repo.ts";
 
 /** A temporary folder with the upstream repository, and a Source over it with its work folder in `<root>/work`. */
 const setup = Effect.gen(function* () {
@@ -40,7 +40,7 @@ describe("gitSource", () => {
       const head = (yield* sh(workspace.path, "git", ["rev-parse", "HEAD"])).trim();
       const kept = yield* sh(join(work, "upstream.git"), "git", ["rev-parse", `refs/t3-patcher/kept/${head}`]);
       expect(kept.trim()).toBe(head);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("leaves conflict markers with nothing unmerged in the index, then commits the resolution", () =>
     Effect.gen(function* () {
@@ -62,7 +62,7 @@ describe("gitSource", () => {
         "one\ntwo upstream, patched\nthree\n",
       );
       expect(yield* applyElsewhere(join(root, "check-new"), repo.folder, "v1.1.0", diff, "new.txt")).toBe("new\n");
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("falls back to .rej files when the repository lacks the diff's base blobs", () =>
     Effect.gen(function* () {
@@ -86,7 +86,7 @@ describe("gitSource", () => {
         "diff --git a/a.txt b/a.txt",
         "diff --git a/new.txt b/new.txt",
       ]);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("pending is the uncommitted changes, new files included, and empty when there are none", () =>
     Effect.gen(function* () {
@@ -95,7 +95,7 @@ describe("gitSource", () => {
       const none = yield* workspace.pending;
       expect(yield* workspace.apply(repo.conflicting)).toEqual([]);
       expect({ none, some: yield* workspace.pending }).toEqual({ none: "", some: repo.conflicting });
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("existing returns the slot as it is, with the base it was opened at and the version it was marked for", () =>
     Effect.gen(function* () {
@@ -124,7 +124,7 @@ describe("gitSource", () => {
           "",
         ].join("\n"),
       });
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("existing fails until the slot is marked ready, and again once it's reopened or its HEAD moves", () =>
     Effect.gen(function* () {
@@ -141,7 +141,7 @@ describe("gitSource", () => {
       yield* source.open("v1.1.0", "main");
       const reopened = yield* Effect.flip(source.existing("main"));
       expect({ before, marked, moved, reopened }).toEqual({ before: notReady, marked: "1.0.0", moved: notReady, reopened: notReady });
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("writes a .rej for a file deleted upstream, even when base blobs are missing", () =>
     Effect.gen(function* () {
@@ -161,7 +161,7 @@ describe("gitSource", () => {
         repo.clean.replace(/^index [0-9a-f]+\.\.[0-9a-f]+/gm, `index ${"1".repeat(40)}..${"2".repeat(40)}`),
       );
       expect(yield* read(join(workspace.path, "new.txt"))).toBe("new\n");
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("still three-way merges other files when upstream deleted a patched file in a removed subdirectory", () =>
     Effect.gen(function* () {
@@ -198,7 +198,7 @@ describe("gitSource", () => {
       expect(yield* read(join(workspace.path, "new.txt"))).toBe("new\n");
       expect(yield* exists(join(workspace.path, "sub", "gone.txt"))).toBe(false);
       expect(yield* read(join(workspace.path, "sub", "gone.txt.rej"))).toBe(goneDiff);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("three-way merges when upstream already added a file the patch also adds", () =>
     Effect.gen(function* () {
@@ -217,7 +217,7 @@ describe("gitSource", () => {
       expect(yield* read(join(workspace.path, "new.txt"))).toBe(
         "<<<<<<< ours\nfrom upstream\n=======\nnew\n>>>>>>> theirs\n",
       );
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("writes a .rej when the patch deletes a file that upstream modified", () =>
     Effect.gen(function* () {
@@ -233,7 +233,7 @@ describe("gitSource", () => {
       expect(yield* workspace.conflicts).toEqual(["a.txt"]);
       expect(yield* sh(workspace.path, "git", ["ls-files", "--unmerged"])).toBe("");
       expect(yield* read(join(workspace.path, "a.txt.rej"))).toBe(removeA);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("fails when the diff itself is malformed", () =>
     Effect.gen(function* () {
@@ -242,7 +242,7 @@ describe("gitSource", () => {
       expect(yield* Effect.flip(workspace.apply("not a valid diff at all\n"))).toEqual(
         new StepFailed({ reason: 'the diff doesn\'t apply: error: No valid patches in input (allow with "--allow-empty")' }),
       );
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("fails, naming the files, when a three-way merge leaves a conflict with no markers to resolve", () =>
     Effect.gen(function* () {
@@ -260,7 +260,7 @@ describe("gitSource", () => {
       expect(yield* Effect.flip(workspace.apply(diff))).toEqual(
         new StepFailed({ reason: "can't merge data.bin (binary or no text conflict); change the patch by hand" }),
       );
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("reopening a slot resets and cleans it but keeps ignored files", () =>
     Effect.gen(function* () {
@@ -280,7 +280,7 @@ describe("gitSource", () => {
         a: yield* read(join(second.path, "a.txt")),
         status: yield* status(second.path),
       }).toEqual({ path: true, base: repo.v11, ignored: "kept\n", stray: false, a: V11, status: "" });
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("fetches tags made upstream since the mirror was cloned", () =>
     Effect.gen(function* () {
@@ -289,7 +289,7 @@ describe("gitSource", () => {
       yield* sh(repo.folder, "git", ["tag", "v1.2.0", repo.v1]);
       const later = yield* source.open("v1.2.0", "other");
       expect(later.base).toBe(repo.v1);
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("reuses a tag already in the mirror without fetching from origin", () =>
     Effect.gen(function* () {
@@ -309,7 +309,7 @@ describe("gitSource", () => {
         samePath: true,
         a: V11,
       });
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("fails with a readable reason when the tag doesn't exist", () =>
     Effect.gen(function* () {
@@ -317,7 +317,7 @@ describe("gitSource", () => {
       expect(yield* Effect.flip(source.open("v9.9.9", "main"))).toEqual(
         new StepFailed({ reason: `no tag v9.9.9 in ${repo.folder}` }),
       );
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("auto-merges non-overlapping JSON object conflicts deterministically and keeps true key conflicts", () =>
     Effect.gen(function* () {
@@ -356,7 +356,7 @@ describe("gitSource", () => {
         mergedText: expectedMerged,
         trueConflicts: ["en.json"],
       });
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("caches resolved rebases by HEAD and diff so re-applying the same conflict skips resolution", () =>
     Effect.gen(function* () {
@@ -377,7 +377,7 @@ describe("gitSource", () => {
         sameDiff: true,
         content: "one\ntwo cached\nthree\n",
       });
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("saves and restores a verified built artifact keyed by HEAD and verification key", () =>
     Effect.gen(function* () {
@@ -408,7 +408,7 @@ describe("gitSource", () => {
         hit: true,
         restored: "<plist>v1.1.0</plist>\n",
       });
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("caches individual journey results keyed by tree, verification key, and journey id", () =>
     Effect.gen(function* () {
@@ -435,5 +435,5 @@ describe("gitSource", () => {
         missOtherJourney: undefined,
         hit: true,
       });
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), PROCESS_TEST_TIMEOUT_MS);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 });

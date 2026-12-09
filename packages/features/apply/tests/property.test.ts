@@ -27,8 +27,6 @@ interface Planned {
 
 // Each seed runs twice: in turn (no setup), which replays the original cases exactly, then with setup, whose lanes run
 // the checks beside the build.
-const PROPERTY_TEST_TIMEOUT_MS = 30_000;
-
 it.effect("matches the model over 300 random stacks, in turn and with setup", () =>
   Effect.gen(function* () {
     const current = yield* commit("b");
@@ -219,4 +217,4 @@ it.effect("matches the model over 300 random stacks, in turn and with setup", ()
         });
       }
     }
-  }), PROPERTY_TEST_TIMEOUT_MS);
+  }));
