@@ -607,7 +607,7 @@ describe("commandShell", () => {
       ]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
-  it.live("stops launch with [volume-lost] when $T3_PATCHER_ENV evaluation times out", () =>
+  it.live("stops launch with [env-timeout] when $T3_PATCHER_ENV evaluation takes longer than 10 s", () =>
     Effect.gen(function* () {
       const path = yield* Path.Path;
       const root = yield* temporary;
@@ -622,7 +622,7 @@ describe("commandShell", () => {
       yield* sh(
         root,
         "/bin/sh",
-        ["-c", `printf 'export BSTACK_CACHE_DIR="$(/bin/sleep 2.3 && printf /nonexistent)"\\n' > "${s19TimeoutEnv}"`],
+        ["-c", `printf 'export BSTACK_CACHE_DIR="$(/bin/sleep 10.3 && printf /nonexistent)"\\n' > "${s19TimeoutEnv}"`],
       );
       const s19Failed = yield* Effect.flip(
         shell.run(
@@ -633,8 +633,27 @@ describe("commandShell", () => {
       );
       expect([yield* exists(s19NeverRan), s19Failed]).toEqual([
         false,
-        new StepFailed({ reason: `[volume-lost] evaluating $T3_PATCHER_ENV ${s19TimeoutEnv} timed out` }),
+        new StepFailed({ reason: `[env-timeout] evaluating $T3_PATCHER_ENV ${s19TimeoutEnv} took longer than 10 s` }),
       ]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)), 30_000);
+
+  it.live("runs the step when $T3_PATCHER_ENV takes a few seconds to evaluate, as under endpoint security", () =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      const root = yield* temporary;
+      const shell = yield* shellIn(path.join(root, "logs"));
+      const workDir = path.join(root, "checkout");
+      const cacheDir = path.join(root, "cache");
+      const slowEnv = path.join(workDir, "envdir", "slow.sh");
+      const ran = path.join(root, "ran.txt");
+      yield* sh(root, "/bin/mkdir", ["-p", workDir, cacheDir, path.join(workDir, "envdir")]);
+      yield* sh(root, "/bin/sh", ["-c", `printf '/bin/sleep 2.3\\n' > "${slowEnv}"`]);
+      yield* shell.run(
+        workDir,
+        { name: "slow env still runs", run: `printf ran > "${ran}"` },
+        { BSTACK_CACHE_DIR: cacheDir, T3_PATCHER_ENV: slowEnv },
+      );
+      expect(yield* exists(ran)).toEqual(true);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
   it.live("defers SIGTERM while SafeLock is held on the main thread without deadlocking under system Python", () =>

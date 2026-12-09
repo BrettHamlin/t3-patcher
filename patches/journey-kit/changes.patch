@@ -718,10 +718,10 @@ index 0000000000000000000000000000000000000000..7258764f516719f15ac086486fb6769d
 +});
 diff --git a/patcher/journeys/support.mjs b/patcher/journeys/support.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..bddae0b273751eae856a6fdf1463e30e0d85eb88
+index 0000000000000000000000000000000000000000..de5ff50ca663a5f4e7f00f46b1011629027de6b2
 --- /dev/null
 +++ b/patcher/journeys/support.mjs
-@@ -0,0 +1,456 @@
+@@ -0,0 +1,457 @@
 +// Launches a built app for t3-patcher journeys, isolated from the installed app and the keychain.
 +// Env: T3_PATCHER_APP (built .app), T3_PATCHER_EVIDENCE (screenshots, logs), optional
 +// T3_PATCHER_TMP (parent of the throwaway home; defaults to $TMPDIR).
@@ -1148,7 +1148,8 @@ index 0000000000000000000000000000000000000000..bddae0b273751eae856a6fdf1463e30e
 +    t3Home,
 +    async screenshot(name) {
 +      const file = NodePath.join(evidence, `${name}.png`);
-+      await page.screenshot({ path: file, timeout: 10_000 });
++      // Endpoint security can stall the renderer for seconds while many apps start; other steps allow far longer.
++      await page.screenshot({ path: file, timeout: 30_000 });
 +      return file;
 +    },
 +    close: closeSession,

@@ -548,6 +548,8 @@ export const POSIX_SUPERVISOR = [
   "    return ra, target",
   "  return None, None",
   "",
+  "# Endpoint security (e.g. CrowdStrike) can hold each exec for seconds while a run starts dozens at once.",
+  "ENV_PROBE_SECONDS = 10.0",
   "def _probe_effective_env(cwd, base_env, env_file):",
   "  base = {str(k): str(v) for k, v in base_env.items()}",
   "  if env_file is None or not env_file.is_file(): return base, None",
@@ -571,7 +573,7 @@ export const POSIX_SUPERVISOR = [
   "      reader.start()",
   '      os.write(gw, b"1")',
   "      os.close(gw); gw = -1",
-  "    dl = time.monotonic() + 2.0",
+  "    dl = time.monotonic() + ENV_PROBE_SECONDS",
   "    while not psup.leader_exited.wait(0.01):",
   '      r = darwin_one(psup.leader) if sys.platform == "darwin" else linux_one(psup.leader)',
   "      if r is None or r[4]: break",
@@ -605,7 +607,7 @@ export const POSIX_SUPERVISOR = [
   "        try: p.wait()",
   "        except OSError: pass",
   "    if reader is not None: reader.join(0.2)",
-  '  if timed_out: return None, f"evaluating $T3_PATCHER_ENV {env_file} timed out"',
+  '  if timed_out: return None, f"[env-timeout] evaluating $T3_PATCHER_ENV {env_file} took longer than {ENV_PROBE_SECONDS:g} s"',
   '  return None, f"could not evaluate $T3_PATCHER_ENV {env_file}"',
   "",
   "def watched_mounts():",
@@ -1031,7 +1033,9 @@ export const runLogged = (
     Effect.flatMap((outcome) => {
       switch (outcome.kind) {
         case "volume-lost":
-          return Effect.fail(stepFailed(`[volume-lost] ${outcome.summary}`));
+          return Effect.fail(
+            stepFailed(outcome.summary.startsWith("[env-timeout]") ? outcome.summary : `[volume-lost] ${outcome.summary}`),
+          );
         case "leaked":
           return Effect.fail(stepFailed(`[no-concurrency-escapes] step left live process(es) running: ${outcome.summary}`));
         case "completed":
