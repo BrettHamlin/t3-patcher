@@ -9431,7 +9431,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..866b5a0396bbab70334d52712e6e8a8688ae96ac
 --- /dev/null
 +++ b/apps/server/src/modelRouting/service.ts
-@@ -0,0 +1,1313 @@
+@@ -0,0 +1,1316 @@
 +import {
 +  MODEL_ROUTING_SCHEMA_VERSION,
 +  ModelRoutingEvalReport,
@@ -10720,6 +10720,7 @@ index 0000000000000000000000000000000000000000..866b5a0396bbab70334d52712e6e8a86
 +  providers: ReadonlyArray<ServerProvider>,
 +): ReadonlyArray<RouteCandidate> {
 +  return providers.flatMap((provider) => {
++    if (!provider.enabled) return [];
 +    const profile = lookupHarnessProfile(harnessProfileVersionFor(provider.driver));
 +    return provider.models.map((model) => ({
 +      environmentId,
@@ -10738,11 +10739,13 @@ index 0000000000000000000000000000000000000000..866b5a0396bbab70334d52712e6e8a86
 +  providers: ReadonlyArray<ServerProvider>,
 +): ReadonlyArray<OfferedModel> {
 +  return providers.flatMap((provider) =>
-+    provider.models.map((model) => ({
-+      driverKind: provider.driver,
-+      providerModelId: model.slug,
-+      optionDescriptors: model.capabilities?.optionDescriptors ?? [],
-+    })),
++    provider.enabled
++      ? provider.models.map((model) => ({
++          driverKind: provider.driver,
++          providerModelId: model.slug,
++          optionDescriptors: model.capabilities?.optionDescriptors ?? [],
++        }))
++      : [],
 +  );
 +}
 diff --git a/apps/server/src/modelRouting/solver.ts b/apps/server/src/modelRouting/solver.ts
@@ -20721,7 +20724,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..62ca642da8caee1557ed5412dd7a9b87ae8752a0
 --- /dev/null
 +++ b/patcher/journeys/model-routing.mjs
-@@ -0,0 +1,680 @@
+@@ -0,0 +1,700 @@
 +// Journey: opens a built app on an isolated home with a fake provider and a local ledger.
 +// Proves discovery, Skip persistence and overwrite protection, the live eval gate, and MCP quota failover.
 +// Also checks that a fresh unconfigured home opens normally.
@@ -20928,8 +20931,26 @@ index 0000000000000000000000000000000000000000..62ca642da8caee1557ed5412dd7a9b87
 +`,
 +    { mode: 0o700 },
 +  );
++  const disabledBuiltins = Object.fromEntries(
++    [
++      "codex",
++      "claudeAgent",
++      "antigravity",
++      "cursor",
++      "grok",
++      "fx",
++      "kiro",
++      "muse",
++      "acpRegistry",
++      "pi",
++      "opencode",
++      "ollama",
++      "copilot",
++    ].map((driver) => [driver, { driver, enabled: false, config: {} }]),
++  );
 +  writeJson(NodePath.join(t3Home, "userdata", "settings.json"), {
 +    providerInstances: {
++      ...disabledBuiltins,
 +      [PROVIDER_ID]: {
 +        driver: "codex",
 +        displayName: "Journey Codex",
@@ -21230,6 +21251,8 @@ index 0000000000000000000000000000000000000000..62ca642da8caee1557ed5412dd7a9b87
 +  await awaitingRow.click();
 +  await session.page.getByText("New Eval Run").waitFor();
 +  await session.page.getByText("Eval History").waitFor();
++  await session.page.keyboard.press("Escape");
++  await session.page.getByText("New Eval Run").waitFor({ state: "hidden" });
 +
 +  current = "skipping a discovered target and verifying the persisted ledger record";
 +  const skipResult = await api(session.page, "/api/model-routing/skip", {

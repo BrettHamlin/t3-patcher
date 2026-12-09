@@ -66,7 +66,7 @@ describe("run", () => {
       expect(report).toEqual({
         version: "0.1.11",
         install: true,
-        journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: true },
+        journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: false },
         steps: [
           { kind: "source", name: "T3 Code source", status: "passed", note: "0.1.11 (v0.1.11)" },
           { kind: "patch", name: "a", status: "passed", note: "applied" },
@@ -138,7 +138,7 @@ describe("run", () => {
       expect(report).toEqual({
         version: "0.1.11",
         install: false,
-        journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: true },
+        journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: false },
         steps: [
           { kind: "source", name: "T3 Code source", status: "passed", note: "0.1.11 (v0.1.11)" },
           { kind: "patch", name: "b", status: "passed", note: "applied" },
@@ -206,7 +206,7 @@ describe("run", () => {
       expect(report).toEqual({
         version: "0.1.11",
         install: false,
-        journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: true },
+        journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: false },
         steps: [
           { kind: "source", name: "T3 Code source", status: "passed", note: "0.1.11 (v0.1.11)" },
           {
@@ -310,7 +310,7 @@ describe("run", () => {
       expect(report).toEqual({
         version: "0.1.12",
         install: true,
-        journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: true },
+        journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: false },
         updating,
         steps: [
           { kind: "source", name: "T3 Code source", status: "passed", note: "0.1.12 (v0.1.12)" },
@@ -599,7 +599,7 @@ describe("run", () => {
         {
           version: "0.1.11",
           install: true,
-          journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: true },
+          journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: false },
           steps: [
             { kind: "source", name: "T3 Code source", status: "passed", note: "0.1.11 (v0.1.11)" },
             { kind: "patch", name: "a", status: "passed", note: "applied" },
@@ -819,32 +819,32 @@ describe("run", () => {
       ]);
     }));
 
-  it.effect("with setup, a check failing after the build passed leaves the build passed and stops the journeys", () =>
+  it.effect("with setup, a check failing after the build passed leaves the build passed and skips the journeys", () =>
     Effect.gen(function* () {
       const fake = yield* fakes();
       const patches = yield* twoPatches();
-      const journeyRunning = makeLatch();
-      const journeyStopped = yield* Ref.make(false);
+      const buildPassed = makeLatch();
+      const journeyStarted = yield* Ref.make(false);
       const lanes = Layer.succeed(Shell)({
         run: Effect.fn("lanes.run")(function* (_folder, command) {
           if (command.name === "a-journey" || command.name === "b-journey") {
-            return yield* journeyRunning.open.pipe(
-              Effect.andThen(Effect.never),
-              Effect.onInterrupt(() => Ref.set(journeyStopped, true)),
-            );
+            return yield* Ref.set(journeyStarted, true);
           }
           if (command.name === "typecheck") {
-            yield* journeyRunning.wait;
+            yield* buildPassed.wait;
             return yield* new StepFailed({ reason: "typecheck exited 1" });
           }
         }),
       });
+      const progress = Layer.succeed(Progress)({
+        report: (each) => (statusOf(each, "build") === "passed" ? buildPassed.open : Effect.void),
+      });
       const report = yield* run(target({ setup: [{ name: "deps", run: "bun install" }] }), patches, true, folders).pipe(
-        Effect.provide(Layer.merge(fake.layer, lanes)),
+        Effect.provide(Layer.mergeAll(fake.layer, lanes, progress)),
       );
       expect([
         report.steps.map((step) => `${step.name}: ${step.status} ${step.note}`),
-        yield* Ref.get(journeyStopped),
+        yield* Ref.get(journeyStarted),
         yield* Ref.get(fake.installed),
       ]).toEqual([
         [
@@ -860,7 +860,7 @@ describe("run", () => {
           "save patches: skipped ",
           "install: skipped ",
         ],
-        true,
+        false,
         [],
       ]);
     }));
@@ -1066,12 +1066,12 @@ describe("updates", () => {
       planJourneyConcurrency({ cores: 2, load: 0 }),
       planJourneyConcurrency({ cores: 1, load: 0 }),
     ]).toEqual([
-      { atOnce: 8, cores: 20, load: 0, alongsideChecks: true },
-      { atOnce: 6, cores: 12, load: 0, alongsideChecks: true },
-      { atOnce: 1, cores: 12, load: 8.4, alongsideChecks: true },
+      { atOnce: 8, cores: 20, load: 0, alongsideChecks: false },
+      { atOnce: 6, cores: 12, load: 0, alongsideChecks: false },
+      { atOnce: 1, cores: 12, load: 8.4, alongsideChecks: false },
       { atOnce: 1, cores: 12, load: 11.2, alongsideChecks: false },
       { atOnce: 1, cores: 12, load: 36.13, alongsideChecks: false },
-      { atOnce: 1, cores: 2, load: 0, alongsideChecks: true },
+      { atOnce: 1, cores: 2, load: 0, alongsideChecks: false },
       { atOnce: 1, cores: 1, load: 0, alongsideChecks: false },
     ]);
   });

@@ -306,7 +306,8 @@ const JOURNEYS_AT_ONCE = 8;
 
 /**
  * Derives journey concurrency from the host's core count and 1-minute load average:
- * never below 1, never above 8, and avoids running patch checks beside journeys when the host is saturated.
+ * never below 1, never above 8, and always serializes journeys after checks so Electron journeys
+ * never contend with parallel unit/browser checks.
  */
 export const planJourneyConcurrency = (snapshot: HostLoadSnapshot): JourneyConcurrency => {
   const cores = Math.max(1, Math.floor(Number.isFinite(snapshot.cores) ? snapshot.cores : 1));
@@ -314,8 +315,7 @@ export const planJourneyConcurrency = (snapshot: HostLoadSnapshot): JourneyConcu
   const load = Math.round(rawLoad * 100) / 100;
   const free = cores - rawLoad;
   const atOnce = Math.max(1, Math.min(JOURNEYS_AT_ONCE, Math.floor(free / 2)));
-  const alongsideChecks = free >= 2;
-  return { atOnce, cores, load, alongsideChecks };
+  return { atOnce, cores, load, alongsideChecks: false };
 };
 
 const phaseActions = (phase: Phase): ReadonlyArray<Action> =>

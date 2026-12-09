@@ -109,3 +109,104 @@ jobs:
               print(f"=== [{pid}] {name} ===", flush=True)
               subprocess.run(["bash", "-euo", "pipefail", "-c", check["run"]], check=True)
           PY
+
+  upstream-journeys:
+    name: Upstream patches (macOS journeys)
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Clone newest upstream T3 Code release and apply patch stack
+        id: apply
+        shell: bash
+        run: |
+          set -euo pipefail
+          LATEST_TAG=$(git ls-remote --tags --refs https://github.com/pingdotgg/t3code.git 'v*' | python3 -c '
+          import re, sys
+          tags = []
+          for line in sys.stdin:
+            parts = line.strip().split("\t")
+            if len(parts) != 2:
+              continue
+            ref = parts[1].removeprefix("refs/tags/")
+            m = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", ref)
+            if m:
+              tags.append((tuple(int(x) for x in m.groups()), ref))
+          assert tags, "no upstream release tags found"
+          print(max(tags)[1])
+          ')
+          echo "Newest upstream release tag: $LATEST_TAG"
+          echo "latest_tag=$LATEST_TAG" >> "$GITHUB_OUTPUT"
+          echo "latest_version=${LATEST_TAG#v}" >> "$GITHUB_OUTPUT"
+          PATCH_IDS=$(python3 -c '
+          import glob, pathlib
+          ids = sorted(pathlib.Path(p).parent.name for p in glob.glob("patches/*/patch.json"))
+          if "journey-kit" in ids:
+            ids.remove("journey-kit")
+            ids.insert(0, "journey-kit")
+          print("\n".join(ids))
+          ')
+          git clone --depth 1 --branch "$LATEST_TAG" https://github.com/pingdotgg/t3code.git "$RUNNER_TEMP/t3code"
+          cd "$RUNNER_TEMP/t3code"
+          git config user.name "t3-patcher-ci"
+          git config user.email "ci@t3-patcher.local"
+          for id in $PATCH_IDS; do
+            echo "Applying $id onto $LATEST_TAG..."
+            git apply --3way --whitespace=nowarn "$GITHUB_WORKSPACE/patches/$id/changes.patch"
+            git add -A
+            git commit -q --no-verify -m "patch: $id"
+          done
+          NODE_VERSION=$(python3 -c 'import json; print(json.load(open("package.json"))["engines"]["node"])')
+          echo "node_version=$NODE_VERSION" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: ${{ steps.apply.outputs.node_version }}
+      - name: Install upstream dependencies and build macOS desktop app
+        shell: bash
+        working-directory: ${{ runner.temp }}/t3code
+        env:
+          CI: ""
+        run: |
+          set -euo pipefail
+          corepack enable
+          pnpm install --frozen-lockfile
+          test -f .env || cp .env.example .env
+          node scripts/build-desktop-artifact.ts --platform mac --target dir --arch arm64 --build-version "${{ steps.apply.outputs.latest_version }}"
+      - name: Run macOS journeys
+        shell: bash
+        working-directory: ${{ runner.temp }}/t3code
+        env:
+          CI: ""
+          T3_PATCHER_ENV: /dev/null
+          T3_PATCHER_APP: ${{ runner.temp }}/t3code/release/mac-arm64/T3 Code (Beta).app
+          T3_PATCHER_TMP: ${{ runner.temp }}/journey-tmp
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/evidence" "$T3_PATCHER_TMP"
+          python3 - "$GITHUB_WORKSPACE" "$RUNNER_TEMP/evidence" <<'PY'
+          import glob, json, os, pathlib, subprocess, sys
+          workspace, evidence_root = sys.argv[1], sys.argv[2]
+          ids = sorted(pathlib.Path(p).parent.name for p in glob.glob(f"{workspace}/patches/*/patch.json"))
+          if "journey-kit" in ids:
+            ids.remove("journey-kit")
+            ids.insert(0, "journey-kit")
+          for pid in ids:
+            manifest = json.load(open(f"{workspace}/patches/{pid}/patch.json"))
+            for journey in manifest.get("journeys", []):
+              name = journey["name"]
+              ev_dir = os.path.join(evidence_root, pid, name)
+              os.makedirs(ev_dir, exist_ok=True)
+              env = {**os.environ, "T3_PATCHER_EVIDENCE": ev_dir}
+              print(f"=== [{pid}] {name} ===", flush=True)
+              subprocess.run(["bash", "-euo", "pipefail", "-c", journey["run"]], check=True, env=env)
+          PY
+      - name: Upload journey evidence on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-journey-evidence
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: ignore
