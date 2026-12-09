@@ -326,7 +326,7 @@ const DEV_SUPERVISOR = [
   "          for p in exited: self.active_pids.discard(p)",
   "        if roots: self.record_children(roots)",
   "        now = time.monotonic()",
-  "        if now - self.last_full >= 0.05:",
+  "        if now - self.last_full >= 0.1:",
   "          self.last_full = now",
   "          self.record(False)",
   "      else:",
@@ -357,10 +357,15 @@ const DEV_SUPERVISOR = [
   "      try: self.kq.close()",
   "      except OSError: pass",
   "      self.kq = None",
-  "  def terminate(self, signal_first=None):",
+  "  def terminate(self, signal_first=None, clean=False):",
   "    with self.lock: roots = list(self.active_pids)",
   "    if roots: self.record_children(roots)",
-  "    self.record(False)",
+  "    table = self.record(False)",
+  "    if clean:",
+  "      prot, _ = ancestors(table)",
+  "      with self.lock: keys = set(self.tracked)",
+  "      if not any(p != self.leader and p not in prot and not r[4] and (p, r[3]) in keys for p, r in table.items()):",
+  "        return",
   "    if signal_first is not None and not self.leader_reaped and self.leader > 1 and self.leader != os.getpgrp():",
   "      try: os.killpg(self.leader, signal_first)",
   "      except OSError: pass",
@@ -408,7 +413,7 @@ const DEV_SUPERVISOR = [
   "  sup.wait_leader()",
   "  rc = sup.reap_leader()",
   "  sup.halt()",
-  "  sup.terminate()",
+  "  sup.terminate(clean=True)",
   "except KeyboardInterrupt as exc:",
   "  interrupted = True",
   "  sig = exc.args[0] if exc.args and isinstance(exc.args[0], int) else (_pending_sig or signal.SIGINT)",
@@ -516,6 +521,7 @@ const ensureWorkspaceDeps = Effect.fn("ensureWorkspaceDeps")(function* (
 export const processDevRunner = (input: {
   readonly targetEnv: Readonly<Record<string, string>>;
   readonly patcherRoot?: string;
+  readonly subscribeInterrupt?: (trigger: (signal: NodeJS.Signals) => void) => () => void;
 }): Layer.Layer<DevRunner, never, ChildProcessSpawner | FileSystem.FileSystem | Path.Path> =>
   Layer.effect(DevRunner)(
     Effect.gen(function* () {
@@ -583,19 +589,22 @@ export const processDevRunner = (input: {
                   // Supervisor already exited.
                 }
               };
-              const onSigint = (): void => forwardSignal("SIGINT");
-              const onSigterm = (): void => forwardSignal("SIGTERM");
-              return yield* Effect.acquireUseRelease(
-                Effect.sync(() => {
+              const subscribe =
+                input.subscribeInterrupt ??
+                ((trigger: (signal: NodeJS.Signals) => void) => {
+                  const onSigint = (): void => trigger("SIGINT");
+                  const onSigterm = (): void => trigger("SIGTERM");
                   process.on("SIGINT", onSigint);
                   process.on("SIGTERM", onSigterm);
-                }),
-                () => handle.exitCode,
-                () =>
-                  Effect.sync(() => {
+                  return () => {
                     process.off("SIGINT", onSigint);
                     process.off("SIGTERM", onSigterm);
-                  }),
+                  };
+                });
+              return yield* Effect.acquireUseRelease(
+                Effect.sync(() => subscribe(forwardSignal)),
+                () => handle.exitCode,
+                (unsubscribe) => Effect.sync(unsubscribe),
               );
             }),
           ).pipe(Effect.mapError((error) => stepFailed(`couldn't run dev runner: ${error.message}`)));

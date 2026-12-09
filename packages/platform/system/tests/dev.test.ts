@@ -54,7 +54,6 @@ const waitForDead = (pids: ReadonlyArray<number>) =>
 const RECORDER_SCRIPT = [
   'import * as NodeChild from "node:child_process";',
   'import * as NodeFs from "node:fs";',
-  'import * as NodePath from "node:path";',
   'const recordPath = process.env.DEV_TEST_RECORD ?? "";',
   'const mode = process.env.DEV_TEST_MODE ?? "exit";',
   'const exitCode = Number.parseInt(process.env.DEV_TEST_EXIT ?? "0", 10);',
@@ -67,7 +66,8 @@ const RECORDER_SCRIPT = [
   '  const detached = NodeChild.spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { detached: true, stdio: "ignore" });',
   '  detached.unref();',
   '  const pidsPath = process.env.DEV_TEST_PIDS ?? "";',
-  '  NodeFs.writeFileSync(pidsPath, JSON.stringify({ leader: process.pid, child: child.pid ?? 0, detached: detached.pid ?? 0 }));',
+  '  NodeFs.writeFileSync(pidsPath + ".tmp", JSON.stringify({ leader: process.pid, child: child.pid ?? 0, detached: detached.pid ?? 0 }));',
+  '  NodeFs.renameSync(pidsPath + ".tmp", pidsPath);',
   '  setInterval(() => {}, 1000);',
   '} else {',
   '  process.exit(exitCode);',
@@ -89,41 +89,64 @@ it.live(
         const pidsFile = path.join(root, "pids.json");
         yield* fs.makeDirectory(path.join(workspace, "scripts"), { recursive: true });
         yield* fs.makeDirectory(home, { recursive: true });
+        yield* fs.writeFileString(path.join(workspace, "package.json"), '{"type":"module"}\n');
         yield* fs.writeFileString(path.join(workspace, "scripts", "dev-runner.ts"), RECORDER_SCRIPT);
 
-        const runWith = (targetEnv: Readonly<Record<string, string>>) =>
+        const runWith = (
+          targetEnv: Readonly<Record<string, string>>,
+          subscribeInterrupt?: (trigger: (signal: NodeJS.Signals) => void) => () => void,
+        ) =>
           DevRunner.use((runner) => runner.run({ workspace, home, args: devRunnerArgs(home) })).pipe(
-            Effect.provide(processDevRunner({ targetEnv }).pipe(Layer.provide(NodeServices.layer))),
+            Effect.provide(
+              processDevRunner({
+                targetEnv,
+                ...(subscribeInterrupt === undefined ? {} : { subscribeInterrupt }),
+              }).pipe(Layer.provide(NodeServices.layer)),
+            ),
           );
 
-        const zero = yield* runWith({ DEV_TEST_RECORD: recordFile, DEV_TEST_MODE: "exit", DEV_TEST_EXIT: "0" });
+        const [zero, nonZero, interruptOutcome] = yield* Effect.all(
+          [
+            runWith({ DEV_TEST_RECORD: recordFile, DEV_TEST_MODE: "exit", DEV_TEST_EXIT: "0" }),
+            runWith({ DEV_TEST_MODE: "exit", DEV_TEST_EXIT: "42" }),
+            Effect.gen(function* () {
+              let triggerInterrupt: ((signal: NodeJS.Signals) => void) | undefined;
+              const fiber = yield* Effect.forkChild(
+                runWith({ DEV_TEST_MODE: "wait", DEV_TEST_PIDS: pidsFile }, (trigger) => {
+                  triggerInterrupt = trigger;
+                  return () => {
+                    triggerInterrupt = undefined;
+                  };
+                }),
+              );
+              yield* waitForFile(pidsFile);
+              const pids = yield* decodePids(yield* fs.readFileString(pidsFile));
+              yield* Effect.sleep("50 millis");
+              triggerInterrupt?.("SIGINT");
+              const interrupted = yield* Fiber.join(fiber);
+              yield* waitForDead([pids.leader, pids.child, pids.detached]);
+              return {
+                interrupted,
+                remaining: [pids.leader, pids.child, pids.detached].filter(alive).length,
+              };
+            }),
+          ],
+          { concurrency: "unbounded" },
+        );
         const recorded = yield* decodeRecorded(yield* fs.readFileString(recordFile));
         const realWorkspace = yield* fs.realPath(workspace);
-        expect({ zero, recorded }).toEqual({
+        expect({ zero, nonZero, recorded, interruptOutcome }).toEqual({
           zero: { kind: "exited", code: 0 },
+          nonZero: { kind: "exited", code: 42 },
           recorded: {
             cwd: realWorkspace,
             args: ["dev:desktop", "--home-dir", home],
             t3CodeHome: home,
           },
-        });
-
-        const nonZero = yield* runWith({ DEV_TEST_MODE: "exit", DEV_TEST_EXIT: "42" });
-        expect(nonZero).toEqual({ kind: "exited", code: 42 });
-
-        const fiber = yield* Effect.forkChild(runWith({ DEV_TEST_MODE: "wait", DEV_TEST_PIDS: pidsFile }));
-        yield* waitForFile(pidsFile);
-        const pids = yield* decodePids(yield* fs.readFileString(pidsFile));
-        yield* Effect.sleep("80 millis");
-        process.emit("SIGINT", "SIGINT");
-        const interrupted = yield* Fiber.join(fiber);
-        yield* waitForDead([pids.leader, pids.child, pids.detached]);
-        expect({
-          interrupted,
-          remaining: [pids.leader, pids.child, pids.detached].filter(alive).length,
-        }).toEqual({
-          interrupted: { kind: "interrupted" },
-          remaining: 0,
+          interruptOutcome: {
+            interrupted: { kind: "interrupted" },
+            remaining: 0,
+          },
         });
       }),
     ).pipe(Effect.provide(NodeServices.layer)),
