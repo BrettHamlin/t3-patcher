@@ -1,7 +1,7 @@
 {
   "id": "work-timestamps",
   "title": "Work timestamps",
-  "summary": "Each finished turn's fold row in the thread timeline names when the work ended, next to how long it took: \"Worked for 3m 30s \u00b7 9:42 PM EST\", \"You stopped after 12s \u00b7 9:42 PM EST\", and \"Continued for \u2026\" on the rows below a steer. The time is the instant the duration is measured to, in the system's locale (12- or 24-hour) and time zone, without seconds, with the month and day added when the turn ended before today; the label gains its date at local midnight. Rows still working, and rows without a duration, show no time. The label strings take the time as a placeholder, translated in every web catalog.",
+  "summary": "Each finished turn's fold row in the thread timeline names when the work ended, next to how long it took: \"Worked for 3m 30s · 9:42 PM EST\", \"You stopped after 12s · 9:42 PM EST\", and \"Continued for …\" on the rows below a steer. The time is the instant the duration is measured to, in the system's locale (12- or 24-hour) and time zone, without seconds, with the month and day added when the turn ended before today; the label gains its date at local midnight. Rows still working, and rows without a duration, show no time. The label strings take the time as a placeholder, translated in every web catalog.",
   "version": 6,
   "base": {
     "version": "0.1.15",
@@ -24,7 +24,7 @@
   "journeys": [
     {
       "name": "work_timestamps",
-      "proves": "A fixture ACP agent runs a turn with a finished tool call between two messages in the built app; the thread's fold row reads \"Worked for <duration> \u00b7 <time>\", where the time is a minute the turn ended in, formatted in the Mac's own locale and time zone (with the date only when that minute isn't today), without seconds.",
+      "proves": "A fixture ACP agent runs a turn with a finished tool call between two messages in the built app; the thread's fold row reads \"Worked for <duration> · <time>\", where the time is a minute the turn ended in, formatted in the Mac's own locale and time zone (with the date only when that minute isn't today), without seconds.",
       "run": ". \"$T3_PATCHER_ENV\" && node patcher/journeys/work-timestamps.mjs"
     }
   ]
