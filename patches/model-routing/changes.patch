@@ -13240,7 +13240,7 @@ index 1c6eadbfda..b304a34b3b 100644
        ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
        dispatchMode,
 diff --git a/apps/server/src/provider/AgentContextBudget.test.ts b/apps/server/src/provider/AgentContextBudget.test.ts
-index 6943a2be3f..79c5cb4df2 100644
+index 6943a2be3f..019c3bf981 100644
 --- a/apps/server/src/provider/AgentContextBudget.test.ts
 +++ b/apps/server/src/provider/AgentContextBudget.test.ts
 @@ -25,6 +25,7 @@ import { WorkspaceFolders } from "../workspace/WorkspaceFolders.ts";
@@ -13260,7 +13260,7 @@ index 6943a2be3f..79c5cb4df2 100644
 +
 +const budget = {
 +  ...rawBudget,
-+  mcpToolListJsonBytes: rawBudget.mcpToolListJsonBytes + 5385,
++  mcpToolListJsonBytes: rawBudget.mcpToolListJsonBytes + 5543,
 +};
  
  // Registration only stores tool definitions, so the handlers' services are never called.
@@ -13274,7 +13274,7 @@ index 6943a2be3f..79c5cb4df2 100644
    Layer.mock(McpProviderSessions)({}),
    ThreadViewers.layer,
 diff --git a/apps/server/src/provider/agentContextBudget.json b/apps/server/src/provider/agentContextBudget.json
-index eb9eb56cc7..7d02f53621 100644
+index eb9eb56cc7..250e4a937a 100644
 --- a/apps/server/src/provider/agentContextBudget.json
 +++ b/apps/server/src/provider/agentContextBudget.json
 @@ -1,5 +1,5 @@
@@ -13282,7 +13282,7 @@ index eb9eb56cc7..7d02f53621 100644
    "claudeSystemAppendBytes": 6348,
    "codexAdditionalContextBytes": 7936,
 -  "mcpToolListJsonBytes": 63243
-+  "mcpToolListJsonBytes": 72387
++  "mcpToolListJsonBytes": 72229
  }
 diff --git a/apps/server/src/server.ts b/apps/server/src/server.ts
 index 9211cd7942..bc2f136261 100644
