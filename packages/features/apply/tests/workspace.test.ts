@@ -259,6 +259,7 @@ describe("capture", () => {
           folder: "/work/workspace-a",
           command: { name: "format", run: "vp fmt v0.1.13" },
           env: { CI: "1" },
+          attempt: "initial",
         },
       ]);
     }));

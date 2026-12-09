@@ -85,6 +85,33 @@ describe("commandShell", () => {
       expect(yield* read(path.join(logs, "count.log"))).toBe(`${numbers(1, 25)}\n`);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
 
+  it.live("writes solo-rerun output to a separate log file so the first attempt's log survives", () =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      const root = yield* temporary;
+      const logs = path.join(root, "logs");
+      const shell = yield* shellIn(logs);
+      const firstFailed = yield* Effect.flip(
+        shell.run(root, { name: "flaky/journey", run: "echo first-attempt; exit 2" }, {}, "initial"),
+      );
+      const rerunFailed = yield* Effect.flip(
+        shell.run(root, { name: "flaky/journey", run: "echo solo-rerun; exit 4" }, {}, "solo-rerun"),
+      );
+      const firstLog = path.join(logs, "flaky-journey.log");
+      const rerunLog = path.join(logs, "flaky-journey.solo-rerun.log");
+      expect({
+        firstFailed,
+        rerunFailed,
+        firstContent: yield* read(firstLog),
+        rerunContent: yield* read(rerunLog),
+      }).toEqual({
+        firstFailed: new StepFailed({ reason: `flaky/journey failed (exit 2; log ${firstLog}): first-attempt` }),
+        rerunFailed: new StepFailed({ reason: `flaky/journey failed (exit 4; log ${rerunLog}): solo-rerun` }),
+        firstContent: "first-attempt\n",
+        rerunContent: "solo-rerun\n",
+      });
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+
   it.live("surfaces earlier failing sub-check sections ahead of a long trailing log", () =>
     Effect.gen(function* () {
       const path = yield* Path.Path;
