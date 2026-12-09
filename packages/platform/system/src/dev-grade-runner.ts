@@ -1,5 +1,6 @@
 import * as NodeOs from "node:os";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
@@ -416,7 +417,11 @@ const readPlistVersion = (text: string): string => {
   return match?.[1] ?? "";
 };
 
-const evaluateCase = Effect.fn("evaluateCase")(function* (repoRoot: string, input: CaseInput) {
+const evaluateCase = Effect.fn("evaluateCase")(function* (
+  repoRoot: string,
+  input: CaseInput,
+  hostCacheEnv: Readonly<Record<string, string>>,
+) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const tmpBase = yield* fs.realPath(NodeOs.tmpdir());
@@ -574,6 +579,9 @@ const evaluateCase = Effect.fn("evaluateCase")(function* (repoRoot: string, inpu
       const baseEnv: Record<string, string> = {};
       for (const [k, v] of Object.entries(process.env)) {
         if (v !== undefined) baseEnv[k] = v;
+      }
+      for (const [k, v] of Object.entries(hostCacheEnv)) {
+        baseEnv[k] = v;
       }
       baseEnv["HOME"] = realHome;
       baseEnv["PATH"] = `${fakeBin}:${baseEnv["PATH"] ?? ""}`;
@@ -826,17 +834,113 @@ const evaluateCase = Effect.fn("evaluateCase")(function* (repoRoot: string, inpu
   );
 });
 
+const envOption = (name: string): Effect.Effect<string> =>
+  Config.option(Config.String(name)).pipe(
+    Effect.map((found) => Option.getOrElse(found, () => "")),
+    Effect.orElseSucceed(() => ""),
+  );
+
+/**
+ * Preserves the host's b-stack cache/tools paths when fixture cases override `HOME` to a throwaway directory,
+ * so `scripts/patcher.py` reuses the machine's pinned Node.js/pnpm instead of re-downloading into `<repo>/.tools/`.
+ */
+const resolveHostCacheEnv = Effect.fn("resolveHostCacheEnv")(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const extra: Record<string, string> = {};
+  let cacheDir = yield* envOption("BSTACK_CACHE_DIR");
+  const configuredToolsDir = yield* envOption("BSTACK_TOOLS_DIR");
+  if (cacheDir === "") {
+    const hostHome = yield* envOption("HOME");
+    if (hostHome !== "") {
+      const configText = yield* fs
+        .readFileString(path.join(hostHome, ".config", "b-stack", "config.toml"))
+        .pipe(Effect.orElseSucceed(() => ""));
+      const match = /^\s*cache_dir\s*=\s*"([^"]+)"/m.exec(configText);
+      if (match?.[1] !== undefined) {
+        cacheDir = match[1].startsWith("~/") ? path.join(hostHome, match[1].slice(2)) : match[1];
+      }
+    }
+  }
+  if (cacheDir !== "" && (yield* fs.exists(cacheDir).pipe(Effect.orElseSucceed(() => false)))) {
+    extra["BSTACK_CACHE_DIR"] = cacheDir;
+    const toolsDir = configuredToolsDir === "" ? path.join(cacheDir, "tools") : configuredToolsDir;
+    if (toolsDir !== "") extra["BSTACK_TOOLS_DIR"] = toolsDir;
+  } else if (configuredToolsDir !== "") {
+    extra["BSTACK_TOOLS_DIR"] = configuredToolsDir;
+  }
+  return extra;
+});
+
+/**
+ * Ensures `apps/desktop/dist/cli.cjs` exists and is newer than sources before cases fan out concurrently.
+ * Prefers `vp -C apps/desktop pack` (~0.4s) over `scripts/patcher.py`'s full `pnpm install` + web build when `vp` is present.
+ */
+const ensureCliBuilt = Effect.fn("ensureCliBuilt")(function* (
+  repoRoot: string,
+  hostCacheEnv: Readonly<Record<string, string>>,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const cliPath = path.join(repoRoot, "apps", "desktop", "dist", "cli.cjs");
+  const cliInfo = yield* fs.stat(cliPath).pipe(Effect.option);
+  const cliMtime =
+    Option.isSome(cliInfo) && Option.isSome(cliInfo.value.mtime) ? cliInfo.value.mtime.value.getTime() : -1;
+
+  let stale = cliMtime < 0;
+  if (!stale) {
+    const checkTree = (target: string): Effect.Effect<boolean> =>
+      Effect.gen(function* () {
+        const info = yield* fs.stat(target).pipe(Effect.option);
+        if (Option.isNone(info)) return false;
+        if (info.value.type === "File") {
+          return Option.isSome(info.value.mtime) && info.value.mtime.value.getTime() > cliMtime;
+        }
+        if (info.value.type !== "Directory") return false;
+        const entries = yield* fs.readDirectoryEntries(target).pipe(Effect.orElseSucceed(() => []));
+        for (const entry of entries) {
+          if (entry.name === "node_modules") continue;
+          if (yield* checkTree(path.join(target, entry.name))) return true;
+        }
+        return false;
+      });
+    for (const rel of ["apps/desktop/src", "apps/web/src", "packages", "pnpm-lock.yaml"]) {
+      if (yield* checkTree(path.join(repoRoot, rel))) {
+        stale = true;
+        break;
+      }
+    }
+  }
+  if (!stale) return;
+
+  const vpBin = path.join(repoRoot, "node_modules", ".bin", "vp");
+  if (yield* fs.exists(vpBin).pipe(Effect.orElseSucceed(() => false))) {
+    const nodeDir = path.dirname(process.execPath);
+    const currentPath = yield* envOption("PATH");
+    const packed = yield* runCmd(vpBin, ["-C", "apps/desktop", "pack"], repoRoot, {
+      ...hostCacheEnv,
+      PATH: `${nodeDir}:${currentPath}`,
+    }).pipe(Effect.orElseSucceed(() => ({ code: 1, stdout: "", stderr: "" })));
+    if (packed.code === 0 && (yield* fs.exists(cliPath).pipe(Effect.orElseSucceed(() => false)))) return;
+  }
+
+  yield* runCmd("python3", [path.join(repoRoot, "scripts", "patcher.py")], repoRoot, hostCacheEnv);
+});
+
 const program = Effect.gen(function* () {
   const path = yield* Path.Path;
   const stdio = yield* Stdio.Stdio;
   const rawInput = yield* Stream.mkString(Stream.decodeText(stdio.stdin));
   const payload = yield* decodeInput(rawInput);
   const repoRoot = path.resolve(import.meta.dirname, "../../../..");
+  const hostCacheEnv = yield* resolveHostCacheEnv();
   // Warm/build apps/desktop/dist/cli.cjs once before fanning out cases in parallel so concurrent runs never race on build.
-  yield* runCmd("python3", [path.join(repoRoot, "scripts", "patcher.py")], repoRoot);
-  const values = yield* Effect.forEach(payload.cases, (entry) => evaluateCase(repoRoot, entry.input), {
-    concurrency: 4,
-  });
+  yield* ensureCliBuilt(repoRoot, hostCacheEnv);
+  const values = yield* Effect.forEach(
+    payload.cases,
+    (entry) => evaluateCase(repoRoot, entry.input, hostCacheEnv),
+    { concurrency: 4 },
+  );
   const results = values.map((value) => ({ ok: true as const, value }));
   const encoded = yield* encodeOutput({ status: "ok", results });
   process.stdout.write(`${encoded}\n`);
