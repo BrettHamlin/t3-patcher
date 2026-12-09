@@ -22336,7 +22336,7 @@ new file mode 100644
 index 0000000000..76dc624d81
 --- /dev/null
 +++ b/patcher/journeys/model-routing.mjs
-@@ -0,0 +1,682 @@
+@@ -0,0 +1,684 @@
 +// Journey: opens a built app on an isolated home with a fake provider and a local ledger.
 +// Proves discovery, Skip persistence and overwrite protection, the live eval gate, and MCP quota failover.
 +// Also checks that a fresh unconfigured home opens normally.
@@ -22966,6 +22966,8 @@ index 0000000000..76dc624d81
 +
 +  current = "relaunching the configured app to verify Skip persists";
 +  session = await launchApp({ seed: false, env: { T3CODE_HOME: configuredT3Home } });
++  await session.page.locator("li[data-thread-item]", { hasText: FIXTURE_THREAD_TITLE }).waitFor();
++  await session.page.locator('[contenteditable="true"]').first().waitFor();
 +  const restartedPopover = await openEvals(session.page);
 +  const restartedAwaiting = restartedPopover.getByTestId("model-evals-row-awaiting");
 +  await restartedAwaiting.waitFor();
