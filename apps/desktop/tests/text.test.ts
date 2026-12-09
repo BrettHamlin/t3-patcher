@@ -106,6 +106,34 @@ describe("text", () => {
     });
   });
 
+  it("reads publish-android options and flags", () => {
+    const line = parse([
+      "publish-android",
+      "--repo",
+      "BrettHamlin/t3-patcher",
+      "--tag",
+      "android-latest",
+      "--version-code",
+      "29946001",
+      "--notes",
+      "Fresh build",
+      "--apk",
+      "/tmp/app.apk",
+      "--dry-run",
+    ]);
+    expect({ words: line.words, options: [...line.options], flags: [...line.flags] }).toEqual({
+      words: ["publish-android"],
+      options: [
+        ["repo", "BrettHamlin/t3-patcher"],
+        ["tag", "android-latest"],
+        ["version-code", "29946001"],
+        ["notes", "Fresh build"],
+        ["apk", "/tmp/app.apk"],
+      ],
+      flags: ["dry-run"],
+    });
+  });
+
   it("lists the stack in order with on/off and titles", () => {
     const view: LibraryView = {
       stack: { entries: [{ id: id("bb"), enabled: true }, { id: id("aa"), enabled: false }] },

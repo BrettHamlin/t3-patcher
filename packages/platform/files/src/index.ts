@@ -280,7 +280,7 @@ export const defaultSettings = (input: { readonly patches: string; readonly work
         build: [
           {
             name: "android apk",
-            run: `. "$T3_PATCHER_ENV" && APP_VARIANT=production EXPO_NO_GIT_STATUS=1 pnpm --dir apps/mobile exec expo prebuild --clean --platform android && (cd apps/mobile/android && ./gradlew --no-daemon assembleRelease)`,
+            run: `. "$T3_PATCHER_ENV" && APP_VARIANT=production EXPO_NO_GIT_STATUS=1 pnpm --dir apps/mobile exec expo prebuild --clean --platform android && (cd apps/mobile/android && ./gradlew --no-daemon -Dkotlin.compiler.execution.strategy=in-process assembleRelease)`,
           },
         ],
         install: [

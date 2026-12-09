@@ -14,8 +14,10 @@ import { defaultSettings, fileLibrary, loadReport, saveFeed, saveFeeds, saveSett
 import { recordedFeeds } from "@app/repos";
 import { feedIndex, Library, library, moved, parsePatchId, toggled } from "@app/stack";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as Console from "effect/Console";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -24,6 +26,20 @@ import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 
+import {
+  ANDROID_APK_RELATIVE_PATH,
+  androidReleaseUrls,
+  buildAndroidReleaseManifest,
+  DEFAULT_ANDROID_RELEASE_REPO,
+  DEFAULT_ANDROID_RELEASE_TAG,
+  defaultAndroidVersionCode,
+  encodeAndroidReleaseManifest,
+  parseAndroidOutputMetadata,
+  publishAndroidReleaseToGitHub,
+  sha256File,
+  stageAndroidReleaseAssets,
+  withAndroidReleaseEnv,
+} from "./androidRelease.ts";
 import {
   applyStack,
   capturePatch,
@@ -63,6 +79,7 @@ const USAGE = `usage: t3-patcher <command> [--userdata <folder>]
   init [--patches <folder>] [--work <folder>] [--force]
   status
   apply [--install] [--platform desktop|ios|android] [--device <id>]
+  publish-android [--repo <owner/name>] [--tag <tag>] [--version-code <n>] [--notes <text>] [--apk <path>] [--dry-run]
   update [--t3 <version>] [--relaunch <pid>]
   index [--patches <folder>]
   workspace <id>
@@ -317,6 +334,107 @@ const command = Effect.fn("command")(function* (argv: ReadonlyArray<string>) {
       ).pipe(Effect.provide(Layer.merge(services, printer)));
       yield* Console.log(outcome(report));
       return report.steps.some((step) => step.status === "failed") ? 1 : 0;
+    }
+    case "publish-android": {
+      if (line.flags.has("repo")) return yield* new Usage({ what: "--repo needs owner/name" });
+      if (line.flags.has("tag")) return yield* new Usage({ what: "--tag needs a release tag" });
+      if (line.flags.has("version-code")) return yield* new Usage({ what: "--version-code needs a positive integer" });
+      if (line.flags.has("notes")) return yield* new Usage({ what: "--notes needs text" });
+      if (line.flags.has("apk")) return yield* new Usage({ what: "--apk needs a file path" });
+      const repo = line.options.get("repo") ?? DEFAULT_ANDROID_RELEASE_REPO;
+      if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(repo)) {
+        return yield* new Usage({ what: `--repo must look like owner/name, not ${repo}` });
+      }
+      const tag = line.options.get("tag") ?? DEFAULT_ANDROID_RELEASE_TAG;
+      const rawVersionCode = line.options.get("version-code");
+      const nowMs = yield* Clock.currentTimeMillis;
+      const requestedVersionCode =
+        rawVersionCode === undefined ? defaultAndroidVersionCode(nowMs) : Number(rawVersionCode);
+      if (
+        rawVersionCode !== undefined &&
+        (!/^\d+$/.test(rawVersionCode) || !Number.isSafeInteger(requestedVersionCode) || requestedVersionCode <= 0)
+      ) {
+        return yield* new Usage({ what: `--version-code needs a positive integer, not ${rawVersionCode}` });
+      }
+      const urls = androidReleaseUrls(repo, tag);
+      const customApk = line.options.get("apk");
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      let t3Version: string;
+      let apkPath: string;
+      if (customApk === undefined) {
+        const publishSettings = withAndroidReleaseEnv(settings, {
+          versionCode: requestedVersionCode,
+          manifestUrl: urls.manifestUrl,
+        });
+        if (publishSettings === undefined) {
+          return yield* new Refused({ why: "no android mobile target configured in settings.json" });
+        }
+        const report = yield* applyStack(
+          userdata,
+          publishSettings,
+          false,
+          yield* recordSource(publishSettings, userdata),
+          { platform: "android" },
+        ).pipe(Effect.provide(Layer.merge(servicesFor(userdata, publishSettings), printer)));
+        yield* Console.log(outcome(report));
+        if (report.steps.some((step) => step.status === "failed")) return 1;
+        t3Version = report.version;
+        apkPath = path.join(settings.work, "slots/stack", ANDROID_APK_RELATIVE_PATH);
+      } else {
+        apkPath = path.resolve(customApk);
+        t3Version = yield* installedVersion.pipe(Effect.provide(services));
+      }
+      if (!(yield* fs.exists(apkPath))) {
+        return yield* new Refused({ why: `Android APK not found at ${apkPath}` });
+      }
+      const metadataPath = path.join(path.dirname(apkPath), "output-metadata.json");
+      const metadata = (yield* fs.exists(metadataPath))
+        ? parseAndroidOutputMetadata(yield* fs.readFileString(metadataPath))
+        : undefined;
+      const view = yield* library.pipe(Effect.provide(stackServices(userdata, settings)));
+      const enabledPatches = view.stack.entries
+        .filter((entry) => entry.enabled)
+        .flatMap((entry) => {
+          const found = view.patches.find((patch) => patch.id === entry.id);
+          return found === undefined ? [] : [{ id: found.id, version: found.version }];
+        });
+      const sha256 = yield* sha256File(apkPath);
+      const publishedAt = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
+      const notes = line.options.get("notes");
+      const manifest = buildAndroidReleaseManifest({
+        versionCode: metadata?.versionCode ?? requestedVersionCode,
+        ...(metadata === undefined ? {} : { mobileVersionName: metadata.versionName }),
+        t3Version,
+        patches: enabledPatches,
+        apkUrl: urls.apkUrl,
+        sha256,
+        publishedAt,
+        ...(notes === undefined ? {} : { notes }),
+      });
+      const staged = yield* stageAndroidReleaseAssets({
+        work: settings.work,
+        apkPath,
+        manifest,
+      });
+      if (line.flags.has("dry-run")) {
+        yield* Console.log(`staged: ${staged.stagingDir}`);
+        yield* Console.log(yield* encodeAndroidReleaseManifest(manifest));
+        return 0;
+      }
+      yield* publishAndroidReleaseToGitHub({
+        repo,
+        tag,
+        stagedApkPath: staged.stagedApkPath,
+        manifestPath: staged.manifestPath,
+        notes: manifest.notes,
+      });
+      yield* Console.log(`published: ${urls.releaseUrl}`);
+      yield* Console.log(`apk: ${urls.apkUrl}`);
+      yield* Console.log(`manifest: ${urls.manifestUrl}`);
+      yield* Console.log(`versionCode: ${manifest.versionCode}`);
+      yield* Console.log(`sha256: ${manifest.sha256}`);
+      return 0;
     }
     case "update": {
       const rawPrePulled = yield* Effect.sync(consumePrePulledEnv);
