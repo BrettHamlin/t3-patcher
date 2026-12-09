@@ -66,7 +66,7 @@ describe("run", () => {
       expect(report).toEqual({
         version: "0.1.11",
         install: true,
-        journeyConcurrency: { atOnce: 8, cores: 12, load: 0, alongsideChecks: true },
+        journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: true },
         steps: [
           { kind: "source", name: "T3 Code source", status: "passed", note: "0.1.11 (v0.1.11)" },
           { kind: "patch", name: "a", status: "passed", note: "applied" },
@@ -138,7 +138,7 @@ describe("run", () => {
       expect(report).toEqual({
         version: "0.1.11",
         install: false,
-        journeyConcurrency: { atOnce: 8, cores: 12, load: 0, alongsideChecks: true },
+        journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: true },
         steps: [
           { kind: "source", name: "T3 Code source", status: "passed", note: "0.1.11 (v0.1.11)" },
           { kind: "patch", name: "b", status: "passed", note: "applied" },
@@ -160,7 +160,7 @@ describe("run", () => {
       expect(report).toEqual({
         version: "0.1.11",
         install: true,
-        journeyConcurrency: { atOnce: 8, cores: 12, load: 0, alongsideChecks: true },
+        journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: true },
         steps: [
           { kind: "source", name: "T3 Code source", status: "passed", note: "0.1.11 (v0.1.11)" },
           { kind: "patch", name: "a", status: "passed", note: "applied" },
@@ -207,7 +207,7 @@ describe("run", () => {
       expect(report).toEqual({
         version: "0.1.11",
         install: false,
-        journeyConcurrency: { atOnce: 8, cores: 12, load: 0, alongsideChecks: true },
+        journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: true },
         steps: [
           { kind: "source", name: "T3 Code source", status: "passed", note: "0.1.11 (v0.1.11)" },
           {
@@ -311,7 +311,7 @@ describe("run", () => {
       expect(report).toEqual({
         version: "0.1.12",
         install: true,
-        journeyConcurrency: { atOnce: 8, cores: 12, load: 0, alongsideChecks: true },
+        journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: true },
         updating,
         steps: [
           { kind: "source", name: "T3 Code source", status: "passed", note: "0.1.12 (v0.1.12)" },
@@ -542,7 +542,7 @@ describe("run", () => {
         {
           version: "0.1.11",
           install: true,
-          journeyConcurrency: { atOnce: 8, cores: 12, load: 0, alongsideChecks: true },
+          journeyConcurrency: { atOnce: 6, cores: 12, load: 0, alongsideChecks: true },
           steps: [
             { kind: "source", name: "T3 Code source", status: "passed", note: "0.1.11 (v0.1.11)" },
             { kind: "patch", name: "a", status: "passed", note: "applied" },
@@ -1001,6 +1001,7 @@ describe("updates", () => {
 
   it("sizes journey concurrency to free CPU capacity and clamps to 1..8", () => {
     expect([
+      planJourneyConcurrency({ cores: 20, load: 0 }),
       planJourneyConcurrency({ cores: 12, load: 0 }),
       planJourneyConcurrency({ cores: 12, load: 8.4 }),
       planJourneyConcurrency({ cores: 12, load: 11.2 }),
@@ -1008,11 +1009,12 @@ describe("updates", () => {
       planJourneyConcurrency({ cores: 2, load: 0 }),
       planJourneyConcurrency({ cores: 1, load: 0 }),
     ]).toEqual([
-      { atOnce: 8, cores: 12, load: 0, alongsideChecks: true },
-      { atOnce: 3, cores: 12, load: 8.4, alongsideChecks: true },
+      { atOnce: 8, cores: 20, load: 0, alongsideChecks: true },
+      { atOnce: 6, cores: 12, load: 0, alongsideChecks: true },
+      { atOnce: 1, cores: 12, load: 8.4, alongsideChecks: true },
       { atOnce: 1, cores: 12, load: 11.2, alongsideChecks: false },
       { atOnce: 1, cores: 12, load: 36.13, alongsideChecks: false },
-      { atOnce: 2, cores: 2, load: 0, alongsideChecks: true },
+      { atOnce: 1, cores: 2, load: 0, alongsideChecks: true },
       { atOnce: 1, cores: 1, load: 0, alongsideChecks: false },
     ]);
   });

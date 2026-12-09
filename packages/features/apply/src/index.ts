@@ -306,7 +306,7 @@ export const planJourneyConcurrency = (snapshot: HostLoadSnapshot): JourneyConcu
   const rawLoad = Number.isFinite(snapshot.load) && snapshot.load > 0 ? snapshot.load : 0;
   const load = Math.round(rawLoad * 100) / 100;
   const free = cores - rawLoad;
-  const atOnce = Math.max(1, Math.min(JOURNEYS_AT_ONCE, Math.floor(free)));
+  const atOnce = Math.max(1, Math.min(JOURNEYS_AT_ONCE, Math.floor(free / 2)));
   const alongsideChecks = free >= 2;
   return { atOnce, cores, load, alongsideChecks };
 };
