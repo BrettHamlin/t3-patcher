@@ -1,0 +1,2678 @@
+diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
+index f49000603d5620960626251e9611fab3fad25551..a60c1224b67c73a41f888feb3dac514bab180b6e 100644
+--- a/apps/web/src/components/ChatView.tsx
++++ b/apps/web/src/components/ChatView.tsx
+@@ -290,6 +290,11 @@ import {
+ import { type TerminalContextDraft } from "../lib/terminalContext";
+ import { collectInlineContextIds } from "../lib/composerContextReferences";
+ import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
++import {
++  selectThreadBookmarks,
++  stepTurnBookmark,
++  useTurnBookmarkStore,
++} from "../turnBookmarkStore";
+ import { useKnownTerminalSessions, useThreadRunningTerminalIds } from "../state/terminalSessions";
+ import { useEnvironmentQuery, useEnvironmentQueryRefresh } from "../state/query";
+ import { filesystemEnvironment } from "../state/filesystem";
+@@ -312,6 +317,7 @@ import {
+   usePrimaryEnvironment,
+ } from "../state/environments";
+ import {
++  readThreadTurnItems,
+   resolveThreadDetailRef,
+   useEnvironmentSupportsServerBrowser,
+   useProject,
+@@ -3152,6 +3158,50 @@ export default function ChatView(props: ChatViewProps) {
+           return false;
+         openThreadFind(activeThreadKey);
+       },
++      "chat.previousBookmark": ({ event }) => {
++        if (!isServerThread || !activeThreadRef) return false;
++        if (
++          selectThreadBookmarks(useTurnBookmarkStore.getState().byThreadKey, activeThreadRef)
++            .length === 0
++        ) {
++          return false;
++        }
++        if (event.repeat) return;
++        const targetKey =
++          parentPanel !== undefined &&
++          parentPanel.hostRef.environmentId === environmentId &&
++          parentPanel.hostRef.threadId === threadId
++            ? `duplicate:${activeThreadKey}`
++            : undefined;
++        return stepTurnBookmark(
++          activeThreadRef,
++          "previous",
++          readThreadTurnItems(activeThreadRef),
++          targetKey,
++        );
++      },
++      "chat.nextBookmark": ({ event }) => {
++        if (!isServerThread || !activeThreadRef) return false;
++        if (
++          selectThreadBookmarks(useTurnBookmarkStore.getState().byThreadKey, activeThreadRef)
++            .length === 0
++        ) {
++          return false;
++        }
++        if (event.repeat) return;
++        const targetKey =
++          parentPanel !== undefined &&
++          parentPanel.hostRef.environmentId === environmentId &&
++          parentPanel.hostRef.threadId === threadId
++            ? `duplicate:${activeThreadKey}`
++            : undefined;
++        return stepTurnBookmark(
++          activeThreadRef,
++          "next",
++          readThreadTurnItems(activeThreadRef),
++          targetKey,
++        );
++      },
+       "composer.cycleHost": ({ event }) => {
+         if (!canChangeEnvironment) return false;
+         if (event.repeat) return;
+@@ -4040,6 +4090,13 @@ export default function ChatView(props: ChatViewProps) {
+                   }
+                   routeThreadKey={displayedTimelineKey}
+                   displayThreadKey={displayedTimelineKey}
++                  bookmarkRevealTargetKey={
++                    parentPanel !== undefined &&
++                    parentPanel.hostRef.environmentId === environmentId &&
++                    parentPanel.hostRef.threadId === threadId
++                      ? `duplicate:${displayedTimelineKey}`
++                      : displayedTimelineKey
++                  }
+                   announceTurnStatus={!isProviderSubagent}
+                   onOpenToolDiff={parentPanel?.openToolDiff ?? onOpenToolDiffStable}
+                   // A fork would promote the side chat.
+diff --git a/apps/web/src/components/chat/ChatHeader.tsx b/apps/web/src/components/chat/ChatHeader.tsx
+index 12678d471a5bbdd3b41822028de74e1bb0173079..56e77391ec49b353d137fcb1b37cf8454900fc1a 100644
+--- a/apps/web/src/components/chat/ChatHeader.tsx
++++ b/apps/web/src/components/chat/ChatHeader.tsx
+@@ -5,7 +5,7 @@ import {
+   type ThreadId,
+ } from "@t3tools/contracts";
+ import { contextMenuSourceOf } from "~/contextMenuSource";
+-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
++import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+ import {
+   resolveProjectDisplayTitle,
+   selectProjectGroupingSettings,
+@@ -50,6 +50,7 @@ import { cn } from "~/lib/utils";
+ import { textDirection } from "~/textDirection";
+ import { useClientSettings } from "../../hooks/useSettings";
+ import { GuestShareIndicator } from "./GuestShareControls";
++import { ThreadBookmarksControl } from "./ThreadBookmarksControl";
+ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+ 
+ interface ChatHeaderProps {
+@@ -427,6 +428,12 @@ export const ChatHeader = memo(function ChatHeader({
+           ) : null}
+         </WorkspaceBreadcrumbItem>
+       </WorkspaceBreadcrumb>
++      {isServerThread ? (
++        <ThreadBookmarksControl
++          key={scopedThreadKey(activeThreadRef)}
++          threadRef={activeThreadRef}
++        />
++      ) : null}
+       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
+     </div>
+   );
+diff --git a/apps/web/src/components/chat/MessagesTimeline.tsx b/apps/web/src/components/chat/MessagesTimeline.tsx
+index ca5b3e4f5c49311685c681908cdd24286ec0db4c..8f9648be6c5236317ab425f61a52513e06db93d8 100644
+--- a/apps/web/src/components/chat/MessagesTimeline.tsx
++++ b/apps/web/src/components/chat/MessagesTimeline.tsx
+@@ -128,6 +128,15 @@ import { TimelineSystemDivider } from "./TimelineSystemDivider";
+ 
+ import { forwardWheelToTimeline } from "./timelineMinimapWheel";
+ import { TimelineMinimap } from "./TimelineMinimap";
++import {
++  consumeTurnBookmarkReveal,
++  peekTurnBookmarkReveal,
++  refreshTurnBookmarkHighlight,
++  selectThreadBookmarks,
++  triggerTurnBookmarkHighlight,
++  usePendingTurnBookmarkReveal,
++  useTurnBookmarkStore,
++} from "~/turnBookmarkStore";
+ import {
+   type TimelineRowSharedState,
+   type TimelineRowActivityState,
+@@ -312,6 +321,7 @@ interface MessagesTimelineProps {
+   turnDiffSummaries: ReadonlyArray<TurnDiffSummary>;
+   routeThreadKey: string;
+   displayThreadKey?: string;
++  bookmarkRevealTargetKey?: string;
+   /** Off where another region already speaks the thread's status, like a subagent's bar. */
+   announceTurnStatus?: boolean;
+   onOpenToolDiff?: (target: ToolCallDiffTarget) => void;
+@@ -448,6 +458,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
+   turnDiffSummaries,
+   routeThreadKey,
+   displayThreadKey,
++  bookmarkRevealTargetKey,
+   announceTurnStatus = true,
+   onOpenToolDiff,
+   onOpenThread,
+@@ -831,7 +842,14 @@ const ConversationTimeline = memo(function ConversationTimeline({
+   );
+   // Run status/timestamps change per stream event; keep them out of shared row context.
+   const runs = useStableHandoffRuns(runsProp);
+-  const minimapItems = deriveTimelineMinimapItems(rows);
++  const threadBookmarks = useTurnBookmarkStore((state) =>
++    selectThreadBookmarks(state.byThreadKey, citationThreadRef),
++  );
++  const bookmarkedMessageIds =
++    threadBookmarks.length === 0
++      ? undefined
++      : new Set(threadBookmarks.map((bookmark) => bookmark.messageId));
++  const minimapItems = deriveTimelineMinimapItems(rows, bookmarkedMessageIds);
+   const minimapRowIndices = minimapItems.map((item) => item.rowIndex);
+   const restoreRowIndex =
+     restoringThreadPosition && rememberedPosition?.atEnd === false
+@@ -854,6 +872,74 @@ const ConversationTimeline = memo(function ConversationTimeline({
+   const listOpenedOn = nextOpening.mounted ? nextOpening.identity : null;
+   const viewportRef = useRef<TimelineViewport | null>(null);
+   const navigateTimeline = () => viewportRef.current?.navigate({ releasesFollow: true });
++  const bookmarkRevealKey = bookmarkRevealTargetKey ?? listIdentityKey;
++  const pendingBookmarkReveal = usePendingTurnBookmarkReveal(bookmarkRevealKey);
++  const bookmarkLoadBudgetRef = useRef<{ requestId: number; loads: number }>({
++    requestId: -1,
++    loads: 0,
++  });
++  const MAX_BOOKMARK_REVEAL_PAGE_LOADS = 10;
++  const applyPendingTurnBookmarkReveal = useStableCallback((): "wait-list-sync" | "settled" => {
++    const pending = peekTurnBookmarkReveal(bookmarkRevealKey);
++    if (!pending) return "settled";
++    if (restoringThreadPosition) return "settled";
++    const list = listRef.current;
++    if (!list || list.getState().data !== rows) return "wait-list-sync";
++    const targetIndex = rows.findIndex(
++      (row) =>
++        row.kind === "message" &&
++        row.message.role === "assistant" &&
++        row.message.id === pending.messageId,
++    );
++    if (targetIndex >= 0) {
++      consumeTurnBookmarkReveal(bookmarkRevealKey, pending.requestId);
++      triggerTurnBookmarkHighlight(bookmarkRevealKey, pending.messageId);
++      navigateTimeline();
++      void Promise.resolve(
++        list.scrollToIndex({
++          index: targetIndex,
++          animated: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
++          viewOffset: TIMELINE_MINIMAP_TARGET_OFFSET,
++        }),
++      ).finally(() => {
++        refreshTurnBookmarkHighlight(bookmarkRevealKey, pending.messageId);
++      });
++      return "settled";
++    }
++    if (syncing || detailBehindShell || historyControls?.loading) return "settled";
++    if (historyControls?.error != null) {
++      consumeTurnBookmarkReveal(bookmarkRevealKey, pending.requestId);
++      return "settled";
++    }
++    if (historyControls?.hasMoreHistory) {
++      if (bookmarkLoadBudgetRef.current.requestId !== pending.requestId) {
++        bookmarkLoadBudgetRef.current = { requestId: pending.requestId, loads: 0 };
++      }
++      if (bookmarkLoadBudgetRef.current.loads >= MAX_BOOKMARK_REVEAL_PAGE_LOADS) {
++        consumeTurnBookmarkReveal(bookmarkRevealKey, pending.requestId);
++        return "settled";
++      }
++      bookmarkLoadBudgetRef.current.loads += 1;
++      historyControls.onLoadEarlier();
++      return "settled";
++    }
++    consumeTurnBookmarkReveal(bookmarkRevealKey, pending.requestId);
++    return "settled";
++  });
++  const bookmarkRevealAttemptKey = pendingBookmarkReveal
++    ? [
++        pendingBookmarkReveal.requestId,
++        rows.length,
++        rows[0]?.id ?? "",
++        rows.at(-1)?.id ?? "",
++        restoringThreadPosition ? "1" : "0",
++        syncing ? "1" : "0",
++        detailBehindShell ? "1" : "0",
++        historyControls?.hasMoreHistory ? "1" : "0",
++        historyControls?.loading ? "1" : "0",
++        historyControls?.error != null ? "1" : "0",
++      ].join(":")
++    : null;
+   const restoreReady = restoringThreadPosition && rows.length > 0;
+   // Z: syncs LegendList's scroll position with which thread it shows. The list
+   // is not keyed per thread and reports no "new data" event, and the restore
+@@ -1397,6 +1483,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
+     onRevertToTurnCount,
+     onRunShellCommand,
+     findActive,
++    bookmarkRevealTargetKey: bookmarkRevealKey,
+     onImageExpand,
+     onFileOpen,
+     onUseArtifactTemplate,
+@@ -1833,6 +1920,35 @@ const ConversationTimeline = memo(function ConversationTimeline({
+               ListHeaderComponent={listHeader}
+               ListFooterComponent={timelineListFooter}
+             />
++            {bookmarkRevealAttemptKey !== null ? (
++              <span
++                key={bookmarkRevealAttemptKey}
++                hidden
++                ref={() => {
++                  const MAX_BOOKMARK_REVEAL_LIST_SYNC_FRAMES = 8;
++                  let cancelled = false;
++                  let frame = 0;
++                  let syncRetries = 0;
++                  const tick = () => {
++                    if (cancelled) return;
++                    const status = applyPendingTurnBookmarkReveal();
++                    if (
++                      status === "wait-list-sync" &&
++                      !cancelled &&
++                      syncRetries < MAX_BOOKMARK_REVEAL_LIST_SYNC_FRAMES
++                    ) {
++                      syncRetries += 1;
++                      frame = requestAnimationFrame(tick);
++                    }
++                  };
++                  frame = requestAnimationFrame(tick);
++                  return () => {
++                    cancelled = true;
++                    cancelAnimationFrame(frame);
++                  };
++                }}
++              />
++            ) : null}
+             <TimelineMinimap
+               items={minimapItems}
+               hasPersistentGutter={minimapHasPersistentGutter}
+diff --git a/apps/web/src/components/chat/ThreadBookmarksControl.browser.test.tsx b/apps/web/src/components/chat/ThreadBookmarksControl.browser.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..43567d37911c387f93db040380c763a9d1b552f3
+--- /dev/null
++++ b/apps/web/src/components/chat/ThreadBookmarksControl.browser.test.tsx
+@@ -0,0 +1,132 @@
++import { scopeThreadRef } from "@t3tools/client-runtime/environment";
++import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
++import { describe, expect, it, vi } from "vite-plus/test";
++import { userEvent } from "vite-plus/test/browser";
++
++import { render } from "../../../test/render";
++import {
++  clearTurnBookmarkReveals,
++  peekTurnBookmarkReveal,
++  useTurnBookmarkStore,
++} from "../../turnBookmarkStore";
++import { ThreadBookmarksControl } from "./ThreadBookmarksControl";
++import { TimelineMinimap } from "./TimelineMinimap";
++
++const THREAD_REF = scopeThreadRef(EnvironmentId.make("env-1"), ThreadId.make("thread-1"));
++const MSG_A = MessageId.make("msg-a");
++const MSG_B = MessageId.make("msg-b");
++
++function resetBookmarkState(): Disposable {
++  useTurnBookmarkStore.setState({ byThreadKey: {} });
++  clearTurnBookmarkReveals();
++  return {
++    [Symbol.dispose]() {
++      useTurnBookmarkStore.setState({ byThreadKey: {} });
++      clearTurnBookmarkReveals();
++    },
++  };
++}
++
++describe("ThreadBookmarksControl", () => {
++  it("renders zero chrome when empty, opens the Theo popover, closes on select, and stays closed after emptying and re-bookmarking", async () => {
++    using _cleanup = resetBookmarkState();
++    await using screen = await render(<ThreadBookmarksControl threadRef={THREAD_REF} />);
++    await expect.element(screen.getByTestId("thread-bookmarks-pill")).not.toBeInTheDocument();
++
++    useTurnBookmarkStore.getState().toggle(THREAD_REF, {
++      messageId: MSG_A,
++      updatedAt: "2026-12-10T10:03:00.000Z",
++      userPrompt: "Show Effect Layer wiring",
++      assistantPreview: "Gate token refresh behind Effect.makeSemaphore(1).",
++    });
++    useTurnBookmarkStore.getState().toggle(THREAD_REF, {
++      messageId: MSG_B,
++      updatedAt: "2026-12-10T10:15:00.000Z",
++      userPrompt: "Final release cut checklist",
++      assistantPreview: "Bump RpcProtocolVersion = 3 and run package.py.",
++    });
++
++    const pill = screen.getByTestId("thread-bookmarks-pill");
++    await expect.element(pill).toBeVisible();
++    await expect.element(pill).toHaveTextContent("2");
++
++    await userEvent.click(pill);
++    await expect.element(screen.getByTestId("thread-bookmarks-popover")).toBeVisible();
++    await expect.element(screen.getByTestId("theo-bookmark-emblem")).toBeVisible();
++    await expect.element(screen.getByText("Bookmarks in thread")).toBeVisible();
++    await expect.element(screen.getByText("Show Effect Layer wiring")).toBeVisible();
++    await expect.element(screen.getByText("Final release cut checklist")).toBeVisible();
++
++    await userEvent.click(screen.getByText("Show Effect Layer wiring"));
++    await expect.element(screen.getByTestId("thread-bookmarks-popover")).not.toBeInTheDocument();
++    const reveal = peekTurnBookmarkReveal("env-1:thread-1");
++    expect(reveal).toEqual({
++      requestId: reveal?.requestId ?? 0,
++      threadKey: "env-1:thread-1",
++      messageId: MSG_A,
++    });
++
++    await userEvent.click(pill);
++    await expect.element(screen.getByTestId("thread-bookmarks-popover")).toBeVisible();
++    await userEvent.click(screen.getByTestId("thread-bookmark-remove").first());
++    await expect.element(pill).toHaveTextContent("1");
++
++    await userEvent.click(screen.getByTestId("thread-bookmark-remove").first());
++    await expect.element(screen.getByTestId("thread-bookmarks-pill")).not.toBeInTheDocument();
++
++    // Adding a bookmark again after emptying while open must mount closed, never spontaneously open.
++    useTurnBookmarkStore.getState().toggle(THREAD_REF, {
++      messageId: MSG_A,
++      updatedAt: "2026-12-10T10:20:00.000Z",
++      userPrompt: "Re-added bookmark",
++      assistantPreview: "Stays closed until clicked.",
++    });
++    await expect.element(screen.getByTestId("thread-bookmarks-pill")).toBeVisible();
++    await expect.element(screen.getByTestId("thread-bookmarks-popover")).not.toBeInTheDocument();
++  });
++
++  it("highlights bookmarked strips and displays the Bookmarked badge on TimelineMinimap hover", async () => {
++    using _cleanup = resetBookmarkState();
++    const stripMap = new Map<string, HTMLSpanElement>();
++    const onSelect = vi.fn();
++    await using screen = await render(
++      <div className="relative h-64 w-96">
++        <TimelineMinimap
++          hasPersistentGutter
++          hitStrip={{ left: 8, width: 28 }}
++          currentIndex={0}
++          atEnd={false}
++          stripMap={stripMap}
++          onWheel={() => {}}
++          onSelect={onSelect}
++          items={[
++            {
++              id: "u1",
++              rowIndex: 0,
++              userText: "First prompt",
++              assistantText: "First answer",
++            },
++            {
++              id: "u2",
++              rowIndex: 2,
++              userText: "Bookmarked prompt",
++              assistantText: "Bookmarked answer",
++              bookmarked: true,
++            },
++          ]}
++        />
++      </div>,
++    );
++
++    expect(stripMap.get("u1")?.dataset.bookmarked).toEqual(undefined);
++    expect(stripMap.get("u2")?.dataset.bookmarked).toEqual("true");
++
++    const railElement = screen.getByRole("button", { name: /Jump to message/ }).element();
++    if (!(railElement instanceof HTMLElement)) {
++      throw new Error("Expected TimelineMinimap button to be an HTMLElement");
++    }
++    railElement.focus();
++    await userEvent.keyboard("{ArrowDown}");
++    await expect.element(screen.getByTestId("timeline-minimap-bookmark-badge")).toBeVisible();
++  });
++});
+diff --git a/apps/web/src/components/chat/ThreadBookmarksControl.tsx b/apps/web/src/components/chat/ThreadBookmarksControl.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..fec08eb37497720c9a1ac843643ddf3f8b94d58d
+--- /dev/null
++++ b/apps/web/src/components/chat/ThreadBookmarksControl.tsx
+@@ -0,0 +1,233 @@
++import { useAtomValue } from "@effect/atom-react";
++import { scopedThreadKey } from "@t3tools/client-runtime/environment";
++import type { ScopedThreadRef } from "@t3tools/contracts";
++import { T, useGT, useMessages } from "gt-react";
++import { BookmarkIcon, XIcon } from "lucide-react";
++import { memo, useState } from "react";
++
++import { useClientSettings } from "../../hooks/useSettings";
++import { shortcutLabelForCommand } from "../../keybindings";
++import { useTimelineVisibleTurnItems } from "../../state/entities";
++import { primaryServerKeybindingsAtom } from "../../state/server";
++import { formatDayAwareTimestamp } from "../../timestampFormat";
++import {
++  requestTurnBookmarkReveal,
++  resolveOrderedThreadBookmarks,
++  selectThreadBookmarks,
++  type TurnBookmark,
++  useTurnBookmarkStore,
++} from "../../turnBookmarkStore";
++import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "../ui/popover";
++import { SharedTooltipTrigger } from "../ui/shared-tooltip";
++
++function TheoBookmarkEmblem({ className }: { readonly className?: string }) {
++  return (
++    <svg
++      aria-hidden="true"
++      className={className}
++      data-testid="theo-bookmark-emblem"
++      viewBox="0 0 64 64"
++      fill="none"
++      stroke="currentColor"
++      strokeWidth={3.2}
++      strokeLinecap="round"
++      strokeLinejoin="round"
++    >
++      <path
++        d={[
++          "M17 33 C11.5 27, 10.5 17, 14.5 10.5",
++          "C18 5, 26 2.5, 33.5 3.2",
++          "C41 2.2, 49.5 5.5, 52.5 13",
++          "C54.8 18.5, 52.5 27, 47.5 32.5",
++          "L44.5 44.5 C42.2 49.2, 37.5 52, 32.5 52",
++          "C27.5 52, 22.8 49.2, 20.5 44.5 Z",
++        ].join(" ")}
++      />
++      <path
++        d={[
++          "M18.5 26 C20.5 19.5, 28.5 18.5, 32.5 20.5",
++          "C35 22.5, 35.5 26.5, 34 29.5",
++          "C37.5 26.8, 39.5 23, 40.2 20",
++          "C43.5 20.8, 46 23.2, 46.8 26.5",
++        ].join(" ")}
++      />
++      <path d="M19.5 47.5 L13.5 57.5 M45.5 47.5 L51.5 57.5 M25 51 L29 58.5 M40 51 L36 58.5" />
++    </svg>
++  );
++}
++
++function ThreadBookmarksPopoverContent({
++  threadRef,
++  bookmarks,
++  onSelectBookmark,
++}: {
++  readonly threadRef: ScopedThreadRef;
++  readonly bookmarks: ReadonlyArray<TurnBookmark>;
++  readonly onSelectBookmark: () => void;
++}) {
++  const gt = useGT();
++  const m = useMessages();
++  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
++  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
++  const visibleTurnItems = useTimelineVisibleTurnItems(threadRef);
++  const orderedBookmarks = resolveOrderedThreadBookmarks(bookmarks, visibleTurnItems);
++
++  const prevShortcut = shortcutLabelForCommand(keybindings, "chat.previousBookmark");
++  const nextShortcut = shortcutLabelForCommand(keybindings, "chat.nextBookmark");
++  const shortcutSummary =
++    prevShortcut && nextShortcut
++      ? `${prevShortcut} / ${nextShortcut}`
++      : (prevShortcut ?? nextShortcut);
++
++  const threadKey = scopedThreadKey(threadRef);
++
++  return (
++    <div className="flex max-h-88 w-full flex-col bg-popover/95">
++      <div className="flex items-center justify-between gap-2 border-b border-border/60 px-3 py-2">
++        <div className="flex min-w-0 items-center gap-2">
++          <TheoBookmarkEmblem className="size-[23px] shrink-0 text-warning" />
++          <PopoverTitle>
++            <T>Bookmarks in thread</T>
++          </PopoverTitle>
++        </div>
++        {shortcutSummary ? (
++          <span className="shrink-0 rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-muted-foreground text-3xs">
++            {shortcutSummary}
++          </span>
++        ) : null}
++      </div>
++      <div className="flex max-h-72 flex-col gap-0.5 overflow-y-auto p-1.5">
++        {orderedBookmarks.map((item) => {
++          const timeLabel = formatDayAwareTimestamp(
++            item.updatedAt,
++            timestampFormat,
++            undefined,
++            undefined,
++            m,
++          );
++          const heading = item.userPrompt ?? gt`Assistant response`;
++          const metaLabel =
++            item.turnNumber !== null
++              ? timeLabel.length > 0
++                ? gt`Turn ${{ turn: item.turnNumber }} · ${{ time: timeLabel }}`
++                : gt`Turn ${{ turn: item.turnNumber }}`
++              : timeLabel;
++          return (
++            <div
++              key={item.messageId}
++              className="group/bookmark-item flex items-start gap-1 rounded-md px-2 py-1.5 transition-colors hover:bg-accent focus-within:bg-accent"
++              data-testid="thread-bookmark-item"
++            >
++              <button
++                type="button"
++                className="flex min-w-0 flex-1 cursor-pointer items-start gap-2 rounded-sm text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
++                onClick={() => {
++                  requestTurnBookmarkReveal({
++                    threadKey,
++                    messageId: item.messageId,
++                  });
++                  onSelectBookmark();
++                }}
++              >
++                <BookmarkIcon
++                  aria-hidden="true"
++                  className="mt-0.5 size-3 shrink-0 fill-warning text-warning"
++                />
++                <span className="min-w-0 flex-1">
++                  <span className="flex items-center justify-between gap-2">
++                    <span className="truncate font-medium text-foreground text-xs">{heading}</span>
++                    {metaLabel.length > 0 ? (
++                      <span className="shrink-0 text-muted-foreground text-2xs tabular-nums">
++                        {metaLabel}
++                      </span>
++                    ) : null}
++                  </span>
++                  {item.assistantPreview ? (
++                    <span className="mt-0.5 line-clamp-2 text-muted-foreground text-xs leading-4">
++                      {item.assistantPreview}
++                    </span>
++                  ) : null}
++                </span>
++              </button>
++              <button
++                type="button"
++                aria-label={gt`Remove bookmark`}
++                data-testid="thread-bookmark-remove"
++                className="mt-0.5 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground opacity-70 transition-colors hover:bg-secondary hover:text-foreground hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
++                onClick={() => {
++                  useTurnBookmarkStore.getState().remove(threadRef, item.messageId);
++                }}
++              >
++                <XIcon className="size-3" />
++              </button>
++            </div>
++          );
++        })}
++      </div>
++    </div>
++  );
++}
++
++export const ThreadBookmarksControl = memo(function ThreadBookmarksControl({
++  threadRef,
++}: {
++  readonly threadRef: ScopedThreadRef;
++}) {
++  const gt = useGT();
++  const bookmarks = useTurnBookmarkStore((state) =>
++    selectThreadBookmarks(state.byThreadKey, threadRef),
++  );
++  const [open, setOpen] = useState(false);
++
++  if (open && bookmarks.length === 0) {
++    setOpen(false);
++  }
++
++  if (bookmarks.length === 0) {
++    return null;
++  }
++
++  const isOpen = open && bookmarks.length > 0;
++  const label = gt`Bookmarks in thread (${{ count: bookmarks.length }})`;
++
++  return (
++    <Popover open={isOpen} onOpenChange={setOpen}>
++      <SharedTooltipTrigger
++        disabled={isOpen}
++        render={
++          <PopoverTrigger
++            render={
++              <button
++                type="button"
++                aria-label={label}
++                data-testid="thread-bookmarks-pill"
++                className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-warning/40 bg-warning/10 px-2.5 font-medium text-foreground text-xs tabular-nums transition-colors [-webkit-app-region:no-drag] hover:border-warning/60 hover:bg-warning/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:border-warning/60 data-popup-open:bg-warning/20"
++              />
++            }
++          />
++        }
++        label={label}
++        side="bottom"
++      >
++        <BookmarkIcon aria-hidden="true" className="size-3 shrink-0 fill-warning text-warning" />
++        <span>{bookmarks.length}</span>
++      </SharedTooltipTrigger>
++      <PopoverPopup
++        align="end"
++        side="bottom"
++        sideOffset={6}
++        padding="none"
++        width="md"
++        data-testid="thread-bookmarks-popover"
++      >
++        {isOpen ? (
++          <ThreadBookmarksPopoverContent
++            threadRef={threadRef}
++            bookmarks={bookmarks}
++            onSelectBookmark={() => setOpen(false)}
++          />
++        ) : null}
++      </PopoverPopup>
++    </Popover>
++  );
++});
+diff --git a/apps/web/src/components/chat/TimelineAssistantRows.tsx b/apps/web/src/components/chat/TimelineAssistantRows.tsx
+index 0314590a53fe125e050e2bdbf2e60843127d857b..1dd6262914b658fa8a5124bfb3eb54faabf1cfb9 100644
+--- a/apps/web/src/components/chat/TimelineAssistantRows.tsx
++++ b/apps/web/src/components/chat/TimelineAssistantRows.tsx
+@@ -6,14 +6,14 @@ import {
+   readAloudHighlightRoot,
+ } from "../../speech/readAloudHighlight";
+ import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
+-import { MessageId, type TurnItemId } from "@t3tools/contracts";
++import { MessageId, type ScopedThreadRef, type TurnItemId } from "@t3tools/contracts";
+ import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
+ import { agentWorkingDirectories } from "@t3tools/client-runtime/workspace-basename-lookup";
+ import { T, useGT, useMessages } from "gt-react";
+ import { use, useState } from "react";
+ import { type ChatMessage } from "../../types";
+ import ChatMarkdown from "../ChatMarkdown";
+-import { GitForkIcon, ReplyIcon } from "lucide-react";
++import { BookmarkIcon, GitForkIcon, ReplyIcon } from "lucide-react";
+ import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
+ import { responseContextRecord } from "~/lib/composerContextRecords";
+ import { Button } from "../ui/button";
+@@ -31,6 +31,13 @@ import { useV2ItemSupport } from "../../state/v2ItemSupport";
+ import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./timelineRowContext";
+ import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
+ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
++import {
++  formatTurnBookmarkAssistantPreview,
++  isTurnMessageBookmarked,
++  resolveUserPromptForAssistantMessage,
++  useIsTurnBookmarkHighlighted,
++  useTurnBookmarkStore,
++} from "../../turnBookmarkStore";
+ 
+ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
+   const ctx = use(TimelineRowCtx);
+@@ -46,10 +53,21 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
+     !row.message.streaming && !row.suppressEmptyResponse && text.trim().length === 0
+       ? gt`(empty response)`
+       : text;
++  const bookmarkHighlighted = useIsTurnBookmarkHighlighted(
++    ctx.bookmarkRevealTargetKey ?? ctx.routeThreadKey,
++    row.message.id,
++  );
+ 
+   return (
+     <>
+-      <div className="relative min-w-0 px-1 py-0.5">
++      <div
++        className={cn(
++          "relative min-w-0 px-1 py-0.5 before:pointer-events-none before:absolute before:inset-x-0 before:-inset-y-1.5 before:rounded-lg before:opacity-0 before:transition-opacity before:duration-300",
++          bookmarkHighlighted &&
++            "before:bg-warning/10 before:opacity-100 before:ring-1 before:ring-inset before:ring-warning/40",
++        )}
++        data-bookmark-highlighted={bookmarkHighlighted ? "true" : undefined}
++      >
+         <MessageAuthorHeading>T3 Code</MessageAuthorHeading>
+         <div
+           data-thread-find-text="true"
+@@ -232,12 +250,15 @@ function AssistantMessageMeta({
+ }) {
+   const ctx = use(TimelineRowCtx);
+   const m = useMessages();
++  const isBookmarked = useTurnBookmarkStore((state) =>
++    ctx.threadRef ? isTurnMessageBookmarked(state.byThreadKey, ctx.threadRef, message.id) : false,
++  );
+ 
+   return (
+     <div
+       className={cn(
+         "flex items-center gap-2 text-xs tabular-nums transition-opacity duration-200",
+-        alwaysVisible
++        alwaysVisible || isBookmarked
+           ? "opacity-100"
+           : "opacity-0 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100",
+         className,
+@@ -260,6 +281,13 @@ function AssistantMessageMeta({
+       {!copyStreaming && message.text?.trim() && (
+         <ReadAloudButton id={`${ctx.routeThreadKey}:${message.id}`} text={message.text} />
+       )}
++      {!message.streaming && ctx.threadRef ? (
++        <AssistantBookmarkButton
++          threadRef={ctx.threadRef}
++          message={message}
++          bookmarked={isBookmarked}
++        />
++      ) : null}
+       {!message.streaming && (
+         <SharedTooltipTrigger
+           render={<p className="text-muted-foreground text-xs tabular-nums" />}
+@@ -272,6 +300,47 @@ function AssistantMessageMeta({
+   );
+ }
+ 
++function AssistantBookmarkButton({
++  threadRef,
++  message,
++  bookmarked,
++}: {
++  readonly threadRef: ScopedThreadRef;
++  readonly message: ChatMessage;
++  readonly bookmarked: boolean;
++}) {
++  const gt = useGT();
++  const label = bookmarked ? gt`Remove bookmark` : gt`Bookmark this response`;
++
++  return (
++    <SharedTooltipTrigger
++      render={
++        <Button
++          type="button"
++          size="xs"
++          variant="ghost"
++          aria-label={label}
++          aria-pressed={bookmarked}
++          data-testid="turn-bookmark-button"
++          onClick={() => {
++            const turnItems = readThreadTurnItems(threadRef);
++            const userPrompt = resolveUserPromptForAssistantMessage(turnItems, message.id);
++            useTurnBookmarkStore.getState().toggle(threadRef, {
++              messageId: message.id,
++              updatedAt: message.updatedAt,
++              userPrompt,
++              assistantPreview: formatTurnBookmarkAssistantPreview(message.text),
++            });
++          }}
++        />
++      }
++      label={label}
++    >
++      <BookmarkIcon className={cn("size-3", bookmarked && "fill-warning text-warning")} />
++    </SharedTooltipTrigger>
++  );
++}
++
+ function AssistantReplyButton({ message, itemId }: { message: ChatMessage; itemId: TurnItemId }) {
+   const ctx = use(TimelineRowCtx);
+   const gt = useGT();
+diff --git a/apps/web/src/components/chat/TimelineMinimap.tsx b/apps/web/src/components/chat/TimelineMinimap.tsx
+index df9009ebd46bc042ba86557b4472ebb0c6ad200a..90d62e2b6c9eb9c09e237590cb124740420b5a9c 100644
+--- a/apps/web/src/components/chat/TimelineMinimap.tsx
++++ b/apps/web/src/components/chat/TimelineMinimap.tsx
+@@ -1,7 +1,7 @@
+ import { resolveTimelineMinimapPreview, type TimelineMinimapItem } from "./timelineMinimapItems";
+ import { useRef, useState, type MouseEvent } from "react";
+ import { T, useGT } from "gt-react";
+-import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
++import { BookmarkIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
+ import { Button } from "../ui/button";
+ import {
+   resolveTimelineMinimapHeightStyle,
+@@ -226,6 +226,7 @@ export function TimelineMinimap({
+               const top = `${resolveTimelineMinimapTopPercent(index, markCount)}%`;
+               const activeDistance =
+                 activeMarkIndex === null ? null : Math.abs(index - activeMarkIndex);
++              const markBookmarked = markItems.some((item) => item.bookmarked === true);
+               return (
+                 // Compositor-friendly on purpose: in-view state and the hover
+                 // fisheye animate constantly (every scroll tick and streaming
+@@ -234,17 +235,31 @@ export function TimelineMinimap({
+                 <span
+                   aria-hidden="true"
+                   className={cn(
+-                    "pointer-events-none absolute left-0 h-0.5 w-6 origin-left -translate-y-1/2 rounded-full transition-transform duration-150 after:absolute after:inset-0 after:rounded-full after:bg-foreground/55 after:opacity-0 after:transition-opacity after:duration-150 data-[in-view=true]:after:opacity-100",
+-                    activeDistance === 0 ? "bg-muted-foreground/60" : "bg-muted-foreground/25",
+-                    activeDistance === 0
+-                      ? "scale-x-100"
+-                      : activeDistance === 1
+-                        ? "scale-x-[0.667]"
+-                        : activeDistance === 2
+-                          ? "scale-x-[0.417]"
+-                          : "scale-x-[0.333]",
++                    "pointer-events-none absolute left-0 h-0.5 w-6 origin-left -translate-y-1/2 rounded-full transition-transform duration-150 after:absolute after:inset-0 after:rounded-full after:opacity-0 after:transition-opacity after:duration-150 data-[in-view=true]:after:opacity-100",
++                    markBookmarked
++                      ? "bg-warning/70 after:bg-warning"
++                      : cn(
++                          "after:bg-foreground/55",
++                          activeDistance === 0
++                            ? "bg-muted-foreground/60"
++                            : "bg-muted-foreground/25",
++                        ),
++                    markBookmarked
++                      ? activeDistance === 0
++                        ? "scale-x-100"
++                        : activeDistance === 1
++                          ? "scale-x-[0.8]"
++                          : "scale-x-[0.667]"
++                      : activeDistance === 0
++                        ? "scale-x-100"
++                        : activeDistance === 1
++                          ? "scale-x-[0.667]"
++                          : activeDistance === 2
++                            ? "scale-x-[0.417]"
++                            : "scale-x-[0.333]",
+                   )}
+                   data-in-view="false"
++                  data-bookmarked={markBookmarked ? "true" : undefined}
+                   data-minimap-strip
+                   key={markItems[0]?.id ?? index}
+                   ref={(node) => {
+@@ -267,6 +282,17 @@ export function TimelineMinimap({
+                 style={{ top: `${activeTopPercent}%` }}
+               >
+                 <span className="dropdown-glass block rounded-xl p-3 text-left text-popover-foreground shadow-xl shadow-black/25">
++                  {activeItem.bookmarked ? (
++                    <span
++                      className="mb-1 flex items-center gap-1 font-medium text-warning text-xs leading-4"
++                      data-testid="timeline-minimap-bookmark-badge"
++                    >
++                      <BookmarkIcon className="size-3 shrink-0 fill-warning text-warning" />
++                      <span>
++                        <T>Bookmarked</T>
++                      </span>
++                    </span>
++                  ) : null}
+                   <span className="block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-sm font-medium leading-5">
+                     {activeItem.userText ?? <T>User message</T>}
+                   </span>
+diff --git a/apps/web/src/components/chat/timelineMinimapItems.ts b/apps/web/src/components/chat/timelineMinimapItems.ts
+index 57ec089e5c38fdab9cd68716304ca3e33848cab5..d5d29d12413dcda22a38af21f0482261c94a4b6e 100644
+--- a/apps/web/src/components/chat/timelineMinimapItems.ts
++++ b/apps/web/src/components/chat/timelineMinimapItems.ts
+@@ -1,3 +1,4 @@
++import type { MessageId } from "@t3tools/contracts";
+ import {
+   assistantCitationsToPlainText,
+   splitsSurrogatePair,
+@@ -18,10 +19,12 @@ export interface TimelineMinimapItem {
+   readonly rowIndex: number;
+   readonly userText: string | null;
+   readonly assistantText: string | null;
++  readonly bookmarked?: boolean;
+ }
+ 
+ export function deriveTimelineMinimapItems(
+   rows: ReadonlyArray<MessagesTimelineRow>,
++  bookmarkedMessageIds?: ReadonlySet<MessageId>,
+ ): TimelineMinimapItem[] {
+   const items: TimelineMinimapItem[] = [];
+   for (let index = 0; index < rows.length; index += 1) {
+@@ -30,23 +33,33 @@ export function deriveTimelineMinimapItems(
+       continue;
+     }
+ 
++    const summary = resolveTurnAssistantSummary(rows, index, bookmarkedMessageIds);
+     items.push({
+       id: row.id,
+       rowIndex: index,
+       userText: isAttachmentOnlyBootstrapPrompt(row.message.text) ? "" : row.message.text,
+-      assistantText: resolveFinalAssistantTextForTurn(rows, index),
++      assistantText: summary.finalAssistantText,
++      ...(summary.bookmarked ? { bookmarked: true } : {}),
+     });
+   }
+   return items;
+ }
+ 
+-function resolveFinalAssistantTextForTurn(
++function resolveTurnAssistantSummary(
+   rows: ReadonlyArray<MessagesTimelineRow>,
+   userRowIndex: number,
+-) {
++  bookmarkedMessageIds?: ReadonlySet<MessageId>,
++): { readonly finalAssistantText: string | null; readonly bookmarked: boolean } {
+   let finalAssistantText: string | null = null;
++  let bookmarked = false;
+   for (let index = userRowIndex + 1; index < rows.length; index += 1) {
+     const row = rows[index];
++    if (row?.kind === "assistant-meta") {
++      if (bookmarkedMessageIds?.has(row.message.id)) {
++        bookmarked = true;
++      }
++      continue;
++    }
+     if (row?.kind !== "message") {
+       continue;
+     }
+@@ -55,9 +68,12 @@ function resolveFinalAssistantTextForTurn(
+     }
+     if (row.message.role === "assistant") {
+       finalAssistantText = row.message.text ?? null;
++      if (bookmarkedMessageIds?.has(row.message.id)) {
++        bookmarked = true;
++      }
+     }
+   }
+-  return finalAssistantText;
++  return { finalAssistantText, bookmarked };
+ }
+ 
+ // Elements whose children run together; every other element is separated by a space.
+diff --git a/apps/web/src/components/chat/timelineRowContext.ts b/apps/web/src/components/chat/timelineRowContext.ts
+index 83eabfd5813b9e03f1c8f50a4ba4fd1976ebd3e5..e8f879cf03619e12ccdcda6aa92e36edd73f45fa 100644
+--- a/apps/web/src/components/chat/timelineRowContext.ts
++++ b/apps/web/src/components/chat/timelineRowContext.ts
+@@ -76,6 +76,7 @@ export interface TimelineRowSharedState {
+   findActive: boolean;
+   onImageExpand: (preview: ExpandedImagePreview) => void;
+   displayThreadKey?: string;
++  bookmarkRevealTargetKey?: string;
+   onOpenToolDiff: ((target: ToolCallDiffTarget) => void) | undefined;
+   /**
+    * Draws a published HTML visual. Unset, the row loads it from the environment; the guest page
+diff --git a/apps/web/src/components/chat/useChatShortcuts.ts b/apps/web/src/components/chat/useChatShortcuts.ts
+index d888062eac07156dfc7e99d5f1eb11420db0ac2e..244401722679e4d6aa242e3654d28aad9c729800 100644
+--- a/apps/web/src/components/chat/useChatShortcuts.ts
++++ b/apps/web/src/components/chat/useChatShortcuts.ts
+@@ -36,6 +36,8 @@ const SIDE_CHAT_PANE_COMMANDS: ReadonlySet<KeybindingCommand> = new Set([
+ /** A side chat's own commands, run from anywhere in its pane: its find and its queue. */
+ const SIDE_CHAT_OWN_COMMANDS: ReadonlySet<KeybindingCommand> = new Set([
+   "chat.find",
++  "chat.previousBookmark",
++  "chat.nextBookmark",
+   "thread.steerQueuedMessage",
+   "thread.editQueuedMessage",
+ ]);
+diff --git a/apps/web/src/components/settings/KeybindingsSettings.logic.ts b/apps/web/src/components/settings/KeybindingsSettings.logic.ts
+index 1df2265986410dbffb84db4ca7360facfc513381..b98243cef3b282711ab5e50dbbcf1ac1710a9e86 100644
+--- a/apps/web/src/components/settings/KeybindingsSettings.logic.ts
++++ b/apps/web/src/components/settings/KeybindingsSettings.logic.ts
+@@ -540,6 +540,8 @@ const COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
+   "chat.newLocal": msg("Chat: New Local"),
+   "chat.newWithoutProject": msg("Chat: New Without Project"),
+   "chat.find": msg("Chat: Find"),
++  "chat.previousBookmark": msg("Chat: Previous Bookmark"),
++  "chat.nextBookmark": msg("Chat: Next Bookmark"),
+   "editor.openFavorite": msg("Editor: Open Favorite"),
+   "modelPicker.toggle": msg("Model Picker: Toggle"),
+   "modelPicker.previousProvider": msg("Model Picker: Previous Provider"),
+diff --git a/apps/web/src/hooks/useThreadActions.ts b/apps/web/src/hooks/useThreadActions.ts
+index 2202821c7562c195479dbaee9495a1ffe36b4709..819a7d81cb9943e86d71fa47cd324aac65cb69a6 100644
+--- a/apps/web/src/hooks/useThreadActions.ts
++++ b/apps/web/src/hooks/useThreadActions.ts
+@@ -55,6 +55,7 @@ import { useDiffPanelStore } from "../diffPanelStore";
+ import { usePreviewMiniPlayerStore } from "../previewMiniPlayerStore";
+ import { clearThreadPreviewState } from "../previewStateStore";
+ import { useRightPanelStore } from "../rightPanelStore";
++import { useTurnBookmarkStore } from "../turnBookmarkStore";
+ import { useTerminalUiStateStore } from "../terminalUiStateStore";
+ import { removeThreadDetailsExpanded } from "../threadDetailsExpandedStore";
+ import { buildThreadRouteParams, resolveThreadRouteRef } from "../threadRoutes";
+@@ -273,6 +274,7 @@ function clearDeletedThreadPanelState(ref: ScopedThreadRef) {
+   useRightPanelStore.getState().removeThread(ref);
+   useDiffPanelStore.getState().removeThread(ref);
+   usePreviewMiniPlayerStore.getState().removeThread(ref);
++  useTurnBookmarkStore.getState().clearThread(ref);
+   removeThreadDetailsExpanded(ref);
+ }
+ 
+diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
+index e584469584c82e5c9c4c781b5e2d3d639a391649..f31f753cc27c23814a7407e9f955171dd821bf1a 100644
+--- a/apps/web/src/i18n/translations/de.json
++++ b/apps/web/src/i18n/translations/de.json
+@@ -17577,6 +17577,16 @@
+   "ea0324bb5ddefc34": "Chat: Neu lokal",
+   "a12ba346e38de964": "Chat: Neu ohne Projekt",
+   "9885c51393e9dc11": "Chat: Suchen",
++  "1b6fed2104d88e7f": "Antwort des Assistenten",
++  "3a21ea671d654b64": "Chat: Vorheriges Lesezeichen",
++  "53d744758c1f3824": "Lesezeichen für diese Antwort setzen",
++  "75993ddfac8f884b": "Mit Lesezeichen versehen",
++  "79be84f09370531d": ["Runde ", ["turn"]],
++  "ab2505a9c78807be": "Lesezeichen im Thread",
++  "dded58272f20fa02": "Chat: Nächstes Lesezeichen",
++  "e0f01dbe6af93284": ["Runde ", ["turn"], " · ", ["time"]],
++  "e4cadc6a8a6245da": "Lesezeichen entfernen",
++  "fa2ff3f89b54b6e4": ["Lesezeichen im Thread (", ["count"], ")"],
+   "8d71d280ab32e12a": "Editor: Favoriten öffnen",
+   "7966c09e415a4f70": "Modellauswahl: Umschalten",
+   "3f1877579ffd92cf": "Modellauswahl: Vorheriger Anbieter",
+diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
+index f41b2da563c84003fb68ec51e1afd0e371fbe70b..ee84d2ca3926854e07fe30acebffbe918cbf1e83 100644
+--- a/apps/web/src/i18n/translations/en.json
++++ b/apps/web/src/i18n/translations/en.json
+@@ -17286,6 +17286,16 @@
+   "ea0324bb5ddefc34": "Chat: New Local",
+   "a12ba346e38de964": "Chat: New Without Project",
+   "9885c51393e9dc11": "Chat: Find",
++  "1b6fed2104d88e7f": "Assistant response",
++  "3a21ea671d654b64": "Chat: Previous Bookmark",
++  "53d744758c1f3824": "Bookmark this response",
++  "75993ddfac8f884b": "Bookmarked",
++  "79be84f09370531d": ["Turn ", ["turn"]],
++  "ab2505a9c78807be": "Bookmarks in thread",
++  "dded58272f20fa02": "Chat: Next Bookmark",
++  "e0f01dbe6af93284": ["Turn ", ["turn"], " · ", ["time"]],
++  "e4cadc6a8a6245da": "Remove bookmark",
++  "fa2ff3f89b54b6e4": ["Bookmarks in thread (", ["count"], ")"],
+   "8d71d280ab32e12a": "Editor: Open Favorite",
+   "7966c09e415a4f70": "Model Picker: Toggle",
+   "3f1877579ffd92cf": "Model Picker: Previous Provider",
+diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
+index 9d8df01ef2c3259cf50e2527ff9d0b06fb94384c..e194244d07651b60e74b4083031a625887ca43c6 100644
+--- a/apps/web/src/i18n/translations/es.json
++++ b/apps/web/src/i18n/translations/es.json
+@@ -17478,6 +17478,16 @@
+   "ea0324bb5ddefc34": "Chat: nuevo local",
+   "a12ba346e38de964": "Chat: nuevo sin proyecto",
+   "9885c51393e9dc11": "Chat: buscar",
++  "1b6fed2104d88e7f": "Respuesta del asistente",
++  "3a21ea671d654b64": "Chat: marcador anterior",
++  "53d744758c1f3824": "Guardar esta respuesta en marcadores",
++  "75993ddfac8f884b": "En marcadores",
++  "79be84f09370531d": ["Turno ", ["turn"]],
++  "ab2505a9c78807be": "Marcadores en el hilo",
++  "dded58272f20fa02": "Chat: siguiente marcador",
++  "e0f01dbe6af93284": ["Turno ", ["turn"], " · ", ["time"]],
++  "e4cadc6a8a6245da": "Quitar marcador",
++  "fa2ff3f89b54b6e4": ["Marcadores en el hilo (", ["count"], ")"],
+   "8d71d280ab32e12a": "Editor: abrir favorito",
+   "7966c09e415a4f70": "Selector de modelos: alternar",
+   "3f1877579ffd92cf": "Selector de modelos: proveedor anterior",
+diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
+index b309f956f0f5c68aadf5d3c471effa0ccbb1c0ad..a79e2ec808ea8b231b00b81ca6795cc8efc730fc 100644
+--- a/apps/web/src/i18n/translations/fr.json
++++ b/apps/web/src/i18n/translations/fr.json
+@@ -17575,6 +17575,16 @@
+   "ea0324bb5ddefc34": "Discussion : nouvelle en local",
+   "a12ba346e38de964": "Discussion : nouvelle sans projet",
+   "9885c51393e9dc11": "Discussion : rechercher",
++  "1b6fed2104d88e7f": "Réponse de l'assistant",
++  "3a21ea671d654b64": "Discussion : signet précédent",
++  "53d744758c1f3824": "Ajouter un signet à cette réponse",
++  "75993ddfac8f884b": "Mis en signet",
++  "79be84f09370531d": ["Tour ", ["turn"]],
++  "ab2505a9c78807be": "Signets dans le fil",
++  "dded58272f20fa02": "Discussion : signet suivant",
++  "e0f01dbe6af93284": ["Tour ", ["turn"], " · ", ["time"]],
++  "e4cadc6a8a6245da": "Retirer le signet",
++  "fa2ff3f89b54b6e4": ["Signets dans le fil (", ["count"], ")"],
+   "8d71d280ab32e12a": "Éditeur : ouvrir le favori",
+   "7966c09e415a4f70": "Sélecteur de modèle : afficher/masquer",
+   "3f1877579ffd92cf": "Sélecteur de modèle : fournisseur précédent",
+diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
+index d76b4a787ef2febd3b9ce4bcd52ff801effdad14..10ae060f0a05772d4a0fdb13be114e1e25d12c6d 100644
+--- a/apps/web/src/i18n/translations/ja.json
++++ b/apps/web/src/i18n/translations/ja.json
+@@ -16646,6 +16646,16 @@
+   "ea0324bb5ddefc34": "チャット: ローカルで新規",
+   "a12ba346e38de964": "チャット: プロジェクトなしで新規",
+   "9885c51393e9dc11": "チャット: 検索",
++  "1b6fed2104d88e7f": "アシスタントの応答",
++  "3a21ea671d654b64": "チャット: 前のブックマーク",
++  "53d744758c1f3824": "この応答をブックマーク",
++  "75993ddfac8f884b": "ブックマーク済み",
++  "79be84f09370531d": ["ターン ", ["turn"]],
++  "ab2505a9c78807be": "スレッド内のブックマーク",
++  "dded58272f20fa02": "チャット: 次のブックマーク",
++  "e0f01dbe6af93284": ["ターン ", ["turn"], " · ", ["time"]],
++  "e4cadc6a8a6245da": "ブックマークを解除",
++  "fa2ff3f89b54b6e4": ["スレッド内のブックマーク (", ["count"], ")"],
+   "8d71d280ab32e12a": "エディター: お気に入りを開く",
+   "7966c09e415a4f70": "モデルピッカー: 切り替え",
+   "3f1877579ffd92cf": "モデルピッカー: 前のプロバイダー",
+diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
+index 370476f1bec5c34c5fcbcb5f49f52fbb6890b040..4682e8c60dd10a8bef170159e05a4d55cd3c4c47 100644
+--- a/apps/web/src/i18n/translations/ko.json
++++ b/apps/web/src/i18n/translations/ko.json
+@@ -16534,6 +16534,16 @@
+   "ea0324bb5ddefc34": "채팅: 새 로컬 채팅",
+   "a12ba346e38de964": "채팅: 프로젝트 없이 새로 만들기",
+   "9885c51393e9dc11": "채팅: 찾기",
++  "1b6fed2104d88e7f": "어시스턴트 응답",
++  "3a21ea671d654b64": "채팅: 이전 북마크",
++  "53d744758c1f3824": "이 응답 북마크",
++  "75993ddfac8f884b": "북마크됨",
++  "79be84f09370531d": ["턴 ", ["turn"]],
++  "ab2505a9c78807be": "스레드의 북마크",
++  "dded58272f20fa02": "채팅: 다음 북마크",
++  "e0f01dbe6af93284": ["턴 ", ["turn"], " · ", ["time"]],
++  "e4cadc6a8a6245da": "북마크 해제",
++  "fa2ff3f89b54b6e4": ["스레드의 북마크 (", ["count"], ")"],
+   "8d71d280ab32e12a": "편집기: 즐겨찾기 열기",
+   "7966c09e415a4f70": "모델 선택기: 전환",
+   "3f1877579ffd92cf": "모델 선택기: 이전 제공자",
+diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
+index 96b3cd291f6a71459681064a8a9e62d300d19a9c..9774a9fedc03c94cc448d27acdaed32d4e87d7ce 100644
+--- a/apps/web/src/i18n/translations/pl.json
++++ b/apps/web/src/i18n/translations/pl.json
+@@ -18915,6 +18915,16 @@
+   "ea0324bb5ddefc34": "Czat: Nowy lokalny",
+   "a12ba346e38de964": "Czat: Nowy bez projektu",
+   "9885c51393e9dc11": "Czat: Znajdź",
++  "1b6fed2104d88e7f": "Odpowiedź asystenta",
++  "3a21ea671d654b64": "Czat: Poprzednia zakładka",
++  "53d744758c1f3824": "Dodaj tę odpowiedź do zakładek",
++  "75993ddfac8f884b": "W zakładkach",
++  "79be84f09370531d": ["Tura ", ["turn"]],
++  "ab2505a9c78807be": "Zakładki w wątku",
++  "dded58272f20fa02": "Czat: Następna zakładka",
++  "e0f01dbe6af93284": ["Tura ", ["turn"], " · ", ["time"]],
++  "e4cadc6a8a6245da": "Usuń zakładkę",
++  "fa2ff3f89b54b6e4": ["Zakładki w wątku (", ["count"], ")"],
+   "8d71d280ab32e12a": "Edytor: Otwórz ulubiony",
+   "7966c09e415a4f70": "Selektor modeli: Przełącz",
+   "3f1877579ffd92cf": "Selektor modeli: Poprzedni dostawca",
+diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
+index a281e441d62b546ae8d7fe01d0ff16929589a318..2a0716931c1141c28879f7500afd847e7a29c0ff 100644
+--- a/apps/web/src/i18n/translations/pt-BR.json
++++ b/apps/web/src/i18n/translations/pt-BR.json
+@@ -17521,6 +17521,16 @@
+   "ea0324bb5ddefc34": "Chat: novo local",
+   "a12ba346e38de964": "Chat: novo sem projeto",
+   "9885c51393e9dc11": "Chat: localizar",
++  "1b6fed2104d88e7f": "Resposta do assistente",
++  "3a21ea671d654b64": "Chat: favorito anterior",
++  "53d744758c1f3824": "Salvar esta resposta nos favoritos",
++  "75993ddfac8f884b": "Nos favoritos",
++  "79be84f09370531d": ["Turno ", ["turn"]],
++  "ab2505a9c78807be": "Favoritos na conversa",
++  "dded58272f20fa02": "Chat: próximo favorito",
++  "e0f01dbe6af93284": ["Turno ", ["turn"], " · ", ["time"]],
++  "e4cadc6a8a6245da": "Remover favorito",
++  "fa2ff3f89b54b6e4": ["Favoritos na conversa (", ["count"], ")"],
+   "8d71d280ab32e12a": "Editor: abrir favorito",
+   "7966c09e415a4f70": "Seletor de modelos: alternar",
+   "3f1877579ffd92cf": "Seletor de modelos: provedor anterior",
+diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
+index dd0fc6136330cda45cfc1e1439734a45685d462c..64821fc15da2a3c1571d4c220c804346a0d183d7 100644
+--- a/apps/web/src/i18n/translations/ru.json
++++ b/apps/web/src/i18n/translations/ru.json
+@@ -18710,6 +18710,16 @@
+   "ea0324bb5ddefc34": "Чат: новый локальный",
+   "a12ba346e38de964": "Чат: новый без проекта",
+   "9885c51393e9dc11": "Чат: найти",
++  "1b6fed2104d88e7f": "Ответ ассистента",
++  "3a21ea671d654b64": "Чат: предыдущая закладка",
++  "53d744758c1f3824": "Добавить ответ в закладки",
++  "75993ddfac8f884b": "В закладках",
++  "79be84f09370531d": ["Ход ", ["turn"]],
++  "ab2505a9c78807be": "Закладки в ветке",
++  "dded58272f20fa02": "Чат: следующая закладка",
++  "e0f01dbe6af93284": ["Ход ", ["turn"], " · ", ["time"]],
++  "e4cadc6a8a6245da": "Удалить закладку",
++  "fa2ff3f89b54b6e4": ["Закладки в ветке (", ["count"], ")"],
+   "8d71d280ab32e12a": "Редактор: открыть избранный",
+   "7966c09e415a4f70": "Выбор модели: переключить",
+   "3f1877579ffd92cf": "Выбор модели: предыдущий провайдер",
+diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
+index 66d3763f8a110ca563e4918a8595ba7fb5f89aaf..85b98e45a77cf7dd87462466a4f8c2ddefcfab43 100644
+--- a/apps/web/src/i18n/translations/sv.json
++++ b/apps/web/src/i18n/translations/sv.json
+@@ -17388,6 +17388,16 @@
+   "ea0324bb5ddefc34": "Chatt: ny lokal",
+   "a12ba346e38de964": "Chatt: ny utan projekt",
+   "9885c51393e9dc11": "Chatt: sök",
++  "1b6fed2104d88e7f": "Assistentsvar",
++  "3a21ea671d654b64": "Chatt: föregående bokmärke",
++  "53d744758c1f3824": "Bokmärk det här svaret",
++  "75993ddfac8f884b": "Bokmärkt",
++  "79be84f09370531d": ["Omgång ", ["turn"]],
++  "ab2505a9c78807be": "Bokmärken i tråden",
++  "dded58272f20fa02": "Chatt: nästa bokmärke",
++  "e0f01dbe6af93284": ["Omgång ", ["turn"], " · ", ["time"]],
++  "e4cadc6a8a6245da": "Ta bort bokmärke",
++  "fa2ff3f89b54b6e4": ["Bokmärken i tråden (", ["count"], ")"],
+   "8d71d280ab32e12a": "Redigerare: öppna favorit",
+   "7966c09e415a4f70": "Modellväljare: växla",
+   "3f1877579ffd92cf": "Modellväljare: föregående leverantör",
+diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
+index 35e74c038644ac246e512f71af1a25437b5ee4df..8b14c0e370d3f97cba37fc2d38871f94e8e875ea 100644
+--- a/apps/web/src/i18n/translations/zh.json
++++ b/apps/web/src/i18n/translations/zh.json
+@@ -16232,6 +16232,16 @@
+   "ea0324bb5ddefc34": "聊天：新建本地会话",
+   "a12ba346e38de964": "聊天：新建无项目会话",
+   "9885c51393e9dc11": "聊天：查找",
++  "1b6fed2104d88e7f": "助手回答",
++  "3a21ea671d654b64": "聊天：上一个书签",
++  "53d744758c1f3824": "将此回答添加为书签",
++  "75993ddfac8f884b": "已添加书签",
++  "79be84f09370531d": ["第 ", ["turn"], " 轮"],
++  "ab2505a9c78807be": "对话中的书签",
++  "dded58272f20fa02": "聊天：下一个书签",
++  "e0f01dbe6af93284": ["第 ", ["turn"], " 轮 · ", ["time"]],
++  "e4cadc6a8a6245da": "移除书签",
++  "fa2ff3f89b54b6e4": ["对话中的书签（", ["count"], "）"],
+   "8d71d280ab32e12a": "编辑器：打开常用编辑器",
+   "7966c09e415a4f70": "模型选择器：切换显示",
+   "3f1877579ffd92cf": "模型选择器：上一个提供方",
+diff --git a/apps/web/src/turnBookmarkStore.test.ts b/apps/web/src/turnBookmarkStore.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..34197e143886758fd2162b81923119f1bbff0330
+--- /dev/null
++++ b/apps/web/src/turnBookmarkStore.test.ts
+@@ -0,0 +1,466 @@
++import { scopeThreadRef } from "@t3tools/client-runtime/environment";
++import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
++import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
++import {
++  formatComposerContextReference,
++  toComposerContextId,
++} from "@t3tools/shared/composerContextReferences";
++import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
++import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
++
++import type { MessagesTimelineRow } from "./components/chat/MessagesTimeline.logic";
++import { deriveTimelineMinimapItems } from "./components/chat/timelineMinimapItems";
++import {
++  buildKeybindingRows,
++  commandLabel,
++  filterKeybindingRows,
++  groupKeybindingRows,
++} from "./components/settings/KeybindingsSettings.logic";
++import {
++  clearTurnBookmarkReveals,
++  consumeTurnBookmarkReveal,
++  formatTurnBookmarkAssistantPreview,
++  formatTurnBookmarkUserPrompt,
++  isTurnMessageBookmarked,
++  migratePersistedTurnBookmarkState,
++  peekTurnBookmarkHighlight,
++  peekTurnBookmarkReveal,
++  refreshTurnBookmarkHighlight,
++  resolveAdjacentTurnBookmark,
++  resolveOrderedThreadBookmarks,
++  resolveUserPromptForAssistantMessage,
++  selectThreadBookmarks,
++  stepTurnBookmark,
++  triggerTurnBookmarkHighlight,
++  type TurnBookmarkTurnItem,
++  useTurnBookmarkStore,
++} from "./turnBookmarkStore";
++
++const ENV_ID = EnvironmentId.make("env-1");
++const THREAD_A = scopeThreadRef(ENV_ID, ThreadId.make("thread-a"));
++const THREAD_B = scopeThreadRef(ENV_ID, ThreadId.make("thread-b"));
++const MSG_1 = MessageId.make("msg-assistant-1");
++const MSG_2 = MessageId.make("msg-assistant-2");
++const MSG_OLD = MessageId.make("msg-assistant-old");
++
++function makeUserItem(text: string, options?: { pendingQueued?: boolean }): TurnBookmarkTurnItem {
++  return {
++    item: {
++      type: "user_message",
++      text,
++      status: options?.pendingQueued ? "pending" : "completed",
++      ...(options?.pendingQueued ? { inputIntent: "queued_turn" } : {}),
++    },
++  };
++}
++
++function makeAssistantItem(messageId: MessageId, text: string): TurnBookmarkTurnItem {
++  return {
++    item: {
++      type: "assistant_message",
++      messageId,
++      text,
++    },
++  };
++}
++
++function makeMessageRow(
++  id: string,
++  messageId: MessageId,
++  role: "user" | "assistant",
++  text: string,
++): MessagesTimelineRow {
++  return {
++    kind: "message",
++    id,
++    createdAt: "2026-12-10T10:00:00.000Z",
++    message: {
++      id: messageId,
++      role,
++      text,
++      runId: null,
++      createdAt: "2026-12-10T10:00:00.000Z",
++      updatedAt: "2026-12-10T10:00:00.000Z",
++      streaming: false,
++    },
++    showAssistantMeta: role === "assistant",
++    showAssistantCopyButton: role === "assistant",
++    assistantCopyStreaming: false,
++  };
++}
++
++describe("turnBookmarkStore", () => {
++  beforeEach(() => {
++    useTurnBookmarkStore.setState({ byThreadKey: {} });
++    clearTurnBookmarkReveals();
++  });
++
++  it("toggles, removes, and clears bookmarks per scoped thread while pruning pending reveals", () => {
++    const store = useTurnBookmarkStore.getState();
++
++    const addedFirst = store.toggle(THREAD_A, {
++      messageId: MSG_1,
++      updatedAt: "2026-12-10T10:03:00.000Z",
++      userPrompt: "Show Effect Layer wiring",
++      assistantPreview: "Gate refresh behind Effect.makeSemaphore(1).",
++      nowIso: "2026-12-10T10:04:00.000Z",
++    });
++    expect(addedFirst).toEqual(true);
++
++    store.toggle(THREAD_A, {
++      messageId: MSG_2,
++      updatedAt: "2026-12-10T10:06:00.000Z",
++      userPrompt: "Second prompt",
++      assistantPreview: "Second answer",
++      nowIso: "2026-12-10T10:06:00.000Z",
++    });
++
++    store.toggle(THREAD_B, {
++      messageId: MSG_2,
++      updatedAt: "2026-12-10T10:05:00.000Z",
++      userPrompt: "Other thread prompt",
++      assistantPreview: "Other thread answer",
++      nowIso: "2026-12-10T10:05:00.000Z",
++    });
++
++    expect(selectThreadBookmarks(useTurnBookmarkStore.getState().byThreadKey, THREAD_A)).toEqual([
++      {
++        messageId: MSG_1,
++        createdAt: "2026-12-10T10:04:00.000Z",
++        updatedAt: "2026-12-10T10:03:00.000Z",
++        userPrompt: "Show Effect Layer wiring",
++        assistantPreview: "Gate refresh behind Effect.makeSemaphore(1).",
++      },
++      {
++        messageId: MSG_2,
++        createdAt: "2026-12-10T10:06:00.000Z",
++        updatedAt: "2026-12-10T10:06:00.000Z",
++        userPrompt: "Second prompt",
++        assistantPreview: "Second answer",
++      },
++    ]);
++    expect(
++      isTurnMessageBookmarked(useTurnBookmarkStore.getState().byThreadKey, THREAD_A, MSG_1),
++    ).toEqual(true);
++
++    stepTurnBookmark(THREAD_A, "next", []);
++    expect(peekTurnBookmarkReveal("env-1:thread-a")).not.toEqual(null);
++
++    useTurnBookmarkStore.getState().remove(THREAD_A, MSG_1);
++    expect(peekTurnBookmarkReveal("env-1:thread-a")).toEqual(null);
++    expect(selectThreadBookmarks(useTurnBookmarkStore.getState().byThreadKey, THREAD_A)).toEqual([
++      {
++        messageId: MSG_2,
++        createdAt: "2026-12-10T10:06:00.000Z",
++        updatedAt: "2026-12-10T10:06:00.000Z",
++        userPrompt: "Second prompt",
++        assistantPreview: "Second answer",
++      },
++    ]);
++
++    const toggledOff = useTurnBookmarkStore.getState().toggle(THREAD_A, {
++      messageId: MSG_2,
++      updatedAt: "2026-12-10T10:06:00.000Z",
++    });
++    expect(toggledOff).toEqual(false);
++    expect(selectThreadBookmarks(useTurnBookmarkStore.getState().byThreadKey, THREAD_A)).toEqual(
++      [],
++    );
++    expect("env-1:thread-a" in useTurnBookmarkStore.getState().byThreadKey).toEqual(false);
++
++    useTurnBookmarkStore.getState().clearThread(THREAD_B);
++    expect(useTurnBookmarkStore.getState().byThreadKey).toEqual({});
++  });
++
++  it("formats user prompts and assistant markdown into plain text previews", () => {
++    const quote = serializeAssistantCitation({
++      version: 1,
++      environmentId: ENV_ID,
++      threadId: THREAD_A.threadId,
++      messageId: MSG_1,
++      text: "Quoted line",
++      start: 0,
++      end: 11,
++      prefix: "",
++      suffix: "",
++    });
++    const fileChip = formatComposerContextReference({
++      kind: "file",
++      contextId: toComposerContextId("auth"),
++      label: "auth.ts",
++    });
++
++    expect(formatTurnBookmarkUserPrompt(`${quote}\nCheck ${fileChip} in ~2 days`)).toEqual(
++      "Quoted line Check auth.ts in ~2 days",
++    );
++    expect(
++      formatTurnBookmarkAssistantPreview(
++        "## Summary\nUse `Effect.Semaphore(1)` in [rpc.ts](src/rpc.ts).",
++      ),
++    ).toEqual("Summary Use Effect.Semaphore(1) in rpc.ts.");
++  });
++
++  it("orders loaded bookmarks by turn order, enriches turn numbers, and keeps unloaded earlier bookmarks ahead", () => {
++    const turnItems: TurnBookmarkTurnItem[] = [
++      makeUserItem("First turn question"),
++      makeAssistantItem(MSG_1, "First **markdown** answer"),
++      makeUserItem("Pending queued follow-up", { pendingQueued: true }),
++      makeUserItem("Second turn question"),
++      makeAssistantItem(MSG_2, "Second `code` answer"),
++    ];
++
++    expect(resolveUserPromptForAssistantMessage(turnItems, MSG_2)).toEqual("Second turn question");
++
++    const ordered = resolveOrderedThreadBookmarks(
++      [
++        {
++          messageId: MSG_2,
++          createdAt: "2026-12-10T10:10:00.000Z",
++          updatedAt: "2026-12-10T10:09:00.000Z",
++          userPrompt: "Stale prompt",
++          assistantPreview: "Stale preview",
++        },
++        {
++          messageId: MSG_OLD,
++          createdAt: "2026-12-10T09:00:00.000Z",
++          updatedAt: "2026-12-10T09:00:00.000Z",
++          userPrompt: "Unloaded earlier prompt",
++          assistantPreview: "Unloaded earlier answer",
++        },
++        {
++          messageId: MSG_1,
++          createdAt: "2026-12-10T10:11:00.000Z",
++          updatedAt: "2026-12-10T10:02:00.000Z",
++          userPrompt: null,
++          assistantPreview: null,
++        },
++      ],
++      turnItems,
++    );
++
++    expect(ordered).toEqual([
++      {
++        messageId: MSG_OLD,
++        createdAt: "2026-12-10T09:00:00.000Z",
++        updatedAt: "2026-12-10T09:00:00.000Z",
++        userPrompt: "Unloaded earlier prompt",
++        assistantPreview: "Unloaded earlier answer",
++        turnNumber: null,
++      },
++      {
++        messageId: MSG_1,
++        createdAt: "2026-12-10T10:11:00.000Z",
++        updatedAt: "2026-12-10T10:02:00.000Z",
++        userPrompt: "First turn question",
++        assistantPreview: "First markdown answer",
++        turnNumber: 1,
++      },
++      {
++        messageId: MSG_2,
++        createdAt: "2026-12-10T10:10:00.000Z",
++        updatedAt: "2026-12-10T10:09:00.000Z",
++        userPrompt: "Second turn question",
++        assistantPreview: "Second code answer",
++        turnNumber: 2,
++      },
++    ]);
++  });
++
++  it("steps forward and backward through thread bookmarks with wrap-around and isolated duplicate-pane target keys", () => {
++    expect(
++      resolveAdjacentTurnBookmark({
++        orderedMessageIds: [],
++        currentMessageId: null,
++        direction: "next",
++      }),
++    ).toEqual(null);
++
++    const turnItems: TurnBookmarkTurnItem[] = [
++      makeUserItem("First"),
++      makeAssistantItem(MSG_1, "First answer"),
++      makeUserItem("Second"),
++      makeAssistantItem(MSG_2, "Second answer"),
++    ];
++
++    useTurnBookmarkStore.getState().toggle(THREAD_A, {
++      messageId: MSG_1,
++      updatedAt: "2026-12-10T10:01:00.000Z",
++    });
++    useTurnBookmarkStore.getState().toggle(THREAD_A, {
++      messageId: MSG_2,
++      updatedAt: "2026-12-10T10:02:00.000Z",
++    });
++
++    expect(stepTurnBookmark(THREAD_A, "next", turnItems)).toEqual(true);
++    const firstReveal = peekTurnBookmarkReveal("env-1:thread-a");
++    expect(firstReveal).toEqual({
++      requestId: firstReveal?.requestId ?? 0,
++      threadKey: "env-1:thread-a",
++      messageId: MSG_1,
++    });
++
++    expect(stepTurnBookmark(THREAD_A, "next", turnItems, "duplicate:env-1:thread-a")).toEqual(true);
++    const dupReveal = peekTurnBookmarkReveal("duplicate:env-1:thread-a");
++    expect(dupReveal).toEqual({
++      requestId: dupReveal?.requestId ?? 0,
++      threadKey: "duplicate:env-1:thread-a",
++      messageId: MSG_1,
++    });
++
++    expect(stepTurnBookmark(THREAD_A, "next", turnItems)).toEqual(true);
++    const secondReveal = peekTurnBookmarkReveal("env-1:thread-a");
++    expect(secondReveal).toEqual({
++      requestId: secondReveal?.requestId ?? 0,
++      threadKey: "env-1:thread-a",
++      messageId: MSG_2,
++    });
++
++    expect(stepTurnBookmark(THREAD_A, "next", turnItems)).toEqual(true);
++    expect(peekTurnBookmarkReveal("env-1:thread-a")?.messageId).toEqual(MSG_1);
++
++    expect(stepTurnBookmark(THREAD_A, "previous", turnItems)).toEqual(true);
++    const latest = peekTurnBookmarkReveal("env-1:thread-a");
++    expect(latest).toEqual({
++      requestId: latest?.requestId ?? 0,
++      threadKey: "env-1:thread-a",
++      messageId: MSG_2,
++    });
++
++    consumeTurnBookmarkReveal("env-1:thread-a", latest?.requestId ?? -1);
++    expect(peekTurnBookmarkReveal("env-1:thread-a")).toEqual(null);
++  });
++
++  it("sanitizes corrupt same-version persisted storage during both migrate and merge", () => {
++    const corruptPayload = {
++      toggle: "corrupted-method",
++      byThreadKey: {
++        invalid_unscoped_key: [{ messageId: "m1", createdAt: "t1", updatedAt: "t1" }],
++        "env-1:thread-b": "not-an-array",
++        "env-1:thread-a": [
++          null,
++          { messageId: "   " },
++          {
++            messageId: "msg-assistant-1",
++            createdAt: "2026-12-10T10:00:00.000Z",
++            updatedAt: "2026-12-10T10:01:00.000Z",
++            userPrompt: "  Clean   prompt  ",
++            assistantPreview: "  Clean   answer ",
++          },
++          {
++            messageId: "msg-assistant-1",
++            createdAt: "2026-12-10T10:05:00.000Z",
++            updatedAt: "2026-12-10T10:05:00.000Z",
++          },
++        ],
++      },
++    };
++
++    expect(migratePersistedTurnBookmarkState(corruptPayload)).toEqual({
++      byThreadKey: {
++        "env-1:thread-a": [
++          {
++            messageId: MSG_1,
++            createdAt: "2026-12-10T10:00:00.000Z",
++            updatedAt: "2026-12-10T10:01:00.000Z",
++            userPrompt: "Clean prompt",
++            assistantPreview: "Clean answer",
++          },
++        ],
++      },
++    });
++
++    const mergeOption = useTurnBookmarkStore.persist.getOptions().merge;
++    const merged = mergeOption?.(corruptPayload, useTurnBookmarkStore.getState());
++    expect(typeof merged?.toggle).toEqual("function");
++    expect(merged?.byThreadKey).toEqual({
++      "env-1:thread-a": [
++        {
++          messageId: MSG_1,
++          createdAt: "2026-12-10T10:00:00.000Z",
++          updatedAt: "2026-12-10T10:01:00.000Z",
++          userPrompt: "Clean prompt",
++          assistantPreview: "Clean answer",
++        },
++      ],
++    });
++    expect(selectThreadBookmarks(null, THREAD_A)).toEqual([]);
++  });
++
++  it("marks bookmarked turns on derived timeline minimap items", () => {
++    const rows: ReadonlyArray<MessagesTimelineRow> = [
++      makeMessageRow("row-u1", MessageId.make("u1"), "user", "Prompt 1"),
++      makeMessageRow("row-a1", MSG_1, "assistant", "Answer 1"),
++      makeMessageRow("row-u2", MessageId.make("u2"), "user", "Prompt 2"),
++      makeMessageRow("row-a2", MSG_2, "assistant", "Answer 2"),
++    ];
++
++    expect(deriveTimelineMinimapItems(rows, new Set([MSG_2]))).toEqual([
++      {
++        id: "row-u1",
++        rowIndex: 0,
++        userText: "Prompt 1",
++        assistantText: "Answer 1",
++      },
++      {
++        id: "row-u2",
++        rowIndex: 2,
++        userText: "Prompt 2",
++        assistantText: "Answer 2",
++        bookmarked: true,
++      },
++    ]);
++  });
++
++  it("refreshes active bookmark highlights without clobbering newer or removed bookmarks", () => {
++    vi.useFakeTimers();
++    try {
++      const store = useTurnBookmarkStore.getState();
++      store.toggle(THREAD_A, {
++        messageId: MSG_1,
++        updatedAt: "2026-12-10T10:03:00.000Z",
++        userPrompt: "First",
++        assistantPreview: "First answer",
++      });
++      store.toggle(THREAD_A, {
++        messageId: MSG_2,
++        updatedAt: "2026-12-10T10:06:00.000Z",
++        userPrompt: "Second",
++        assistantPreview: "Second answer",
++      });
++
++      triggerTurnBookmarkHighlight("env-1:thread-a", MSG_1);
++      expect(peekTurnBookmarkHighlight("env-1:thread-a")).toEqual(MSG_1);
++
++      vi.advanceTimersByTime(1000);
++      refreshTurnBookmarkHighlight("env-1:thread-a", MSG_1);
++      vi.advanceTimersByTime(1000);
++      expect(peekTurnBookmarkHighlight("env-1:thread-a")).toEqual(MSG_1);
++      vi.advanceTimersByTime(600);
++      expect(peekTurnBookmarkHighlight("env-1:thread-a")).toEqual(null);
++
++      triggerTurnBookmarkHighlight("env-1:thread-a", MSG_1);
++      triggerTurnBookmarkHighlight("env-1:thread-a", MSG_2);
++      refreshTurnBookmarkHighlight("env-1:thread-a", MSG_1);
++      expect(peekTurnBookmarkHighlight("env-1:thread-a")).toEqual(MSG_2);
++
++      store.remove(THREAD_A, MSG_2);
++      expect(peekTurnBookmarkHighlight("env-1:thread-a")).toEqual(null);
++      refreshTurnBookmarkHighlight("env-1:thread-a", MSG_2);
++      expect(peekTurnBookmarkHighlight("env-1:thread-a")).toEqual(null);
++    } finally {
++      vi.useRealTimers();
++    }
++  });
++
++  it("exposes chat.previousBookmark and chat.nextBookmark in the Threads keybindings group", () => {
++    const rows = buildKeybindingRows(DEFAULT_RESOLVED_KEYBINDINGS, "MacIntel");
++    const matching = filterKeybindingRows(rows, "Bookmark", undefined, "MacIntel");
++    expect(
++      matching.map((row) => ({ command: row.command, label: commandLabel(row.command) })),
++    ).toEqual([
++      { command: "chat.nextBookmark", label: "Chat: Next Bookmark" },
++      { command: "chat.previousBookmark", label: "Chat: Previous Bookmark" },
++    ]);
++    expect(groupKeybindingRows(matching).map((group) => group.id)).toEqual(["threads"]);
++  });
++});
+diff --git a/apps/web/src/turnBookmarkStore.ts b/apps/web/src/turnBookmarkStore.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6ea7b9fd4df15bb86183e1451d339f84a943eccd
+--- /dev/null
++++ b/apps/web/src/turnBookmarkStore.ts
+@@ -0,0 +1,582 @@
++import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
++import { MessageId, type OrchestrationV2TurnItem, type ScopedThreadRef } from "@t3tools/contracts";
++import {
++  assistantCitationsToPlainText,
++  splitsSurrogatePair,
++} from "@t3tools/shared/assistantCitations";
++import {
++  isAttachmentOnlyBootstrapPrompt,
++  replaceComposerContextReferences,
++} from "@t3tools/shared/composerContextReferences";
++import { useSyncExternalStore } from "react";
++import { create } from "zustand";
++import { createJSONStorage, persist } from "zustand/middleware";
++
++import { markdownPlainText } from "./components/chat/timelineMinimapItems";
++import { resolveStorage } from "./lib/storage";
++
++const TURN_BOOKMARKS_STORAGE_KEY = "t3code:turn-bookmarks:v1";
++const MAX_BOOKMARK_PREVIEW_LENGTH = 240;
++const MAX_MARKDOWN_PARSE_SLICE = 1_500;
++const BOOKMARK_HIGHLIGHT_DURATION_MS = 1_500;
++
++export interface TurnBookmark {
++  readonly messageId: MessageId;
++  readonly createdAt: string;
++  readonly updatedAt: string;
++  readonly userPrompt: string | null;
++  readonly assistantPreview: string | null;
++}
++
++export interface ResolvedTurnBookmark extends TurnBookmark {
++  readonly turnNumber: number | null;
++}
++
++export interface ToggleTurnBookmarkInput {
++  readonly messageId: MessageId;
++  readonly updatedAt: string;
++  readonly userPrompt?: string | null | undefined;
++  readonly assistantPreview?: string | null | undefined;
++  readonly nowIso?: string | undefined;
++}
++
++interface PersistedTurnBookmarkState {
++  byThreadKey: Record<string, ReadonlyArray<TurnBookmark>>;
++}
++
++export interface TurnBookmarkStoreState extends PersistedTurnBookmarkState {
++  toggle: (threadRef: ScopedThreadRef, input: ToggleTurnBookmarkInput) => boolean;
++  remove: (threadRef: ScopedThreadRef, messageId: MessageId) => void;
++  clearThread: (threadRef: ScopedThreadRef) => void;
++}
++
++const EMPTY_TURN_BOOKMARKS: ReadonlyArray<TurnBookmark> = [];
++
++function sliceSafeCodePoints(value: string, maxLength: number): string {
++  if (value.length <= maxLength) return value;
++  const end = splitsSurrogatePair(value, maxLength) ? maxLength - 1 : maxLength;
++  return value.slice(0, end);
++}
++
++function normalizeStoredPreview(value: string | null | undefined): string | null {
++  if (typeof value !== "string") return null;
++  const compact = value.replace(/\s+/g, " ").trim();
++  if (compact.length === 0) return null;
++  return sliceSafeCodePoints(compact, MAX_BOOKMARK_PREVIEW_LENGTH);
++}
++
++export function formatTurnBookmarkUserPrompt(rawPrompt: string | null | undefined): string | null {
++  if (typeof rawPrompt !== "string" || isAttachmentOnlyBootstrapPrompt(rawPrompt)) {
++    return null;
++  }
++  const stripped = assistantCitationsToPlainText(
++    replaceComposerContextReferences(rawPrompt, (reference) => reference.label),
++  );
++  const plain = markdownPlainText(sliceSafeCodePoints(stripped, MAX_MARKDOWN_PARSE_SLICE), {
++    escapeHtml: true,
++    singleTilde: false,
++  });
++  return normalizeStoredPreview(plain);
++}
++
++export function formatTurnBookmarkAssistantPreview(
++  rawAssistantText: string | null | undefined,
++): string | null {
++  if (typeof rawAssistantText !== "string") return null;
++  const plain = markdownPlainText(sliceSafeCodePoints(rawAssistantText, MAX_MARKDOWN_PARSE_SLICE));
++  return normalizeStoredPreview(plain);
++}
++
++export interface TurnBookmarkTurnItem {
++  readonly item:
++    | {
++        readonly type: "user_message";
++        readonly text: string;
++        readonly status?: string | undefined;
++        readonly inputIntent?: string | undefined;
++      }
++    | {
++        readonly type: "assistant_message";
++        readonly messageId: MessageId;
++        readonly text?: string | undefined;
++      }
++    | {
++        readonly type: Exclude<
++          OrchestrationV2TurnItem["type"],
++          "user_message" | "assistant_message"
++        >;
++      };
++}
++
++function isNonPendingUserTurnStart(
++  item: TurnBookmarkTurnItem["item"],
++): item is Extract<TurnBookmarkTurnItem["item"], { readonly type: "user_message" }> {
++  return (
++    item.type === "user_message" &&
++    !(item.inputIntent === "queued_turn" && item.status === "pending")
++  );
++}
++
++export function resolveUserPromptForAssistantMessage(
++  turnItems: ReadonlyArray<TurnBookmarkTurnItem>,
++  messageId: MessageId,
++): string | null {
++  let latestRawUserPrompt: string | null = null;
++  for (const { item } of turnItems) {
++    if (isNonPendingUserTurnStart(item)) {
++      latestRawUserPrompt = item.text;
++      continue;
++    }
++    if (item.type === "assistant_message" && item.messageId === messageId) {
++      return formatTurnBookmarkUserPrompt(latestRawUserPrompt);
++    }
++  }
++  return null;
++}
++
++function resolveOrderedThreadBookmarkIds(
++  bookmarks: ReadonlyArray<TurnBookmark>,
++  turnItems: ReadonlyArray<TurnBookmarkTurnItem>,
++): MessageId[] {
++  if (bookmarks.length === 0) return [];
++  const bookmarkedIds = new Set(bookmarks.map((entry) => entry.messageId));
++  const orderIndexByMessageId = new Map<MessageId, number>();
++  for (const [index, { item }] of turnItems.entries()) {
++    if (item.type === "assistant_message" && bookmarkedIds.has(item.messageId)) {
++      orderIndexByMessageId.set(item.messageId, index);
++    }
++  }
++
++  const unloaded: Array<{ readonly messageId: MessageId; readonly sortTime: number }> = [];
++  const loaded: Array<{ readonly messageId: MessageId; readonly orderIndex: number }> = [];
++  for (const bookmark of bookmarks) {
++    const orderIndex = orderIndexByMessageId.get(bookmark.messageId);
++    if (orderIndex === undefined) {
++      const parsedTime = Date.parse(bookmark.updatedAt || bookmark.createdAt);
++      unloaded.push({
++        messageId: bookmark.messageId,
++        sortTime: Number.isFinite(parsedTime) ? parsedTime : 0,
++      });
++    } else {
++      loaded.push({ messageId: bookmark.messageId, orderIndex });
++    }
++  }
++  unloaded.sort((left, right) => left.sortTime - right.sortTime);
++  loaded.sort((left, right) => left.orderIndex - right.orderIndex);
++  return [...unloaded.map((item) => item.messageId), ...loaded.map((item) => item.messageId)];
++}
++
++export function resolveOrderedThreadBookmarks(
++  bookmarks: ReadonlyArray<TurnBookmark>,
++  turnItems: ReadonlyArray<TurnBookmarkTurnItem>,
++): ResolvedTurnBookmark[] {
++  if (bookmarks.length === 0) return [];
++  const bookmarkedIds = new Set(bookmarks.map((entry) => entry.messageId));
++  const liveByMessageId = new Map<
++    MessageId,
++    {
++      readonly orderIndex: number;
++      readonly turnNumber: number | null;
++      readonly rawUserPrompt: string | null;
++      readonly rawAssistantText: string | undefined;
++    }
++  >();
++
++  let turnCount = 0;
++  let currentRawUserPrompt: string | null = null;
++  for (const [index, { item }] of turnItems.entries()) {
++    if (isNonPendingUserTurnStart(item)) {
++      turnCount += 1;
++      currentRawUserPrompt = item.text;
++      continue;
++    }
++    if (item.type === "assistant_message" && bookmarkedIds.has(item.messageId)) {
++      liveByMessageId.set(item.messageId, {
++        orderIndex: index,
++        turnNumber: turnCount > 0 ? turnCount : null,
++        rawUserPrompt: currentRawUserPrompt,
++        rawAssistantText: item.text,
++      });
++    }
++  }
++
++  const unloaded: Array<{ readonly entry: ResolvedTurnBookmark; readonly sortTime: number }> = [];
++  const loaded: Array<{ readonly entry: ResolvedTurnBookmark; readonly orderIndex: number }> = [];
++
++  for (const bookmark of bookmarks) {
++    const live = liveByMessageId.get(bookmark.messageId);
++    if (!live) {
++      const parsedTime = Date.parse(bookmark.updatedAt || bookmark.createdAt);
++      unloaded.push({
++        entry: { ...bookmark, turnNumber: null },
++        sortTime: Number.isFinite(parsedTime) ? parsedTime : 0,
++      });
++      continue;
++    }
++    const liveUserPrompt = formatTurnBookmarkUserPrompt(live.rawUserPrompt);
++    const liveAssistantPreview = formatTurnBookmarkAssistantPreview(live.rawAssistantText);
++    loaded.push({
++      entry: {
++        ...bookmark,
++        turnNumber: live.turnNumber,
++        userPrompt: liveUserPrompt ?? bookmark.userPrompt,
++        assistantPreview: liveAssistantPreview ?? bookmark.assistantPreview,
++      },
++      orderIndex: live.orderIndex,
++    });
++  }
++
++  unloaded.sort((left, right) => left.sortTime - right.sortTime);
++  loaded.sort((left, right) => left.orderIndex - right.orderIndex);
++
++  return [...unloaded.map((item) => item.entry), ...loaded.map((item) => item.entry)];
++}
++
++export function resolveAdjacentTurnBookmark(input: {
++  readonly orderedMessageIds: ReadonlyArray<MessageId>;
++  readonly currentMessageId: MessageId | null;
++  readonly direction: "previous" | "next";
++}): MessageId | null {
++  const { orderedMessageIds, currentMessageId, direction } = input;
++  const count = orderedMessageIds.length;
++  if (count === 0) return null;
++  const currentIndex = currentMessageId === null ? -1 : orderedMessageIds.indexOf(currentMessageId);
++  if (currentIndex === -1) {
++    return direction === "previous"
++      ? (orderedMessageIds[count - 1] ?? null)
++      : (orderedMessageIds[0] ?? null);
++  }
++  const delta = direction === "previous" ? -1 : 1;
++  return orderedMessageIds[(currentIndex + delta + count) % count] ?? null;
++}
++
++export function migratePersistedTurnBookmarkState(persisted: unknown): PersistedTurnBookmarkState {
++  if (!persisted || typeof persisted !== "object") {
++    return { byThreadKey: {} };
++  }
++  const rawByThread = (persisted as { byThreadKey?: unknown }).byThreadKey;
++  if (!rawByThread || typeof rawByThread !== "object" || Array.isArray(rawByThread)) {
++    return { byThreadKey: {} };
++  }
++
++  const byThreadKey: Record<string, ReadonlyArray<TurnBookmark>> = {};
++  for (const [threadKey, rawEntries] of Object.entries(rawByThread)) {
++    if (parseScopedThreadKey(threadKey) === null || !Array.isArray(rawEntries)) {
++      continue;
++    }
++    const seen = new Set<string>();
++    const validEntries: TurnBookmark[] = [];
++    for (const rawEntry of rawEntries) {
++      if (!rawEntry || typeof rawEntry !== "object") continue;
++      const candidate = rawEntry as Record<string, unknown>;
++      const rawMessageId =
++        typeof candidate.messageId === "string" ? candidate.messageId.trim() : "";
++      if (rawMessageId.length === 0 || seen.has(rawMessageId)) continue;
++      seen.add(rawMessageId);
++      const createdAt =
++        typeof candidate.createdAt === "string" && candidate.createdAt.trim().length > 0
++          ? candidate.createdAt
++          : new Date(0).toISOString();
++      const updatedAt =
++        typeof candidate.updatedAt === "string" && candidate.updatedAt.trim().length > 0
++          ? candidate.updatedAt
++          : createdAt;
++      validEntries.push({
++        messageId: MessageId.make(rawMessageId),
++        createdAt,
++        updatedAt,
++        userPrompt: normalizeStoredPreview(
++          typeof candidate.userPrompt === "string" ? candidate.userPrompt : null,
++        ),
++        assistantPreview: normalizeStoredPreview(
++          typeof candidate.assistantPreview === "string" ? candidate.assistantPreview : null,
++        ),
++      });
++    }
++    if (validEntries.length > 0) {
++      byThreadKey[threadKey] = validEntries;
++    }
++  }
++  return { byThreadKey };
++}
++
++export interface TurnBookmarkRevealRequest {
++  readonly requestId: number;
++  readonly threadKey: string;
++  readonly messageId: MessageId;
++}
++
++let nextBookmarkRevealId = 0;
++const pendingBookmarkReveals = new Map<string, TurnBookmarkRevealRequest>();
++const lastRevealedBookmarkByThread = new Map<string, MessageId>();
++const bookmarkRevealListeners = new Set<() => void>();
++
++const highlightedBookmarkByThread = new Map<string, MessageId>();
++const highlightTimersByThread = new Map<string, ReturnType<typeof setTimeout>>();
++const highlightListeners = new Set<() => void>();
++
++function emitRevealChange(): void {
++  for (const listener of bookmarkRevealListeners) listener();
++}
++
++function emitHighlightChange(): void {
++  for (const listener of highlightListeners) listener();
++}
++
++function matchingPaneKeysForThread(threadKey: string): string[] {
++  return [threadKey, `duplicate:${threadKey}`];
++}
++
++function pruneBookmarkRuntimeState(threadKey: string, messageId?: MessageId): void {
++  let revealChanged = false;
++  let highlightChanged = false;
++  for (const paneKey of matchingPaneKeysForThread(threadKey)) {
++    const pending = pendingBookmarkReveals.get(paneKey);
++    if (pending && (messageId === undefined || pending.messageId === messageId)) {
++      pendingBookmarkReveals.delete(paneKey);
++      revealChanged = true;
++    }
++    const last = lastRevealedBookmarkByThread.get(paneKey);
++    if (last !== undefined && (messageId === undefined || last === messageId)) {
++      lastRevealedBookmarkByThread.delete(paneKey);
++    }
++    const highlighted = highlightedBookmarkByThread.get(paneKey);
++    if (highlighted !== undefined && (messageId === undefined || highlighted === messageId)) {
++      const timer = highlightTimersByThread.get(paneKey);
++      if (timer !== undefined) {
++        clearTimeout(timer);
++        highlightTimersByThread.delete(paneKey);
++      }
++      highlightedBookmarkByThread.delete(paneKey);
++      highlightChanged = true;
++    }
++  }
++  if (revealChanged) {
++    emitRevealChange();
++  }
++  if (highlightChanged) {
++    emitHighlightChange();
++  }
++}
++
++export const useTurnBookmarkStore = create<TurnBookmarkStoreState>()(
++  persist(
++    (set, get) => ({
++      byThreadKey: {},
++      toggle: (threadRef, input) => {
++        const key = scopedThreadKey(threadRef);
++        const existing = selectThreadBookmarks(get().byThreadKey, threadRef);
++        const alreadyBookmarked = existing.some((entry) => entry.messageId === input.messageId);
++        if (alreadyBookmarked) {
++          const remaining = existing.filter((entry) => entry.messageId !== input.messageId);
++          set((state) => {
++            if (remaining.length === 0) {
++              const { [key]: _removed, ...rest } = state.byThreadKey;
++              return { byThreadKey: rest };
++            }
++            return { byThreadKey: { ...state.byThreadKey, [key]: remaining } };
++          });
++          pruneBookmarkRuntimeState(key, input.messageId);
++          return false;
++        }
++        const createdAt = input.nowIso ?? new Date().toISOString();
++        const nextEntry: TurnBookmark = {
++          messageId: input.messageId,
++          createdAt,
++          updatedAt: input.updatedAt || createdAt,
++          userPrompt: normalizeStoredPreview(input.userPrompt),
++          assistantPreview: normalizeStoredPreview(input.assistantPreview),
++        };
++        set((state) => ({
++          byThreadKey: {
++            ...state.byThreadKey,
++            [key]: [...selectThreadBookmarks(state.byThreadKey, threadRef), nextEntry],
++          },
++        }));
++        return true;
++      },
++      remove: (threadRef, messageId) => {
++        const key = scopedThreadKey(threadRef);
++        let removed = false;
++        set((state) => {
++          const existing = selectThreadBookmarks(state.byThreadKey, threadRef);
++          if (existing.length === 0) return state;
++          const remaining = existing.filter((entry) => entry.messageId !== messageId);
++          if (remaining.length === existing.length) return state;
++          removed = true;
++          if (remaining.length === 0) {
++            const { [key]: _removed, ...rest } = state.byThreadKey;
++            return { byThreadKey: rest };
++          }
++          return { byThreadKey: { ...state.byThreadKey, [key]: remaining } };
++        });
++        if (removed) {
++          pruneBookmarkRuntimeState(key, messageId);
++        }
++      },
++      clearThread: (threadRef) => {
++        const key = scopedThreadKey(threadRef);
++        set((state) => {
++          if (!state.byThreadKey || !(key in state.byThreadKey)) return state;
++          const { [key]: _removed, ...rest } = state.byThreadKey;
++          return { byThreadKey: rest };
++        });
++        pruneBookmarkRuntimeState(key);
++      },
++    }),
++    {
++      name: TURN_BOOKMARKS_STORAGE_KEY,
++      version: 1,
++      storage: createJSONStorage(() =>
++        resolveStorage(typeof window !== "undefined" ? window.localStorage : undefined),
++      ),
++      partialize: (state) => ({ byThreadKey: state.byThreadKey }),
++      migrate: (persisted) => migratePersistedTurnBookmarkState(persisted),
++      merge: (persisted, current) => ({
++        ...current,
++        ...migratePersistedTurnBookmarkState(persisted),
++      }),
++    },
++  ),
++);
++
++export function selectThreadBookmarks(
++  byThreadKey: Readonly<Record<string, ReadonlyArray<TurnBookmark>>> | null | undefined,
++  ref: ScopedThreadRef | null | undefined,
++): ReadonlyArray<TurnBookmark> {
++  if (!ref || !byThreadKey || typeof byThreadKey !== "object") return EMPTY_TURN_BOOKMARKS;
++  const candidate = byThreadKey[scopedThreadKey(ref)];
++  return Array.isArray(candidate) ? candidate : EMPTY_TURN_BOOKMARKS;
++}
++
++export function isTurnMessageBookmarked(
++  byThreadKey: Readonly<Record<string, ReadonlyArray<TurnBookmark>>> | null | undefined,
++  ref: ScopedThreadRef | null | undefined,
++  messageId: MessageId,
++): boolean {
++  const entries = selectThreadBookmarks(byThreadKey, ref);
++  return entries.some((entry) => entry?.messageId === messageId);
++}
++
++export function requestTurnBookmarkReveal(input: {
++  readonly threadKey: string;
++  readonly messageId: MessageId;
++}): TurnBookmarkRevealRequest {
++  nextBookmarkRevealId += 1;
++  const request: TurnBookmarkRevealRequest = {
++    requestId: nextBookmarkRevealId,
++    threadKey: input.threadKey,
++    messageId: input.messageId,
++  };
++  pendingBookmarkReveals.set(input.threadKey, request);
++  lastRevealedBookmarkByThread.set(input.threadKey, input.messageId);
++  emitRevealChange();
++  return request;
++}
++
++export function peekTurnBookmarkReveal(threadKey: string): TurnBookmarkRevealRequest | null {
++  return pendingBookmarkReveals.get(threadKey) ?? null;
++}
++
++export function consumeTurnBookmarkReveal(threadKey: string, requestId: number): void {
++  const existing = pendingBookmarkReveals.get(threadKey);
++  if (existing?.requestId === requestId) {
++    pendingBookmarkReveals.delete(threadKey);
++    emitRevealChange();
++  }
++}
++
++function subscribeTurnBookmarkReveal(listener: () => void): () => void {
++  bookmarkRevealListeners.add(listener);
++  return () => {
++    bookmarkRevealListeners.delete(listener);
++  };
++}
++
++export function usePendingTurnBookmarkReveal(threadKey: string): TurnBookmarkRevealRequest | null {
++  return useSyncExternalStore(
++    subscribeTurnBookmarkReveal,
++    () => pendingBookmarkReveals.get(threadKey) ?? null,
++    () => null,
++  );
++}
++
++export function stepTurnBookmark(
++  threadRef: ScopedThreadRef,
++  direction: "previous" | "next",
++  turnItems: ReadonlyArray<TurnBookmarkTurnItem>,
++  revealTargetKey?: string,
++): boolean {
++  const stored = selectThreadBookmarks(useTurnBookmarkStore.getState().byThreadKey, threadRef);
++  if (stored.length === 0) return false;
++  const orderedIds = resolveOrderedThreadBookmarkIds(stored, turnItems);
++  const targetKey = revealTargetKey ?? scopedThreadKey(threadRef);
++  const nextMessageId = resolveAdjacentTurnBookmark({
++    orderedMessageIds: orderedIds,
++    currentMessageId: lastRevealedBookmarkByThread.get(targetKey) ?? null,
++    direction,
++  });
++  if (nextMessageId === null) return false;
++  requestTurnBookmarkReveal({ threadKey: targetKey, messageId: nextMessageId });
++  return true;
++}
++
++export function triggerTurnBookmarkHighlight(threadKey: string, messageId: MessageId): void {
++  const previousTimer = highlightTimersByThread.get(threadKey);
++  if (previousTimer !== undefined) {
++    clearTimeout(previousTimer);
++  }
++  highlightedBookmarkByThread.set(threadKey, messageId);
++  emitHighlightChange();
++  const timer = setTimeout(() => {
++    highlightTimersByThread.delete(threadKey);
++    if (highlightedBookmarkByThread.get(threadKey) === messageId) {
++      highlightedBookmarkByThread.delete(threadKey);
++      emitHighlightChange();
++    }
++  }, BOOKMARK_HIGHLIGHT_DURATION_MS);
++  highlightTimersByThread.set(threadKey, timer);
++}
++
++export function refreshTurnBookmarkHighlight(threadKey: string, messageId: MessageId): void {
++  if (highlightedBookmarkByThread.get(threadKey) !== messageId) {
++    return;
++  }
++  triggerTurnBookmarkHighlight(threadKey, messageId);
++}
++
++function subscribeTurnBookmarkHighlight(listener: () => void): () => void {
++  highlightListeners.add(listener);
++  return () => {
++    highlightListeners.delete(listener);
++  };
++}
++
++export function peekTurnBookmarkHighlight(threadKey: string): MessageId | null {
++  return highlightedBookmarkByThread.get(threadKey) ?? null;
++}
++
++export function useIsTurnBookmarkHighlighted(threadKey: string, messageId: MessageId): boolean {
++  return useSyncExternalStore(
++    subscribeTurnBookmarkHighlight,
++    () => peekTurnBookmarkHighlight(threadKey) === messageId,
++    () => false,
++  );
++}
++
++export function clearTurnBookmarkReveals(): void {
++  const hadReveals = pendingBookmarkReveals.size > 0;
++  pendingBookmarkReveals.clear();
++  lastRevealedBookmarkByThread.clear();
++  if (hadReveals) {
++    emitRevealChange();
++  }
++  for (const timer of highlightTimersByThread.values()) {
++    clearTimeout(timer);
++  }
++  highlightTimersByThread.clear();
++  if (highlightedBookmarkByThread.size > 0) {
++    highlightedBookmarkByThread.clear();
++    emitHighlightChange();
++  }
++}
+diff --git a/packages/contracts/src/keybindings.ts b/packages/contracts/src/keybindings.ts
+index 0f4328c428185a56ab8e4b50714e89c7ea12040c..7bee8a66da3fbdb46056db9516013cd35c48daf0 100644
+--- a/packages/contracts/src/keybindings.ts
++++ b/packages/contracts/src/keybindings.ts
+@@ -110,6 +110,8 @@ export const STATIC_KEYBINDING_COMMANDS = [
+   "chat.newLocal",
+   "chat.newWithoutProject",
+   "chat.find",
++  "chat.previousBookmark",
++  "chat.nextBookmark",
+   "editor.openFavorite",
+   "usage.cost",
+   "usage.tokens",
+diff --git a/packages/shared/src/keybindings.ts b/packages/shared/src/keybindings.ts
+index f8f6ceb77623e23e6e6054dee56b97ee861a8308..e6ca5baffe119ae63ed980c8dde89e652825105a 100644
+--- a/packages/shared/src/keybindings.ts
++++ b/packages/shared/src/keybindings.ts
+@@ -132,6 +132,16 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
+   { key: "mod+shift+n", command: "chat.newLocal", when: "!terminalFocus" },
+   { key: "mod+alt+n", command: "chat.newWithoutProject", when: "!terminalFocus" },
+   { key: "mod+f", command: "chat.find", when: "!terminalFocus && !previewFocus" },
++  {
++    key: "mod+alt+arrowup",
++    command: "chat.previousBookmark",
++    when: "!terminalFocus && !previewFocus",
++  },
++  {
++    key: "mod+alt+arrowdown",
++    command: "chat.nextBookmark",
++    when: "!terminalFocus && !previewFocus",
++  },
+   { key: "mod+shift+m", command: "modelPicker.toggle", when: "!terminalFocus" },
+   { key: "mod+shift+h", command: "composer.host", when: "!terminalFocus" },
+   { key: "mod+shift+e", command: "composer.effort", when: "!terminalFocus" },
+diff --git a/patcher/journeys/fixtures/turn-bookmarks-agent.mjs b/patcher/journeys/fixtures/turn-bookmarks-agent.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e672a47876f2a200f816891983f7ecb23ea212f6
+--- /dev/null
++++ b/patcher/journeys/fixtures/turn-bookmarks-agent.mjs
+@@ -0,0 +1,74 @@
++// Minimal ACP fixture agent for the turn-bookmarks journey: returns distinct deterministic
++// responses on each turn so multi-turn bookmarking, minimap ticks, popover listing, and
++// scroll/keyboard jumping can be verified end to end.
++import * as NodeCrypto from "node:crypto";
++import * as NodeReadline from "node:readline";
++
++const send = (message) =>
++  process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
++
++let turnCounter = 0;
++
++async function prompt(params) {
++  turnCounter += 1;
++  const n = turnCounter;
++  const update = (body) =>
++    send({ method: "session/update", params: { sessionId: params.sessionId, update: body } });
++  const say = (text) =>
++    update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
++
++  const filler = Array.from(
++    { length: 6 },
++    (_, idx) =>
++      `- Step ${idx + 1} for milestone ${n}: verified Effect RPC lease gate and socket drain.`,
++  ).join("\n");
++  say(`Milestone ${n} complete.\n\n${filler}`);
++  return { stopReason: "end_turn" };
++}
++
++async function handle(message) {
++  const params = message.params ?? {};
++  switch (message.method) {
++    case "initialize":
++      return {
++        protocolVersion: 1,
++        agentCapabilities: {
++          loadSession: true,
++          promptCapabilities: { image: false, audio: false, embeddedContext: true },
++          mcpCapabilities: { http: true, sse: false },
++        },
++        authMethods: [],
++        agentInfo: { name: "turn-bookmarks-journey-agent", version: "1" },
++      };
++    case "session/new":
++    case "session/load":
++      return {
++        ...(message.method === "session/new" ? { sessionId: NodeCrypto.randomUUID() } : {}),
++        models: {
++          currentModelId: "default",
++          availableModels: [{ modelId: "default", name: "Default" }],
++        },
++      };
++    case "session/set_model":
++    case "session/set_mode":
++      return {};
++    case "session/prompt":
++      return prompt(params);
++    default:
++      throw Object.assign(new Error(`Method not found: ${message.method}`), { code: -32601 });
++  }
++}
++
++NodeReadline.createInterface({ input: process.stdin }).on("line", (line) => {
++  if (line.trim() === "") return;
++  const message = JSON.parse(line);
++  if (message.method === undefined || message.id === undefined) return;
++  handle(message).then(
++    (result) => send({ id: message.id, result }),
++    (error) =>
++      send({
++        id: message.id,
++        error: { code: error.code ?? -32603, message: String(error.message) },
++      }),
++  );
++});
+diff --git a/patcher/journeys/turn-bookmarks.mjs b/patcher/journeys/turn-bookmarks.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..1045380580b130f5befc77a57c488713362f918a
+--- /dev/null
++++ b/patcher/journeys/turn-bookmarks.mjs
+@@ -0,0 +1,248 @@
++// Journey: turn bookmark toggle, minimap highlights, Theo header popover jump, and keybindings.
++//   T3_PATCHER_APP=<built .app> T3_PATCHER_EVIDENCE=<dir> node patcher/journeys/turn-bookmarks.mjs
++import * as NodeChildProcess from "node:child_process";
++import * as NodeFS from "node:fs";
++import * as NodeOS from "node:os";
++import * as NodePath from "node:path";
++
++import { FIXTURE_DB, STEP_TIMEOUT_MS, journey, journeyCliEnv, serverBinPath } from "./support.mjs";
++
++const repoRoot = NodePath.resolve(import.meta.dirname, "../..");
++const agent = NodePath.join(import.meta.dirname, "fixtures/turn-bookmarks-agent.mjs");
++const THREAD_TITLE = "Turn bookmarks journey";
++
++const parent = process.env.T3_PATCHER_TMP || process.env.TMPDIR || NodeOS.tmpdir();
++NodeFS.mkdirSync(parent, { recursive: true });
++const base = NodeFS.mkdtempSync(NodePath.join(parent, "t3-turn-bookmarks-"));
++
++try {
++  const t3Home = NodePath.join(base, "t3");
++  const workspace = NodePath.join(base, "workspace");
++  NodeFS.mkdirSync(NodePath.join(t3Home, "userdata"), { recursive: true });
++  NodeFS.copyFileSync(FIXTURE_DB, NodePath.join(t3Home, "userdata/statev2.sqlite"));
++  NodeFS.writeFileSync(
++    NodePath.join(t3Home, "userdata/settings.json"),
++    JSON.stringify({
++      providerInstances: {
++        bookmarkAgent: {
++          displayName: "Bookmark agent",
++          driver: "acpRegistry",
++          config: { source: "local", commandPath: process.execPath, commandArgs: [agent] },
++        },
++      },
++    }),
++  );
++  NodeFS.mkdirSync(workspace);
++  NodeFS.writeFileSync(NodePath.join(workspace, "README.md"), "Turn bookmarks journey\n");
++  const git = (...args) =>
++    NodeChildProcess.execFileSync("git", args, { cwd: workspace, stdio: "ignore" });
++  git("init", "--quiet", "--initial-branch=main");
++  git("add", "--all");
++  git(
++    "-c",
++    "user.name=Journey",
++    "-c",
++    "user.email=journey@example.invalid",
++    "commit",
++    "-qm",
++    "init",
++  );
++
++  const cli = (...args) =>
++    NodeChildProcess.execFileSync(
++      process.execPath,
++      [serverBinPath(), ...args, "--base-dir", t3Home],
++      { cwd: repoRoot, env: journeyCliEnv(), encoding: "utf8", timeout: STEP_TIMEOUT_MS * 2 },
++    );
++
++  const untilServerListens = async () => {
++    const runtime = NodePath.join(t3Home, "userdata/server-runtime.json");
++    const deadline = Date.now() + STEP_TIMEOUT_MS;
++    while (!NodeFS.existsSync(runtime)) {
++      if (Date.now() > deadline)
++        throw new Error("the app's server never wrote server-runtime.json");
++      await new Promise((resolve) => setTimeout(resolve, 50));
++    }
++  };
++
++  await journey(
++    "turn-bookmarks",
++    async ({ page, screenshot }, step) => {
++      step("waiting for the app's server");
++      await untilServerListens();
++      step("adding the workspace as a project");
++      cli("project", "add", workspace, "--title", "Turn bookmarks");
++
++      step("starting a 3-turn thread");
++      const started = JSON.parse(
++        cli(
++          "thread",
++          "start",
++          workspace,
++          "Explain the RPC lease refresh gate.",
++          "--title",
++          THREAD_TITLE,
++          "--provider",
++          "bookmarkAgent",
++          "--model",
++          "default",
++          "--wait",
++          "--json",
++        ),
++      );
++      const threadId = started.threadId ?? started.thread?.id;
++      if (!threadId) {
++        throw new Error(`Expected threadId from thread start, got: ${JSON.stringify(started)}`);
++      }
++      cli("thread", "send", threadId, "Check compiler and architecture gates.", "--wait", "--json");
++      cli("thread", "send", threadId, "Summarize the final release checklist.", "--wait", "--json");
++
++      step("opening the thread and verifying zero bookmark chrome initially");
++      const thread = page.getByTestId("sidebar-row-card").filter({ hasText: THREAD_TITLE });
++      await thread.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await thread.press("Enter");
++      await page.getByText("Milestone 3 complete.").first().waitFor({ timeout: STEP_TIMEOUT_MS });
++
++      const headerPill = page.getByTestId("thread-bookmarks-pill");
++      if ((await headerPill.count()) !== 0) {
++        throw new Error("Expected thread-bookmarks-pill to be hidden when 0 turns are bookmarked");
++      }
++
++      step("bookmarking Turn 3 and Turn 1 from their finished-turn action bars");
++      const turn3Row = page
++        .locator('[data-timeline-row-kind="message"][data-message-role="assistant"]')
++        .filter({ hasText: "Milestone 3 complete." });
++      await turn3Row.waitFor({ state: "visible", timeout: STEP_TIMEOUT_MS });
++      await turn3Row.hover();
++      await turn3Row.getByTestId("turn-bookmark-button").click();
++      await headerPill.waitFor({ state: "visible", timeout: STEP_TIMEOUT_MS });
++      if ((await headerPill.textContent())?.trim() !== "1") {
++        throw new Error(
++          `Expected header bookmark pill count '1', got '${await headerPill.textContent()}'`,
++        );
++      }
++
++      await page.evaluate(() => {
++        const scroller = document.querySelector(".messages-timeline-scroll");
++        if (scroller) scroller.scrollTop = 0;
++      });
++      const turn1Row = page
++        .locator('[data-timeline-row-kind="message"][data-message-role="assistant"]')
++        .filter({ hasText: "Milestone 1 complete." });
++      await turn1Row.waitFor({ state: "visible", timeout: STEP_TIMEOUT_MS });
++      await turn1Row.hover();
++      await turn1Row.getByTestId("turn-bookmark-button").click();
++      await page.waitForFunction(
++        () =>
++          document.querySelector('[data-testid="thread-bookmarks-pill"]')?.textContent?.trim() ===
++          "2",
++        null,
++        { timeout: STEP_TIMEOUT_MS },
++      );
++
++      await page.evaluate(() => {
++        const scroller = document.querySelector(".messages-timeline-scroll");
++        if (scroller) scroller.scrollTop = scroller.scrollHeight;
++      });
++      await turn3Row.waitFor({ state: "visible", timeout: STEP_TIMEOUT_MS });
++
++      step("verifying bookmarked strips on the left-gutter TimelineMinimap");
++      const bookmarkedMinimapStrips = page.locator('[data-minimap-strip][data-bookmarked="true"]');
++      await bookmarkedMinimapStrips
++        .first()
++        .waitFor({ state: "attached", timeout: STEP_TIMEOUT_MS });
++      const stripCount = await bookmarkedMinimapStrips.count();
++      if (stripCount !== 2) {
++        throw new Error(`Expected 2 bookmarked minimap strips, got ${stripCount}`);
++      }
++
++      step("opening the header Bookmarks popover and verifying Theo emblem + clamped turn entries");
++      await headerPill.click();
++      const popover = page.getByTestId("thread-bookmarks-popover");
++      await popover.waitFor({ state: "visible", timeout: STEP_TIMEOUT_MS });
++      await popover
++        .getByTestId("theo-bookmark-emblem")
++        .waitFor({ state: "visible", timeout: STEP_TIMEOUT_MS });
++      await popover
++        .getByText("Bookmarks in thread")
++        .waitFor({ state: "visible", timeout: STEP_TIMEOUT_MS });
++      await popover
++        .getByText("Explain the RPC lease refresh gate.")
++        .waitFor({ state: "visible", timeout: STEP_TIMEOUT_MS });
++      await popover
++        .getByText("Summarize the final release checklist.")
++        .waitFor({ state: "visible", timeout: STEP_TIMEOUT_MS });
++      await page.waitForFunction(
++        () => {
++          const el = document.querySelector('[data-testid="thread-bookmarks-popover"]');
++          return (
++            el !== null &&
++            !el.hasAttribute("data-starting-style") &&
++            getComputedStyle(el).opacity === "1"
++          );
++        },
++        null,
++        { timeout: STEP_TIMEOUT_MS },
++      );
++      await screenshot("01-bookmarks-popover-open");
++
++      step("jumping to Turn 1 from the popover and verifying scroll + highlight + keyboard step");
++      await popover.getByText("Explain the RPC lease refresh gate.").click();
++      const highlightedTurn1 = page
++        .locator('[data-bookmark-highlighted="true"]')
++        .filter({ hasText: "Milestone 1 complete." });
++      await highlightedTurn1.waitFor({ state: "attached", timeout: STEP_TIMEOUT_MS });
++      await popover.waitFor({ state: "hidden", timeout: STEP_TIMEOUT_MS });
++      await page.waitForFunction(
++        () => {
++          const scroller = document.querySelector(".messages-timeline-scroll");
++          const rows = [
++            ...document.querySelectorAll(
++              '[data-timeline-row-kind="message"][data-message-role="assistant"]',
++            ),
++          ];
++          const target = rows.find((el) => el.textContent?.includes("Milestone 1 complete."));
++          if (!scroller || !target) return false;
++          const sr = scroller.getBoundingClientRect();
++          const tr = target.getBoundingClientRect();
++          return tr.top >= sr.top - 24 && tr.top < sr.bottom - 40;
++        },
++        null,
++        { timeout: STEP_TIMEOUT_MS },
++      );
++      await screenshot("02-jumped-to-bookmarked-turn");
++
++      const nextBookmarkShortcut = (await page.evaluate(() =>
++        /Mac|iPhone|iPad|iPod/i.test(navigator.platform),
++      ))
++        ? "Meta+Alt+ArrowDown"
++        : "Control+Alt+ArrowDown";
++      await page.keyboard.press(nextBookmarkShortcut);
++      const highlightedTurn3 = page
++        .locator('[data-bookmark-highlighted="true"]')
++        .filter({ hasText: "Milestone 3 complete." });
++      await highlightedTurn3.waitFor({ state: "attached", timeout: STEP_TIMEOUT_MS });
++
++      step("verifying Chat: Previous/Next Bookmark in Settings -> Keybindings");
++      const settingsButton = page.getByRole("button", { name: /Settings/i }).first();
++      await settingsButton.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await settingsButton.click();
++      const keybindingsNav = page.locator('[data-settings-section="/settings/keybindings"]');
++      await keybindingsNav.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await keybindingsNav.click();
++      const searchKeybindings = page.getByPlaceholder("Search keybindings");
++      await searchKeybindings.waitFor({ state: "visible", timeout: STEP_TIMEOUT_MS });
++      await searchKeybindings.fill("Bookmark");
++      await page
++        .getByText("Chat: Previous Bookmark")
++        .waitFor({ state: "visible", timeout: STEP_TIMEOUT_MS });
++      await page
++        .getByText("Chat: Next Bookmark")
++        .waitFor({ state: "visible", timeout: STEP_TIMEOUT_MS });
++      await screenshot("03-bookmark-keybindings");
++    },
++    { seed: false, env: { T3CODE_HOME: t3Home } },
++  );
++} finally {
++  NodeFS.rmSync(base, { recursive: true, force: true, maxRetries: 5 });
++}

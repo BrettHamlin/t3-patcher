@@ -1,0 +1,31 @@
+{
+  "id": "turn-bookmarks",
+  "title": "Turn bookmarks",
+  "summary": "Bookmark important assistant responses per thread with minimap highlights, a header jump popover, and previous/next shortcuts.",
+  "version": 1,
+  "base": {
+    "version": "0.1.15",
+    "commit": "4a68c84103da3859d8b363a009216590b1b795ed"
+  },
+  "checks": [
+    {
+      "name": "turn bookmark store, minimap items, and keybindings",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest apps/web/src/turnBookmarkStore.test.ts apps/web/src/components/chat/timelineMinimapItems.test.ts"
+    },
+    {
+      "name": "turn bookmarks header popover and minimap UI",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest apps/web/src/components/chat/ThreadBookmarksControl.browser.test.tsx"
+    },
+    {
+      "name": "translations",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs i18n"
+    }
+  ],
+  "journeys": [
+    {
+      "name": "turn_bookmarks",
+      "proves": "Runs a 3-turn thread in the built app, verifies zero header bookmark chrome when empty, bookmarks finished turns from the response action bar, verifies highlighted strips on the left-gutter TimelineMinimap, opens the header bookmark count pill popover with the Theo emblem to jump to and highlight a bookmarked turn, steps between bookmarks with Mod+Alt+Down, and verifies Chat: Previous/Next Bookmark in Settings -> Keybindings.",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/journeys/turn-bookmarks.mjs"
+    }
+  ]
+}
