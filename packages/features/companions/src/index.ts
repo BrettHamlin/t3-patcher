@@ -7,10 +7,12 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-/** How a companion's command ended: it exited, it was stopped at its timeout, or it couldn't be started. */
+/** How a companion's command ended: it exited, it was stopped at its timeout, it was killed by a signal before it
+ * exited (it keeps what it wrote), or it couldn't be started. */
 export type CompanionEnd =
   | { readonly kind: "exited"; readonly code: number }
   | { readonly kind: "timed-out" }
+  | { readonly kind: "killed"; readonly reason: string }
   | { readonly kind: "unstartable"; readonly reason: string };
 
 /** What running a companion's command left: how it ended, how long it ran, and the end of its stdout and stderr. */
@@ -93,6 +95,8 @@ export const finished = (companion: Companion, log: string, exit: CompanionExit)
       };
     case "timed-out":
       return { ...shared, status: "timed-out", exitCode: null, stderrTail: tail(exit.stderr) };
+    case "killed":
+      return { ...shared, status: "failed", exitCode: null, stderrTail: tail(`${exit.stderr.trimEnd()}\n${exit.end.reason}`.trim()) };
     case "unstartable":
       return { ...shared, status: "failed", exitCode: null, stderrTail: exit.end.reason };
   }
@@ -135,6 +139,41 @@ export const withCompanions = (report: RunReport, results: ReadonlyArray<Compani
   ...report,
   companions: results,
 });
+
+/**
+ * The results `report` already has with `results` in place of those with the same id (in their place), then the rest
+ * of `results`: a companion run by hand replaces only its own result.
+ */
+export const mergedCompanions = (
+  report: RunReport,
+  results: ReadonlyArray<CompanionResult>,
+): ReadonlyArray<CompanionResult> => {
+  const kept = report.companions ?? [];
+  return [
+    ...kept.map((each) => results.find((result) => result.id === each.id) ?? each),
+    ...results.filter((result) => !kept.some((each) => each.id === result.id)),
+  ];
+};
+
+/** What a companion left pending or running says when the patcher stopped before it finished. */
+export const INTERRUPTED = "interrupted: the patcher stopped before this companion finished";
+
+/**
+ * `report` as it stands once no run is going: a companion it still has pending or running never finished (the
+ * patcher was stopped), so it failed, interrupted. Unchanged when there's none.
+ */
+export const withInterrupted = (report: RunReport): RunReport =>
+  report.companions === undefined ||
+  !report.companions.some((each) => each.status === "pending" || each.status === "running")
+    ? report
+    : withCompanions(
+        report,
+        report.companions.map((each) =>
+          each.status === "pending" || each.status === "running"
+            ? { ...each, status: "failed", exitCode: null, stderrTail: INTERRUPTED }
+            : each,
+        ),
+      );
 
 /**
  * Run `companions` in order, one at a time, reporting every result after each change: all pending first, then each
@@ -192,7 +231,7 @@ export const companionNote = (result: CompanionResult): string => {
         result.status === "timed-out"
           ? `timed out after ${took(result.durationMs)}`
           : result.exitCode === null
-            ? "couldn't start"
+            ? "ended without an exit code"
             : `exit ${result.exitCode} in ${took(result.durationMs)}`;
       const summary = result.summary === undefined ? [] : [`summary ${JSON.stringify(result.summary)}`];
       const stderr = result.status === "passed" || result.stderrTail === "" ? [] : [result.stderrTail];

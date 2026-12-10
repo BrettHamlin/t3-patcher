@@ -23,8 +23,10 @@ import {
   CompanionProgress,
   afterInstall,
   type CompanionRunner,
+  mergedCompanions,
   runCompanions,
   withCompanions,
+  withInterrupted,
 } from "@app/companions";
 import {
   DevReporter,
@@ -134,6 +136,24 @@ const takeLock = Effect.fn("takeLock")(function* (file: string) {
     if (attempt > 0 || (Number.isInteger(pid) && pid > 0 && alive(pid))) return yield* new Busy({ pid });
     yield* fs.remove(file, { force: true });
   }
+});
+
+/** Whether a live process holds `<work>/patcher.lock`: a run (with its companions) is going. */
+export const runGoing = Effect.fn("runGoing")(function* (work: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const file = (yield* Path.Path).join(work, "patcher.lock");
+  const pid = Number.parseInt(yield* fs.readFileString(file).pipe(Effect.orElseSucceed(() => "")), 10);
+  return Number.isInteger(pid) && pid > 0 && alive(pid);
+});
+
+/**
+ * The last run's report as it stands: when no run is going, companions a stopped patcher left pending or running
+ * show as failed, interrupted. None before the first run.
+ */
+export const lastRun = Effect.fn("lastRun")(function* (userdata: string, work: string) {
+  const last = yield* loadReport(userdata);
+  if (Option.isNone(last) || (yield* runGoing(work))) return last;
+  return Option.some(withInterrupted(last.value));
 });
 
 /** Remove the lock file if this process still holds it. */
@@ -388,8 +408,8 @@ export const applyStack = Effect.fn("applyStack")(function* (
 
 /**
  * Run companions by hand: the one named `only` (on or off), else each one that's on, in order, each result saved into
- * the last run's report as it goes (a report with no steps when there's no last run), as after an install. Holds the
- * lock. Returns their results; none when no companion is on.
+ * the last run's report as it goes in place of that companion's earlier one (a report with no steps when there's no
+ * last run), as after an install. Holds the lock. Returns their results; none when no companion is on.
  */
 export const companionsByHand = Effect.fn("companionsByHand")(function* (
   userdata: string,
@@ -402,10 +422,17 @@ export const companionsByHand = Effect.fn("companionsByHand")(function* (
       const companions = yield* chosenCompanions(settings.companions ?? [], only);
       if (companions.length === 0) return [];
       const last = yield* loadReport(userdata).pipe(Effect.orElseSucceed(() => Option.none<RunReport>()));
-      const base = Option.getOrElse(last, (): RunReport => ({ version: "", install: false, steps: [] }));
-      const tell = yield* reporter(userdata);
+      const base = withInterrupted(Option.getOrElse(last, (): RunReport => ({ version: "", install: false, steps: [] })));
+      const progress = yield* Progress;
+      // Saved in place of each one's earlier result; told only this run's.
       return yield* runCompanions(companions).pipe(
-        Effect.provideService(CompanionProgress, { report: (results) => tell(withCompanions(base, results)) }),
+        Effect.provideService(CompanionProgress, {
+          report: (results) =>
+            saveReport(userdata, withCompanions(base, mergedCompanions(base, results))).pipe(
+              Effect.ignore,
+              Effect.andThen(progress.report(withCompanions(base, results))),
+            ),
+        }),
       );
     }),
   );

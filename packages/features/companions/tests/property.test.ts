@@ -37,12 +37,12 @@ const STDOUTS = [
   { stdout: "{not json\n", lastLine: "{not json" },
 ] as const satisfies ReadonlyArray<Out>;
 
-type Outcome = "ok" | "fails" | "times-out" | "unstartable";
+type Outcome = "ok" | "fails" | "times-out" | "killed" | "unstartable";
 
 /**
  * The spec: the companions that are on run in list order (or just the one named, on or off); each passes on exit 0
- * and fails on any other exit or when it can't start, keeps its last stdout line (and that line's JSON) and the end
- * of its stderr; one failing never stops the next. Progress hears all of them pending, then each running and
+ * and fails on any other exit, when a signal kills it (keeping its stderr) or when it can't start, keeps its last
+ * stdout line (and that line's JSON) and the end of its stderr; one failing never stops the next. Progress hears all of them pending, then each running and
  * finished, so each report is finished ones, at most one running, then pending ones.
  */
 const model = (
@@ -67,6 +67,8 @@ const model = (
       return { ...shared, status: "failed", exitCode: code, stderrTail: "err" };
     case "times-out":
       return { ...shared, status: "timed-out", exitCode: null, stderrTail: "err" };
+    case "killed":
+      return { ...shared, status: "failed", exitCode: null, stderrTail: "err\nkilled by a signal" };
     case "unstartable":
       return { ...shared, status: "failed", exitCode: null, stderrTail: "couldn't start" };
   }
@@ -80,6 +82,8 @@ const exitFor = (outcome: Outcome, code: number, durationMs: number, stdout: str
       return { end: { kind: "exited", code }, durationMs, stdout, stderr: "err\n" };
     case "times-out":
       return { end: { kind: "timed-out" }, durationMs, stdout, stderr: "err\n" };
+    case "killed":
+      return { end: { kind: "killed", reason: "killed by a signal" }, durationMs, stdout, stderr: "err\n" };
     case "unstartable":
       return { end: { kind: "unstartable", reason: "couldn't start" }, durationMs, stdout, stderr: "" };
   }
@@ -90,7 +94,7 @@ const settled = (status: CompanionResult["status"]): boolean =>
 
 it.effect("matches the model over 300 random lists of companions", () =>
   Effect.gen(function* () {
-    const outcomes: ReadonlyArray<Outcome> = ["ok", "fails", "times-out", "unstartable"];
+    const outcomes: ReadonlyArray<Outcome> = ["ok", "fails", "times-out", "killed", "unstartable"];
     for (let seed = 1; seed <= 300; seed += 1) {
       const random = generator(seed);
       const pick = <A>(items: ReadonlyArray<A>): A | undefined => items[Math.floor(random() * items.length)];

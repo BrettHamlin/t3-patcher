@@ -11,7 +11,7 @@ import {
   type Step,
   type UpdateItem,
 } from "@app/contracts";
-import { defaultSettings, fileLibrary, loadReport, saveFeed, saveFeeds, saveSettings } from "@app/files";
+import { defaultSettings, fileLibrary, saveFeed, saveFeeds, saveSettings } from "@app/files";
 import { recordedFeeds } from "@app/repos";
 import { feedIndex, Library, library, moved, parsePatchId, toggled } from "@app/stack";
 import * as Clock from "effect/Clock";
@@ -50,6 +50,7 @@ import {
   defaultUserdata,
   devFor,
   installedVersion,
+  lastRun,
   linkElectronCache,
   ownCloneUpdate,
   PREPULLED_ENV,
@@ -250,7 +251,7 @@ const status = Effect.fn("status")(function* (
   yield* Console.log(`installed: ${settings.target.name} ${version}`);
   const lines = stackLines(yield* library.pipe(Effect.provide(stackServices(userdata, settings))));
   yield* Console.log(["stack:", ...(lines.length === 0 ? ["(no patches)"] : lines)].join("\n  "));
-  const last = yield* loadReport(userdata);
+  const last = yield* lastRun(userdata, settings.work);
   yield* Console.log(
     Option.isSome(last) ? `last run: ${outcome(last.value)} (version ${last.value.version})` : "last run: none",
   );

@@ -8,6 +8,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Result from "effect/Result";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 import * as Stream from "effect/Stream";
@@ -37,6 +38,8 @@ const footer = (end: CompanionEnd, timeoutSeconds: number): string => {
       return `[exit ${end.code}]`;
     case "timed-out":
       return `[timed out after ${timeoutSeconds}s: stopped]`;
+    case "killed":
+      return `[killed: ${end.reason}]`;
     case "unstartable":
       return `[couldn't run: ${end.reason}]`;
   }
@@ -72,6 +75,8 @@ export const processCompanionRunner = (
           let stderr = "";
           let lineOpen = false;
           const started = yield* Clock.currentTimeMillis;
+          // When it ended: a timeout's is when it's stopped, not after the grace its process group is given to exit.
+          let endedAt: number | undefined;
           const end: CompanionEnd = yield* Effect.scoped(
             Effect.gen(function* () {
               yield* fs.makeDirectory(logs, { recursive: true });
@@ -102,13 +107,20 @@ export const processCompanionRunner = (
                 Stream.run(fs.sink(file, { flag: "a" })),
                 Effect.forkScoped,
               );
-              const code = yield* handle.exitCode.pipe(Effect.timeoutOption(Duration.seconds(companion.timeoutSeconds)));
-              if (Option.isNone(code)) {
+              const waited = yield* handle.exitCode.pipe(
+                Effect.result,
+                Effect.timeoutOption(Duration.seconds(companion.timeoutSeconds)),
+              );
+              endedAt = yield* Clock.currentTimeMillis;
+              if (Option.isNone(waited)) {
                 const timedOut: CompanionEnd = { kind: "timed-out" };
                 return timedOut;
               }
               yield* Fiber.join(drain).pipe(Effect.timeoutOption("2 seconds"), Effect.ignore);
-              const exited: CompanionEnd = { kind: "exited", code: code.value };
+              // Started, but ended without an exit code (killed by a signal): what it wrote is kept.
+              const exited: CompanionEnd = Result.isSuccess(waited.value)
+                ? { kind: "exited", code: waited.value.success }
+                : { kind: "killed", reason: waited.value.failure.message };
               return exited;
             }),
           ).pipe(
@@ -117,7 +129,7 @@ export const processCompanionRunner = (
               return Effect.succeed(unstartable);
             }),
           );
-          const ended = yield* Clock.currentTimeMillis;
+          const ended = endedAt ?? (yield* Clock.currentTimeMillis);
           yield* append(file, `${lineOpen ? "\n" : ""}${footer(end, companion.timeoutSeconds)}\n`);
           const exit: CompanionExit = { end, durationMs: ended - started, stdout, stderr };
           return exit;

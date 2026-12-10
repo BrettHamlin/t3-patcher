@@ -36,6 +36,17 @@ const alive = (pid: number): boolean => {
 
 const kind = (exit: CompanionExit): string => exit.end.kind;
 
+/** Set (or, for undefined, remove) each variable in this process's environment; returns what they were. */
+const swapEnv = (values: Readonly<Record<string, string | undefined>>): Record<string, string | undefined> => {
+  const previous: Record<string, string | undefined> = {};
+  for (const [name, value] of Object.entries(values)) {
+    previous[name] = process.env[name];
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+  return previous;
+};
+
 describe("processCompanionRunner", () => {
   it.live("runs the program from its folder without a shell, keeping stdout and stderr apart and both in its log", () =>
     Effect.scoped(
@@ -123,7 +134,7 @@ describe("processCompanionRunner", () => {
         expect({
           end: exit.end,
           stderr: exit.stderr,
-          tookAboutTheTimeout: exit.durationMs >= 1000 && exit.durationMs < 15_000,
+          tookAboutTheTimeout: exit.durationMs >= 1000 && exit.durationMs < 3000,
           childStopped: Number.isInteger(child) && !alive(child),
           logEnds: (yield* read(path.join(root, "logs/tool.log"))).trimEnd().split("\n").at(-1),
           logKept: yield* exists(path.join(root, "logs/tool.log")),
@@ -135,6 +146,40 @@ describe("processCompanionRunner", () => {
           logEnds: "[timed out after 1s: stopped]",
           logKept: true,
         });
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.live("records a command a signal kills as killed, keeping what it wrote", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const root = yield* temporary;
+        const path = yield* Path.Path;
+        const runner = yield* runnerIn(path.join(root, "logs"));
+        const exit = yield* runner.run(companion(root, ["/bin/sh", "-c", "echo half; echo copying >&2; kill -9 $$"]));
+        expect({
+          kind: kind(exit),
+          stdout: exit.stdout,
+          stderr: exit.stderr,
+          logEnds: (yield* read(path.join(root, "logs/tool.log"))).trimEnd().split("\n").at(-1)?.startsWith("[killed: "),
+        }).toEqual({ kind: "killed", stdout: "half\n", stderr: "copying\n", logEnds: true });
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.live("runs with the patcher's environment, without what only the patcher's own processes may see", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const root = yield* temporary;
+        const path = yield* Path.Path;
+        const runner = yield* runnerIn(path.join(root, "logs"));
+        const names = ["ELECTRON_RUN_AS_NODE", "T3_PATCHER_PREPULLED", "COMPANION_TEST_KEPT"];
+        const before = yield* Effect.sync(() => swapEnv(Object.fromEntries(names.map((name) => [name, "1"]))));
+        const exit = yield* runner
+          .run(companion(root, ["/usr/bin/env"]))
+          .pipe(Effect.ensuring(Effect.sync(() => swapEnv(before))));
+        const seen = exit.stdout.split("\n").filter((line) => names.some((name) => line.startsWith(`${name}=`)));
+        expect({ kind: kind(exit), seen }).toEqual({ kind: "exited", seen: ["COMPANION_TEST_KEPT=1"] });
       }),
     ).pipe(Effect.provide(NodeServices.layer)),
   );
