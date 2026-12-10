@@ -3562,7 +3562,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..ef9557751cff5e52be44039b7cba2c55da0ea82f
 --- /dev/null
 +++ b/patcher/journeys/music-visualizer.mjs
-@@ -0,0 +1,155 @@
+@@ -0,0 +1,160 @@
 +// Journey: verifies the composer music visualizer draws live pixels across modes,
 +// cycles Spectrum -> Waves -> Aura -> Matrix -> Mic -> Off -> Spectrum, toggles translucent
 +// toolbar pill styling via data-music-visualizer-active, and persists across reload.
@@ -3681,7 +3681,12 @@ index 0000000000000000000000000000000000000000..ef9557751cff5e52be44039b7cba2c55
 +        }
 +      }
 +
-+      const px = await readNonEmptyCanvasPixels();
++      const deadline = Date.now() + 5_000;
++      let px = await readNonEmptyCanvasPixels();
++      while (Date.now() < deadline && (next.mode === "off" ? px !== 0 : px < next.minPx)) {
++        await page.waitForTimeout(100);
++        px = await readNonEmptyCanvasPixels();
++      }
 +      if (next.mode === "off") {
 +        if (px !== 0) {
 +          throw new Error(`expected Off mode to clear canvas, got ${px} non-zero pixels`);
