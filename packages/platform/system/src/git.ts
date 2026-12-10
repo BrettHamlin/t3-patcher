@@ -219,10 +219,103 @@ const mergeJsonObjects = (base: JsonObject, ours: JsonObject, theirs: JsonObject
   return Option.some(result);
 };
 
-const formatMergedJson = (oursText: string, merged: Record<string, unknown>): string => {
+const extractTopLevelJsonEntries = (text: string): Map<string, string> => {
+  const entries = new Map<string, string>();
+  const lines = text.split("\n");
+  let i = 0;
+  while (i < lines.length && lines[i]?.trim() !== "{") i += 1;
+  i += 1;
+  while (i < lines.length) {
+    const line = lines[i] ?? "";
+    if (line === "}") break;
+    const match = /^[ \t]+("(?:\\.|[^"\\])*")\s*:/.exec(line);
+    if (match === null) {
+      i += 1;
+      continue;
+    }
+    let key: string;
+    try {
+      key = JSON.parse(match[1] ?? "") as string;
+    } catch {
+      i += 1;
+      continue;
+    }
+    const start = i;
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    let seenColon = false;
+    for (; i < lines.length; i += 1) {
+      const current = lines[i] ?? "";
+      for (let j = 0; j < current.length; j += 1) {
+        const ch = current[j] ?? "";
+        if (inString) {
+          if (escaped) {
+            escaped = false;
+          } else if (ch === "\\") {
+            escaped = true;
+          } else if (ch === '"') {
+            inString = false;
+          }
+          continue;
+        }
+        if (ch === '"') {
+          inString = true;
+          continue;
+        }
+        if (!seenColon) {
+          if (ch === ":") seenColon = true;
+          continue;
+        }
+        if (ch === "{" || ch === "[") depth += 1;
+        else if (ch === "}" || ch === "]") depth -= 1;
+      }
+      if (seenColon && !inString && depth <= 0) {
+        i += 1;
+        break;
+      }
+    }
+    const block = lines.slice(start, i).join("\n").replace(/,\s*$/, "");
+    entries.set(key, block);
+  }
+  return entries;
+};
+
+const formatMergedJson = (
+  oursText: string,
+  ours: Record<string, unknown>,
+  theirsText: string,
+  theirs: Record<string, unknown>,
+  merged: Record<string, unknown>,
+): string => {
   const indent = /^\n?([ \t]+)"/m.exec(oursText)?.[1] ?? "  ";
   const trailing = oursText.endsWith("\n") ? "\n" : "";
-  return `${JSON.stringify(merged, null, indent)}${trailing}`;
+  const oursEntries = extractTopLevelJsonEntries(oursText);
+  const theirsEntries = extractTopLevelJsonEntries(theirsText);
+  const keys = Object.keys(merged);
+  if (keys.length === 0) return `{}${trailing}`;
+  const formattedEntries = keys.map((key) => {
+    const existingOurs = oursEntries.get(key);
+    if (
+      existingOurs !== undefined &&
+      Object.prototype.hasOwnProperty.call(ours, key) &&
+      canonicalJson(ours[key]) === canonicalJson(merged[key])
+    ) {
+      return existingOurs;
+    }
+    const existingTheirs = theirsEntries.get(key);
+    if (
+      existingTheirs !== undefined &&
+      Object.prototype.hasOwnProperty.call(theirs, key) &&
+      canonicalJson(theirs[key]) === canonicalJson(merged[key])
+    ) {
+      return existingTheirs;
+    }
+    const serialized = JSON.stringify(merged[key], null, indent);
+    const indented = serialized.replace(/\n/g, `\n${indent}`);
+    return `${indent}${JSON.stringify(key)}: ${indented}`;
+  });
+  return `{\n${formattedEntries.join(",\n")}\n}${trailing}`;
 };
 
 const extractBaseBlobSha = (sectionText: string): string | undefined => {
@@ -409,7 +502,10 @@ export const gitSource = (input: {
           if (Option.isNone(merged)) return false;
           const target = path.join(folder, section.path);
           yield* fs
-            .writeFileString(target, formatMergedJson(oursOut.stdout, merged.value))
+            .writeFileString(
+              target,
+              formatMergedJson(oursOut.stdout, oursObj.value, theirsText, theirsObj.value, merged.value),
+            )
             .pipe(Effect.mapError(couldnt(`write ${target}`)));
           yield* fs.remove(path.join(folder, `${section.path}.rej`), { force: true }).pipe(Effect.ignore);
           return true;
