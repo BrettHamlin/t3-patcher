@@ -5775,10 +5775,10 @@ index 0000000000000000000000000000000000000000..478d9271e9269ebd2bef18b66cb8b51e
 +});
 diff --git a/patcher/journeys/notification-center.mjs b/patcher/journeys/notification-center.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..6241080d27e9d0671fe17f9a383b092ca73906e1
+index 0000000000000000000000000000000000000000..18ba0964d5702fb6469e8a1334a7b4b0434f2b9c
 --- /dev/null
 +++ b/patcher/journeys/notification-center.mjs
-@@ -0,0 +1,319 @@
+@@ -0,0 +1,330 @@
 +// Journey: background threads finish, fail, and request Picks; tapping notifications deep-links
 +// to the exact scrolled target or Picks batch darkroom, works collapsed, and persists on reload.
 +//   T3_PATCHER_APP=<built .app> T3_PATCHER_EVIDENCE=<dir> node patcher/journeys/notification-center.mjs
@@ -5986,27 +5986,38 @@ index 0000000000000000000000000000000000000000..6241080d27e9d0671fe17f9a383b092c
 +      );
 +      await items.filter({ hasText: COMPLETED_TITLE }).click();
 +      await popover.waitFor({ state: "hidden" });
-+      await page.getByText("Refactored the billing webhook.").first().waitFor();
++      await page.getByText("Audit section 18").first().waitFor();
 +      await waitForBadgeText(badge, "3");
-+
-+      // Scroll all the way to the top of this tall thread so mid-thread position is saved at top.
-+      await page.evaluate(() => {
-+        const scroller = document.querySelector(".messages-timeline-scroll");
-+        if (!scroller) throw new Error("missing .messages-timeline-scroll");
-+        scroller.scrollTop = 0;
-+        scroller.dispatchEvent(new Event("scroll"));
-+      });
 +      await page.waitForFunction(() => {
 +        const scroller = document.querySelector(".messages-timeline-scroll");
-+        return (
-+          scroller !== null &&
-+          scroller.scrollHeight > scroller.clientHeight + 150 &&
-+          scroller.scrollTop < 20
-+        );
++        return scroller !== null && scroller.scrollHeight > scroller.clientHeight + 150;
 +      });
++      await settleAnimations(page);
++
++      // Scroll all the way to the top of this tall thread and confirm it stays at top across frames
++      // so any initial open-at-bottom reveal cannot overwrite the saved top scroll position.
++      const scrollDeadline = Date.now() + STEP_TIMEOUT_MS;
++      for (;;) {
++        const stayedAtTop = await page.evaluate(async () => {
++          const scroller = document.querySelector(".messages-timeline-scroll");
++          if (!scroller || scroller.scrollHeight <= scroller.clientHeight + 150) return false;
++          scroller.scrollTop = 0;
++          scroller.dispatchEvent(new Event("scroll"));
++          await new Promise((resolve) =>
++            requestAnimationFrame(() => requestAnimationFrame(resolve)),
++          );
++          return scroller.scrollTop < 20;
++        });
++        if (stayedAtTop) break;
++        if (Date.now() > scrollDeadline) {
++          throw new Error("timed out scrolling tall completed thread to top");
++        }
++        await new Promise((resolve) => setTimeout(resolve, 50));
++      }
 +
 +      // Switch back to the active thread, send a follow-up turn to the scrolled-up thread, and tap its new notification.
 +      await activeRow.press("Enter");
++      await page.getByText("Audit section 18").waitFor({ state: "hidden" });
 +      cli(
 +        "thread",
 +        "send",
