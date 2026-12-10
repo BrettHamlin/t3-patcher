@@ -187,6 +187,9 @@ importers:
       '@app/apply':
         specifier: workspace:*
         version: link:../../packages/features/apply
+      '@app/companions':
+        specifier: workspace:*
+        version: link:../../packages/features/companions
       '@app/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -236,6 +239,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@app/companions':
+        specifier: workspace:*
+        version: link:../../packages/features/companions
       '@app/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -275,6 +281,22 @@ importers:
         version: 4.1.5
 
   packages/features/apply:
+    dependencies:
+      '@app/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      effect:
+        specifier: 4.1.5
+        version: 4.1.5
+    devDependencies:
+      '@effect/vitest':
+        specifier: 4.1.5
+        version: 4.1.5(effect@4.1.5)(vitest@5.0.5)
+      vite-plus:
+        specifier: 1.4.0
+        version: 1.4.0(@types/node@24.12.4)(@vitest/ui@5.0.5)(jiti@2.7.0)
+
+  packages/features/companions:
     dependencies:
       '@app/contracts':
         specifier: workspace:*
@@ -396,6 +418,9 @@ importers:
       '@app/apply':
         specifier: workspace:*
         version: link:../../features/apply
+      '@app/companions':
+        specifier: workspace:*
+        version: link:../../features/companions
       '@app/contracts':
         specifier: workspace:*
         version: link:../../contracts
