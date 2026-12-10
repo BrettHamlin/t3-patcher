@@ -95,9 +95,9 @@ const cli = (data: string, ...argv: ReadonlyArray<string>) =>
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 
-/** Each printed line's first line, its durations (which depend on the machine) as "<t>". */
-const firstLines = (printed: ReadonlyArray<string>): ReadonlyArray<string> =>
-  printed.map((each) => (each.split("\n")[0] ?? "").replaceAll(/ in \d+(ms|s)\b/g, " in <t>"));
+/** What was printed, its durations (which depend on the machine) as "<t>". */
+const timeless = (printed: ReadonlyArray<string>): ReadonlyArray<string> =>
+  printed.map((each) => each.replaceAll(/ in \d+(ms|s)\b/g, " in <t>"));
 
 const statuses = (reports: ReadonlyArray<RunReport>) =>
   reports.flatMap((report) => (report.companions === undefined ? [] : [report.companions.map((each) => each.status)]));
@@ -176,7 +176,7 @@ describe("companion upgrades", () => {
     });
   });
 
-  it("are listed and run by hand from the command line, recorded in the last run like after an install", async () => {
+  it("are listed and run by hand from the command line, each replacing only its own result in the last run", async () => {
     await inWorld(
       { installed: "1.0.0", patches: ["notes-one"], resolver: "stubborn", companions: ["upgrades", "off", "breaks"] },
       async (data) => {
@@ -191,13 +191,13 @@ describe("companion upgrades", () => {
           list: { code: list.code, printed: list.printed },
           off: {
             code: off.code,
-            printed: firstLines(off.printed),
+            printed: timeless(off.printed),
             steps: Option.map(off.lastRun, (report) => report.steps),
-            companions: Option.map(off.lastRun, (report) => (report.companions ?? []).map((each) => each.id)),
+            companions: Option.map(off.lastRun, (report) => (report.companions ?? []).map((each) => `${each.id} ${each.status}`)),
           },
           all: {
             code: all.code,
-            printed: firstLines(all.printed),
+            printed: timeless(all.printed),
             companions: Option.map(all.lastRun, (report) => (report.companions ?? []).map((each) => `${each.id} ${each.status}`)),
           },
           unknown: unknown.code,
@@ -217,20 +217,20 @@ describe("companion upgrades", () => {
             code: 0,
             printed: [
               `[running] companion off — log ${logs}/off.log`,
-              '[passed] companion off — exit 0 in <t>; summary {"status":"upgraded","version":"2"}',
+              `[passed] companion off — exit 0 in <t>; summary {"status":"upgraded","version":"2"}\nlog ${logs}/off.log`,
             ],
             steps: Option.map(installed.lastRun, (report) => report.steps),
-            companions: Option.some(["off"]),
+            companions: Option.some(["upgrades passed", "breaks failed", "off passed"]),
           },
           all: {
             code: 1,
             printed: [
               `[running] companion upgrades — log ${logs}/upgrades.log`,
-              '[passed] companion upgrades — exit 0 in <t>; summary {"status":"upgraded","version":"2"}',
+              `[passed] companion upgrades — exit 0 in <t>; summary {"status":"upgraded","version":"2"}\nlog ${logs}/upgrades.log`,
               `[running] companion breaks — log ${logs}/breaks.log`,
-              "[failed] companion breaks — exit 2 in <t>",
+              `[failed] companion breaks — exit 2 in <t>\nmigration 3 failed\nlog ${logs}/breaks.log`,
             ],
-            companions: Option.some(["upgrades passed", "breaks failed"]),
+            companions: Option.some(["upgrades passed", "breaks failed", "off passed"]),
           },
           unknown: "no companion named nope in settings",
           runs: { off: "--json|two words|\n", upgrades: "--json|two words|\n--json|two words|\n" },

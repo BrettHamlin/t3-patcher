@@ -134,6 +134,8 @@ export type CompanionId = typeof CompanionId.Type;
 
 /** How long a companion may run when settings don't say: an hour, since an upgrade can backfill for many minutes. */
 export const COMPANION_TIMEOUT_SECONDS = 3600;
+/** The longest timeout settings may give: a week, well inside what a timer can wait. */
+export const COMPANION_TIMEOUT_MAX_SECONDS = 7 * 24 * 3600;
 
 /**
  * Another tool's upgrade command, run after an install passes, so a machine that only gets updates through the
@@ -149,7 +151,7 @@ export const Companion = Schema.Struct({
   enabled: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
   /** Stopped after this many seconds, and recorded as timed out. */
   timeoutSeconds: Schema.Int.pipe(
-    Schema.check(Schema.isGreaterThan(0)),
+    Schema.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(COMPANION_TIMEOUT_MAX_SECONDS)),
     Schema.withDecodingDefaultKey(Effect.succeed(COMPANION_TIMEOUT_SECONDS)),
   ),
 });

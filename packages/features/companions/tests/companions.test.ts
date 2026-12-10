@@ -14,12 +14,15 @@ import {
   type CompanionExit,
   CompanionProgress,
   CompanionRunner,
+  INTERRUPTED,
   lastLine,
+  mergedCompanions,
   runCompanions,
   summaryOf,
   tail,
   took,
   withCompanions,
+  withInterrupted,
 } from "@app/companions";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -135,11 +138,13 @@ describe("running companions", () => {
         broken: exited(2, "", "step 1\nmigration 3 failed\n", 4000),
         slow: { end: { kind: "timed-out" }, durationMs: 3_600_000, stdout: "backfilling\n", stderr: "still going\n" },
         missing: { end: { kind: "unstartable", reason: "no such folder /tools/missing" }, durationMs: 3, stdout: "", stderr: "" },
+        killed: { end: { kind: "killed", reason: "killed by SIGKILL" }, durationMs: 900, stdout: "half\n", stderr: "copying\n" },
       });
       const results = yield* runCompanions([
         companion("broken"),
         companion("slow"),
         companion("missing"),
+        companion("killed"),
         companion("last"),
       ]).pipe(Effect.provide(layer));
       expect({ results, ran: yield* Ref.get(ran) }).toEqual({
@@ -164,6 +169,13 @@ describe("running companions", () => {
             stderrTail: "no such folder /tools/missing",
             log: "/work/logs/companions/missing.log",
           }),
+          result("killed", {
+            status: "failed",
+            durationMs: 900,
+            lastLine: "half",
+            stderrTail: "copying\nkilled by SIGKILL",
+            log: "/work/logs/companions/killed.log",
+          }),
           result("last", {
             status: "passed",
             exitCode: 0,
@@ -171,7 +183,7 @@ describe("running companions", () => {
             log: "/work/logs/companions/last.log",
           }),
         ],
-        ran: ["broken", "slow", "missing", "last"],
+        ran: ["broken", "slow", "missing", "killed", "last"],
       });
     }),
   );
@@ -228,7 +240,7 @@ describe("output", () => {
       `exit 0 in 1h 2m 3s; summary {"ok":true}\nlog ${log}`,
       `exit 1 in 1m 5s\nboom\nbang\nlog ${log}`,
       `timed out after 1h 0m 0s\nlog ${log}`,
-      `couldn't start\nno such file bin/upgrade\nlog ${log}`,
+      `ended without an exit code\nno such file bin/upgrade\nlog ${log}`,
     ]);
   });
 
@@ -287,10 +299,37 @@ describe("which companions run", () => {
     const results = [result("a", { status: "running", log: "/l" })];
     expect(withCompanions(report({}), results)).toEqual({ ...report({}), companions: results });
   });
+
+  it("run by hand replace only their own results, in place, and add new ones after", () => {
+    const a = result("a", { status: "passed", exitCode: 0, log: "/a" });
+    const b = result("b", { status: "failed", exitCode: 1, log: "/b" });
+    const bAgain = result("b", { status: "running", log: "/b" });
+    const c = result("c", { status: "pending" });
+    expect({
+      none: mergedCompanions(report({}), [c]),
+      replaced: mergedCompanions(report({ companions: [a, b] }), [bAgain, c]),
+    }).toEqual({ none: [c], replaced: [a, bAgain, c] });
+  });
+
+  it("left pending or running by a stopped patcher show as failed, interrupted", () => {
+    const done = result("a", { status: "passed", exitCode: 0, log: "/a" });
+    const running = result("b", { status: "running", log: "/b" });
+    const waiting = result("c", {});
+    const interrupted = { status: "failed" as const, exitCode: null, stderrTail: INTERRUPTED };
+    expect({
+      noCompanions: withInterrupted(report({})),
+      finished: withInterrupted(report({ companions: [done] })),
+      stopped: withInterrupted(report({ companions: [done, running, waiting] })),
+    }).toEqual({
+      noCompanions: report({}),
+      finished: report({ companions: [done] }),
+      stopped: report({ companions: [done, { ...running, ...interrupted }, { ...waiting, ...interrupted }] }),
+    });
+  });
 });
 
 describe("settings", () => {
-  it("are optional, default to on with an hour's timeout, and need an absolute folder, a command and different ids", () => {
+  it("are optional, default to on with an hour's timeout (a week at most), and need an absolute folder, a command and different ids", () => {
     const insight = { id: "ai-insight", cwd: "/Users/me/Code/ai-insight-mcp", command: ["deploy/upgrade.sh", "--json"] };
     expect({
       none: decode(undefined),
@@ -300,6 +339,8 @@ describe("settings", () => {
       noCommand: decode([{ ...insight, command: [] }]),
       blankArg: decode([{ ...insight, command: [""] }]),
       zeroTimeout: decode([{ ...insight, timeoutSeconds: 0 }]),
+      week: decode([{ ...insight, timeoutSeconds: 604_800 }]),
+      overAWeek: decode([{ ...insight, timeoutSeconds: 604_801 }]),
       badId: decode([{ ...insight, id: "AI Insight" }]),
       twice: decode([insight, { ...insight, cwd: "/elsewhere" }]),
     }).toEqual({
@@ -310,6 +351,8 @@ describe("settings", () => {
       noCommand: Option.none(),
       blankArg: Option.none(),
       zeroTimeout: Option.none(),
+      week: Option.some([{ ...insight, id: id("ai-insight"), enabled: true, timeoutSeconds: 604_800 }]),
+      overAWeek: Option.none(),
       badId: Option.none(),
       twice: Option.none(),
     });

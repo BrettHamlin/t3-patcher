@@ -122,16 +122,17 @@ A machine that only gets updates through the patcher can keep other tools curren
 | `cwd` | The absolute path of the folder the command runs in. |
 | `command` | The program and its arguments, run without a shell. A relative program path (`deploy/upgrade.sh`) is taken from `cwd`. |
 | `enabled` | `true` when missing. One that's off only runs when named with `companions run --id`. |
-| `timeoutSeconds` | 3600 when missing. A command still running then is stopped (SIGTERM to its process group, SIGKILL 10 seconds later) and recorded as timed out. |
+| `timeoutSeconds` | 3600 when missing, 604800 (a week) at most. A command still running then is stopped (SIGTERM to its process group, SIGKILL 10 seconds later) and recorded as timed out. |
 
 The contract for a companion's command:
 
 - Exit 0 means it's ok (warnings allowed); any other exit means it failed.
 - Its last non-empty stdout line may be a one-line JSON summary, kept in the result.
 - Its logs go to stderr.
-- It runs with the patcher's environment (an update from the app has the PATH recorded in `installed.json`), and finishes its work before it exits: anything it leaves running in its process group is stopped. Services it restarts belong to launchd or systemd.
+- It runs with the patcher's environment: an update from the app has the PATH recorded in `installed.json`, but the window opened from Finder has macOS's minimal PATH, so name the program by its path (or as a script that sets its own PATH, like ai-insight's `deploy/upgrade.sh`), not just `node` or `uv`.
+- It finishes its work before it exits: anything it leaves running in its process group is stopped. Services it restarts belong to launchd or systemd.
 
-They run in list order, one at a time, once the install step has replaced the app and, for an update from the app, opened it again, so T3 Code is never kept waiting on them. A companion that fails or times out doesn't stop the next one, and never undoes the install or changes the run's result or exit code. Each one's result (`id`, `status`: `passed`, `failed` or `timed-out`, `exitCode`, `durationMs`, `lastLine` and its JSON as `summary`, `stderrTail`, and `log`) is added to the last run's report (`<userdata>/last-run.json`, as `companions`) as it goes, and shown under the run in the window and by `status`. Each one's output goes to `<work>/logs/companions/<id>.log`. The run holds the work folder's lock until the last companion finishes, so another run waits for them.
+They run in list order, one at a time, once the install step has replaced the app and, for an update from the app, opened it again, so T3 Code is never kept waiting on them. A companion that fails or times out doesn't stop the next one, and never undoes the install or changes the run's result or exit code. Each one's result (`id`, `status`: `passed`, `failed` or `timed-out`, `exitCode`, `durationMs`, `lastLine` and its JSON as `summary`, `stderrTail`, and `log`) is added to the last run's report (`<userdata>/last-run.json`, as `companions`) as it goes, and shown under the run in the window and by `status`. Each one's output goes to `<work>/logs/companions/<id>.log`, replaced by its next run. A companion killed by a signal fails with no exit code, keeping what it wrote; one a stopped patcher left unfinished shows as failed, interrupted. The run holds the work folder's lock until the last companion finishes, so a run started meanwhile (another update from the app, an apply, a stack change) is refused as busy until they're done. `companions run` records each companion in place of its earlier result, keeping the others'.
 
 ## Presets (Keybindings & Custom CSS Theme)
 
