@@ -34,7 +34,7 @@
       "id": "notification-center",
       "title": "Notification center",
       "summary": "Adds a persistent notification bell on desktop (top-right of the sidebar titlebar, moving beside the sidebar toggle when collapsed) and on mobile (Material Design 3 badged bell in the compact TopAppBar opening a Modal Bottom Sheet, and in the unfolded/tablet Navigation Rail footer opening a docked trailing M3 Side Sheet) with a live unread count badge, M3 filter chips (All, Unread, Needs action), Today/Earlier grouping, dismiss with Undo snackbar, and alerts for background thread completions, failures, input or approval requests, subagent/side-chat prompts, PR review guides, and Picks batches. Tapping any notification marks it read and deep-links to the exact target.",
-      "version": 6
+      "version": 7
     },
     {
       "id": "patch-updates",
@@ -51,8 +51,8 @@
     {
       "id": "sticky-section-headers",
       "title": "Sticky section headers",
-      "summary": "Adds sticky section headers for Active, Working, Snoozed, and Settled thread groups in the mobile thread list (both Expo mobile and mobile-nitro) with green Active and red Settled status dots and tinted count pills, pinned scroll offsets, and localized active-thread counts, and exposes data-active-count on desktop's sidebar-pinned-divider so themes can show the Active thread count pill.",
-      "version": 1
+      "summary": "Adds sticky section headers for Active, Working, Snoozed, and Settled thread groups in the mobile thread list (both Expo mobile and mobile-nitro) with green Active and red Settled status dots and tinted count pills, pinned scroll offsets, and localized active-thread counts, renders the desktop Active section header row and thread count matching Working, Snoozed, and Settled, and includes Archduke as a built-in stock theme with its light/dark palettes, sidebar colors, and Signal Badges sidebar CSS.",
+      "version": 2
     },
     {
       "id": "thread-move",
