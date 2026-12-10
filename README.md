@@ -11,6 +11,7 @@ A run:
 5. Runs each patch's journeys against the built app.
 6. Saves every patch whose diff changed, rebased onto this version, so the patches follow T3 Code's releases.
 7. If install was chosen, replaces the installed app and keeps a backup of the old one, and writes the installed record.
+8. After an install that passed, runs the [companion upgrades](#companion-upgrades) in settings, if any.
 
 The run stops at the first step that fails and skips the rest. The last run's report is kept and is shown when the app opens again.
 
@@ -68,8 +69,8 @@ The script installs the pinned tools, builds the app if its sources changed, and
 | Command | What it does |
 | --- | --- |
 | `init [--patches <folder>] [--work <folder>] [--force]` | Writes default settings. Patches default to this repository's `patches/`. Existing settings are kept unless `--force` is given. Writes the build environment (every cache, the Playwright browsers included, under `<work>/build-env`) and links `~/Library/Caches/electron` there, because electron-builder downloads Electron to that folder whatever the environment says. |
-| `status` | Shows the settings path, the installed version, the stack in order (on/off and titles) and the last run. |
-| `apply [--install]` | Runs the stack and prints each step as it changes (`[status] kind name — note`). Exits 1 if a step failed. |
+| `status` | Shows the settings path, the installed version, the stack in order (on/off and titles), the last run (with its companions) and the companions in settings. |
+| `apply [--install]` | Runs the stack and prints each step as it changes (`[status] kind name — note`), then, after an install that passed, each companion (see [Companion upgrades](#companion-upgrades)). Exits 1 if a step failed; companions never change the exit code. |
 | `update [--t3 <version>] [--relaunch <pid>]` | Brings the published patches up to date: a clone of each patch repository that's on (see below), at `<work>/repos/<name>`, cloned the first time, then fast-forwarded to its branch (or reset to it, as it's a cache nothing else edits), so the checkout you author patches in is never touched. Patches new there join the stack on. Then applies the stack with the published patches of every repository that's on and installs it; where two repositories have a patch of the same name, the first's is used. `--t3` builds that T3 Code version instead of the installed one; patches rebased onto it aren't saved (publish them from a workspace). `--relaunch` quits the app with that pid before replacing it and opens it again after. Each report is saved as the last run as it changes; it starts with a `pull` step for each repository and says what's updated. Nothing is installed unless every step passes. |
 | `index [--patches <folder>]` | Writes `index.json`, the feed, in the patches folder (this repository's by default). |
 | `workspace <id>` | Opens a workspace for patch `<id>` (new or existing) and prints its folder. The workspace is a checkout of the installed version with the patches before `<id>` applied. |
@@ -77,6 +78,8 @@ The script installs the pinned tools, builds the app if its sources changed, and
 | `capture <id> --title <t> --summary <s>` | Saves the workspace's uncommitted changes as patch `<id>`. |
 | `enable <id>`, `disable <id>` | Turns a patch on or off. |
 | `move <id> up\|down` | Moves a patch one place earlier or later in the stack. |
+| `companions list` | Lists the companions in settings, in order: on or off, folder, command and timeout. |
+| `companions run [--id <id>]` | Runs the companions that are on, in order, or just `<id>` (even when it's off), the same way an install does, and records them in the last run. Exits 1 if one didn't pass. |
 
 On an error, a command prints one line and exits with a non-zero code.
 
@@ -102,6 +105,33 @@ Patch updates are published from this repository's `main` branch: merging a pull
 The repositories `update` pulls are the `repos` in settings, managed under Repositories in the window: each a git URL (https, ssh, file or a local path) and branch, with its patches in `patches/`, on or off, in order, and optionally the URL of its feed (worked out for GitHub and GitLab). Settings start with this repository's `main`, on; any repository can be added, turned off and on, or removed, this one included. The patcher updates itself only from its own repository (the origin of the checkout it runs from), when that repository is on and has `scripts/patcher.py`; never from another patch repository. `<userdata>/feeds.json` lists the feeds of the repositories that are on (`""` for one with none), saved whenever they change and at each install.
 
 After an install that passed, `<userdata>/installed.json` records `t3Version`, each installed patch's `{ id, version }`, `installedAt`, `feeds` (the feed of each repository that's on at the install, in order) and `feed` (the first of them, or empty, for patched apps from before `feeds`), and `update`: `{ command, cwd, path }`, the absolute command that runs `update` with this user data folder and the PATH the patcher ran with, which the app runs it with (each folder once). `update` is left out when the checkout holding the patches folder has no `scripts/patcher.py` (e.g. an install from the packaged window); the app then says to update from the command line. The install step writes the record as soon as the app is replaced, before it's opened again. A patched T3 Code reads it and, on each check, the feeds in `feeds.json` (else the record's `feeds`, else `feed`) in order: a repository's patch wins over a later one's of the same name, and a feed it can't read (or a repository with none) leaves out the later ones too, since their versions of its patches wouldn't be installed. It uses them to offer new patch versions, newly published patches (unless disabled in `stack.json`) and new T3 Code versions, and runs that command to install them.
+
+## Companion upgrades
+
+A machine that only gets updates through the patcher can keep other tools current too: `companions` in `settings.json` lists their upgrade commands, which run after every install that passes, from `apply --install`, `update` (what a patched T3 Code runs) or the window.
+
+```json
+"companions": [
+  { "id": "ai-insight", "cwd": "/Users/<you>/Code/ai-insight-mcp", "command": ["deploy/upgrade.sh", "--json"] }
+]
+```
+
+| Field | Meaning |
+| --- | --- |
+| `id` | The companion's name: lowercase letters, digits and `-`, up to 48 characters, each one different. |
+| `cwd` | The absolute path of the folder the command runs in. |
+| `command` | The program and its arguments, run without a shell. A relative program path (`deploy/upgrade.sh`) is taken from `cwd`. |
+| `enabled` | `true` when missing. One that's off only runs when named with `companions run --id`. |
+| `timeoutSeconds` | 3600 when missing. A command still running then is stopped (SIGTERM to its process group, SIGKILL 10 seconds later) and recorded as timed out. |
+
+The contract for a companion's command:
+
+- Exit 0 means it's ok (warnings allowed); any other exit means it failed.
+- Its last non-empty stdout line may be a one-line JSON summary, kept in the result.
+- Its logs go to stderr.
+- It runs with the patcher's environment (an update from the app has the PATH recorded in `installed.json`), and finishes its work before it exits: anything it leaves running in its process group is stopped. Services it restarts belong to launchd or systemd.
+
+They run in list order, one at a time, once the install step has replaced the app and, for an update from the app, opened it again, so T3 Code is never kept waiting on them. A companion that fails or times out doesn't stop the next one, and never undoes the install or changes the run's result or exit code. Each one's result (`id`, `status`: `passed`, `failed` or `timed-out`, `exitCode`, `durationMs`, `lastLine` and its JSON as `summary`, `stderrTail`, and `log`) is added to the last run's report (`<userdata>/last-run.json`, as `companions`) as it goes, and shown under the run in the window and by `status`. Each one's output goes to `<work>/logs/companions/<id>.log`. The run holds the work folder's lock until the last companion finishes, so another run waits for them.
 
 ## Presets (Keybindings & Custom CSS Theme)
 

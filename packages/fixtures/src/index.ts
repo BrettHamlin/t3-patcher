@@ -11,7 +11,16 @@
 // <data>/published.git  the published repository (a bare stand-in for GitHub), branch main, with patches/ in it
 // <data>/repo/          a clone of it, on main; settings' patches folder is <data>/repo/patches, and their one patch
 //                        repository is <data>/published.git
-import { Commit, DEFAULT_PATCH_REPO, type Patch, PatchManifest, type Settings, StorageFailed } from "@app/contracts";
+import {
+  type Companion,
+  CompanionId,
+  Commit,
+  DEFAULT_PATCH_REPO,
+  type Patch,
+  PatchManifest,
+  type Settings,
+  StorageFailed,
+} from "@app/contracts";
 import { loadSettings, saveSettings } from "@app/files";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
@@ -36,10 +45,20 @@ export type FixturePatch = "notes-one" | "notes-two" | "red-color";
 /** How conflicts are resolved: `fixing` writes the intended app.txt; `stubborn` does nothing. */
 export type FixtureResolver = "fixing" | "stubborn";
 
+/**
+ * Companions in settings, in the order given, each run as `./upgrade.sh --json "two words"` in
+ * <data>/companions/<name>/ (no shell, so "two words" stays one argument), which records each run's arguments there:
+ * - `upgrades` logs to stderr and ends stdout with a JSON summary, exit 0
+ * - `breaks` logs a failed migration to stderr, exit 2
+ * - `off` is like `upgrades`, but turned off
+ */
+export type FixtureCompanion = "upgrades" | "breaks" | "off";
+
 export interface World {
   readonly installed: FixtureVersion;
   readonly patches: ReadonlyArray<FixturePatch>;
   readonly resolver: FixtureResolver;
+  readonly companions?: ReadonlyArray<FixtureCompanion>;
 }
 
 const APP_TXT = {
@@ -206,6 +225,42 @@ const RESOLVERS = {
   stubborn: "#!/bin/sh\nexit 0\n",
 } as const satisfies Readonly<Record<FixtureResolver, string>>;
 
+const UPGRADES = [
+  "#!/bin/sh",
+  'printf "%s|" "$@" >> runs.txt',
+  "echo >> runs.txt",
+  "echo 'upgrading' >&2",
+  "echo 'checking schema'",
+  `echo '{"status":"upgraded","version":"2"}'`,
+  "",
+].join("\n");
+
+const COMPANIONS = {
+  upgrades: UPGRADES,
+  breaks: ["#!/bin/sh", 'printf "%s|" "$@" >> runs.txt', "echo >> runs.txt", "echo 'migration 3 failed' >&2", "exit 2", ""].join("\n"),
+  off: UPGRADES,
+} as const satisfies Readonly<Record<FixtureCompanion, string>>;
+
+/** Each companion's folder and script in <data>/companions/, and its entry in settings. */
+const makeCompanions = Effect.fn("makeCompanions")(function* (data: string, names: ReadonlyArray<FixtureCompanion>) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const made: Array<Companion> = [];
+  for (const name of names) {
+    const cwd = path.join(data, "companions", name);
+    yield* writeAll(cwd, { "upgrade.sh": COMPANIONS[name] });
+    yield* fs.chmod(path.join(cwd, "upgrade.sh"), 0o755);
+    made.push({
+      id: yield* Schema.decodeEffect(CompanionId)(name),
+      cwd,
+      command: ["./upgrade.sh", "--json", "two words"],
+      enabled: name !== "off",
+      timeoutSeconds: 60,
+    });
+  }
+  return made;
+});
+
 const makeUpstreamWithPatches = Effect.fn("makeUpstreamWithPatches")(function* (
   folder: string,
   patchesFolder: string,
@@ -240,11 +295,13 @@ const build = Effect.fn("build")(function* (data: string, world: World) {
   const resolver = path.join(data, "resolve.sh");
   yield* fs.writeFileString(resolver, RESOLVERS[world.resolver]);
   yield* fs.chmod(resolver, 0o755);
+  const companions = world.companions === undefined ? undefined : yield* makeCompanions(data, world.companions);
   const settings: Settings = {
     patches,
     work: path.join(data, "work"),
     resolver: `'${resolver}'`,
     repos: [DEFAULT_PATCH_REPO],
+    ...(companions === undefined ? {} : { companions }),
     target: {
       name: "Fixture",
       repository: upstream,
@@ -273,6 +330,19 @@ export const installedFile = (data: string, file: string): Promise<string> =>
       const fs = yield* FileSystem.FileSystem;
       const at = (yield* Path.Path).join(data, "Installed.app", file);
       return (yield* fs.exists(at)) ? yield* fs.readFileString(at) : "(missing)";
+    }),
+  );
+
+/**
+ * The arguments of each run of companion `name`, one run a line, each argument followed by "|" (so
+ * "--json|two words|" is one run); "(never run)" if it hasn't run.
+ */
+export const companionRuns = (data: string, name: FixtureCompanion): Promise<string> =>
+  node(
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const at = (yield* Path.Path).join(data, "companions", name, "runs.txt");
+      return (yield* fs.exists(at)) ? yield* fs.readFileString(at) : "(never run)";
     }),
   );
 

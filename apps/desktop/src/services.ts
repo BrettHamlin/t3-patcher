@@ -18,6 +18,15 @@ import {
   Source,
 } from "@app/apply";
 import {
+  chosen as chosenCompanions,
+  companionsOn,
+  CompanionProgress,
+  afterInstall,
+  type CompanionRunner,
+  runCompanions,
+  withCompanions,
+} from "@app/companions";
+import {
   DevReporter,
   DevWorkspace,
   formatAnnouncement,
@@ -70,6 +79,7 @@ import {
   gitSource,
   hostLoad,
   macInstallation,
+  processCompanionRunner,
   processDevRunner,
   runLog,
 } from "@app/system";
@@ -218,7 +228,8 @@ export type Services =
   | Installation
   | PublishedPatches
   | HostLoad
-  | RunLog;
+  | RunLog
+  | CompanionRunner;
 
 const hostVerifyWorkers = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -278,6 +289,7 @@ export const servicesFor = (userdata: string, settings: Settings): Layer.Layer<S
         gitPublishedPatches({ root: path.join(settings.work, "repos") }),
         hostLoad,
         runLog(logs),
+        processCompanionRunner(path.join(logs, "companions")),
       );
     }),
   ).pipe(Layer.provide(NodeServices.layer), Layer.merge(stackServices(userdata, settings)));
@@ -326,8 +338,28 @@ const recorder =
     );
 
 /**
+ * After a run whose install passed: each companion that's on, in order (see @app/companions), each one's result added
+ * to the report as it goes, which `tell` hears. They run after the install step has replaced the app and opened it
+ * again, so the app is never kept waiting on them; the run's steps, and so its outcome, never change. Returns the
+ * report with them.
+ */
+const companionsAfter = Effect.fn("companionsAfter")(function* (
+  settings: Settings,
+  report: RunReport,
+  tell: (report: RunReport) => Effect.Effect<void>,
+) {
+  const companions = companionsOn(settings.companions ?? []);
+  if (!afterInstall(report) || companions.length === 0) return report;
+  const results = yield* runCompanions(companions).pipe(
+    Effect.provideService(CompanionProgress, { report: (sofar) => tell(withCompanions(report, sofar)) }),
+  );
+  return withCompanions(report, results);
+});
+
+/**
  * Apply the patches that are on, in stack order, and keep the report as the last run. An install saves the
- * installed record as soon as the app is replaced. Holds the lock throughout.
+ * installed record as soon as the app is replaced; when it passed, the companions run after it. Holds the lock
+ * throughout, companions included, so nothing else replaces the last run while they add to it.
  */
 export const applyStack = Effect.fn("applyStack")(function* (
   userdata: string,
@@ -349,7 +381,32 @@ export const applyStack = Effect.fn("applyStack")(function* (
         ...(options?.device === undefined ? {} : { device: options.device }),
       });
       yield* saveReport(userdata, report);
-      return report;
+      return yield* companionsAfter(settings, report, yield* reporter(userdata));
+    }),
+  );
+});
+
+/**
+ * Run companions by hand: the one named `only` (on or off), else each one that's on, in order, each result saved into
+ * the last run's report as it goes (a report with no steps when there's no last run), as after an install. Holds the
+ * lock. Returns their results; none when no companion is on.
+ */
+export const companionsByHand = Effect.fn("companionsByHand")(function* (
+  userdata: string,
+  settings: Settings,
+  only?: string,
+) {
+  return yield* locked(
+    settings.work,
+    Effect.gen(function* () {
+      const companions = yield* chosenCompanions(settings.companions ?? [], only);
+      if (companions.length === 0) return [];
+      const last = yield* loadReport(userdata).pipe(Effect.orElseSucceed(() => Option.none<RunReport>()));
+      const base = Option.getOrElse(last, (): RunReport => ({ version: "", install: false, steps: [] }));
+      const tell = yield* reporter(userdata);
+      return yield* runCompanions(companions).pipe(
+        Effect.provideService(CompanionProgress, { report: (results) => tell(withCompanions(base, results)) }),
+      );
     }),
   );
 });
@@ -499,7 +556,7 @@ const applyPulled = Effect.fn("applyPulled")(function* (
   };
   const report = withPull(yield* run(settings.target, chosen, true, { evidence }, options).pipe(Effect.provide(prefixed)));
   yield* saveReport(userdata, report);
-  return report;
+  return yield* companionsAfter(settings, report, tell);
 });
 
 const reporter = Effect.fn("reporter")(function* (userdata: string) {

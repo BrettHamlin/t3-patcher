@@ -5,6 +5,7 @@
   "main": "dist/main.cjs",
   "dependencies": {
     "@app/apply": "workspace:*",
+    "@app/companions": "workspace:*",
     "@app/contracts": "workspace:*",
     "@app/dev": "workspace:*",
     "@app/files": "workspace:*",

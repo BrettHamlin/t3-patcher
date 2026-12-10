@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@app/companions": "workspace:*",
     "@app/contracts": "workspace:*",
     "@app/repos": "workspace:*",
     "@app/stack": "workspace:*",

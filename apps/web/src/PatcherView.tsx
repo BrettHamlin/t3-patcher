@@ -1,5 +1,7 @@
+import { companionNote } from "@app/companions";
 import {
   AuthorUi,
+  type CompanionResult,
   type LibraryView,
   type PatchId,
   type PatchRepo,
@@ -40,11 +42,18 @@ const repoLines = (repos: ReadonlyArray<PatchRepo>): ReadonlyArray<string> =>
 
 const stepLine = (step: Step): string => `${step.status} ${step.kind} ${step.name}`;
 
+const companionLine = (result: CompanionResult): string => `${result.status} companion ${result.id}`;
+
 const outcome = (report: RunReport | undefined, running: boolean): string => {
   if (report === undefined) return running ? "running…" : "";
   const failed = report.steps.find((step) => step.status === "failed");
   if (failed !== undefined) return `failed at ${failed.name}: ${failed.note}`;
-  if (running || report.steps.some((step) => step.status === "pending" || step.status === "running")) return "running…";
+  if (report.steps.some((step) => step.status === "pending" || step.status === "running")) return "running…";
+  // The run passed; companions run after it and never change that.
+  if ((report.companions ?? []).some((result) => result.status === "pending" || result.status === "running")) {
+    return "passed; companion upgrades running…";
+  }
+  if (running) return "running…";
   return "passed";
 };
 
@@ -267,6 +276,18 @@ export function PatcherView({
         <p data-testid={RunUi.outcome.value} role="status" className="message">
           {runError === "" ? outcome(report, running) : runError}
         </p>
+        {(report?.companions ?? []).length === 0 ? null : (
+          <>
+            <h3>Companion upgrades</h3>
+            <ul data-testid={RunUi.companions.value} className="lines steps">
+              {(report?.companions ?? []).map((result) => (
+                <li key={result.id} className={result.status} data-note={companionNote(result)}>
+                  {companionLine(result)}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </section>
 
       <section aria-labelledby="author-heading">
