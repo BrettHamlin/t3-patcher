@@ -2,7 +2,7 @@
   "id": "music-visualizer",
   "title": "Music visualizer",
   "summary": "Adds 5 full-height live-animated visualizer modes (BPM-locked Prismatic Spectrum Bars, Mirrored Vocal Waves, Supernova Stellar Core Aura with bass shockwaves, BPM-locked Chromatic LED Matrix, and voice-gated Siri Harmonic Mic Ribbons) plus Off spanning top-to-bottom behind T3 Code's chat composer, with translucent rounded-pill glass toolbar controls, cinema contrast-halo text readability, a clean Spotify/Apple Music logo + Song - Artist empty-composer placeholder while music is playing, and a Mic icon + default placeholder in Mic mode. Streams real-time 32-band logarithmic FFT audio at 30 Hz via native macOS CoreAudio Process Tap + Accelerate/vDSP (t3-audio-tap) over GET /api/music-visualizer/fft-stream (SSE), with real-time onset/BPM tempo tracking, gentle auto-gain, automatic now-playing fallback, and Web Audio AnalyserNode mic capture with adaptive noise-floor VAD gating.",
-  "version": 6,
+  "version": 7,
   "base": {
     "version": "0.1.15",
     "commit": "4a68c84103da3859d8b363a009216590b1b795ed"
