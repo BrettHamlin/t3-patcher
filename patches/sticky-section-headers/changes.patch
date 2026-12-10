@@ -1,5 +1,5 @@
 diff --git a/apps/mobile-nitro/src/features/home/HomeScreen.tsx b/apps/mobile-nitro/src/features/home/HomeScreen.tsx
-index 7acb2a2ff0..82251eead2 100644
+index 7acb2a2ff0278ab9a0f98ac7fdbfcaafbb648d66..82251eead23a8bb993336e1af4a8462fb713581d 100644
 --- a/apps/mobile-nitro/src/features/home/HomeScreen.tsx
 +++ b/apps/mobile-nitro/src/features/home/HomeScreen.tsx
 @@ -148,6 +148,7 @@ import {
@@ -73,7 +73,7 @@ index 7acb2a2ff0..82251eead2 100644
          const kind: ShelfKind =
            entry.type === "v2-working-shelf"
 diff --git a/apps/mobile-nitro/src/features/home/ThreadListParts.tsx b/apps/mobile-nitro/src/features/home/ThreadListParts.tsx
-index ea0068ac6c..c4c5f20161 100644
+index ea0068ac6cc6e357a532ed95c80bb1c48e987bc7..c4c5f201615c58043c48c49f1bc18ba3efb57259 100644
 --- a/apps/mobile-nitro/src/features/home/ThreadListParts.tsx
 +++ b/apps/mobile-nitro/src/features/home/ThreadListParts.tsx
 @@ -4,6 +4,7 @@ import {
@@ -305,8 +305,357 @@ index ea0068ac6c..c4c5f20161 100644
      </Pressable>
    );
  }
+diff --git a/apps/mobile/generated-uniwind-theme-names.json b/apps/mobile/generated-uniwind-theme-names.json
+index 4ec9f01f8ee7d8267307183b8b6a0a3a82c15325..ba45e9bd70a3ac985c6a381413af2b134ae1b69f 100644
+--- a/apps/mobile/generated-uniwind-theme-names.json
++++ b/apps/mobile/generated-uniwind-theme-names.json
+@@ -8,5 +8,7 @@
+   "ember-light",
+   "ember-dark",
+   "iris-light",
+-  "iris-dark"
++  "iris-dark",
++  "archduke-light",
++  "archduke-dark"
+ ]
+diff --git a/apps/mobile/generated-uniwind-themes.css b/apps/mobile/generated-uniwind-themes.css
+index 039c7d694ed5b083d28ef4f0abf44d1f0605f4c0..68714a890c946ddb209bc64451ff90efa447a446 100644
+--- a/apps/mobile/generated-uniwind-themes.css
++++ b/apps/mobile/generated-uniwind-themes.css
+@@ -1956,5 +1956,331 @@
+       --color-clerk-border: #191919;
+       --color-clerk-danger: #ff6467;
+     }
++
++    @variant archduke-light {
++      --color-screen: #fcfcfc;
++      --color-sheet: rgba(252, 252, 252, 0.98);
++      --color-sheet-solid: #fcfcfc;
++      --color-card: #f3f7ff;
++      --color-grouped-card: #e7efff;
++      --color-card-alt: #e2ecff;
++      --color-card-translucent: rgba(243, 247, 255, 0.8);
++      --color-thread-canvas: #fcfcfc;
++      --color-thread-selected: #d9d7d0;
++      --color-thread-selected-foreground: #241523;
++      --color-thread-selected-foreground-muted: #575e6e;
++      --color-thread-hover: #e0ded7;
++      --color-row-hover: #cfdfff;
++      --color-composer-panel: rgba(252, 252, 252, 0.88);
++      --color-composer-surface: rgba(231, 239, 255, 0.94);
++      --color-composer-border: rgba(192, 213, 255, 0.8);
++      --color-foreground: #0e1626;
++      --color-foreground-secondary: #646972;
++      --color-foreground-muted: #626979;
++      --color-foreground-tertiary: #6d727c;
++      --color-border: #c0d5ff;
++      --color-focus: #1b4ed8;
++      --color-border-subtle: rgba(192, 213, 255, 0.7);
++      --color-separator: rgba(192, 213, 255, 0.55);
++      --color-subtle: #e7efff;
++      --color-subtle-strong: #dde9ff;
++      --color-inline-skill-background: #d3e2ff;
++      --color-inline-skill-border: rgba(27, 78, 216, 0.42);
++      --color-inline-skill-foreground: #0e1626;
++      --color-primary: #8026a4;
++      --color-prominent-action: #8026a4;
++      --color-prominent-action-foreground: #fffaff;
++      --color-primary-foreground: #fffaff;
++      --color-primary-text: #8026a4;
++      --color-primary-shadow: #000000;
++      --color-secondary: #dde9ff;
++      --color-secondary-foreground: #0e1626;
++      --color-secondary-border: #c0d5ff;
++      --color-switch-active-track: #8026a4;
++      --color-switch-active-thumb: #fffaff;
++      --color-switch-inactive-track: #dde9ff;
++      --color-switch-inactive-thumb: #646c7c;
++      --color-warning: #fcf4e8;
++      --color-warning-border: rgba(254, 154, 0, 0.32);
++      --color-warning-foreground: #bb4d00;
++      --color-danger: #fcebec;
++      --color-danger-border: rgba(251, 44, 54, 0.32);
++      --color-danger-foreground: #c10007;
++      --color-update: #cfdfff;
++      --color-update-foreground: #0e1626;
++      --color-input: #f3f7ff;
++      --color-input-border: #adc8fd;
++      --color-sidebar-search: #d8e5ff;
++      --color-placeholder: #61697a;
++      --color-icon: #0e1626;
++      --color-icon-muted: #6d727c;
++      --color-icon-subtle: #6d727c;
++      --color-header: rgba(252, 252, 252, 0.97);
++      --color-header-foreground: #0e1626;
++      --color-header-border: #cadcff;
++      --color-glass-surface: rgba(214, 228, 255, 0.74);
++      --color-glass-fallback: rgba(231, 239, 255, 0.94);
++      --color-glass-tint: rgba(214, 228, 255, 0.22);
++      --color-status-bar: #fcfcfc;
++      --color-md-body: #0e1626;
++      --color-md-strong: #0e1626;
++      --color-md-link: #8026a4;
++      --color-md-blockquote-border: #c0d5ff;
++      --color-md-blockquote-bg: #e7efff;
++      --color-md-code-bg: #e9f1ff;
++      --color-md-code-text: #0e1626;
++      --color-md-user-code-bg: rgba(14, 22, 38, 0.18);
++      --color-md-user-code-text: #0e1626;
++      --color-md-user-fence-bg: rgba(0, 0, 0, 0.16);
++      --color-md-user-fence-text: #0e1626;
++      --color-md-hr: #c0d5ff;
++      --color-user-bubble: #cadcff;
++      --color-user-bubble-foreground: #0e1626;
++      --color-user-bubble-foreground-muted: rgba(14, 22, 38, 0.78);
++      --color-user-bubble-skill-foreground: #8026a4;
++      --color-backdrop: rgba(0, 0, 0, 0.22);
++      --color-drawer: #ebe9e3;
++      --color-drawer-foreground: #241523;
++      --color-drawer-foreground-muted: #5b6272;
++      --color-drawer-border: #c0d5ff;
++      --color-drawer-shadow: rgba(0, 0, 0, 0.12);
++      --color-dot-separator: rgba(109, 114, 124, 0.35);
++      --color-wordmark: #0e1626;
++      --color-chevron: rgba(109, 114, 124, 0.42);
++      --color-adaptive-amber-50-950-a40: oklch(98.7% 0.022 95.277);
++      --color-adaptive-amber-200-900-a60: oklch(92.4% 0.12 95.746);
++      --color-adaptive-amber-500-a12-a16: oklch(76.9% 0.188 70.08 / 12%);
++      --color-adaptive-amber-500-a10-400-a10: oklch(76.9% 0.188 70.08 / 10%);
++      --color-adaptive-amber-500-a25-400-a25: oklch(76.9% 0.188 70.08 / 25%);
++      --color-adaptive-amber-700-300: oklch(55.5% 0.163 48.998);
++      --color-adaptive-amber-700-400: oklch(55.5% 0.163 48.998);
++      --color-adaptive-amber-800-200: oklch(47.3% 0.137 46.201);
++      --color-adaptive-blue-50-blue-400-a14: oklch(97% 0.014 254.604);
++      --color-adaptive-blue-300-a50-blue-400-a28: oklch(80.9% 0.105 251.813 / 50%);
++      --color-adaptive-blue-500-a20-blue-400-a15: oklch(62.3% 0.214 259.815 / 20%);
++      --color-adaptive-blue-500-400: oklch(62.3% 0.214 259.815);
++      --color-adaptive-blue-600-400: oklch(54.6% 0.245 262.881);
++      --color-adaptive-black-a10-a25: rgb(0 0 0 / 10%);
++      --color-adaptive-black-a15-a35: rgb(0 0 0 / 15%);
++      --color-adaptive-black-a2p5-white-a2p5: rgb(0 0 0 / 2.5%);
++      --color-adaptive-emerald-500-a12-a16: oklch(69.6% 0.17 162.48 / 12%);
++      --color-adaptive-emerald-600-400: oklch(59.6% 0.145 163.225);
++      --color-adaptive-emerald-700-300: oklch(50.8% 0.118 165.612);
++      --color-adaptive-fuchsia-500-a50-300-a40: oklch(66.7% 0.295 322.15 / 50%);
++      --color-adaptive-fuchsia-600-300: oklch(59.1% 0.293 322.896);
++      --color-adaptive-indigo-500-a12-a16: oklch(58.5% 0.233 277.117 / 12%);
++      --color-adaptive-indigo-600-300: oklch(51.1% 0.262 276.966);
++      --color-adaptive-indigo-700-300: oklch(45.7% 0.24 277.023);
++      --color-adaptive-neutral-100-900: oklch(97% 0 none);
++      --color-adaptive-neutral-200-700-a60: oklch(92.2% 0 none);
++      --color-adaptive-neutral-200-800: oklch(92.2% 0 none);
++      --color-adaptive-neutral-200-a70-white-a8: oklch(92.2% 0 none / 70%);
++      --color-adaptive-neutral-200-white-a6: oklch(92.2% 0 none);
++      --color-adaptive-neutral-200-white-a8: oklch(92.2% 0 none);
++      --color-adaptive-neutral-200-a80-white-a8: oklch(92.2% 0 none / 80%);
++      --color-adaptive-neutral-300-a60-white-a12: oklch(87% 0 none / 60%);
++      --color-adaptive-neutral-400-500: oklch(70.8% 0 none);
++      --color-adaptive-neutral-400-a60-500-a60: oklch(70.8% 0 none / 60%);
++      --color-adaptive-neutral-400-a80-500-a80: oklch(70.8% 0 none / 80%);
++      --color-adaptive-neutral-500-a10-a16: oklch(55.6% 0 none / 10%);
++      --color-adaptive-neutral-500-400: oklch(55.6% 0 none);
++      --color-adaptive-neutral-500-500: oklch(55.6% 0 none);
++      --color-adaptive-neutral-600-300: oklch(43.9% 0 none);
++      --color-adaptive-neutral-600-400: oklch(43.9% 0 none);
++      --color-adaptive-neutral-950-50: oklch(14.5% 0 none);
++      --color-adaptive-neutral-950-a5-white-a5: oklch(14.5% 0 none / 5%);
++      --color-adaptive-neutral-950-a10-white-a10: oklch(14.5% 0 none / 10%);
++      --color-adaptive-red-50-950-a80: oklch(97.1% 0.013 17.38);
++      --color-adaptive-red-200-800: oklch(88.5% 0.062 18.334);
++      --color-adaptive-red-600-a80-400-a80: oklch(57.7% 0.245 27.325 / 80%);
++      --color-adaptive-red-700-300: oklch(50.5% 0.213 27.518);
++      --color-adaptive-rose-100-500-a18: oklch(94.1% 0.03 12.58);
++      --color-adaptive-rose-100-a80-500-a12: oklch(94.1% 0.03 12.58 / 80%);
++      --color-adaptive-rose-300-a70-400-a28: oklch(81% 0.117 11.638 / 70%);
++      --color-adaptive-rose-500-a12-a16: oklch(64.5% 0.246 16.439 / 12%);
++      --color-adaptive-rose-500-400: oklch(64.5% 0.246 16.439);
++      --color-adaptive-rose-600-400: oklch(58.6% 0.253 17.585);
++      --color-adaptive-rose-700-300: oklch(51.4% 0.222 16.935);
++      --color-adaptive-sky-500-a12-a16: oklch(68.5% 0.169 237.323 / 12%);
++      --color-adaptive-sky-500-a10-400-a10: oklch(68.5% 0.169 237.323 / 10%);
++      --color-adaptive-sky-500-a25-400-a25: oklch(68.5% 0.169 237.323 / 25%);
++      --color-adaptive-sky-600-400: oklch(58.8% 0.158 241.966);
++      --color-adaptive-sky-700-300: oklch(50% 0.134 242.749);
++      --color-adaptive-violet-500-a12-a16: oklch(60.6% 0.25 292.717 / 12%);
++      --color-adaptive-violet-600-400: oklch(54.1% 0.281 293.009);
++      --color-adaptive-violet-700-300: oklch(49.1% 0.27 292.581);
++      --color-adaptive-white-neutral-950-a70: #fff;
++      --color-adaptive-zinc-500-a12-a16: oklch(55.2% 0.016 285.938 / 12%);
++      --color-adaptive-zinc-500-400: oklch(55.2% 0.016 285.938);
++      --color-adaptive-zinc-600-300: oklch(44.2% 0.017 285.786);
++      --color-clerk-page: #fcfcfc;
++      --color-clerk-foreground: #27272a;
++      --color-clerk-foreground-muted: #71717b;
++      --color-clerk-border: #e4e4e7;
++      --color-clerk-danger: #c10007;
++    }
++
++    @variant archduke-dark {
++      --color-screen: #0a0a0a;
++      --color-sheet: rgba(10, 10, 10, 0.98);
++      --color-sheet-solid: #0a0a0a;
++      --color-card: #040c20;
++      --color-grouped-card: #091532;
++      --color-card-alt: #0a1429;
++      --color-card-translucent: rgba(4, 12, 32, 0.8);
++      --color-thread-canvas: #0a0a0a;
++      --color-thread-selected: #23262e;
++      --color-thread-selected-foreground: #fffaff;
++      --color-thread-selected-foreground-muted: #828da1;
++      --color-thread-hover: #1c1f24;
++      --color-row-hover: #17284d;
++      --color-composer-panel: rgba(10, 10, 10, 0.92);
++      --color-composer-surface: rgba(9, 21, 50, 0.9);
++      --color-composer-border: rgba(29, 45, 82, 0.8);
++      --color-foreground: #e6efff;
++      --color-foreground-secondary: #82868e;
++      --color-foreground-muted: #7c869c;
++      --color-foreground-tertiary: #7d818a;
++      --color-border: #1d2d52;
++      --color-focus: #346bf1;
++      --color-border-subtle: rgba(29, 45, 82, 0.7);
++      --color-separator: rgba(29, 45, 82, 0.55);
++      --color-subtle: #091532;
++      --color-subtle-strong: #091c4a;
++      --color-inline-skill-background: #0a215c;
++      --color-inline-skill-border: rgba(52, 107, 241, 0.42);
++      --color-inline-skill-foreground: #e6efff;
++      --color-primary: #b25fd8;
++      --color-prominent-action: #b25fd8;
++      --color-prominent-action-foreground: #241523;
++      --color-primary-foreground: #241523;
++      --color-primary-text: #b464d9;
++      --color-primary-shadow: #000000;
++      --color-secondary: #091c4a;
++      --color-secondary-foreground: #e6efff;
++      --color-secondary-border: #1d2d52;
++      --color-switch-active-track: #b25fd8;
++      --color-switch-active-thumb: #241523;
++      --color-switch-inactive-track: #091c4a;
++      --color-switch-inactive-thumb: #768197;
++      --color-warning: #312108;
++      --color-warning-border: rgba(254, 154, 0, 0.32);
++      --color-warning-foreground: #ffb900;
++      --color-danger: #311314;
++      --color-danger-border: rgba(251, 65, 74, 0.32);
++      --color-danger-foreground: #ff6467;
++      --color-update: #0a2362;
++      --color-update-foreground: #e6efff;
++      --color-input: #040c20;
++      --color-input-border: #263a65;
++      --color-sidebar-search: #0f1e40;
++      --color-placeholder: #7d8798;
++      --color-icon: #e6efff;
++      --color-icon-muted: #7d818a;
++      --color-icon-subtle: #7d818a;
++      --color-header: rgba(10, 10, 10, 0.97);
++      --color-header-foreground: #e6efff;
++      --color-header-border: #152751;
++      --color-glass-surface: rgba(16, 26, 47, 0.74);
++      --color-glass-fallback: rgba(9, 21, 50, 0.9);
++      --color-glass-tint: rgba(16, 26, 47, 0.22);
++      --color-status-bar: #0a0a0a;
++      --color-md-body: #e6efff;
++      --color-md-strong: #e6efff;
++      --color-md-link: #b25fd8;
++      --color-md-blockquote-border: #1d2d52;
++      --color-md-blockquote-bg: #091532;
++      --color-md-code-bg: #091121;
++      --color-md-code-text: #e6efff;
++      --color-md-user-code-bg: rgba(230, 239, 255, 0.18);
++      --color-md-user-code-text: #e6efff;
++      --color-md-user-fence-bg: rgba(0, 0, 0, 0.28);
++      --color-md-user-fence-text: #e6efff;
++      --color-md-hr: #1d2d52;
++      --color-user-bubble: #0c276d;
++      --color-user-bubble-foreground: #e6efff;
++      --color-user-bubble-foreground-muted: rgba(230, 239, 255, 0.78);
++      --color-user-bubble-skill-foreground: #be77de;
++      --color-backdrop: rgba(0, 0, 0, 0.48);
++      --color-drawer: #111214;
++      --color-drawer-foreground: #fffaff;
++      --color-drawer-foreground-muted: #7b869c;
++      --color-drawer-border: #1c2f5a;
++      --color-drawer-shadow: rgba(0, 0, 0, 0.32);
++      --color-dot-separator: rgba(125, 129, 138, 0.35);
++      --color-wordmark: #e6efff;
++      --color-chevron: rgba(125, 129, 138, 0.42);
++      --color-adaptive-amber-50-950-a40: oklch(27.9% 0.077 45.635 / 40%);
++      --color-adaptive-amber-200-900-a60: oklch(41.4% 0.112 45.904 / 60%);
++      --color-adaptive-amber-500-a12-a16: oklch(76.9% 0.188 70.08 / 16%);
++      --color-adaptive-amber-500-a10-400-a10: oklch(82.8% 0.189 84.429 / 10%);
++      --color-adaptive-amber-500-a25-400-a25: oklch(82.8% 0.189 84.429 / 25%);
++      --color-adaptive-amber-700-300: oklch(87.9% 0.169 91.605);
++      --color-adaptive-amber-700-400: oklch(82.8% 0.189 84.429);
++      --color-adaptive-amber-800-200: oklch(92.4% 0.12 95.746);
++      --color-adaptive-blue-50-blue-400-a14: oklch(70.7% 0.165 254.624 / 14%);
++      --color-adaptive-blue-300-a50-blue-400-a28: oklch(70.7% 0.165 254.624 / 28%);
++      --color-adaptive-blue-500-a20-blue-400-a15: oklch(70.7% 0.165 254.624 / 15%);
++      --color-adaptive-blue-500-400: oklch(70.7% 0.165 254.624);
++      --color-adaptive-blue-600-400: oklch(70.7% 0.165 254.624);
++      --color-adaptive-black-a10-a25: rgb(0 0 0 / 25%);
++      --color-adaptive-black-a15-a35: rgb(0 0 0 / 35%);
++      --color-adaptive-black-a2p5-white-a2p5: rgb(255 255 255 / 2.5%);
++      --color-adaptive-emerald-500-a12-a16: oklch(69.6% 0.17 162.48 / 16%);
++      --color-adaptive-emerald-600-400: oklch(76.5% 0.177 163.223);
++      --color-adaptive-emerald-700-300: oklch(84.5% 0.143 164.978);
++      --color-adaptive-fuchsia-500-a50-300-a40: oklch(83.3% 0.145 321.434 / 40%);
++      --color-adaptive-fuchsia-600-300: oklch(83.3% 0.145 321.434);
++      --color-adaptive-indigo-500-a12-a16: oklch(58.5% 0.233 277.117 / 16%);
++      --color-adaptive-indigo-600-300: oklch(78.5% 0.115 274.713);
++      --color-adaptive-indigo-700-300: oklch(78.5% 0.115 274.713);
++      --color-adaptive-neutral-100-900: oklch(20.5% 0 none);
++      --color-adaptive-neutral-200-700-a60: oklch(37.1% 0 none / 60%);
++      --color-adaptive-neutral-200-800: oklch(26.9% 0 none);
++      --color-adaptive-neutral-200-a70-white-a8: rgb(255 255 255 / 8%);
++      --color-adaptive-neutral-200-white-a6: rgb(255 255 255 / 6%);
++      --color-adaptive-neutral-200-white-a8: rgb(255 255 255 / 8%);
++      --color-adaptive-neutral-200-a80-white-a8: rgb(255 255 255 / 8%);
++      --color-adaptive-neutral-300-a60-white-a12: rgb(255 255 255 / 12%);
++      --color-adaptive-neutral-400-500: oklch(55.6% 0 none);
++      --color-adaptive-neutral-400-a60-500-a60: oklch(55.6% 0 none / 60%);
++      --color-adaptive-neutral-400-a80-500-a80: oklch(55.6% 0 none / 80%);
++      --color-adaptive-neutral-500-a10-a16: oklch(55.6% 0 none / 16%);
++      --color-adaptive-neutral-500-400: oklch(70.8% 0 none);
++      --color-adaptive-neutral-500-500: oklch(55.6% 0 none);
++      --color-adaptive-neutral-600-300: oklch(87% 0 none);
++      --color-adaptive-neutral-600-400: oklch(70.8% 0 none);
++      --color-adaptive-neutral-950-50: oklch(98.5% 0 none);
++      --color-adaptive-neutral-950-a5-white-a5: rgb(255 255 255 / 5%);
++      --color-adaptive-neutral-950-a10-white-a10: rgb(255 255 255 / 10%);
++      --color-adaptive-red-50-950-a80: oklch(25.8% 0.092 26.042 / 80%);
++      --color-adaptive-red-200-800: oklch(44.4% 0.177 26.899);
++      --color-adaptive-red-600-a80-400-a80: oklch(70.4% 0.191 22.216 / 80%);
++      --color-adaptive-red-700-300: oklch(80.8% 0.114 19.571);
++      --color-adaptive-rose-100-500-a18: oklch(64.5% 0.246 16.439 / 18%);
++      --color-adaptive-rose-100-a80-500-a12: oklch(64.5% 0.246 16.439 / 12%);
++      --color-adaptive-rose-300-a70-400-a28: oklch(71.2% 0.194 13.428 / 28%);
++      --color-adaptive-rose-500-a12-a16: oklch(64.5% 0.246 16.439 / 16%);
++      --color-adaptive-rose-500-400: oklch(71.2% 0.194 13.428);
++      --color-adaptive-rose-600-400: oklch(71.2% 0.194 13.428);
++      --color-adaptive-rose-700-300: oklch(81% 0.117 11.638);
++      --color-adaptive-sky-500-a12-a16: oklch(68.5% 0.169 237.323 / 16%);
++      --color-adaptive-sky-500-a10-400-a10: oklch(74.6% 0.16 232.661 / 10%);
++      --color-adaptive-sky-500-a25-400-a25: oklch(74.6% 0.16 232.661 / 25%);
++      --color-adaptive-sky-600-400: oklch(74.6% 0.16 232.661);
++      --color-adaptive-sky-700-300: oklch(82.8% 0.111 230.318);
++      --color-adaptive-violet-500-a12-a16: oklch(60.6% 0.25 292.717 / 16%);
++      --color-adaptive-violet-600-400: oklch(70.2% 0.183 293.541);
++      --color-adaptive-violet-700-300: oklch(81.1% 0.111 293.571);
++      --color-adaptive-white-neutral-950-a70: oklch(14.5% 0 none / 70%);
++      --color-adaptive-zinc-500-a12-a16: oklch(55.2% 0.016 285.938 / 16%);
++      --color-adaptive-zinc-500-400: oklch(70.5% 0.015 286.067);
++      --color-adaptive-zinc-600-300: oklch(87.1% 0.006 286.286);
++      --color-clerk-page: #0a0a0a;
++      --color-clerk-foreground: #f5f5f5;
++      --color-clerk-foreground-muted: #818181;
++      --color-clerk-border: #191919;
++      --color-clerk-danger: #ff6467;
++    }
+   }
+ }
 diff --git a/apps/mobile/src/features/home/HomeScreen.tsx b/apps/mobile/src/features/home/HomeScreen.tsx
-index 9a2bb6f4df..aa925d078c 100644
+index 9a2bb6f4dfc0601175f05fe2fca320e9597604cd..aa925d078cfe26064a8f991129a8dfadd0f5d931 100644
 --- a/apps/mobile/src/features/home/HomeScreen.tsx
 +++ b/apps/mobile/src/features/home/HomeScreen.tsx
 @@ -8,6 +8,7 @@ import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
@@ -369,7 +718,7 @@ index 9a2bb6f4df..aa925d078c 100644
                  keyExtractor={v2KeyExtractor}
                  getItemType={(item) =>
 diff --git a/apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx b/apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx
-index 71d320953e..bbabe371be 100644
+index 71d320953e0ea7aaf28bc65dc08cb4d3009d80ce..bbabe371be0ff38a663931625a6e61a958569e28 100644
 --- a/apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx
 +++ b/apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx
 @@ -89,6 +89,7 @@ import {
@@ -422,7 +771,7 @@ index 71d320953e..bbabe371be 100644
                  estimatedItemSize={64}
                  maintainVisibleContentPosition={maintainVisibleContentPosition}
 diff --git a/apps/mobile/src/features/threads/thread-list-scroll-anchor.ts b/apps/mobile/src/features/threads/thread-list-scroll-anchor.ts
-index 59bf440fee..836081e1b2 100644
+index 59bf440feedf47609fa8c7c22189f8b418bb89e0..836081e1b2e581834b9874b3ea1fbb28954b87b8 100644
 --- a/apps/mobile/src/features/threads/thread-list-scroll-anchor.ts
 +++ b/apps/mobile/src/features/threads/thread-list-scroll-anchor.ts
 @@ -53,6 +53,7 @@ export function isSimpleActiveInsertion<ItemT extends ScrollAnchorItem>(
@@ -434,7 +783,7 @@ index 59bf440fee..836081e1b2 100644
          item.type !== "v2-project-folder-more"
        ) {
 diff --git a/apps/mobile/src/features/threads/thread-list-v2-items.tsx b/apps/mobile/src/features/threads/thread-list-v2-items.tsx
-index 53f6a43216..1d8678721a 100644
+index 53f6a43216deef137b9e2b0a0de35695c17b4b86..1d8678721a761b45c7d8d65d8b3381ccb7c25453 100644
 --- a/apps/mobile/src/features/threads/thread-list-v2-items.tsx
 +++ b/apps/mobile/src/features/threads/thread-list-v2-items.tsx
 @@ -384,12 +384,15 @@ function ThreadListV2Section(props: {
@@ -607,7 +956,7 @@ index 53f6a43216..1d8678721a 100644
    );
  }
 diff --git a/apps/mobile/src/features/threads/threadListV2.ts b/apps/mobile/src/features/threads/threadListV2.ts
-index b900e54f3d..8959de0540 100644
+index b900e54f3da92e84024893d6b2642c908a57bce8..8959de054022d8c8fe97149499ca29823abd9dfa 100644
 --- a/apps/mobile/src/features/threads/threadListV2.ts
 +++ b/apps/mobile/src/features/threads/threadListV2.ts
 @@ -425,6 +425,12 @@ export interface ThreadListV2PendingListItem {
@@ -707,7 +1056,7 @@ index b900e54f3d..8959de0540 100644
    if (workingShelfHeaderIndex !== null && workingCount > 0) {
      result.push({
 diff --git a/apps/mobile/src/features/threads/useThreadListV2.test.tsx b/apps/mobile/src/features/threads/useThreadListV2.test.tsx
-index e1372f6296..13c46bea41 100644
+index e1372f6296195e060a3ecff4d3b0b5493f7aa2cc..13c46bea4105bf25963667c7f1c186a6ec2fd5a3 100644
 --- a/apps/mobile/src/features/threads/useThreadListV2.test.tsx
 +++ b/apps/mobile/src/features/threads/useThreadListV2.test.tsx
 @@ -708,6 +708,7 @@ it("anchors a scrolled thread list only when new active chats are inserted", ()
@@ -719,7 +1068,7 @@ index e1372f6296..13c46bea41 100644
        settledShelfExpanded: true,
        settledShelfHeaderIndex: ids.length - 1,
 diff --git a/apps/mobile/src/features/threads/useThreadListV2.ts b/apps/mobile/src/features/threads/useThreadListV2.ts
-index 9c959e2ae1..b3766fdb1a 100644
+index 9c959e2ae132b8ee766dc2e0e6d0d9486ba9fa27..b3766fdb1aeee38df6e93f21c9120772c41dba82 100644
 --- a/apps/mobile/src/features/threads/useThreadListV2.ts
 +++ b/apps/mobile/src/features/threads/useThreadListV2.ts
 @@ -416,6 +416,7 @@ export function useThreadListV2(input: {
@@ -739,7 +1088,7 @@ index 9c959e2ae1..b3766fdb1a 100644
      moveAvailability,
      input.shelfPreferencesLoaded,
 diff --git a/apps/mobile/src/i18n/translations/de.json b/apps/mobile/src/i18n/translations/de.json
-index 865362b008..21c0aad400 100644
+index 865362b0084bc3e439bff50dab15d25639bfc2b3..21c0aad400dabe3aeb488c4427600e54b96abe9c 100644
 --- a/apps/mobile/src/i18n/translations/de.json
 +++ b/apps/mobile/src/i18n/translations/de.json
 @@ -14048,5 +14048,15 @@
@@ -760,7 +1109,7 @@ index 865362b008..21c0aad400 100644
 +  ]
  }
 diff --git a/apps/mobile/src/i18n/translations/en.json b/apps/mobile/src/i18n/translations/en.json
-index 584c66ab6e..0f9325bcb0 100644
+index 584c66ab6ee8a012f08fb8420144b74eb277a1cd..0f9325bcb08ebe8a7d7aff25d0c0a540428d9af9 100644
 --- a/apps/mobile/src/i18n/translations/en.json
 +++ b/apps/mobile/src/i18n/translations/en.json
 @@ -13795,5 +13795,15 @@
@@ -781,7 +1130,7 @@ index 584c66ab6e..0f9325bcb0 100644
 +  ]
  }
 diff --git a/apps/mobile/src/i18n/translations/es.json b/apps/mobile/src/i18n/translations/es.json
-index 64eacabada..ff40bb2b9c 100644
+index 64eacabadab9f8d49db195e04760e92a45baea4c..ff40bb2b9cca40a8ced1e0bc716e9bf7c5b8f72c 100644
 --- a/apps/mobile/src/i18n/translations/es.json
 +++ b/apps/mobile/src/i18n/translations/es.json
 @@ -14010,5 +14010,15 @@
@@ -802,7 +1151,7 @@ index 64eacabada..ff40bb2b9c 100644
 +  ]
  }
 diff --git a/apps/mobile/src/i18n/translations/fr.json b/apps/mobile/src/i18n/translations/fr.json
-index 53747b50c6..bc3f331cf3 100644
+index 53747b50c6f9771785932ea1203fde9013b5d059..bc3f331cf36b835a7c1f2c88b88ab1d5ee7a7b3c 100644
 --- a/apps/mobile/src/i18n/translations/fr.json
 +++ b/apps/mobile/src/i18n/translations/fr.json
 @@ -14055,5 +14055,15 @@
@@ -823,7 +1172,7 @@ index 53747b50c6..bc3f331cf3 100644
 +  ]
  }
 diff --git a/apps/mobile/src/i18n/translations/ja.json b/apps/mobile/src/i18n/translations/ja.json
-index b7ba294ded..b7292ea998 100644
+index b7ba294dedadffecd21035dd67ca56d823d3ca38..b7292ea998bfc2e194cfb8e193f59fe5934cd03d 100644
 --- a/apps/mobile/src/i18n/translations/ja.json
 +++ b/apps/mobile/src/i18n/translations/ja.json
 @@ -13239,5 +13239,14 @@
@@ -843,7 +1192,7 @@ index b7ba294ded..b7292ea998 100644
 +  ]
  }
 diff --git a/apps/mobile/src/i18n/translations/ko.json b/apps/mobile/src/i18n/translations/ko.json
-index be9b1a6d67..dc99445ea1 100644
+index be9b1a6d6706b5355cfa1b4d5a64b7ef07aa67e9..dc99445ea1844605734d96a110a8950ab07e4abb 100644
 --- a/apps/mobile/src/i18n/translations/ko.json
 +++ b/apps/mobile/src/i18n/translations/ko.json
 @@ -13158,5 +13158,14 @@
@@ -863,7 +1212,7 @@ index be9b1a6d67..dc99445ea1 100644
 +  ]
  }
 diff --git a/apps/mobile/src/i18n/translations/pl.json b/apps/mobile/src/i18n/translations/pl.json
-index a0cfa2a679..f5425ea57c 100644
+index a0cfa2a679a8cca22a58a8eb9b51ec5fe23e9e64..f5425ea57c85c44bb0fe53493341d851ec42a856 100644
 --- a/apps/mobile/src/i18n/translations/pl.json
 +++ b/apps/mobile/src/i18n/translations/pl.json
 @@ -15097,5 +15097,17 @@
@@ -886,7 +1235,7 @@ index a0cfa2a679..f5425ea57c 100644
 +  ]
  }
 diff --git a/apps/mobile/src/i18n/translations/pt-BR.json b/apps/mobile/src/i18n/translations/pt-BR.json
-index 3f5bad5f52..ba0ea00222 100644
+index 3f5bad5f52700888ee3243bea3b21009c9d0620e..ba0ea00222c8781b07fe3a3f31364fe7d786b78d 100644
 --- a/apps/mobile/src/i18n/translations/pt-BR.json
 +++ b/apps/mobile/src/i18n/translations/pt-BR.json
 @@ -13998,5 +13998,15 @@
@@ -907,7 +1256,7 @@ index 3f5bad5f52..ba0ea00222 100644
 +  ]
  }
 diff --git a/apps/mobile/src/i18n/translations/ru.json b/apps/mobile/src/i18n/translations/ru.json
-index c1c9a2f350..963601a059 100644
+index c1c9a2f3505d53321d52c062bdfc3e025b27bf48..963601a059d6c5c5b278a5bf4d961780e2a56c62 100644
 --- a/apps/mobile/src/i18n/translations/ru.json
 +++ b/apps/mobile/src/i18n/translations/ru.json
 @@ -14871,5 +14871,17 @@
@@ -930,7 +1279,7 @@ index c1c9a2f350..963601a059 100644
 +  ]
  }
 diff --git a/apps/mobile/src/i18n/translations/sv.json b/apps/mobile/src/i18n/translations/sv.json
-index 84021ba7ba..15dbe38030 100644
+index 84021ba7ba781a92ca396388ffab063ede25af43..15dbe38030f16a273538260f728a7f33bdff94b7 100644
 --- a/apps/mobile/src/i18n/translations/sv.json
 +++ b/apps/mobile/src/i18n/translations/sv.json
 @@ -13860,5 +13860,15 @@
@@ -951,7 +1300,7 @@ index 84021ba7ba..15dbe38030 100644
 +  ]
  }
 diff --git a/apps/mobile/src/i18n/translations/zh.json b/apps/mobile/src/i18n/translations/zh.json
-index 6784899389..6edd63c60b 100644
+index 67848993891f4e76a4b1d6ea86e0a9064c16db85..6edd63c60b017ad02e9fe664e23099a1487b2fc5 100644
 --- a/apps/mobile/src/i18n/translations/zh.json
 +++ b/apps/mobile/src/i18n/translations/zh.json
 @@ -12849,5 +12849,14 @@
@@ -970,8 +1319,54 @@ index 6784899389..6edd63c60b 100644
 +    ]
 +  ]
  }
+diff --git a/apps/mobile/uniwind-types.d.ts b/apps/mobile/uniwind-types.d.ts
+index 22856ab57ffa5bf212b7a7bc517da72ae1c2994e..594486207f722bccd7888c94a0665ac11b35ed9f 100644
+--- a/apps/mobile/uniwind-types.d.ts
++++ b/apps/mobile/uniwind-types.d.ts
+@@ -3,7 +3,7 @@
+ 
+ declare module 'uniwind' {
+     export interface UniwindConfig {
+-        themes: readonly ['light', 'dark', 't3-chat-light', 't3-chat-dark', 'grove-light', 'grove-dark', 'ocean-light', 'ocean-dark', 'ember-light', 'ember-dark', 'iris-light', 'iris-dark']
++        themes: readonly ['light', 'dark', 't3-chat-light', 't3-chat-dark', 'grove-light', 'grove-dark', 'ocean-light', 'ocean-dark', 'ember-light', 'ember-dark', 'iris-light', 'iris-dark', 'archduke-light', 'archduke-dark']
+     }
+ }
+ 
+diff --git a/apps/web/index.html b/apps/web/index.html
+index 7f8be6fa934c7776090420a590fcf618f0b73421..77648f18c8a8cb681699ea10b3866dd1f74fef7e 100644
+--- a/apps/web/index.html
++++ b/apps/web/index.html
+@@ -122,6 +122,20 @@
+               chrome: "oklch(0.225975 0.031062 293.741)",
+             },
+           },
++          archduke: {
++            light: {
++              background: "oklch(0.991069 0 0)",
++              foreground: "oklch(0.201264 0.034473 263.361)",
++              accent: "oklch(0.487701 0.217531 264.105)",
++              chrome: "oklch(0.991069 0 0)",
++            },
++            dark: {
++              background: "oklch(0.144788 0 0)",
++              foreground: "oklch(0.950097 0.023644 262.095)",
++              accent: "oklch(0.570912 0.210134 263.99)",
++              chrome: "oklch(0.144788 0 0)",
++            },
++          },
+         };
+         const BUILT_IN_THEME_MODES = Object.fromEntries(
+           Object.entries(BUILT_IN_THEME_PALETTES).map(([id, palettes]) => [
+@@ -138,6 +152,7 @@
+           "ocean",
+           "ember",
+           "iris",
++          "archduke",
+           "t3-chat-dark",
+           "t3-grove",
+           "t3-ocean",
 diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
-index 8377ced3ae..4462cf5c88 100644
+index 8377ced3ae94f0278677be301a843020bcb9b97b..4462cf5c8801d68ecbd51162e2c8ad52d0f6f2dd 100644
 --- a/apps/web/src/components/Sidebar.tsx
 +++ b/apps/web/src/components/Sidebar.tsx
 @@ -3921,6 +3921,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
@@ -982,11 +1377,529 @@ index 8377ced3ae..4462cf5c88 100644
                              />,
                            );
                            break;
+diff --git a/apps/web/src/components/settings/ThemeSettings.tsx b/apps/web/src/components/settings/ThemeSettings.tsx
+index f087f6f977ecfb632c6eaaa1dc32ac0c98736a9f..5c09e27f9d001feddaae415fe9ae3182a5033a2a 100644
+--- a/apps/web/src/components/settings/ThemeSettings.tsx
++++ b/apps/web/src/components/settings/ThemeSettings.tsx
+@@ -23,6 +23,7 @@ import {
+   type ThemeDefinition,
+   type ThemeHalves,
+   T3_CHAT_THEME,
++  ARCHDUKE_THEME,
+   EMBER_THEME,
+   GROVE_THEME,
+   IRIS_THEME,
+@@ -61,6 +62,7 @@ const MAINTAINER_THEMES: ReadonlyArray<ThemeDefinition> = [
+   OCEAN_THEME,
+   EMBER_THEME,
+   IRIS_THEME,
++  ARCHDUKE_THEME,
+ ];
+ 
+ function collectionVariantLabels(themes: ReadonlyArray<ThemeDefinition>): ReadonlyArray<string> {
+diff --git a/apps/web/src/components/sidebar/SidebarActiveHeader.css b/apps/web/src/components/sidebar/SidebarActiveHeader.css
+new file mode 100644
+index 0000000000000000000000000000000000000000..ea7ccfb1fc63ad46ec18b054e72a9e4eb9622288
+--- /dev/null
++++ b/apps/web/src/components/sidebar/SidebarActiveHeader.css
+@@ -0,0 +1,95 @@
++/* Aligns the desktop Active section header with Working, Snoozed, and Settled in
++   sidebar-status-colors, including already-installed copies in <userdata>/themes/. */
++html[data-theme-id="sidebar-status-colors"]
++  [data-testid="sidebar-pinned-divider"]:has(> [data-testid="sidebar-active-header-row"]) {
++  height: 32px !important;
++  margin-bottom: 0 !important;
++  padding: 0 !important;
++  background: none !important;
++}
++
++html[data-theme-id="sidebar-status-colors"]
++  li[data-thread-item]
++  + [data-testid="sidebar-pinned-divider"]:has(> [data-testid="sidebar-active-header-row"]) {
++  margin-top: 8px;
++}
++
++html[data-theme-id="sidebar-status-colors"]
++  [data-testid="sidebar-pinned-divider"]:has(> [data-testid="sidebar-active-header-row"])::before,
++html[data-theme-id="sidebar-status-colors"]
++  [data-testid="sidebar-pinned-divider"]:has(> [data-testid="sidebar-active-header-row"])::after {
++  content: none !important;
++  display: none !important;
++}
++
++html[data-theme-id="sidebar-status-colors"]
++  [data-testid="sidebar-pinned-divider"]
++  > [data-testid="sidebar-active-header-row"] {
++  padding-left: 0 !important;
++  color: var(--sb-strong) !important;
++}
++
++html[data-theme-id="sidebar-status-colors"]
++  [data-testid="sidebar-pinned-divider"]
++  > [data-testid="sidebar-active-header-row"]
++  > span:first-child {
++  display: inline-flex;
++  align-items: center;
++  gap: 6px;
++  flex-shrink: 0;
++  height: 22px;
++  padding: 0 10px 0 8px;
++  border-radius: 6px;
++  background: var(--sb-tab);
++  box-shadow: inset 0 0 0 2px var(--sb-hollow);
++  color: var(--sb-on) !important;
++  font-size: 11px !important;
++  font-weight: 800 !important;
++  letter-spacing: 0.07em;
++  line-height: 1;
++  text-transform: uppercase;
++  white-space: nowrap;
++}
++
++html[data-theme-id="sidebar-status-colors"]
++  [data-testid="sidebar-pinned-divider"]
++  > [data-testid="sidebar-active-header-row"]
++  > span:first-child::before {
++  content: "\2713";
++  content: "\2713" / "";
++  font-family: var(--sb-glyph-font);
++  font-size: calc(var(--sb-gs) * 0.76);
++  font-weight: 900;
++  letter-spacing: 0;
++  line-height: 1;
++}
++
++html[data-theme-id="sidebar-status-colors"]
++  [data-testid="sidebar-pinned-divider"]
++  > [data-testid="sidebar-active-header-row"]
++  > span[aria-hidden] {
++  height: 2px !important;
++  border-radius: 1px;
++  background: linear-gradient(
++    90deg,
++    color-mix(in oklab, var(--sb-strong) 60%, transparent),
++    color-mix(in oklab, var(--sb-strong) 12%, transparent)
++  ) !important;
++  visibility: visible !important;
++}
++
++html[data-theme-id="sidebar-status-colors"]
++  [data-testid="sidebar-pinned-divider"]
++  > [data-testid="sidebar-active-header-row"]
++  > span[data-testid="sidebar-active-count"] {
++  min-width: 22px;
++  padding: 1px 6px;
++  border-radius: 6px;
++  background: transparent;
++  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--sb-strong) 60%, transparent);
++  color: var(--sb-strong) !important;
++  font-size: 11px;
++  font-weight: 800;
++  font-variant-numeric: tabular-nums;
++  text-align: center;
++}
+diff --git a/apps/web/src/components/sidebar/SidebarListMarkers.browser.test.tsx b/apps/web/src/components/sidebar/SidebarListMarkers.browser.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..80fc85f07dae4a1fab2b92f422e3d4cf5eff9c97
+--- /dev/null
++++ b/apps/web/src/components/sidebar/SidebarListMarkers.browser.test.tsx
+@@ -0,0 +1,383 @@
++import { DndContext } from "@dnd-kit/core";
++import { SortableContext } from "@dnd-kit/sortable";
++import { describe, expect, it } from "vite-plus/test";
++
++import "~/index.css";
++import { render } from "../../../test/render";
++import { applyThemeCss } from "~/themeCss";
++import {
++  ARCHDUKE_THEME,
++  applyThemePalette,
++  getThemeColorVariable,
++  getThemeDefinition,
++} from "~/themePalette";
++import { sidebarMarkerId } from "../Sidebar.logic";
++import { SidebarDragBoundary, SidebarSectionHeader } from "./SidebarListMarkers";
++
++const LEGACY_SIDEBAR_STATUS_COLORS_CSS = `
++:root {
++  --sb-sidebar: #ebe9e3;
++  --sb-glyph-font: system-ui, -apple-system, sans-serif;
++  --sb-active: #15803d;
++  --sb-active-on: #ffffff;
++  --sb-active-strong: #116932;
++  --sb-working: #f6c416;
++  --sb-working-2: #e7ad00;
++  --sb-working-on: #2b1d00;
++  --sb-working-strong: #8a5a00;
++}
++[data-testid="sidebar-pinned-divider"] {
++  --sb-c: var(--sb-active);
++  --sb-tab: var(--sb-active);
++  --sb-hollow: transparent;
++  --sb-on: var(--sb-active-on);
++  --sb-strong: var(--sb-active-strong);
++  --sb-gs: 15px;
++}
++[data-testid="sidebar-working-header"] {
++  --sb-c: var(--sb-working);
++  --sb-tab: repeating-linear-gradient(135deg, var(--sb-working) 0 6px, var(--sb-working-2) 6px 12px);
++  --sb-hollow: transparent;
++  --sb-on: var(--sb-working-on);
++  --sb-strong: var(--sb-working-strong);
++  --sb-gs: 14px;
++}
++[data-testid="sidebar-working-header"] > button {
++  padding-left: 0 !important;
++  color: var(--sb-strong) !important;
++}
++[data-testid="sidebar-working-header"] > button > span:first-child {
++  display: inline-flex; align-items: center; gap: 6px;
++  flex-shrink: 0;
++  height: 22px;
++  padding: 0 10px 0 8px;
++  border-radius: 6px;
++  background: var(--sb-working);
++  color: var(--sb-on) !important;
++  font-size: 11px !important;
++  font-weight: 800 !important;
++  letter-spacing: 0.07em;
++  line-height: 1;
++  text-transform: uppercase;
++  white-space: nowrap;
++}
++[data-testid="sidebar-working-header"] > button > span[aria-hidden] {
++  height: 2px !important;
++  border-radius: 1px;
++  background: linear-gradient(90deg, color-mix(in oklab, var(--sb-strong) 60%, transparent), color-mix(in oklab, var(--sb-strong) 12%, transparent)) !important;
++  visibility: visible !important;
++}
++[data-testid="sidebar-working-header"] > button > span:not([aria-hidden]):not(:first-child) {
++  min-width: 22px;
++  padding: 1px 6px;
++  border-radius: 6px;
++  background: transparent;
++  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--sb-strong) 60%, transparent);
++  color: var(--sb-strong) !important;
++  font-size: 11px;
++  font-weight: 800;
++  font-variant-numeric: tabular-nums;
++  text-align: center;
++}
++[data-testid="sidebar-pinned-divider"]:not(:has(.sidebar-drag-boundary-label)) {
++  height: 32px !important;
++  margin-bottom: 0 !important;
++  padding-left: 0;
++  background: linear-gradient(90deg, color-mix(in oklab, var(--sb-strong) 60%, transparent), color-mix(in oklab, var(--sb-strong) 12%, transparent)) no-repeat 90px 50% / max(0px, calc(100% - 98px)) 2px;
++}
++[data-testid="sidebar-pinned-divider"]:not(:has(.sidebar-drag-boundary-label))::before,
++[data-testid="sidebar-pinned-divider"]:not(:has(.sidebar-drag-boundary-label))::after {
++  float: left;
++  display: flex; align-items: center;
++  height: 22px;
++  margin-top: 5px;
++  background: var(--sb-tab);
++  color: var(--sb-on);
++  line-height: 1;
++}
++[data-testid="sidebar-pinned-divider"]:not(:has(.sidebar-drag-boundary-label))::before {
++  content: "\\2713";
++}
++[data-testid="sidebar-pinned-divider"]:not(:has(.sidebar-drag-boundary-label))::after {
++  content: "Active";
++}
++`;
++
++function SidebarHeadersHarness(props: { dragging?: boolean; activeCount?: number }) {
++  const dragging = props.dragging === true;
++  const activeCount = props.activeCount ?? 5;
++  return (
++    <div className="w-64">
++      <DndContext>
++        <SortableContext
++          items={[
++            sidebarMarkerId("pinned-header"),
++            sidebarMarkerId("pinned-divider"),
++            sidebarMarkerId("working-header"),
++          ]}
++        >
++          <ul>
++            <SidebarDragBoundary
++              marker="pinned-header"
++              label="Pinned"
++              visible={dragging}
++              isDropTarget={false}
++            />
++            <SidebarDragBoundary
++              marker="pinned-divider"
++              label="Active"
++              visible={dragging}
++              isDropTarget={false}
++              activeCount={activeCount}
++            />
++            <SidebarSectionHeader
++              marker="working-header"
++              label="Working"
++              count={2}
++              toggle={{ expanded: true, onToggle: () => {} }}
++            />
++          </ul>
++        </SortableContext>
++      </DndContext>
++    </div>
++  );
++}
++
++describe("SidebarDragBoundary desktop Active header", () => {
++  it("renders the Active header row and thread count matching other section headers when idle", async () => {
++    await using screen = await render(<SidebarHeadersHarness activeCount={7} />);
++    const pinnedHeader = screen.container.querySelector<HTMLElement>(
++      '[data-testid="sidebar-pinned-header"]',
++    )!;
++    const activeDivider = screen.container.querySelector<HTMLElement>(
++      '[data-testid="sidebar-pinned-divider"]',
++    )!;
++    const workingHeader = screen.container.querySelector<HTMLElement>(
++      '[data-testid="sidebar-working-header"]',
++    )!;
++    const activeCount = activeDivider.querySelector<HTMLElement>(
++      '[data-testid="sidebar-active-count"]',
++    )!;
++
++    expect(Math.round(pinnedHeader.getBoundingClientRect().height)).toBe(0);
++    expect(pinnedHeader.textContent).toBe("");
++    expect(activeDivider.getAttribute("data-active-count")).toBe("7");
++    expect(Math.round(activeDivider.getBoundingClientRect().height)).toBe(
++      Math.round(workingHeader.getBoundingClientRect().height),
++    );
++    expect(activeDivider.textContent).toBe("Active7");
++    expect(activeCount.textContent).toBe("7");
++  });
++
++  it("preserves .sidebar-drag-boundary-label geometry and shows the count while dragging", async () => {
++    await using screen = await render(<SidebarHeadersHarness dragging activeCount={4} />);
++    const activeDivider = screen.container.querySelector<HTMLElement>(
++      '[data-testid="sidebar-pinned-divider"]',
++    )!;
++    const dragLabel = activeDivider.querySelector<HTMLElement>(".sidebar-drag-boundary-label");
++    expect(dragLabel).not.toBeNull();
++    expect(Math.round(activeDivider.getBoundingClientRect().height)).toBe(24);
++    expect(activeDivider.querySelector('[data-testid="sidebar-active-count"]')?.textContent).toBe(
++      "4",
++    );
++  });
++
++  it("styles the Active chip, divider line, and count pill like Working even with an un-updated sidebar-status-colors theme", async () => {
++    const previousThemeId = document.documentElement.dataset.themeId;
++    document.documentElement.dataset.themeId = "sidebar-status-colors";
++    applyThemeCss(LEGACY_SIDEBAR_STATUS_COLORS_CSS);
++    using _cleanup = {
++      [Symbol.dispose]: () => {
++        applyThemeCss(undefined);
++        if (previousThemeId === undefined) {
++          delete document.documentElement.dataset.themeId;
++        } else {
++          document.documentElement.dataset.themeId = previousThemeId;
++        }
++      },
++    };
++
++    await using screen = await render(<SidebarHeadersHarness activeCount={12} />);
++    const activeDivider = screen.container.querySelector<HTMLElement>(
++      '[data-testid="sidebar-pinned-divider"]',
++    )!;
++    const activeRow = activeDivider.querySelector<HTMLElement>(
++      '[data-testid="sidebar-active-header-row"]',
++    )!;
++    const activeChip = activeRow.querySelector<HTMLElement>(":scope > span:first-child")!;
++    const activeRule = activeRow.querySelector<HTMLElement>(":scope > span[aria-hidden]")!;
++    const activePill = activeRow.querySelector<HTMLElement>(
++      '[data-testid="sidebar-active-count"]',
++    )!;
++    const workingPill = screen.container.querySelector<HTMLElement>(
++      '[data-testid="sidebar-working-header"] > button > span:not([aria-hidden]):not(:first-child)',
++    )!;
++
++    expect(getComputedStyle(activeDivider, "::before").content).toBe("none");
++    expect(getComputedStyle(activeDivider, "::after").content).toBe("none");
++    expect(getComputedStyle(activeChip).backgroundColor).toBe("rgb(21, 128, 61)");
++    expect(Math.round(activeChip.getBoundingClientRect().height)).toBe(22);
++    expect(getComputedStyle(activeRule).visibility).toBe("visible");
++    expect(Math.round(activeRule.getBoundingClientRect().height)).toBe(2);
++    expect(activePill.textContent).toBe("12");
++    expect(getComputedStyle(activePill).borderRadius).toBe(
++      getComputedStyle(workingPill).borderRadius,
++    );
++    expect(getComputedStyle(activePill).fontSize).toBe(getComputedStyle(workingPill).fontSize);
++    expect(getComputedStyle(activePill).fontWeight).toBe(getComputedStyle(workingPill).fontWeight);
++    expect(Math.round(activePill.getBoundingClientRect().height)).toBe(
++      Math.round(workingPill.getBoundingClientRect().height),
++    );
++  });
++
++  it("styles the Active header row identically during theme preview or under a custom theme id", async () => {
++    const updatedPresetCss = `
++      :root {
++        --sb-sidebar: #ebe9e3;
++        --sb-glyph-font: system-ui, -apple-system, sans-serif;
++        --sb-active: #15803d;
++        --sb-active-on: #ffffff;
++        --sb-active-strong: #116932;
++        --sb-working: #f6c416;
++        --sb-working-2: #e7ad00;
++        --sb-working-on: #2b1d00;
++        --sb-working-strong: #8a5a00;
++      }
++      [data-testid="sidebar-pinned-divider"] {
++        --sb-c: var(--sb-active);
++        --sb-tab: var(--sb-active);
++        --sb-hollow: transparent;
++        --sb-on: var(--sb-active-on);
++        --sb-strong: var(--sb-active-strong);
++        --sb-gs: 15px;
++      }
++      [data-testid="sidebar-working-header"] {
++        --sb-c: var(--sb-working);
++        --sb-tab: repeating-linear-gradient(135deg, var(--sb-working) 0 6px, var(--sb-working-2) 6px 12px);
++        --sb-hollow: transparent;
++        --sb-on: var(--sb-working-on);
++        --sb-strong: var(--sb-working-strong);
++        --sb-gs: 14px;
++      }
++      :is([data-testid="sidebar-working-header"] > button, [data-testid="sidebar-pinned-divider"] > [data-testid="sidebar-active-header-row"]) {
++        padding-left: 0 !important;
++        color: var(--sb-strong) !important;
++      }
++      :is([data-testid="sidebar-working-header"] > button, [data-testid="sidebar-pinned-divider"] > [data-testid="sidebar-active-header-row"]) > span:first-child {
++        display: inline-flex; align-items: center; gap: 6px;
++        flex-shrink: 0;
++        height: 22px;
++        padding: 0 10px 0 8px;
++        border-radius: 6px;
++        background: var(--sb-tab);
++        color: var(--sb-on) !important;
++        font-size: 11px !important;
++        font-weight: 800 !important;
++        letter-spacing: 0.07em;
++        line-height: 1;
++        text-transform: uppercase;
++        white-space: nowrap;
++      }
++      [data-testid="sidebar-working-header"] > button > span:first-child { background: var(--sb-working); }
++      :is([data-testid="sidebar-working-header"] > button, [data-testid="sidebar-pinned-divider"] > [data-testid="sidebar-active-header-row"]) > span[aria-hidden] {
++        height: 2px !important;
++        border-radius: 1px;
++        background: linear-gradient(90deg, color-mix(in oklab, var(--sb-strong) 60%, transparent), color-mix(in oklab, var(--sb-strong) 12%, transparent)) !important;
++        visibility: visible !important;
++      }
++      :is([data-testid="sidebar-working-header"] > button, [data-testid="sidebar-pinned-divider"] > [data-testid="sidebar-active-header-row"]) > span:not([aria-hidden]):not(:first-child) {
++        min-width: 22px;
++        padding: 1px 6px;
++        border-radius: 6px;
++        background: transparent;
++        box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--sb-strong) 60%, transparent);
++        color: var(--sb-strong) !important;
++        font-size: 11px;
++        font-weight: 800;
++        font-variant-numeric: tabular-nums;
++        text-align: center;
++      }
++    `;
++    const previousThemeId = document.documentElement.dataset.themeId;
++    document.documentElement.dataset.themeId = "__preview__";
++    applyThemeCss(updatedPresetCss);
++    using _cleanup = {
++      [Symbol.dispose]: () => {
++        applyThemeCss(undefined);
++        if (previousThemeId === undefined) {
++          delete document.documentElement.dataset.themeId;
++        } else {
++          document.documentElement.dataset.themeId = previousThemeId;
++        }
++      },
++    };
++
++    await using screen = await render(<SidebarHeadersHarness activeCount={9} />);
++    const activeChip = screen.container.querySelector<HTMLElement>(
++      '[data-testid="sidebar-active-header-row"] > span:first-child',
++    )!;
++    const activePill = screen.container.querySelector<HTMLElement>(
++      '[data-testid="sidebar-active-count"]',
++    )!;
++    const workingPill = screen.container.querySelector<HTMLElement>(
++      '[data-testid="sidebar-working-header"] > button > span:not([aria-hidden]):not(:first-child)',
++    )!;
++
++    expect(getComputedStyle(activeChip).backgroundColor).toBe("rgb(21, 128, 61)");
++    expect(activePill.textContent).toBe("9");
++    expect(Math.round(activePill.getBoundingClientRect().height)).toBe(
++      Math.round(workingPill.getBoundingClientRect().height),
++    );
++  });
++
++  it("applies the built-in stock Archduke theme palette, sidebar colors, and CSS in light and dark modes", async () => {
++    expect(getThemeDefinition("archduke")).toEqual(ARCHDUKE_THEME);
++    expect(ARCHDUKE_THEME.label).toBe("Archduke");
++
++    using _cleanup = {
++      [Symbol.dispose]: () => {
++        document.documentElement.classList.remove("dark");
++        applyThemePalette("light", "light");
++      },
++    };
++
++    document.documentElement.classList.remove("dark");
++    applyThemePalette("archduke", "light");
++    await using screen = await render(<SidebarHeadersHarness activeCount={6} />);
++
++    expect(document.documentElement.dataset.themeId).toBe("archduke");
++    expect(document.documentElement.style.getPropertyValue(getThemeColorVariable("sidebar"))).toBe(
++      ARCHDUKE_THEME.colors.sidebar,
++    );
++    expect(document.documentElement.style.getPropertyValue(getThemeColorVariable("accent"))).toBe(
++      ARCHDUKE_THEME.colors.accent,
++    );
++
++    const activeChip = screen.container.querySelector<HTMLElement>(
++      '[data-testid="sidebar-active-header-row"] > span:first-child',
++    )!;
++    const activeRule = screen.container.querySelector<HTMLElement>(
++      '[data-testid="sidebar-active-header-row"] > span[aria-hidden]',
++    )!;
++    const activePill = screen.container.querySelector<HTMLElement>(
++      '[data-testid="sidebar-active-count"]',
++    )!;
++    const workingPill = screen.container.querySelector<HTMLElement>(
++      '[data-testid="sidebar-working-header"] > button > span:not([aria-hidden]):not(:first-child)',
++    )!;
++
++    expect(getComputedStyle(activeChip).backgroundColor).toBe("rgb(21, 128, 61)");
++    expect(getComputedStyle(activeRule).visibility).toBe("visible");
++    expect(activePill.textContent).toBe("6");
++    expect(Math.round(activePill.getBoundingClientRect().height)).toBe(
++      Math.round(workingPill.getBoundingClientRect().height),
++    );
++
++    document.documentElement.classList.add("dark");
++    applyThemePalette("archduke", "dark");
++    expect(document.documentElement.style.getPropertyValue(getThemeColorVariable("sidebar"))).toBe(
++      ARCHDUKE_THEME.variants?.dark?.sidebar,
++    );
++    expect(getComputedStyle(activeChip).backgroundColor).toBe("rgb(52, 199, 107)");
++  });
++});
 diff --git a/apps/web/src/components/sidebar/SidebarListMarkers.tsx b/apps/web/src/components/sidebar/SidebarListMarkers.tsx
-index 7edcf34f72..c9ed0aacb6 100644
+index 7edcf34f724a742997759003d3e88b170aa44d0f..0f998cc8dfaf329f4a4b60ba1950c728844b5b3d 100644
 --- a/apps/web/src/components/sidebar/SidebarListMarkers.tsx
 +++ b/apps/web/src/components/sidebar/SidebarListMarkers.tsx
-@@ -16,6 +16,7 @@ function SortableSidebarMarker(props: {
+@@ -8,6 +8,7 @@ import {
+   sidebarMarkerId,
+   type SidebarListMarker,
+ } from "../Sidebar.logic";
++import "./SidebarActiveHeader.css";
+ import { SIDEBAR_SORTABLE_DRAG_DISABLED } from "./SidebarThreadRow";
+ 
+ function SortableSidebarMarker(props: {
+@@ -16,6 +17,7 @@ function SortableSidebarMarker(props: {
    children?: ReactNode;
    revealOverflow?: boolean;
    "data-testid"?: string;
@@ -994,7 +1907,7 @@ index 7edcf34f72..c9ed0aacb6 100644
  }) {
    const { node, setNodeRef, transform, transition } = useSortable({
      id: sidebarMarkerId(props.marker),
-@@ -33,6 +34,7 @@ function SortableSidebarMarker(props: {
+@@ -33,6 +35,7 @@ function SortableSidebarMarker(props: {
        ref={setNodeRef}
        data-thread-selection-safe
        data-testid={props["data-testid"]}
@@ -1002,22 +1915,114 @@ index 7edcf34f72..c9ed0aacb6 100644
        className={cn("list-none", props.className)}
        style={{
          transform: CSS.Translate.toString(transform),
-@@ -80,11 +82,13 @@ export function SidebarDragBoundary(props: {
+@@ -80,12 +83,18 @@ export function SidebarDragBoundary(props: {
    label: string;
    visible: boolean;
    isDropTarget: boolean;
 +  activeCount?: number | undefined;
  }) {
++  const showActiveHeader = !props.visible && props.activeCount !== undefined;
    return (
      <SortableSidebarMarker
        marker={props.marker}
        data-testid={`sidebar-${props.marker}`}
+-      className={cn("pointer-events-none relative mx-0.5 -mb-px", props.visible ? "h-6" : "h-0")}
 +      data-active-count={props.activeCount}
-       className={cn("pointer-events-none relative mx-0.5 -mb-px", props.visible ? "h-6" : "h-0")}
++      className={cn(
++        "pointer-events-none relative mx-0.5",
++        props.visible ? "-mb-px h-6" : showActiveHeader ? "h-8" : "-mb-px h-0",
++      )}
      >
        {props.visible ? (
+         <div className="sidebar-drag-boundary-label absolute inset-x-2 top-1 flex h-4 items-center gap-2">
+@@ -104,6 +113,28 @@ export function SidebarDragBoundary(props: {
+               props.isDropTarget ? "bg-primary/50" : "bg-sidebar-foreground/25",
+             )}
+           />
++          {props.activeCount !== undefined ? (
++            <span
++              data-testid="sidebar-active-count"
++              className={cn(
++                "shrink-0 text-xs font-normal tabular-nums",
++                props.isDropTarget ? "text-primary" : "text-sidebar-foreground/80",
++              )}
++            >
++              {props.activeCount}
++            </span>
++          ) : null}
++        </div>
++      ) : showActiveHeader ? (
++        <div
++          data-testid="sidebar-active-header-row"
++          className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs font-medium text-sidebar-muted-foreground"
++        >
++          <span className="min-w-0 truncate">{props.label}</span>
++          <span aria-hidden className="invisible h-px min-w-2 flex-1 bg-sidebar-border/50" />
++          <span data-testid="sidebar-active-count" className="font-normal tabular-nums">
++            {props.activeCount}
++          </span>
+         </div>
+       ) : null}
+     </SortableSidebarMarker>
+diff --git a/apps/web/src/themeBoot.test.ts b/apps/web/src/themeBoot.test.ts
+index 1873825bdddf3b6a5d723e602c53f132b21fe762..9ece41b50c6345e8caf189d697a8c98e2510eb59 100644
+--- a/apps/web/src/themeBoot.test.ts
++++ b/apps/web/src/themeBoot.test.ts
+@@ -8,6 +8,7 @@ import {
+   isKnownThemePreference,
+   resolveThemeAppearance,
+   T3_CHAT_THEME,
++  ARCHDUKE_THEME,
+   EMBER_THEME,
+   GROVE_THEME,
+   IRIS_THEME,
+@@ -200,7 +201,14 @@ describe("index.html boot script", () => {
+   });
+ 
+   it("keeps every built-in boot splash in sync with the real palettes", () => {
+-    for (const theme of [T3_CHAT_THEME, GROVE_THEME, OCEAN_THEME, EMBER_THEME, IRIS_THEME]) {
++    for (const theme of [
++      T3_CHAT_THEME,
++      GROVE_THEME,
++      OCEAN_THEME,
++      EMBER_THEME,
++      IRIS_THEME,
++      ARCHDUKE_THEME,
++    ]) {
+       expect(theme.appearance).toBe("light");
+       for (const mode of ["light", "dark"] as const) {
+         const colors = getThemeColorsForMode(theme, mode);
+diff --git a/apps/web/src/themePalette.ts b/apps/web/src/themePalette.ts
+index 7c4f40a2fdd481f3577eddaf078d9fce1c855d86..ce278ada8e0f98404d07ced10a3f5e562caf3c35 100644
+--- a/apps/web/src/themePalette.ts
++++ b/apps/web/src/themePalette.ts
+@@ -8,6 +8,7 @@ import { msg } from "gt-react";
+ import "culori/css";
+ import { converter, parse } from "culori/fn";
+ import {
++  ARCHDUKE_THEME,
+   BUILT_IN_THEMES,
+   EMBER_THEME,
+   GROVE_THEME,
+@@ -37,7 +38,15 @@ import { applyThemeBackground } from "./themeBackground";
+ import { applyThemeCss } from "./themeCss";
+ import { themeServerEnvironmentThemesAtom } from "./state/server";
+ 
+-export { EMBER_THEME, GROVE_THEME, IRIS_THEME, OCEAN_THEME, T3_CHAT_THEME, THEME_COLOR_ROLES };
++export {
++  ARCHDUKE_THEME,
++  EMBER_THEME,
++  GROVE_THEME,
++  IRIS_THEME,
++  OCEAN_THEME,
++  T3_CHAT_THEME,
++  THEME_COLOR_ROLES,
++};
+ export type { ThemeAppearance, ThemeColorRole, ThemeColors, ThemeDefinition, ThemeVariants };
+ 
+ const T3_CHAT_THEME_ID = "t3-chat" as const;
 diff --git a/packages/client-runtime/src/state/threadListV2.test.ts b/packages/client-runtime/src/state/threadListV2.test.ts
-index de8f13e95b..44d5118969 100644
+index de8f13e95b8c19ac3082926f0f1c1f77f6b67fbd..44d5118969b8443ad3f4fe24dd352e25659b245b 100644
 --- a/packages/client-runtime/src/state/threadListV2.test.ts
 +++ b/packages/client-runtime/src/state/threadListV2.test.ts
 @@ -51,10 +51,12 @@ describe("buildThreadListV2Items", () => {
@@ -1045,7 +2050,7 @@ index de8f13e95b..44d5118969 100644
    });
  });
 diff --git a/packages/client-runtime/src/state/threadListV2.ts b/packages/client-runtime/src/state/threadListV2.ts
-index 38c631733b..84a1d99270 100644
+index 38c631733b45ab418f88f2ba804d657711a658d2..84a1d9927088110bdde9f240f55bf5db3031e243 100644
 --- a/packages/client-runtime/src/state/threadListV2.ts
 +++ b/packages/client-runtime/src/state/threadListV2.ts
 @@ -492,6 +492,12 @@ export interface ThreadListV2PendingListItem<
@@ -1112,3 +2117,169 @@ index 38c631733b..84a1d99270 100644
    ];
    if (workingShelfHeaderIndex !== null && workingCount > 0) {
      result.push({
+diff --git a/packages/shared/src/themePalettes.ts b/packages/shared/src/themePalettes.ts
+index 44621d99c7390cc29619723b1eb5111b9d778ba1..aaffb2c6edba0d05bc650d479bca4663beba24af 100644
+--- a/packages/shared/src/themePalettes.ts
++++ b/packages/shared/src/themePalettes.ts
+@@ -1,4 +1,11 @@
+-export const BUILT_IN_THEME_IDS = ["t3-chat", "grove", "ocean", "ember", "iris"] as const;
++export const BUILT_IN_THEME_IDS = [
++  "t3-chat",
++  "grove",
++  "ocean",
++  "ember",
++  "iris",
++  "archduke",
++] as const;
+ 
+ export const MOBILE_DEFAULT_THEME_ID = "t3-code";
+ 
+@@ -918,12 +925,148 @@ export const IRIS_THEME: ThemeDefinition = {
+   sidebarArtwork: true,
+ };
+ 
++export const ARCHDUKE_THEME: ThemeDefinition = {
++  id: "archduke",
++  label: "Archduke",
++  appearance: "light",
++  colors: {
++    canvas: "oklch(0.991069 0 0)",
++    chrome: "oklch(0.991069 0 0)",
++    toolbar: "oklch(0.991069 0 0)",
++    toolbarForeground: "oklch(0.201264 0.034473 263.361)",
++    toolbarBorder: "oklch(0.891069 0.052689 264.105)",
++    toolbarControl: "oklch(0.941069 0.027957 264.105)",
++    toolbarControlForeground: "oklch(0.201264 0.034473 263.361)",
++    toolbarControlHover: "oklch(0.901069 0.047665 264.105)",
++    surface: "oklch(0.976069 0.011207 264.105)",
++    surfaceRaised: "oklch(0.941069 0.027956 264.105)",
++    surfaceOverlay: "oklch(0.916069 0.040202 264.105)",
++    text: "oklch(0.201264 0.034473 263.361)",
++    textMuted: "oklch(0.551151 0.015981 264.436)",
++    border: "oklch(0.871069 0.062854 264.105)",
++    input: "oklch(0.831069 0.08 264.105)",
++    focus: "oklch(0.487701 0.217531 264.105)",
++    accent: "oklch(0.487701 0.217531 264.105)",
++    accentForeground: "oklch(0.990339 0.008411 325.64)",
++    secondary: "oklch(0.931069 0.032826 264.105)",
++    secondaryForeground: "oklch(0.2 0.035 264.105)",
++    muted: "oklch(0.951069 0.023124 264.105)",
++    mutedForeground: "oklch(0.528661 0.027012 264.312)",
++    placeholder: "oklch(0.521997 0.029195 263.858)",
++    secondaryLabel: "oklch(0.551151 0.015981 264.436)",
++    iconMuted: "oklch(0.551151 0.015981 264.436)",
++    error: "oklch(0.637823 0.237287 25.436)",
++    errorForeground: "oklch(0.509494 0.208583 28.513)",
++    errorSurface: "oklch(0.9545 0.018024 14.101)",
++    warning: "oklch(0.772406 0.172798 65.367)",
++    warningForeground: "oklch(0.557046 0.158291 45.359)",
++    warningSurface: "oklch(0.970519 0.018422 78.869)",
++    update: "oklch(0.487701 0.217531 264.105)",
++    updateForeground: "oklch(0.2 0.035 264.105)",
++    updateSurface: "oklch(0.901069 0.047665 264.105)",
++    accentSurface: "oklch(0.911069 0.04268 264.105)",
++    accentSurfaceForeground: "oklch(0.2 0.035 264.105)",
++    messageSurface: "oklch(0.891069 0.052689 264.105)",
++    messageForeground: "oklch(0.2 0.035 264.105)",
++    messageAction: "oklch(0.467662 0.19534 314.018)",
++    messageActionForeground: "oklch(0.990339 0.008411 325.64)",
++    messageActionHover: "oklch(0.407701 0.195778 314.105)",
++    codeBackground: "oklch(0.956069 0.020722 264.105)",
++    codeForeground: "oklch(0.201264 0.034473 263.361)",
++    searchMatchBackground: "oklch(0.770249 0.116493 264.424)",
++    searchMatchForeground: "oklch(0.222003 0.03479 328.979)",
++    searchMatchActiveBackground: "oklch(0.59192 0.179466 264.062)",
++    searchMatchActiveForeground: "oklch(0 0 0)",
++    sidebar: "oklch(0.933906 0.008309 91.486)",
++    sidebarForeground: "oklch(0.222003 0.03479 328.979)",
++    sidebarMutedForeground: "oklch(0.519621 0.028276 265.156)",
++    sidebarControlSurface: "oklch(0.921069 0.037734 264.105)",
++    sidebarRowHover: "oklch(0.900207 0.009684 93.578)",
++    sidebarRowActive: "oklch(0.879838 0.010527 94.587)",
++    sidebarRowSelected: "oklch(0.866193 0.011096 95.182)",
++    sidebarBorder: "oklch(0.871069 0.062855 264.105)",
++    terminalBackground: "oklch(0.991069 0 0)",
++    terminalForeground: "oklch(0.201264 0.034473 263.361)",
++    terminalCursor: "oklch(0.487701 0.217531 264.105)",
++    terminalSelection: "oklch(0.871069 0.062854 264.105)",
++    terminalScrollbar: "oklch(0.831069 0.045 264.105)",
++    terminalScrollbarHover: "oklch(0.771069 0.045 264.105)",
++  },
++  variants: {
++    dark: {
++      canvas: "oklch(0.144788 0 0)",
++      chrome: "oklch(0.144788 0 0)",
++      toolbar: "oklch(0.144788 0 0)",
++      toolbarForeground: "oklch(0.950097 0.023644 262.095)",
++      toolbarBorder: "oklch(0.284788 0.08 263.99)",
++      toolbarControl: "oklch(0.234788 0.0585 263.99)",
++      toolbarControlForeground: "oklch(0.950097 0.023644 262.095)",
++      toolbarControlHover: "oklch(0.284788 0.072 263.99)",
++      surface: "oklch(0.159788 0.045 263.99)",
++      surfaceRaised: "oklch(0.194788 0.045 263.99)",
++      surfaceOverlay: "oklch(0.219788 0.045 263.99)",
++      text: "oklch(0.950097 0.023644 262.095)",
++      textMuted: "oklch(0.603271 0.013801 262.1)",
++      border: "oklch(0.304788 0.07 263.99)",
++      input: "oklch(0.354788 0.08 263.99)",
++      focus: "oklch(0.570912 0.210134 263.99)",
++      accent: "oklch(0.570912 0.210134 263.99)",
++      accentForeground: "oklch(0.990339 0.008411 325.64)",
++      secondary: "oklch(0.244788 0.09 263.99)",
++      secondaryForeground: "oklch(0.95 0.023642 263.99)",
++      muted: "oklch(0.204788 0.06 263.99)",
++      mutedForeground: "oklch(0.602178 0.036597 265.527)",
++      placeholder: "oklch(0.597741 0.030459 263.832)",
++      secondaryLabel: "oklch(0.603271 0.013801 262.1)",
++      iconMuted: "oklch(0.603271 0.013801 262.1)",
++      error: "oklch(0.655108 0.221148 23.473)",
++      errorForeground: "oklch(0.702184 0.189226 22.228)",
++      errorSurface: "oklch(0.231771 0.048506 18.601)",
++      warning: "oklch(0.772406 0.172798 65.367)",
++      warningForeground: "oklch(0.829017 0.171221 81.038)",
++      warningSurface: "oklch(0.261936 0.044782 75.153)",
++      update: "oklch(0.570912 0.210134 263.99)",
++      updateForeground: "oklch(0.95 0.023642 263.99)",
++      updateSurface: "oklch(0.284788 0.115574 263.99)",
++      accentSurface: "oklch(0.274788 0.11 263.99)",
++      accentSurfaceForeground: "oklch(0.95 0.023642 263.99)",
++      messageSurface: "oklch(0.304788 0.12608 263.99)",
++      messageForeground: "oklch(0.95 0.023642 263.99)",
++      messageAction: "oklch(0.631734 0.189201 313.954)",
++      messageActionForeground: "oklch(0.222003 0.03479 328.979)",
++      messageActionHover: "oklch(0.690912 0.18912 313.99)",
++      codeBackground: "oklch(0.179788 0.036 263.99)",
++      codeForeground: "oklch(0.950097 0.023644 262.095)",
++      searchMatchBackground: "oklch(0.364219 0.11939 263.837)",
++      searchMatchForeground: "oklch(0.990339 0.008411 325.64)",
++      searchMatchActiveBackground: "oklch(0.544574 0.179935 264.145)",
++      searchMatchActiveForeground: "oklch(0.990339 0.008411 325.64)",
++      sidebar: "oklch(0.181957 0.004387 264.459)",
++      sidebarForeground: "oklch(0.990339 0.008411 325.64)",
++      sidebarMutedForeground: "oklch(0.618958 0.036389 265.752)",
++      sidebarControlSurface: "oklch(0.244788 0.0675 263.99)",
++      sidebarRowHover: "oklch(0.236937 0.011207 266.069)",
++      sidebarRowActive: "oklch(0.268438 0.015003 266.277)",
++      sidebarRowSelected: "oklch(0.288939 0.017441 266.352)",
++      sidebarBorder: "oklch(0.314788 0.08 263.99)",
++      terminalBackground: "oklch(0.144788 0 0)",
++      terminalForeground: "oklch(0.950097 0.023644 262.095)",
++      terminalCursor: "oklch(0.570912 0.210134 263.99)",
++      terminalSelection: "oklch(0.324788 0.115574 263.99)",
++      terminalScrollbar: "oklch(0.364788 0.045 263.99)",
++      terminalScrollbarHover: "oklch(0.444788 0.045 263.99)",
++    },
++  },
++  css: '/* ===== d2-badges final: "Signal badges" (T3 Code 0.1.11 sidebar, CSS only) =====\n   Calm neutral cards on a neutral sidebar. Each card carries a full-height status tab on its\n   left holding a glyph; section headers are chips with the same fill and glyph.\n     Active   green,  solid tab,            check\n     Working  yellow, diagonal-striped tab, filled arrow\n     Snoozed  white,  hollow outlined tab,  moon\n     Settled  red,    banded tab,           cross (and quieter title ink)\n   DOM: one <ul>; section markers are sibling <li>s (sidebar-pinned-divider = start of Active,\n   sidebar-working-header, sidebar-snoozed-header, sidebar-settled-header); thread rows are\n   li[data-thread-item] siblings after their marker. "~" reaches every later section, so the\n   state rules are written in Active, Working, Snoozed, Settled order and each one sets every\n   state variable. */\n\n/* ---- Palette (light) ---- */\n:root {\n  --sb-sidebar: #ebe9e3;\n  --sb-card: #ffffff;\n  --sb-line: #d6d3cb;\n  --sb-ink: #1b1f24;\n  --sb-ink-quiet: #3a414b;\n  --sb-muted: #57606a;\n  --sb-focus: #2563eb;\n  --sb-drop: #7c3aed;\n  --sb-lift: rgba(30, 25, 10, 0.10);\n  --sb-tabw: 22px;\n  --sb-glyph-font: system-ui, -apple-system, "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", sans-serif;\n  --sb-active: #15803d;   --sb-active-on: #ffffff;   --sb-active-strong: #116932;\n  --sb-working: #f6c416;  --sb-working-2: #e7ad00;   --sb-working-on: #2b1d00;  --sb-working-strong: #8a5a00;\n  --sb-snoozed: #ffffff;  --sb-snoozed-on: #414a57;  --sb-snoozed-strong: #5b6472;\n  --sb-settled: #c62828;  --sb-settled-on: #ffffff;  --sb-settled-strong: #a51d1d;\n}\n/* ---- Palette (dark) ---- */\n.dark {\n  --sb-sidebar: #111214;\n  --sb-card: #1e2025;\n  --sb-line: #33363d;\n  --sb-ink: #eef0f3;\n  --sb-ink-quiet: #c5cad3;\n  --sb-muted: #aab1bc;\n  --sb-focus: #7aa2ff;\n  --sb-drop: #b197fc;\n  --sb-lift: rgba(0, 0, 0, 0.45);\n  --sb-active: #34c76b;   --sb-active-on: #04260f;   --sb-active-strong: #5fdc8c;\n  --sb-working: #f5c02e;  --sb-working-2: #dba514;   --sb-working-on: #2b1d00;  --sb-working-strong: #f7d15c;\n  --sb-snoozed: #272a31;  --sb-snoozed-on: #f1f3f6;  --sb-snoozed-strong: #cfd5de;\n  --sb-settled: #c42b2b;  --sb-settled-on: #ffffff;  --sb-settled-strong: #ff7b72;\n}\n\n[data-slot="sidebar-inner"] {\n  background: var(--sb-sidebar) !important;\n  --sidebar: var(--sb-sidebar);\n}\n\n[data-testid="sidebar-pinned-divider"],\n[data-testid="sidebar-pinned-divider"] ~ li[data-thread-item] {\n  --sb-c: var(--sb-active);\n  --sb-tab: var(--sb-active);\n  --sb-hollow: transparent;\n  --sb-on: var(--sb-active-on);\n  --sb-strong: var(--sb-active-strong);\n  --sb-gs: 15px;\n  --sb-row-ink: var(--sb-ink);\n}\n[data-testid="sidebar-working-header"],\n[data-testid="sidebar-working-header"] ~ li[data-thread-item] {\n  --sb-c: var(--sb-working);\n  --sb-tab: repeating-linear-gradient(135deg, var(--sb-working) 0 6px, var(--sb-working-2) 6px 12px);\n  --sb-hollow: transparent;\n  --sb-on: var(--sb-working-on);\n  --sb-strong: var(--sb-working-strong);\n  --sb-gs: 14px;\n  --sb-row-ink: var(--sb-ink);\n}\n[data-testid="sidebar-snoozed-header"],\n[data-testid="sidebar-snoozed-header"] ~ li[data-thread-item] {\n  --sb-c: var(--sb-snoozed-strong);\n  --sb-tab: var(--sb-snoozed);\n  --sb-hollow: var(--sb-snoozed-strong);\n  --sb-on: var(--sb-snoozed-on);\n  --sb-strong: var(--sb-snoozed-strong);\n  --sb-gs: 17px;\n  --sb-row-ink: var(--sb-ink);\n}\n[data-testid="sidebar-settled-header"],\n[data-testid="sidebar-settled-header"] ~ li[data-thread-item] {\n  --sb-c: var(--sb-settled);\n  --sb-tab: repeating-linear-gradient(180deg, var(--sb-settled) 0 8px, color-mix(in oklab, var(--sb-settled) 78%, black) 8px 10px);\n  --sb-hollow: transparent;\n  --sb-on: var(--sb-settled-on);\n  --sb-strong: var(--sb-settled-strong);\n  --sb-gs: 13px;\n  --sb-row-ink: var(--sb-ink-quiet);\n}\n\n/* ---- Row card ---- */\n[data-testid="sidebar-pinned-divider"] ~ li[data-thread-item] {\n  position: relative;\n  isolation: isolate;\n  overflow: hidden;\n  margin: 4px 2px;\n  border: 0;\n  border-radius: 10px;\n  background: var(--sb-card) !important;\n  box-shadow: inset 0 0 0 1px var(--sb-line), 0 1px 2px var(--sb-lift);\n  color: var(--sb-row-ink) !important;\n  --contrast-sidebar-foreground: var(--sb-row-ink);\n  --contrast-foreground: var(--sb-row-ink);\n  --contrast-muted-foreground: var(--sb-muted);\n  --sidebar-row-hover: transparent;\n  --sidebar-row-active: transparent;\n  --sidebar-row-selected: transparent;\n  transition: box-shadow 120ms ease, background-color 120ms ease;\n}\n[data-testid="sidebar-pinned-divider"] ~ li[data-thread-item] > div,\n[data-testid="sidebar-pinned-divider"] ~ li[data-thread-item] [data-sidebar-row] {\n  background-color: transparent !important;\n  box-shadow: none !important;\n}\n[data-testid="sidebar-pinned-divider"] ~ li[data-thread-item] [data-sidebar-row] {\n  background: transparent !important;\n  opacity: 1 !important;\n  padding-left: var(--sb-tabw) !important;\n}\n[data-testid="sidebar-pinned-divider"] ~ li[data-thread-item] [data-sidebar-row] [class*="px-(--sidebar-row-content-inset)"] {\n  padding-left: 6px !important;\n}\n[data-testid="sidebar-settled-header"] ~ li[data-thread-item] {\n  background: color-mix(in oklab, var(--sb-card) 45%, var(--sb-sidebar)) !important;\n  box-shadow: inset 0 0 0 1px var(--sb-line);\n}\n[data-testid="sidebar-pinned-divider"] ~ li[data-thread-item] [data-sidebar-row] .text-primary {\n  color: var(--sb-strong) !important;\n}\n\n/* ---- The status tab ---- */\n[data-testid="sidebar-pinned-divider"] ~ li[data-thread-item]::before {\n  position: absolute;\n  z-index: -1;\n  left: 0; top: 0; bottom: 0;\n  width: var(--sb-tabw);\n  display: flex; align-items: center; justify-content: center;\n  background: var(--sb-tab);\n  box-shadow: inset 0 0 0 2px var(--sb-hollow);\n  border-radius: 10px 0 0 10px;\n  color: var(--sb-on);\n  font-family: var(--sb-glyph-font);\n  font-size: var(--sb-gs);\n  font-weight: 900;\n  line-height: 1;\n  pointer-events: none;\n}\n:root:not(.dark) [data-testid="sidebar-working-header"] ~ li[data-thread-item]:not([data-testid="sidebar-snoozed-header"] ~ *):not([data-testid="sidebar-settled-header"] ~ *)::before {\n  box-shadow: inset -2px 0 0 color-mix(in oklab, var(--sb-working-strong) 70%, transparent);\n}\n[data-testid="sidebar-pinned-divider"] ~ li[data-thread-item]::before { content: "\\2713"; content: "\\2713" / ""; }\n[data-testid="sidebar-working-header"] ~ li[data-thread-item]::before { content: "\\25B6\\FE0E"; content: "\\25B6\\FE0E" / ""; }\n[data-testid="sidebar-snoozed-header"] ~ li[data-thread-item]::before { content: "\\263E"; content: "\\263E" / ""; }\n[data-testid="sidebar-settled-header"] ~ li[data-thread-item]::before { content: "\\2715"; content: "\\2715" / ""; }\n\n/* ---- Hover, open thread, keyboard focus ---- */\n[data-testid="sidebar-pinned-divider"] ~ li[data-thread-item]:hover {\n  background: color-mix(in oklab, var(--sb-card), var(--sb-c) 7%) !important;\n  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--sb-strong) 55%, var(--sb-line)), 0 3px 10px var(--sb-lift);\n}\n[data-testid="sidebar-settled-header"] ~ li[data-thread-item]:hover {\n  background: color-mix(in oklab, color-mix(in oklab, var(--sb-card) 45%, var(--sb-sidebar)), var(--sb-c) 7%) !important;\n  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--sb-strong) 55%, var(--sb-line));\n}\n[data-testid="sidebar-pinned-divider"] ~ li[data-thread-item]:has([aria-current]:not([aria-current="false"])) {\n  background: color-mix(in oklab, var(--sb-card), var(--sb-c) 13%) !important;\n  box-shadow: 0 0 0 2px var(--sb-strong), 0 0 0 4px color-mix(in oklab, var(--sb-c) 28%, transparent), 0 6px 16px var(--sb-lift);\n}\n[data-testid="sidebar-pinned-divider"] ~ li[data-thread-item] [data-sidebar-row]:focus-visible {\n  outline: none !important;\n}\n[data-testid="sidebar-pinned-divider"] ~ li[data-thread-item]:focus-visible,\n[data-testid="sidebar-pinned-divider"] ~ li[data-thread-item]:has([data-sidebar-row]:focus-visible) {\n  outline: 2px dashed var(--sb-focus);\n  outline-offset: 1px;\n}\n[data-testid="sidebar-pinned-divider"] ~ li[data-thread-item]:has([aria-current]:not([aria-current="false"])):is(:focus-visible, :has([data-sidebar-row]:focus-visible)) {\n  outline-offset: 3px;\n  box-shadow: 0 0 0 2px var(--sb-strong), 0 6px 16px var(--sb-lift);\n}\n\n/* ---- Section headers ---- */\n:is([data-testid="sidebar-working-header"], [data-testid="sidebar-snoozed-header"], [data-testid="sidebar-settled-header"]),\nli[data-thread-item] + [data-testid="sidebar-pinned-divider"]:has(> [data-testid="sidebar-active-header-row"]) {\n  margin-top: 8px;\n}\n:is(:is([data-testid="sidebar-working-header"], [data-testid="sidebar-snoozed-header"], [data-testid="sidebar-settled-header"]) > button, [data-testid="sidebar-pinned-divider"] > [data-testid="sidebar-active-header-row"]) {\n  padding-left: 0 !important;\n  color: var(--sb-strong) !important;\n}\n:is(:is([data-testid="sidebar-working-header"], [data-testid="sidebar-snoozed-header"], [data-testid="sidebar-settled-header"]) > button, [data-testid="sidebar-pinned-divider"] > [data-testid="sidebar-active-header-row"]) > span:first-child {\n  display: inline-flex; align-items: center; gap: 6px;\n  flex-shrink: 0;\n  height: 22px;\n  padding: 0 10px 0 8px;\n  border-radius: 6px;\n  background: var(--sb-tab);\n  box-shadow: inset 0 0 0 2px var(--sb-hollow);\n  color: var(--sb-on) !important;\n  font-size: 11px !important;\n  font-weight: 800 !important;\n  letter-spacing: 0.07em;\n  line-height: 1;\n  text-transform: uppercase;\n  white-space: nowrap;\n}\n:is(:is([data-testid="sidebar-working-header"], [data-testid="sidebar-snoozed-header"], [data-testid="sidebar-settled-header"]) > button, [data-testid="sidebar-pinned-divider"] > [data-testid="sidebar-active-header-row"]) > span:first-child::before {\n  font-family: var(--sb-glyph-font);\n  font-size: calc(var(--sb-gs) * 0.76);\n  font-weight: 900;\n  letter-spacing: 0;\n  line-height: 1;\n}\n[data-testid="sidebar-working-header"] > button > span:first-child { background: var(--sb-working); }\n[data-testid="sidebar-settled-header"] > button > span:first-child { background: var(--sb-settled); }\n[data-testid="sidebar-pinned-divider"] > [data-testid="sidebar-active-header-row"] > span:first-child::before { content: "\\2713"; content: "\\2713" / ""; }\n[data-testid="sidebar-working-header"] > button > span:first-child::before { content: "\\25B6\\FE0E"; content: "\\25B6\\FE0E" / ""; }\n[data-testid="sidebar-snoozed-header"] > button > span:first-child::before { content: "\\263E"; content: "\\263E" / ""; }\n[data-testid="sidebar-settled-header"] > button > span:first-child::before { content: "\\2715"; content: "\\2715" / ""; }\n:is(:is([data-testid="sidebar-working-header"], [data-testid="sidebar-snoozed-header"], [data-testid="sidebar-settled-header"]) > button, [data-testid="sidebar-pinned-divider"] > [data-testid="sidebar-active-header-row"]) > span[aria-hidden] {\n  height: 2px !important;\n  border-radius: 1px;\n  background: linear-gradient(90deg, color-mix(in oklab, var(--sb-strong) 60%, transparent), color-mix(in oklab, var(--sb-strong) 12%, transparent)) !important;\n  visibility: visible !important;\n}\n:is(:is([data-testid="sidebar-working-header"], [data-testid="sidebar-snoozed-header"], [data-testid="sidebar-settled-header"]) > button, [data-testid="sidebar-pinned-divider"] > [data-testid="sidebar-active-header-row"]) > span:not([aria-hidden]):not(:first-child) {\n  min-width: 22px;\n  padding: 1px 6px;\n  border-radius: 6px;\n  background: transparent;\n  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--sb-strong) 60%, transparent);\n  color: var(--sb-strong) !important;\n  font-size: 11px;\n  font-weight: 800;\n  font-variant-numeric: tabular-nums;\n  text-align: center;\n}\n:is([data-testid="sidebar-working-header"], [data-testid="sidebar-snoozed-header"], [data-testid="sidebar-settled-header"]) > button > svg {\n  color: var(--sb-strong) !important;\n}\n\n/* ---- "Active" header chip fallback (unpatched builds without sidebar-active-header-row) ---- */\n[data-testid="sidebar-pinned-divider"]:not(:has(.sidebar-drag-boundary-label)):not(:has([data-testid="sidebar-active-header-row"])) {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  height: 32px !important;\n  margin-bottom: 0 !important;\n  padding: 0 8px 0 0;\n  background: linear-gradient(90deg, color-mix(in oklab, var(--sb-strong) 60%, transparent), color-mix(in oklab, var(--sb-strong) 12%, transparent)) no-repeat 90px 50% / max(0px, calc(100% - 98px)) 2px;\n}\n[data-testid="sidebar-pinned-divider"]:not(:has(.sidebar-drag-boundary-label)):not(:has([data-testid="sidebar-active-header-row"]))::before {\n  content: "\\2713\\00A0\\00A0Active";\n  display: inline-flex; align-items: center;\n  flex-shrink: 0;\n  height: 22px;\n  padding: 0 10px 0 8px;\n  border-radius: 6px;\n  background: var(--sb-tab);\n  color: var(--sb-on);\n  font-family: var(--sb-glyph-font);\n  font-size: 11px;\n  font-weight: 800;\n  letter-spacing: 0.07em;\n  line-height: 1;\n  text-transform: uppercase;\n  white-space: nowrap;\n}\n\n/* ---- App interaction states ---- */\n[data-testid="sidebar-pinned-divider"] ~ li[data-thread-item] { --sb-base: var(--sb-card); }\n[data-testid="sidebar-settled-header"] ~ li[data-thread-item] { --sb-base: color-mix(in oklab, var(--sb-card) 45%, var(--sb-sidebar)); }\n[data-testid="sidebar-pinned-divider"] ~ li[data-thread-item]:has([data-sidebar-row].bg-sidebar-row-selected) {\n  background: color-mix(in oklab, var(--sb-base), var(--sb-focus) 12%) !important;\n}\n[data-testid="sidebar-pinned-divider"] ~ li[data-thread-item]:has([data-sidebar-row].bg-sidebar-row-selected):hover {\n  background: color-mix(in oklab, var(--sb-base), var(--sb-focus) 18%) !important;\n}\n[data-testid="sidebar-pinned-divider"] ~ li[data-thread-item] [data-sidebar-row].bg-sidebar-row-selected {\n  box-shadow: inset 0 0 0 2px var(--sb-focus) !important;\n  border-radius: 10px;\n}\n[data-testid="sidebar-pinned-divider"] ~ li[data-thread-item] [data-sidebar-row][class~="ring-primary/70"] {\n  box-shadow: inset 0 0 0 3px var(--sb-drop) !important;\n  border-radius: 10px;\n}\n[data-testid="sidebar-pinned-divider"] ~ li[data-thread-item]:not(:has([aria-current]:not([aria-current="false"]))):has([data-sidebar-row][class~="ring-primary/70"]) {\n  background: color-mix(in oklab, var(--sb-base), var(--sb-drop) 14%) !important;\n}\n:is([data-testid="sidebar-working-header"], [data-testid="sidebar-snoozed-header"], [data-testid="sidebar-settled-header"]) > button.text-primary {\n  outline: 2px solid var(--sb-focus);\n  outline-offset: 3px;\n  border-radius: 8px;\n  background: color-mix(in oklab, transparent, var(--sb-focus) 10%) !important;\n}\n[data-testid="sidebar-settled-header"] ~ li[data-thread-item]::before {\n  background:\n    linear-gradient(var(--sb-settled), var(--sb-settled)) center / 14px 14px no-repeat,\n    var(--sb-tab);\n}\n',
++};
++
+ export const BUILT_IN_THEMES: ReadonlyArray<ThemeDefinition> = [
+   T3_CHAT_THEME,
+   GROVE_THEME,
+   OCEAN_THEME,
+   EMBER_THEME,
+   IRIS_THEME,
++  ARCHDUKE_THEME,
+ ];
+ 
+ export function getThemeColorsForAppearance(
