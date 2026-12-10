@@ -453,18 +453,6 @@ index 79deb1d5eae806fcbac5c15e7f813fe8ad6f9149..7d5cb932cc78506d26c17dd80eebbb0c
      toggleRightPanelMaximizedStable,
      toggleRightPanelStable,
      toggleThreadPanelStable,
-diff --git a/apps/web/src/components/files/BrowserDocumentFrame.tsx b/apps/web/src/components/files/BrowserDocumentFrame.tsx
-index 338d6c711d6596923748622ba1fe7a81411c8af2..7e1c7ccdd76b61c2de35858d6f0d85f7932a5541 100644
---- a/apps/web/src/components/files/BrowserDocumentFrame.tsx
-+++ b/apps/web/src/components/files/BrowserDocumentFrame.tsx
-@@ -65,6 +65,7 @@ const HTML_RENDER_SHORTCUT_COMMANDS: ReadonlySet<KeybindingCommand> = new Set([
-   "sidebar.toggle",
-   "rightPanel.toggle",
-   "rightPanel.toggleMaximized",
-+  "rightPanel.duplicateView",
-   "threadPanel.toggle",
-   "terminal.toggle",
-   "preview.toggle",
 diff --git a/apps/web/src/components/settings/KeybindingsSettings.logic.test.ts b/apps/web/src/components/settings/KeybindingsSettings.logic.test.ts
 index b0579a495f4bcb2cb7bc55e4805e51714439f43f..375dd710d097643f6c04bfa531f91b150878de28 100644
 --- a/apps/web/src/components/settings/KeybindingsSettings.logic.test.ts
