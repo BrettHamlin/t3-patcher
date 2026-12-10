@@ -28,8 +28,8 @@
   "journeys": [
     {
       "name": "sticky_section_headers",
-      "proves": "Desktop renders the Active section header and thread count matching Working, Snoozed, and Settled and ships the built-in stock Archduke theme (palettes, sidebar colors, boot splash, and Signal Badges CSS), while the shared threadListV2 state and mobile thread list emit sticky Active, Working, Snoozed, and Settled section headers with localized active-thread counts.",
-      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest packages/client-runtime/src/state/threadListV2.test.ts apps/web/src/components/sidebar/SidebarListMarkers.browser.test.tsx apps/web/src/themeBoot.test.ts && pnpm --dir apps/mobile exec vp test run src/features/threads/useThreadListV2.test.tsx src/lib/mobileTheme.test.ts"
+      "proves": "Launches the built desktop app under the built-in stock Archduke theme, verifies the sidebar Active section header chip, fading rule, and live thread count pill match the seeded active threads, and confirms Archduke appears in Settings -> Appearance.",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/journeys/sticky-section-headers.mjs"
     }
   ]
 }
