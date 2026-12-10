@@ -1,0 +1,31 @@
+{
+  "id": "duplicate-view",
+  "title": "Duplicate view",
+  "summary": "Adds a Duplicate view surface to the right panel so you can view two parts of the current thread side by side. Available in the \"Open a surface\" launcher and the + tab menu with launcher shortcut V, and toggleable via the assignable Right Panel: Duplicate View keybinding (default Mod+Alt+V) in Settings -> Keybindings.",
+  "version": 1,
+  "base": {
+    "version": "0.1.15",
+    "commit": "4a68c84103da3859d8b363a009216590b1b795ed"
+  },
+  "checks": [
+    {
+      "name": "duplicate view store and keybindings",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest apps/web/src/rightPanelStore.test.ts apps/web/src/components/settings/KeybindingsSettings.logic.test.ts apps/web/src/keybindings.test.ts"
+    },
+    {
+      "name": "duplicate view launcher and tab UI",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest apps/web/src/components/RightPanelTabs.browser.test.tsx apps/web/src/components/chat/useChatShortcuts.browser.test.tsx"
+    },
+    {
+      "name": "translations",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs i18n"
+    }
+  ],
+  "journeys": [
+    {
+      "name": "duplicate_view",
+      "proves": "Opens Duplicate view from the right panel's Open a surface launcher, renders the current thread side by side in duplicate-view-pane, toggles it with Mod+Alt+V, and lists Right Panel: Duplicate View in Settings -> Keybindings.",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/journeys/duplicate-view.mjs"
+    }
+  ]
+}

@@ -1,0 +1,928 @@
+diff --git a/apps/web/src/closedViewStore.ts b/apps/web/src/closedViewStore.ts
+index 8b648230cbe8cc73781daaf9142649a091e140fa..0486a72921ceaae327cb9941d9d870e2ed7bed8a 100644
+--- a/apps/web/src/closedViewStore.ts
++++ b/apps/web/src/closedViewStore.ts
+@@ -65,6 +65,7 @@ const isClosedViewEntry = (entry: unknown): entry is ClosedViewEntry => {
+     case "diff":
+     case "files":
+     case "pull-requests":
++    case "duplicate":
+       return surface.id === surface.kind;
+     case "preview":
+       return surface.resourceId === null || typeof surface.resourceId === "string";
+diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
+index 564d6f18fa7049c51deb437bba4899fa1f9f55d4..f49000603d5620960626251e9611fab3fad25551 100644
+--- a/apps/web/src/components/ChatView.tsx
++++ b/apps/web/src/components/ChatView.tsx
+@@ -575,6 +575,7 @@ export default function ChatView(props: ChatViewProps) {
+     embedded: parentPanel,
+   } = props;
+   const embedded = parentPanel !== undefined;
++  const isDuplicateView = parentPanel?.duplicateView === true;
+   const panelHostShell = useQuietThreadShell(parentPanel?.hostRef ?? null);
+   const canOperateThread = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+   const canOperateTerminal = useEnvironmentScope(environmentId, AuthTerminalOperateScope);
+@@ -2710,6 +2711,7 @@ export default function ChatView(props: ChatViewProps) {
+     activateRightPanelSurfaceStable,
+     addDeviceSurfaceStable,
+     addDiffSurfaceStable,
++    addDuplicateViewSurfaceStable,
+     addFilesSurfaceStable,
+     addPullRequestSurfaceStable,
+     addPullRequestsSurfaceStable,
+@@ -2723,6 +2725,7 @@ export default function ChatView(props: ChatViewProps) {
+     onOpenToolDiffStable,
+     openChangesFromThreadPanelStable,
+     openFileSurfaceStable,
++    toggleDuplicateViewStable,
+     toggleRightPanelMaximizedStable,
+     toggleRightPanelStable,
+     toggleThreadPanelStable,
+@@ -3105,7 +3108,7 @@ export default function ChatView(props: ChatViewProps) {
+   const timelineSkills = activeProviderStatus
+     ? resolveProviderSkillsForCwd(activeProviderStatus, gitCwd)
+     : EMPTY_PROVIDER_SKILLS;
+-  const threadFindEnabled = isServerThread && serverConfig?.threadFind === true;
++  const threadFindEnabled = isServerThread && !isDuplicateView && serverConfig?.threadFind === true;
+   const isThreadFindActive = useThreadFindOpen(activeThreadRef, threadFindEnabled);
+   const openThreadFindStable = useStableCallback((threadRef: ScopedThreadRef) => {
+     if (threadFindEnabled && scopedThreadKey(threadRef) === activeThreadKey) {
+@@ -3199,6 +3202,7 @@ export default function ChatView(props: ChatViewProps) {
+     return window.desktopBridge?.onMenuAction((action) => {
+       if (action === "rightPanel.toggle") toggleRightPanelStable();
+       else if (action === "rightPanel.toggleMaximized") toggleRightPanelMaximizedStable();
++      else if (action === "rightPanel.duplicateView") toggleDuplicateViewStable();
+       else if (action === "rightPanel.close") closeActiveRightPanelSurfaceStable();
+     });
+   }, [
+@@ -3206,6 +3210,7 @@ export default function ChatView(props: ChatViewProps) {
+     backgroundThread,
+     toggleRightPanelStable,
+     toggleRightPanelMaximizedStable,
++    toggleDuplicateViewStable,
+     closeActiveRightPanelSurfaceStable,
+   ]);
+ 
+@@ -4611,6 +4616,7 @@ export default function ChatView(props: ChatViewProps) {
+           onAddPullRequests={addPullRequestsSurfaceStable}
+           onAddDevice={addDeviceSurfaceStable}
+           onAddSideChat={sideChatsOffered ? openSideChatStable : undefined}
++          onAddDuplicateView={addDuplicateViewSurfaceStable}
+           browserAvailable={canOperatePreview && browserAvailable}
+           terminalAvailable={activeProject !== null && canOperateTerminal}
+           diffAvailable={diffAvailable}
+@@ -4620,26 +4626,31 @@ export default function ChatView(props: ChatViewProps) {
+           deviceAvailable={activeThreadRef !== null}
+           sideChatAvailable={sideChat.available}
+           sideChatDisabledReason={sideChatDisabledReason}
++          duplicateViewAvailable={isServerThread && activeThreadRef !== null}
+         >
+           {rightPanelContent}
+         </ChatRightPanel>
+       ) : null}
+ 
+-      <RevertConfirmHost
+-        threadKey={routeThreadKey}
+-        environmentId={environmentId}
+-        taskFolderPath={activeThreadWorktreePath}
+-        projection={serverProjection}
+-        worktreePath={activeThread?.worktreePath ?? null}
+-        onConfirm={onConfirmRevertStable}
+-      />
++      {isDuplicateView ? null : (
++        <RevertConfirmHost
++          threadKey={routeThreadKey}
++          environmentId={environmentId}
++          taskFolderPath={activeThreadWorktreePath}
++          projection={serverProjection}
++          worktreePath={activeThread?.worktreePath ?? null}
++          onConfirm={onConfirmRevertStable}
++        />
++      )}
+       {embedded ? null : <LinkPullRequestDialogHost />}
+       {embedded || backgroundThread ? null : <ThreadHandoffFollower shell={activeThreadShell} />}
+-      <ThreadVisitWatermark threadRef={routeThreadRef} />
+-      <ExpandedImageDialogHost
+-        threadKey={routeThreadKey}
+-        onAttachFile={canAttachPreviewFile ? onAttachPreviewFile : undefined}
+-      />
++      {isDuplicateView ? null : <ThreadVisitWatermark threadRef={routeThreadRef} />}
++      {isDuplicateView ? null : (
++        <ExpandedImageDialogHost
++          threadKey={routeThreadKey}
++          onAttachFile={canAttachPreviewFile ? onAttachPreviewFile : undefined}
++        />
++      )}
+     </div>
+   );
+   return (
+diff --git a/apps/web/src/components/ReopenClosedViewShortcut.tsx b/apps/web/src/components/ReopenClosedViewShortcut.tsx
+index 3f690fb4e6f7d4e0c18339ee822f79d406fbc9e6..48319b81184155c5cc70eb7a2eca5fe956406ca8 100644
+--- a/apps/web/src/components/ReopenClosedViewShortcut.tsx
++++ b/apps/web/src/components/ReopenClosedViewShortcut.tsx
+@@ -73,6 +73,7 @@ const PREVIEW_FORWARDED_COMMANDS = [
+   "sidebar.toggle",
+   "rightPanel.toggle",
+   "rightPanel.toggleMaximized",
++  "rightPanel.duplicateView",
+   "rightPanel.new",
+   "rightPanel.close",
+   "preview.focusUrl",
+diff --git a/apps/web/src/components/RightPanelTabs.browser.test.tsx b/apps/web/src/components/RightPanelTabs.browser.test.tsx
+index 4c5d99a0d6b5121a13847b0819cd13e2904dd927..b90ad90b9ef48c31c2752bc2dd6a97ab3ba9b0d7 100644
+--- a/apps/web/src/components/RightPanelTabs.browser.test.tsx
++++ b/apps/web/src/components/RightPanelTabs.browser.test.tsx
+@@ -229,3 +229,43 @@ describe("preview file tab context menu", () => {
+     expect(keptItems.some((item) => item.id === "keep-open")).toBe(false);
+   });
+ });
++
++describe("duplicate view surface", () => {
++  it("lists Duplicate view in Open a surface and activates it via click or V shortcut", async () => {
++    const onAddDuplicateView = vi.fn();
++    await using screen = await render(
++      <RightPanelTabs
++        {...(panel(DIFF_SURFACE).props as RightPanelTabsProps)}
++        surfaces={[]}
++        activeSurfaceId={null}
++        onAddDuplicateView={onAddDuplicateView}
++        duplicateViewAvailable
++      >
++        {null}
++      </RightPanelTabs>,
++    );
++
++    const button = screen.getByRole("button", { name: /Duplicate view/ });
++    await expect.element(button).toBeVisible();
++    await userEvent.click(button);
++    expect(onAddDuplicateView).toHaveBeenCalledTimes(1);
++
++    await userEvent.keyboard("v");
++    expect(onAddDuplicateView).toHaveBeenCalledTimes(2);
++  });
++
++  it("renders the Duplicate view tab title", async () => {
++    const duplicateSurface: RightPanelSurface = { id: "duplicate", kind: "duplicate" };
++    await using screen = await render(
++      <RightPanelTabs
++        {...(panel(duplicateSurface).props as RightPanelTabsProps)}
++        surfaces={[duplicateSurface]}
++        activeSurfaceId={duplicateSurface.id}
++      >
++        <div data-testid="duplicate-content" />
++      </RightPanelTabs>,
++    );
++
++    await expect.element(screen.getByRole("button", { name: "Duplicate view" })).toBeVisible();
++  });
++});
+diff --git a/apps/web/src/components/RightPanelTabs.tsx b/apps/web/src/components/RightPanelTabs.tsx
+index a2419a4703e76ce623d7fe6c6e747e91333eb8fc..f120e462fc9341a60ec1db87f30b8e84fbb214f1 100644
+--- a/apps/web/src/components/RightPanelTabs.tsx
++++ b/apps/web/src/components/RightPanelTabs.tsx
+@@ -52,6 +52,7 @@ import { CSS } from "@dnd-kit/utilities";
+ import {
+   Bot,
+   CircleDotIcon,
++  Columns2,
+   Smartphone,
+   ChevronDown,
+   ChevronLeft,
+@@ -184,6 +185,8 @@ export interface RightPanelTabsProps {
+   onAddDevice: () => void;
+   /** Absent where side chats are not offered. */
+   onAddSideChat?: (() => void) | undefined;
++  /** Absent where duplicate views are not offered. */
++  onAddDuplicateView?: (() => void) | undefined;
+   browserAvailable: boolean;
+   terminalAvailable: boolean;
+   diffAvailable: boolean;
+@@ -192,6 +195,7 @@ export interface RightPanelTabsProps {
+   pullRequestsAvailable: boolean;
+   deviceAvailable: boolean;
+   sideChatAvailable?: boolean;
++  duplicateViewAvailable?: boolean;
+   /** Overrides the default reason while side chats are available but cannot start. */
+   sideChatDisabledReason?: string | null;
+   pullRequestStatusSeeds?: Readonly<Record<string, PullRequestTabStatusSeed>>;
+@@ -221,6 +225,7 @@ const SURFACE_DISABLED_REASONS = {
+   pullRequests: msg("This thread has no linked items."),
+   device: msg("Devices are only available from a thread."),
+   sideChat: msg("Side chats start after the first message."),
++  duplicateView: msg("Duplicate view is only available for server threads."),
+ } as const;
+ 
+ // Closed keepMounted popups must stop blocking shortcuts once their exit transition ends.
+@@ -247,6 +252,7 @@ const SURFACE_UNAVAILABLE_HINTS = {
+   pullRequests: msg("No linked items available."),
+   device: msg("Available from a thread."),
+   sideChat: msg("Available after the first message."),
++  duplicateView: msg("Available once a thread has started."),
+ } as const;
+ 
+ type TabContextMenuAction =
+@@ -372,6 +378,8 @@ function RightPanelEmptyState(props: {
+   onAddDevice: () => void;
+   /** Absent where side chats are not offered. */
+   onAddSideChat?: (() => void) | undefined;
++  /** Absent where duplicate views are not offered. */
++  onAddDuplicateView?: (() => void) | undefined;
+   browserAvailable: boolean;
+   terminalAvailable: boolean;
+   diffAvailable: boolean;
+@@ -381,6 +389,7 @@ function RightPanelEmptyState(props: {
+   deviceAvailable: boolean;
+   sideChatAvailable: boolean;
+   sideChatDisabledReason: string | null;
++  duplicateViewAvailable: boolean;
+ }) {
+   const gt = useGT();
+   const messages = useMessages();
+@@ -460,6 +469,19 @@ function RightPanelEmptyState(props: {
+           },
+         ]
+       : []),
++    ...(props.onAddDuplicateView
++      ? [
++          {
++            label: msg("Duplicate view"),
++            description: msg("View this thread side by side."),
++            icon: Columns2,
++            shortcut: "V",
++            available: props.duplicateViewAvailable,
++            disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.duplicateView),
++            onClick: props.onAddDuplicateView,
++          },
++        ]
++      : []),
+   ] as const;
+ 
+   type SurfaceAction = (typeof actions)[number];
+@@ -659,6 +681,8 @@ function surfaceTitle(
+     case "thread":
+       // Until the thread's own title loads.
+       return resolve(msg("Thread"));
++    case "duplicate":
++      return resolve(msg("Duplicate view"));
+     case "workflow-run":
+       return surface.title;
+     case "linked-thread":
+@@ -755,6 +779,8 @@ function SurfaceIcon({
+       return <IssueSurfaceIcon surface={surface} environmentId={environmentId} />;
+     case "thread":
+       return <SideChatTabIcon environmentId={environmentId} threadId={surface.threadId} />;
++    case "duplicate":
++      return <Columns2 className="size-3 shrink-0" />;
+     case "linked-thread":
+       return <MessagesSquare className="size-3 shrink-0" />;
+     case "workflow-run":
+@@ -1376,6 +1402,18 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
+           },
+         ]
+       : []),
++    ...(props.onAddDuplicateView
++      ? [
++          {
++            label: msg("Duplicate view"),
++            icon: Columns2,
++            shortcut: "V",
++            available: props.duplicateViewAvailable === true,
++            disabledReason: messages(SURFACE_DISABLED_REASONS.duplicateView),
++            onClick: props.onAddDuplicateView,
++          },
++        ]
++      : []),
+   ] as const;
+   const canAddSurface = addSurfaceActions.some((action) => action.available);
+ 
+@@ -1893,6 +1931,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
+             onAddPullRequests={props.onAddPullRequests}
+             onAddDevice={props.onAddDevice}
+             onAddSideChat={props.onAddSideChat}
++            onAddDuplicateView={props.onAddDuplicateView}
+             browserAvailable={props.browserAvailable}
+             terminalAvailable={props.terminalAvailable}
+             diffAvailable={props.diffAvailable}
+@@ -1902,6 +1941,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
+             deviceAvailable={props.deviceAvailable}
+             sideChatAvailable={props.sideChatAvailable === true}
+             sideChatDisabledReason={props.sideChatDisabledReason ?? null}
++            duplicateViewAvailable={props.duplicateViewAvailable === true}
+           />
+         ) : (
+           props.children
+diff --git a/apps/web/src/components/chat/DuplicateViewPane.tsx b/apps/web/src/components/chat/DuplicateViewPane.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..e8da0a6fd943c15126d18d33318b625dbbd7adf6
+--- /dev/null
++++ b/apps/web/src/components/chat/DuplicateViewPane.tsx
+@@ -0,0 +1,40 @@
++import type { ScopedThreadRef } from "@t3tools/contracts";
++
++import { ComposerHandleContext } from "../../composerHandleContext";
++import type { SideChatParentPanel } from "../../lib/sideChatPane";
++import ChatView from "../ChatView";
++import { BackgroundThreadContext } from "./backgroundThread";
++
++/**
++ * A second live view of the current thread rendered inside its right panel so the user can
++ * view two parts of the same conversation side by side.
++ */
++export default function DuplicateViewPane(props: {
++  readonly threadRef: ScopedThreadRef;
++  readonly parentPanel: SideChatParentPanel;
++}) {
++  const { threadRef, parentPanel } = props;
++  const embedded: SideChatParentPanel = {
++    ...parentPanel,
++    duplicateView: true,
++  };
++  return (
++    <div
++      data-side-chat-pane={`duplicate:${threadRef.threadId}`}
++      data-duplicate-view-pane={threadRef.threadId}
++      data-testid="duplicate-view-pane"
++      className="flex h-full min-h-0 flex-col"
++    >
++      <BackgroundThreadContext value>
++        <ComposerHandleContext value={null}>
++          <ChatView
++            environmentId={threadRef.environmentId}
++            threadId={threadRef.threadId}
++            routeKind="server"
++            embedded={embedded}
++          />
++        </ComposerHandleContext>
++      </BackgroundThreadContext>
++    </div>
++  );
++}
+diff --git a/apps/web/src/components/chat/RightPanelSurfaceContent.tsx b/apps/web/src/components/chat/RightPanelSurfaceContent.tsx
+index 8dd12632d54e7eda59a0b8b0636d3230c6281b9f..a37a64dc3e952afcd919e69b2f856a01e611c3a5 100644
+--- a/apps/web/src/components/chat/RightPanelSurfaceContent.tsx
++++ b/apps/web/src/components/chat/RightPanelSurfaceContent.tsx
+@@ -14,6 +14,7 @@ import type {
+ import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+ import { lazy, Suspense } from "react";
+ import { LinkedThreadPane } from "./LinkedThreadPane";
++import DuplicateViewPane from "./DuplicateViewPane";
+ import SideThreadPane from "./SideThreadPane";
+ import type { ComposerImageAttachment, DraftId } from "../../composerDraftStore";
+ import type { ShortcutMatchContext } from "../../keybindings";
+@@ -266,6 +267,14 @@ export function RightPanelSurfaceContent(props: {
+           onClose={() => onCloseSurface(surface)}
+         />
+       );
++    case "duplicate":
++      return (
++        <DuplicateViewPane
++          key={surface.id}
++          threadRef={threadRef}
++          parentPanel={props.sideChatParentPanel}
++        />
++      );
+     case "linked-thread":
+       return (
+         <LinkedThreadPane
+diff --git a/apps/web/src/components/chat/useChatShortcuts.ts b/apps/web/src/components/chat/useChatShortcuts.ts
+index feb52049d7cea43550fa47c0e5371b19dfbd7746..d888062eac07156dfc7e99d5f1eb11420db0ac2e 100644
+--- a/apps/web/src/components/chat/useChatShortcuts.ts
++++ b/apps/web/src/components/chat/useChatShortcuts.ts
+@@ -31,6 +31,7 @@ const SIDE_CHAT_PANE_COMMANDS: ReadonlySet<KeybindingCommand> = new Set([
+   "rightPanel.toggle",
+   "rightPanel.close",
+   "rightPanel.toggleMaximized",
++  "rightPanel.duplicateView",
+ ]);
+ /** A side chat's own commands, run from anywhere in its pane: its find and its queue. */
+ const SIDE_CHAT_OWN_COMMANDS: ReadonlySet<KeybindingCommand> = new Set([
+@@ -179,6 +180,7 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
+       command === "rightPanel.close" ||
+       command === "rightPanel.toggle" ||
+       command === "rightPanel.toggleMaximized" ||
++      command === "rightPanel.duplicateView" ||
+       command === "terminal.toggle";
+     if (isBlockedByOpenLayer && document.querySelector(OPEN_LAYER) !== null) return;
+     // Escape dismisses any open layer, the narrow right panel sheet included, before it stops.
+diff --git a/apps/web/src/components/chat/useRightPanelActions.ts b/apps/web/src/components/chat/useRightPanelActions.ts
+index 79deb1d5eae806fcbac5c15e7f813fe8ad6f9149..7d5cb932cc78506d26c17dd80eebbb0c6ab9d1ad 100644
+--- a/apps/web/src/components/chat/useRightPanelActions.ts
++++ b/apps/web/src/components/chat/useRightPanelActions.ts
+@@ -184,6 +184,18 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
+     useRightPanelStore.getState().open(activeThreadRef, "device");
+   };
+   const addDeviceSurfaceStable = useStableCallback(addDeviceSurface);
++  const addDuplicateViewSurface = () => {
++    if (!activeThreadRef || !isServerThread) return;
++    useRightPanelStore.getState().open(activeThreadRef, "duplicate");
++    dockFloatingPreviewInPanel(activeThreadRef);
++  };
++  const addDuplicateViewSurfaceStable = useStableCallback(addDuplicateViewSurface);
++  const toggleDuplicateView = () => {
++    if (!activeThreadRef || !isServerThread) return;
++    useRightPanelStore.getState().toggle(activeThreadRef, "duplicate");
++    dockFloatingPreviewInPanel(activeThreadRef);
++  };
++  const toggleDuplicateViewStable = useStableCallback(toggleDuplicateView);
+   const openFileSurface = (relativePath: string, tabMode?: FileTabMode) => {
+     if (!activeThreadRef || !activeProject) return;
+     useRightPanelStore.getState().openFile(activeThreadRef, relativePath, undefined, tabMode);
+@@ -358,6 +370,9 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
+     "rightPanel.toggleMaximized": ({ event }) => {
+       if (!event.repeat) toggleRightPanelMaximized();
+     },
++    "rightPanel.duplicateView": ({ event }) => {
++      if (!event.repeat) toggleDuplicateView();
++    },
+     "threadPanel.toggle": () => toggleThreadPanel(),
+     "diff.toggle": () => onToggleDiff(),
+   } satisfies ChatShortcutCommands;
+@@ -367,6 +382,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
+     activateRightPanelSurfaceStable,
+     addDeviceSurfaceStable,
+     addDiffSurfaceStable,
++    addDuplicateViewSurfaceStable,
+     addFilesSurfaceStable,
+     addPullRequestSurfaceStable,
+     addPullRequestsSurfaceStable,
+@@ -381,6 +397,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
+     onToggleDiffStable,
+     openChangesFromThreadPanelStable,
+     openFileSurfaceStable,
++    toggleDuplicateViewStable,
+     toggleRightPanelMaximizedStable,
+     toggleRightPanelStable,
+     toggleThreadPanelStable,
+diff --git a/apps/web/src/components/settings/KeybindingsSettings.logic.test.ts b/apps/web/src/components/settings/KeybindingsSettings.logic.test.ts
+index b0579a495f4bcb2cb7bc55e4805e51714439f43f..375dd710d097643f6c04bfa531f91b150878de28 100644
+--- a/apps/web/src/components/settings/KeybindingsSettings.logic.test.ts
++++ b/apps/web/src/components/settings/KeybindingsSettings.logic.test.ts
+@@ -2,6 +2,7 @@ import { assert, describe, expect, it } from "vite-plus/test";
+ import { type ResolvedKeybindingsConfig } from "@t3tools/contracts";
+ import {
+   compileResolvedKeybindingsConfig,
++  DEFAULT_RESOLVED_KEYBINDINGS,
+   parseKeybindingShortcut,
+ } from "@t3tools/shared/keybindings";
+ import { resolveShortcutCommand } from "../../keybindings";
+@@ -9,7 +10,9 @@ import { resolveShortcutCommand } from "../../keybindings";
+ import {
+   buildKeybindingRows,
+   buildWhenVariableOptions,
++  commandLabel,
+   filterKeybindingRows,
++  groupKeybindingRows,
+   keybindingConflictLabels,
+   keybindingFromKeyboardEvent,
+   parseWhenExpressionDraft,
+@@ -268,4 +271,14 @@ describe("KeybindingsSettings.logic", () => {
+       }),
+     ).toEqual(["Chat: New Local"]);
+   });
++
++  it("exposes rightPanel.duplicateView in the Navigation keybindings group", () => {
++    const rows = buildKeybindingRows(DEFAULT_RESOLVED_KEYBINDINGS, "MacIntel");
++    const matching = filterKeybindingRows(rows, "Duplicate View", undefined, "MacIntel");
++    expect(
++      matching.map((row) => ({ command: row.command, label: commandLabel(row.command) })),
++    ).toEqual([{ command: "rightPanel.duplicateView", label: "Right Panel: Duplicate View" }]);
++    const groups = groupKeybindingRows(matching);
++    expect(groups.map((group) => group.id)).toEqual(["navigation"]);
++  });
+ });
+diff --git a/apps/web/src/components/settings/KeybindingsSettings.logic.ts b/apps/web/src/components/settings/KeybindingsSettings.logic.ts
+index dabe55dd8b0b22d1e6b8498c72abd08c39aa98ea..1df2265986410dbffb84db4ca7360facfc513381 100644
+--- a/apps/web/src/components/settings/KeybindingsSettings.logic.ts
++++ b/apps/web/src/components/settings/KeybindingsSettings.logic.ts
+@@ -508,6 +508,7 @@ const COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
+   "terminal.next": msg("Terminal: Next"),
+   "rightPanel.toggle": msg("Right Panel: Toggle"),
+   "rightPanel.new": msg("Right Panel: New"),
++  "rightPanel.duplicateView": msg("Right Panel: Duplicate View"),
+   "threadPanel.toggle": msg("Thread Panel: Toggle"),
+   "rightPanel.toggleMaximized": msg("Right Panel: Toggle Maximized"),
+   "rightPanel.close": msg("Right Panel: Close"),
+diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
+index e4d933ad4ba8cb7e766cf4ee0a0aea39cba8289a..cbe7be793ad9e7b253bb09300d4e499e88cab54d 100644
+--- a/apps/web/src/i18n/translations/de.json
++++ b/apps/web/src/i18n/translations/de.json
+@@ -23548,5 +23548,10 @@
+   "b04d07a7e53f477b": "Das OpenRouter-Modell, das dein Diktat transkribiert.",
+   "e7099a2abf7a2773": "tts text to speech sprachausgabe vorlesen sprechen stimme wiedergabe Grok OpenRouter ElevenLabs",
+   "9cbfb8fc9be6b579": ["Pull Requests ", ["references"], " werden beobachtet"],
+-  "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung."
++  "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung.",
++  "6f667e66663e8cc9": "Diesen Thread nebeneinander anzeigen.",
++  "899a4dbb52954737": "Verfügbar, sobald ein Thread gestartet wurde.",
++  "c25e644c093ccb92": "Ansicht duplizieren",
++  "dec7b44c127cddeb": "Ansicht duplizieren ist nur für Server-Threads verfügbar.",
++  "fdbc88f1b518bd83": "Rechtes Panel: Ansicht duplizieren"
+ }
+diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
+index d0bd63ff0f0deb9ea6fabada2b6f9f2e0b7bf8bd..a0aa073e282a9628e94f69c248ff6e663979539a 100644
+--- a/apps/web/src/i18n/translations/en.json
++++ b/apps/web/src/i18n/translations/en.json
+@@ -23177,5 +23177,10 @@
+   "b04d07a7e53f477b": "The OpenRouter model that transcribes your dictation.",
+   "e7099a2abf7a2773": "tts text to speech speak read aloud Grok OpenRouter ElevenLabs voice playback",
+   "9cbfb8fc9be6b579": ["Watching pull requests ", ["references"]],
+-  "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment."
++  "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment.",
++  "6f667e66663e8cc9": "View this thread side by side.",
++  "899a4dbb52954737": "Available once a thread has started.",
++  "c25e644c093ccb92": "Duplicate view",
++  "dec7b44c127cddeb": "Duplicate view is only available for server threads.",
++  "fdbc88f1b518bd83": "Right Panel: Duplicate View"
+ }
+diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
+index 0c6021b2131cfe49aeec0b7c28bbe2a2be4c0a37..4bdda006b22d97f6f9dd1c7f8707ad09d0df6af1 100644
+--- a/apps/web/src/i18n/translations/es.json
++++ b/apps/web/src/i18n/translations/es.json
+@@ -23465,5 +23465,10 @@
+   "b04d07a7e53f477b": "El modelo de OpenRouter que transcribe tu dictado.",
+   "e7099a2abf7a2773": "tts texto a voz hablar leer en voz alta voz reproducción Grok OpenRouter ElevenLabs",
+   "9cbfb8fc9be6b579": ["Siguiendo las solicitudes de incorporación ", ["references"]],
+-  "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno."
++  "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno.",
++  "6f667e66663e8cc9": "Ver este hilo en paralelo.",
++  "899a4dbb52954737": "Disponible cuando el hilo haya comenzado.",
++  "c25e644c093ccb92": "Duplicar vista",
++  "dec7b44c127cddeb": "Duplicar vista solo está disponible para hilos del servidor.",
++  "fdbc88f1b518bd83": "Panel derecho: Duplicar vista"
+ }
+diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
+index bc1d01488608486bf4ee3d23fcf2eeb6d199588c..e8c7c8b7fff7ca02381d5e853475bdbd6ee7bf31 100644
+--- a/apps/web/src/i18n/translations/fr.json
++++ b/apps/web/src/i18n/translations/fr.json
+@@ -23581,5 +23581,10 @@
+   "b04d07a7e53f477b": "Le modèle OpenRouter qui transcrit votre dictée.",
+   "e7099a2abf7a2773": "tts synthèse vocale parler lecture à voix haute voix lecture Grok OpenRouter ElevenLabs",
+   "9cbfb8fc9be6b579": ["Suivi des demandes de fusion ", ["references"]],
+-  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement."
++  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement.",
++  "6f667e66663e8cc9": "Afficher ce fil côte à côte.",
++  "899a4dbb52954737": "Disponible une fois le fil démarré.",
++  "c25e644c093ccb92": "Dupliquer la vue",
++  "dec7b44c127cddeb": "Dupliquer la vue est uniquement disponible pour les fils serveur.",
++  "fdbc88f1b518bd83": "Panneau droit : Dupliquer la vue"
+ }
+diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
+index 0ab32aad50d14be3af9d73c60464a0c33671bdb7..1c0c28d1de2215688c247139ca77b5056cf3ca8f 100644
+--- a/apps/web/src/i18n/translations/ja.json
++++ b/apps/web/src/i18n/translations/ja.json
+@@ -22449,5 +22449,10 @@
+   "b04d07a7e53f477b": "音声入力を文字起こしする OpenRouter のモデル。",
+   "e7099a2abf7a2773": "tts 音声合成 読み上げ 音声 再生 Grok OpenRouter ElevenLabs",
+   "9cbfb8fc9be6b579": ["プルリクエスト ", ["references"], " を監視中"],
+-  "8aa9ad39cfb09049": "リレーがこの環境からのエージェントアクティビティの更新を制限しています。"
++  "8aa9ad39cfb09049": "リレーがこの環境からのエージェントアクティビティの更新を制限しています。",
++  "6f667e66663e8cc9": "このスレッドを並べて表示します。",
++  "899a4dbb52954737": "スレッド開始後に利用できます。",
++  "c25e644c093ccb92": "ビューを複製",
++  "dec7b44c127cddeb": "ビューの複製はサーバースレッドでのみ利用できます。",
++  "fdbc88f1b518bd83": "右パネル: ビューを複製"
+ }
+diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
+index 222f0a0abd2c9591352c7c1a9098f81bc81a44f7..3f55d4505b3207e94670a670de0392fa1824c6dc 100644
+--- a/apps/web/src/i18n/translations/ko.json
++++ b/apps/web/src/i18n/translations/ko.json
+@@ -22273,5 +22273,10 @@
+   "b04d07a7e53f477b": "받아쓰기를 전사하는 OpenRouter 모델입니다.",
+   "e7099a2abf7a2773": "tts 텍스트 음성 변환 소리 내어 읽기 음성 재생 Grok OpenRouter ElevenLabs",
+   "9cbfb8fc9be6b579": ["풀 리퀘스트 ", ["references"], " 감시 중"],
+-  "8aa9ad39cfb09049": "릴레이가 이 환경의 에이전트 활동 업데이트를 제한하고 있습니다."
++  "8aa9ad39cfb09049": "릴레이가 이 환경의 에이전트 활동 업데이트를 제한하고 있습니다.",
++  "6f667e66663e8cc9": "이 스레드를 나란히 봅니다.",
++  "899a4dbb52954737": "스레드가 시작된 후 사용할 수 있습니다.",
++  "c25e644c093ccb92": "보기 복제",
++  "dec7b44c127cddeb": "보기 복제는 서버 스레드에서만 사용할 수 있습니다.",
++  "fdbc88f1b518bd83": "오른쪽 패널: 보기 복제"
+ }
+diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
+index c6ee91557d57e3eeaa433648bd1c0414a5f3fc8a..0a677fd78c8e124d230c4611c2df5db55a3d10d1 100644
+--- a/apps/web/src/i18n/translations/pl.json
++++ b/apps/web/src/i18n/translations/pl.json
+@@ -25118,5 +25118,10 @@
+   "b04d07a7e53f477b": "Model OpenRouter, który transkrybuje Twoje dyktowanie.",
+   "e7099a2abf7a2773": "tts text to speech synteza mowy czytanie na głos czytaj mów głos odtwarzanie Grok OpenRouter ElevenLabs",
+   "9cbfb8fc9be6b579": ["Obserwowanie pull requestów ", ["references"]],
+-  "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska."
++  "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska.",
++  "6f667e66663e8cc9": "Wyświetl ten wątek obok siebie.",
++  "899a4dbb52954737": "Dostępne po rozpoczęciu wątku.",
++  "c25e644c093ccb92": "Duplikuj widok",
++  "dec7b44c127cddeb": "Duplikowanie widoku jest dostępne tylko dla wątków serwera.",
++  "fdbc88f1b518bd83": "Prawy panel: Duplikuj widok"
+ }
+diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
+index 3e50bb0d5e7b5fa3fa6431f48cd66575d58fcbc6..cc889f41b46255986a6e5bc2b7b3c0de47cf3d2f 100644
+--- a/apps/web/src/i18n/translations/pt-BR.json
++++ b/apps/web/src/i18n/translations/pt-BR.json
+@@ -23481,5 +23481,10 @@
+   "b04d07a7e53f477b": "O modelo do OpenRouter que transcreve seu ditado.",
+   "e7099a2abf7a2773": "tts texto para fala ler em voz alta voz reprodução Grok OpenRouter ElevenLabs",
+   "9cbfb8fc9be6b579": ["Monitorando os pull requests ", ["references"]],
+-  "8aa9ad39cfb09049": "O relay está limitando as atualizações de atividade do agente deste ambiente."
++  "8aa9ad39cfb09049": "O relay está limitando as atualizações de atividade do agente deste ambiente.",
++  "6f667e66663e8cc9": "Visualize esta conversa lado a lado.",
++  "899a4dbb52954737": "Disponível após o início da conversa.",
++  "c25e644c093ccb92": "Duplicar visualização",
++  "dec7b44c127cddeb": "Duplicar visualização está disponível apenas para conversas do servidor.",
++  "fdbc88f1b518bd83": "Painel direito: Duplicar visualização"
+ }
+diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
+index e60f8dfc82ff1ff6650a2cfeaf1e72fb022d2c97..1b10b35546f5b40bc3540a9095ff58532a8d0d6b 100644
+--- a/apps/web/src/i18n/translations/ru.json
++++ b/apps/web/src/i18n/translations/ru.json
+@@ -24941,5 +24941,10 @@
+   "b04d07a7e53f477b": "Модель OpenRouter, которая расшифровывает ваш диктант.",
+   "e7099a2abf7a2773": "tts синтез речи озвучка чтение вслух голос воспроизведение Grok OpenRouter ElevenLabs",
+   "9cbfb8fc9be6b579": ["Отслеживание пул-реквестов ", ["references"]],
+-  "8aa9ad39cfb09049": "Relay ограничивает обновления активности агента из этой среды."
++  "8aa9ad39cfb09049": "Relay ограничивает обновления активности агента из этой среды.",
++  "6f667e66663e8cc9": "Открыть эту ветку рядом.",
++  "899a4dbb52954737": "Доступно после начала ветки.",
++  "c25e644c093ccb92": "Дублировать вид",
++  "dec7b44c127cddeb": "Дублирование вида доступно только для серверных веток.",
++  "fdbc88f1b518bd83": "Правая панель: Дублировать вид"
+ }
+diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
+index 8aa7aa92417e7a298a69d5c30090a5cf6c1cc19b..fe58a816b886682021bc20e8bfe34e3d4616a397 100644
+--- a/apps/web/src/i18n/translations/sv.json
++++ b/apps/web/src/i18n/translations/sv.json
+@@ -23308,5 +23308,10 @@
+   "b04d07a7e53f477b": "OpenRouter-modellen som transkriberar din diktering.",
+   "e7099a2abf7a2773": "tts text till tal uppläsning läs upp röst uppspelning Grok OpenRouter ElevenLabs",
+   "9cbfb8fc9be6b579": ["Bevakar pull requests ", ["references"]],
+-  "8aa9ad39cfb09049": "Reläet begränsar uppdateringar av agentaktivitet från den här miljön."
++  "8aa9ad39cfb09049": "Reläet begränsar uppdateringar av agentaktivitet från den här miljön.",
++  "6f667e66663e8cc9": "Visa den här tråden sida vid sida.",
++  "899a4dbb52954737": "Tillgängligt när en tråd har startat.",
++  "c25e644c093ccb92": "Duplicera vy",
++  "dec7b44c127cddeb": "Duplicera vy är endast tillgängligt för servertrådar.",
++  "fdbc88f1b518bd83": "Högerpanel: Duplicera vy"
+ }
+diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
+index f42bb91a7f300df1f233ca168b7017d37207631e..43ffef158df549979df4c397de969e4c736ab040 100644
+--- a/apps/web/src/i18n/translations/zh.json
++++ b/apps/web/src/i18n/translations/zh.json
+@@ -21871,5 +21871,10 @@
+   "b04d07a7e53f477b": "用于转写你的听写内容的 OpenRouter 模型。",
+   "e7099a2abf7a2773": "tts 文字转语音 朗读 语音 播放 Grok OpenRouter ElevenLabs",
+   "9cbfb8fc9be6b579": ["正在监视拉取请求 ", ["references"]],
+-  "8aa9ad39cfb09049": "中继正在限制来自此环境的智能体活动更新。"
++  "8aa9ad39cfb09049": "中继正在限制来自此环境的智能体活动更新。",
++  "6f667e66663e8cc9": "并排查看此对话。",
++  "899a4dbb52954737": "对话开始后可用。",
++  "c25e644c093ccb92": "复制视图",
++  "dec7b44c127cddeb": "复制视图仅适用于服务器对话。",
++  "fdbc88f1b518bd83": "右侧面板：复制视图"
+ }
+diff --git a/apps/web/src/lib/sideChatPane.ts b/apps/web/src/lib/sideChatPane.ts
+index 990f89e815c7e5f234288d0e9323f2b5f74282f7..753644c06a2cee838e82cba4f24874e5319134b8 100644
+--- a/apps/web/src/lib/sideChatPane.ts
++++ b/apps/web/src/lib/sideChatPane.ts
+@@ -32,6 +32,8 @@ export interface SideChatParentPanel {
+   readonly hostRef: ScopedThreadRef;
+   readonly openToolDiff: (target: ToolCallDiffTarget) => void;
+   readonly runShellCommand: (command: string) => void;
++  /** True when the embedded pane is a duplicate view of the host thread itself. */
++  readonly duplicateView?: boolean;
+ }
+ 
+ /**
+diff --git a/apps/web/src/rightPanelStore.test.ts b/apps/web/src/rightPanelStore.test.ts
+index f620cba5f07cf42ebf3a922ed3a2b6430796d12e..bca79078c56d27e5f4d0098023ddbb52cfb264ec 100644
+--- a/apps/web/src/rightPanelStore.test.ts
++++ b/apps/web/src/rightPanelStore.test.ts
+@@ -892,4 +892,48 @@ describe("rightPanelStore", () => {
+       "file:src/next.ts",
+     ]);
+   });
++
++  it("opens, toggles, and migrates the duplicate view surface", () => {
++    const store = useRightPanelStore.getState();
++    const state = () =>
++      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
++
++    store.toggle(refA, "duplicate");
++    expect(state()).toEqual({
++      isOpen: true,
++      activeSurfaceId: "duplicate",
++      surfaces: [{ id: "duplicate", kind: "duplicate" }],
++    });
++
++    // Toggling while active closes the panel without removing the tab.
++    store.toggle(refA, "duplicate");
++    expect(state()).toEqual({
++      isOpen: false,
++      activeSurfaceId: "duplicate",
++      surfaces: [{ id: "duplicate", kind: "duplicate" }],
++    });
++
++    // Toggling again reopens the duplicate view tab.
++    store.toggle(refA, "duplicate");
++    expect(state()).toEqual({
++      isOpen: true,
++      activeSurfaceId: "duplicate",
++      surfaces: [{ id: "duplicate", kind: "duplicate" }],
++    });
++
++    const migrated = migratePersistedRightPanelState({
++      byThreadKey: {
++        "env-1:thread-A": {
++          isOpen: true,
++          activeSurfaceId: "duplicate",
++          surfaces: [{ id: "duplicate", kind: "duplicate" }],
++        },
++      },
++    });
++    expect(selectThreadRightPanelState(migrated.byThreadKey, refA)).toEqual({
++      isOpen: true,
++      activeSurfaceId: "duplicate",
++      surfaces: [{ id: "duplicate", kind: "duplicate" }],
++    });
++  });
+ });
+diff --git a/apps/web/src/rightPanelStore.ts b/apps/web/src/rightPanelStore.ts
+index 745c538ef9011ce4c23fb02232d5671b9868b91b..987c923c051a3312e0e01bf2f19dd86f41c2b5e0 100644
+--- a/apps/web/src/rightPanelStore.ts
++++ b/apps/web/src/rightPanelStore.ts
+@@ -34,6 +34,7 @@ const RIGHT_PANEL_KINDS = [
+   "thread",
+   "linked-thread",
+   "workflow-run",
++  "duplicate",
+ ] as const;
+ export type RightPanelKind = (typeof RIGHT_PANEL_KINDS)[number];
+ 
+@@ -61,6 +62,7 @@ export type RightPanelSurface =
+       splitDirection?: "horizontal" | "vertical";
+     }
+   | { id: "diff"; kind: "diff" }
++  | { id: "duplicate"; kind: "duplicate" }
+   | {
+       id: "files";
+       kind: "files";
+@@ -352,6 +354,8 @@ const singletonSurface = (
+       return { id: "pull-requests", kind };
+     case "device":
+       return { id: "device", kind };
++    case "duplicate":
++      return { id: "duplicate", kind };
+   }
+ };
+ 
+diff --git a/packages/contracts/src/keybindings.ts b/packages/contracts/src/keybindings.ts
+index 4bfc047af67d8d66dba840acb605e3de9078c573..0f4328c428185a56ab8e4b50714e89c7ea12040c 100644
+--- a/packages/contracts/src/keybindings.ts
++++ b/packages/contracts/src/keybindings.ts
+@@ -70,6 +70,7 @@ export const STATIC_KEYBINDING_COMMANDS = [
+   "terminal.next",
+   "rightPanel.toggle",
+   "rightPanel.new",
++  "rightPanel.duplicateView",
+   "threadPanel.toggle",
+   "rightPanel.toggleMaximized",
+   "rightPanel.close",
+diff --git a/packages/shared/src/keybindings.ts b/packages/shared/src/keybindings.ts
+index 3a35c5a3f52996a3a6d8a8dee2ac3aba88b2f4b1..f8f6ceb77623e23e6e6054dee56b97ee861a8308 100644
+--- a/packages/shared/src/keybindings.ts
++++ b/packages/shared/src/keybindings.ts
+@@ -70,6 +70,7 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
+   { key: "mod+j", command: "terminal.toggle" },
+   { key: "mod+alt+b", command: "rightPanel.toggle" },
+   { key: "mod+alt+e", command: "rightPanel.toggleMaximized" },
++  { key: "mod+alt+v", command: "rightPanel.duplicateView" },
+   { key: "mod+shift+b", command: "threadPanel.toggle", when: "!terminalFocus" },
+   { key: "mod+t", command: "rightPanel.new", when: "rightPanelOpen && !terminalFocus" },
+   { key: "mod+d", command: "terminal.split", when: "terminalFocus" },
+diff --git a/patcher/journeys/duplicate-view.mjs b/patcher/journeys/duplicate-view.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..056cbbd3a41d7c25e9e006880e632e36cf85c507
+--- /dev/null
++++ b/patcher/journeys/duplicate-view.mjs
+@@ -0,0 +1,123 @@
++// Journey: proves Duplicate view opens from "Open a surface", toggles via Mod+Alt+V, and appears in Settings -> Keybindings.
++//   T3_PATCHER_APP=<built .app> T3_PATCHER_EVIDENCE=<dir> node patcher/journeys/duplicate-view.mjs
++import * as NodeChildProcess from "node:child_process";
++import * as NodeFS from "node:fs";
++import * as NodeOS from "node:os";
++import * as NodePath from "node:path";
++
++import { FIXTURE_DB, STEP_TIMEOUT_MS, journey, journeyCliEnv, serverBinPath } from "./support.mjs";
++
++const repoRoot = NodePath.resolve(import.meta.dirname, "../..");
++const agent = NodePath.join(import.meta.dirname, "fixtures/work-timestamps-agent.mjs");
++const THREAD_TITLE = "Duplicate view journey";
++
++const parent = process.env.T3_PATCHER_TMP || process.env.TMPDIR || NodeOS.tmpdir();
++NodeFS.mkdirSync(parent, { recursive: true });
++const base = NodeFS.mkdtempSync(NodePath.join(parent, "t3-duplicate-view-"));
++const t3Home = NodePath.join(base, "t3");
++const workspace = NodePath.join(base, "workspace");
++NodeFS.mkdirSync(NodePath.join(t3Home, "userdata"), { recursive: true });
++NodeFS.copyFileSync(FIXTURE_DB, NodePath.join(t3Home, "userdata/statev2.sqlite"));
++NodeFS.writeFileSync(
++  NodePath.join(t3Home, "userdata/settings.json"),
++  JSON.stringify({
++    providerInstances: {
++      workAgent: {
++        displayName: "Work agent",
++        driver: "acpRegistry",
++        config: { source: "local", commandPath: process.execPath, commandArgs: [agent] },
++      },
++    },
++  }),
++);
++NodeFS.mkdirSync(workspace);
++NodeFS.writeFileSync(NodePath.join(workspace, "README.md"), "Duplicate view journey\n");
++const git = (...args) =>
++  NodeChildProcess.execFileSync("git", args, { cwd: workspace, stdio: "ignore" });
++git("init", "--quiet", "--initial-branch=main");
++git("add", "--all");
++git("-c", "user.name=Journey", "-c", "user.email=journey@example.invalid", "commit", "-qm", "init");
++
++function cli(...args) {
++  return NodeChildProcess.execFileSync(
++    process.execPath,
++    [serverBinPath(), ...args, "--base-dir", t3Home],
++    { cwd: repoRoot, env: journeyCliEnv(), encoding: "utf8", timeout: STEP_TIMEOUT_MS * 2 },
++  );
++}
++
++async function untilServerListens() {
++  const runtime = NodePath.join(t3Home, "userdata/server-runtime.json");
++  const deadline = Date.now() + STEP_TIMEOUT_MS;
++  while (!NodeFS.existsSync(runtime)) {
++    if (Date.now() > deadline) throw new Error("the app's server never wrote server-runtime.json");
++    await new Promise((resolve) => setTimeout(resolve, 50));
++  }
++}
++
++try {
++  await journey(
++    "duplicate-view",
++    async ({ page, screenshot }, step) => {
++      step("waiting for the app's server");
++      await untilServerListens();
++      step("adding the workspace as a project");
++      cli("project", "add", workspace, "--title", "Duplicate view");
++      step("starting a thread with a message");
++      cli(
++        "thread",
++        "start",
++        workspace,
++        "Look at the workspace.",
++        "--title",
++        THREAD_TITLE,
++        "--provider",
++        "workAgent",
++        "--model",
++        "default",
++        "--wait",
++        "--json",
++      );
++
++      step("opening the thread");
++      const thread = page.getByTestId("sidebar-row-card").filter({ hasText: THREAD_TITLE });
++      await thread.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await thread.press("Enter");
++      await page.getByText("Checked the workspace.").first().waitFor({ timeout: STEP_TIMEOUT_MS });
++
++      step("opening the right panel surface launcher");
++      await page.keyboard.press("Meta+Alt+b");
++      const openSurface = page.getByLabel("Open a surface");
++      await openSurface.waitFor({ timeout: STEP_TIMEOUT_MS });
++      const duplicateButton = openSurface.getByRole("button", { name: /Duplicate view/ });
++      await duplicateButton.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await screenshot("01-open-surface-launcher");
++
++      step("opening Duplicate view from the surface launcher");
++      await duplicateButton.click();
++      const duplicatePane = page.getByTestId("duplicate-view-pane");
++      await duplicatePane.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await duplicatePane.getByText("Checked the workspace.").waitFor({ timeout: STEP_TIMEOUT_MS });
++      await screenshot("02-duplicate-view-open");
++
++      step("toggling Duplicate view closed and open with Meta+Alt+v");
++      await page.keyboard.press("Meta+Alt+v");
++      await duplicatePane.waitFor({ state: "hidden", timeout: STEP_TIMEOUT_MS });
++      await page.keyboard.press("Meta+Alt+v");
++      await duplicatePane.waitFor({ state: "visible", timeout: STEP_TIMEOUT_MS });
++
++      step("verifying Right Panel: Duplicate View in Settings -> Keybindings");
++      const settingsButton = page.getByRole("button", { name: /Settings/i }).first();
++      await settingsButton.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await settingsButton.click();
++      const keybindingsNav = page.locator('[data-settings-section="/settings/keybindings"]');
++      await keybindingsNav.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await keybindingsNav.click();
++      await page.getByText("Right Panel: Duplicate View").waitFor({ timeout: STEP_TIMEOUT_MS });
++      await screenshot("03-keybindings-settings");
++    },
++    { seed: false, env: { T3CODE_HOME: t3Home } },
++  );
++} finally {
++  NodeFS.rmSync(base, { recursive: true, force: true, maxRetries: 5 });
++}
