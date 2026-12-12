@@ -1041,7 +1041,7 @@ index 9c1e92d93641fe72f955127a8059c65161a55060..5f7eec9adbe8091f259f04136de61e25
  }
 diff --git a/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx b/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..ff62000d923281b9511fe9d4f2edd33b2460adbd
+index 0000000000000000000000000000000000000000..01a037b7c5a6367c79eab72da39f6d724277c46e
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx
 @@ -0,0 +1,604 @@
@@ -1508,7 +1508,7 @@ index 0000000000000000000000000000000000000000..ff62000d923281b9511fe9d4f2edd33b
 +      : null;
 +  const tooltipText =
 +    mode === "mic"
-+      ? "Voice visualizer: Mic (reacts when you speak, click to cycle)"
++      ? `Voice visualizer: ${label} (reacts when you speak, click to cycle)`
 +      : trackSummary
 +        ? `Music visualizer: ${label} · Playing ${trackSummary} (click to cycle)`
 +        : `Music visualizer: ${label} (click to cycle)`;
@@ -1926,10 +1926,10 @@ index 0000000000000000000000000000000000000000..ef4b346d36afe127f8654a0479ffc1d4
 +}
 diff --git a/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.test.ts b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d9ef7d99df030843a9c825242c1783024fc29f19
+index 0000000000000000000000000000000000000000..4c73d5bd06c98d432487842b440da53f41a9a9af
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.test.ts
-@@ -0,0 +1,205 @@
+@@ -0,0 +1,227 @@
 +import { describe, expect, it, vi } from "vite-plus/test";
 +
 +import {
@@ -1967,6 +1967,7 @@ index 0000000000000000000000000000000000000000..d9ef7d99df030843a9c825242c178302
 +    closePath: vi.fn(),
 +    moveTo: vi.fn(),
 +    lineTo: vi.fn(),
++    bezierCurveTo: vi.fn(),
 +    quadraticCurveTo: vi.fn(),
 +    arc: vi.fn(),
 +    ellipse: vi.fn(),
@@ -2114,6 +2115,27 @@ index 0000000000000000000000000000000000000000..d9ef7d99df030843a9c825242c178302
 +    expect(out[31]!).toBe(0);
 +  });
 +
++  it("moves the four EQ designs with the audio input even at a fixed animation time", () => {
++    const sim = new MusicAudioSim();
++    sim.playMix = 1;
++    function geometry(mode: MusicVisualizerMode, level: number) {
++      sim.levels.fill(level);
++      sim.peaks.fill(level);
++      sim.smoothedBands.fill(level);
++      const { ctx } = makeMockCanvasCtx();
++      renderVisualizerMode(mode, { ctx, width: 196, height: 80, safeTop: 28, isDark: true, sim });
++      return [
++        vi.mocked(ctx.bezierCurveTo).mock.calls,
++        vi.mocked(ctx.lineTo).mock.calls,
++        vi.mocked(ctx.fillRect).mock.calls,
++      ];
++    }
++    for (const mode of MUSIC_VISUALIZER_MODES) {
++      if (mode === "off" || mode === "aura") continue;
++      expect(geometry(mode, 0.85)).not.toEqual(geometry(mode, 0.1));
++    }
++  });
++
 +  it("renders all 6 modes cleanly in Light and Dark themes without rgba(0,0,0,0) haze stops", () => {
 +    const sim = new MusicAudioSim();
 +    const playing = { ...DEFAULT_NOW_PLAYING, playing: true, tempoBpm: 122, energy: 0.95 };
@@ -2137,10 +2159,10 @@ index 0000000000000000000000000000000000000000..d9ef7d99df030843a9c825242c178302
 +});
 diff --git a/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..cbbf641c70a3929f1f7c11b81507c0cbc4aa86f1
+index 0000000000000000000000000000000000000000..b8cf15d210db5160d06e4f2dd1a525bc97bb495a
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts
-@@ -0,0 +1,1114 @@
+@@ -0,0 +1,1037 @@
 +import { renderEventHorizon } from "./eventHorizon";
 +import type { MusicNowPlaying, MusicVisualizerMode } from "./musicVisualizerTypes";
 +
@@ -2588,25 +2610,6 @@ index 0000000000000000000000000000000000000000..cbbf641c70a3929f1f7c11b81507c0cb
 +  readonly sim: MusicAudioSim;
 +}
 +
-+function applyUpperTextFade(
-+  ctx: CanvasRenderingContext2D,
-+  w: number,
-+  h: number,
-+  _safeTop: number,
-+): void {
-+  // Soft top-edge feather only (no mid-composer cutoff) so the visualizer spans top to bottom.
-+  const topFeather = Math.min(0.14, 10 / Math.max(1, h));
-+  ctx.save();
-+  ctx.globalCompositeOperation = "destination-in";
-+  const mask = ctx.createLinearGradient(0, 0, 0, h);
-+  mask.addColorStop(0, "rgba(0,0,0,0.45)");
-+  mask.addColorStop(topFeather, "rgba(0,0,0,1)");
-+  mask.addColorStop(1, "rgba(0,0,0,1)");
-+  ctx.fillStyle = mask;
-+  ctx.fillRect(0, 0, w, h);
-+  ctx.restore();
-+}
-+
 +const tau = Math.PI * 2;
 +const particles = Array.from({ length: 1750 }, (_, i) => ({
 +  orbit: (i * 0.61803399) % 1,
@@ -2759,207 +2762,398 @@ index 0000000000000000000000000000000000000000..cbbf641c70a3929f1f7c11b81507c0cb
 +  }
 +}
 +
-+function renderSpectrum({ ctx: c, width: w, height: h, sim, isDark }: VisualizerRenderContext) {
-+  const y = h * 0.694,
-+    count = Math.max(24, Math.min(64, Math.round(w / 13))),
-+    b = w / count;
-+  glow(c, w * 0.46, y, w * 0.6, h, isDark ? "#073c60" : "#d4f3ed");
-+  function polygon(color: string | CanvasGradient, ...pts: number[]) {
++function driftX(p: (typeof particles)[number], t: number, w: number, j: number) {
++  const x = (p.orbit + j * 0.317) % 1,
++    edge = Math.abs(2 * x - 1);
++  return (
++    w * x +
++    (0.18 + 0.82 * edge) *
++      (15 * Math.sin(0.32 * t + p.angle) + 6 * Math.sin(t * 0.54 + 5 * p.depth + j))
++  );
++}
++function renderBands(
++  mode: Exclude<MusicVisualizerMode, "aura" | "off">,
++  { ctx: c, width: w, height: h, isDark: dark, sim: s }: VisualizerRenderContext,
++) {
++  if (w <= 0 || h <= 0) return;
++  c.save();
++  const time = s.simTime,
++    { sin, cos, PI } = Math,
++    noiseAt = (n: number) => (((Math.sin(n * 123.23 + 51) * 41243.132) % 1) + 1) % 1;
++  function wash(x: number, y: number, r: number, col: string, a: number, aspect = 1) {
++    c.save();
++    c.translate(x, y);
++    c.scale(1, aspect);
++    const g = c.createRadialGradient(0, 0, 0, 0, 0, r);
++    g.addColorStop(0, col);
++    g.addColorStop(0.32, col + "77");
++    g.addColorStop(1, col + "00");
++    c.globalAlpha = Math.max(0, Math.min(1, a));
++    c.fillStyle = g;
++    c.fillRect(-r, -r, 2 * r, 2 * r);
++    c.restore();
++  }
++  function drawParticle(x: number, y: number, r: number, color: string, a = 1, ratio = 1, rot = 0) {
 +    c.fillStyle = color;
++    c.globalAlpha = a;
 +    c.beginPath();
-+    for (let i = 0; i < pts.length; i += 2) c.lineTo(pts[i] ?? 0, pts[i + 1] ?? 0);
++    c.ellipse(x, y, r, r * ratio, rot, 0, 2 * PI);
 +    c.fill();
 +  }
-+  for (let i = 0; i < count; i++) {
-+    const f = i / (count - 1),
-+      x = i * b;
-+    const dist = Math.abs(f * 2 - 1);
-+    const v = Math.max(2, sampleBand(sim.levels, dist) * y);
-+    const peak = sampleBand(sim.peaks, dist) * y;
-+    const hue = isDark
-+      ? 164 + 113 * f + 12 * Math.sin(sim.simTime + i * 0.2)
-+      : 174 + 151 * f + 16 * Math.sin(sim.simTime * 1.6 + i * 0.2);
-+    const color = (l: number, a = 1) => "hsla(" + hue + ",100%," + l + "%," + a + ")";
-+    glow(c, x, y - v * 0.35, b * 2.8, v * 1.3, color(40, isDark ? 0.32 : 0.055));
-+    c.globalCompositeOperation = "source-over";
-+    const cut = Math.min(b, v * 1.1);
-+    const a = x + b * 0.045,
-+      d = x + b * 0.96,
-+      e = x + b * 0.61,
-+      top = y - v,
-+      left = top + cut * 0.28,
-+      face = top + cut * 0.49;
-+    const g = c.createLinearGradient(a, top, d, y);
-+    (isDark ? [87, 38, 17, 55, 23] : [90, 49, 32, 75, 36]).forEach((l, n) =>
-+      g.addColorStop(n / 4, color(l, 0.9)),
-+    );
-+    polygon(g, a, left, e, face, e, y, a, y);
-+    polygon(color(isDark ? 22 : 24, 0.85), e, face, d, top + cut * 0.18, d, y, e, y);
-+    polygon(color(isDark ? 85 : 76), a, left, x + b * 0.4, top, d, top + cut * 0.18, e, face);
-+    polygon(color(70, 0.44), a, left, e, face, a, y - 2);
-+    polygon(color(72, 0.33), e, y, d, top + cut * 0.18, d, y - v * 0.3);
-+    c.fillStyle = color(86);
-+    c.fillRect(e, face, 1, y - face);
-+    c.fillRect(a, left, 0.7, y - left);
-+    c.globalCompositeOperation = isDark ? "lighter" : "source-over";
-+    glow(c, e, face, b * 1.7, 10, color(52, isDark ? 0.55 : 0.16));
-+    if (!isDark) {
-+      const tipY = Math.max(2, top - Math.min(b * 1.3, v * 0.56) * (0.6 + 0.35 * Math.sin(i * 4)));
-+      const tipX = x + b * (0.48 + 0.28 * Math.cos(i * 3.2 + sim.simTime));
-+      const shine = (1 + Math.cos(sim.simTime * 4 - i * 0.54)) * 0.5;
-+      polygon(color(38), a, left, tipX, tipY, d, top + cut * 0.18, e, face);
-+      polygon(color(68), a, left, tipX, tipY, e, face);
-+      polygon("#ffffffda", tipX, tipY, e, face, a, left);
-+      polygon(color(46, 0.8), a, left, e, face, a, y - v * 0.14);
-+      polygon(color(17, 0.82), e, face, d, top + cut * 0.18, e, y - v * 0.36);
-+      polygon(
-+        "rgba(255,255,255," + (0.12 + shine * 0.62) + ")",
-+        d,
-+        top + cut * 0.18,
-+        e,
-+        y,
-+        d,
-+        y - v * 0.35,
-+      );
-+      polygon("#ffffffa8", a, y - v * 0.16, d, y - v * 0.58, e, y - v * 0.29);
-+      polygon(color(23, 0.78), a, y, e, y - v * 0.29, d, y);
-+      if (shine > 0.93) glint(c, e, face, b * 1.4 * (shine - 0.93) * 14);
-+    }
-+    if (peak > v + 1) {
-+      c.fillStyle = color(isDark ? 85 : 35, 0.9);
-+      c.fillRect(a, Math.max(0, y - peak - 2), d - a, 1.6);
-+    }
-+    const reflection = c.createLinearGradient(0, y, 0, y + v * 0.48);
-+    reflection.addColorStop(0, color(isDark ? 55 : 35, isDark ? 0.64 : 0.73));
-+    reflection.addColorStop(1, color(20, 0));
-+    c.fillStyle = reflection;
-+    for (let n = 0; n < v * 0.48; n += 2) {
-+      c.fillRect(a + Math.sin(n * 2 + sim.simTime * 4) * n * 0.12, y + n, d - a, 1.45);
++  function stroke(color: string | CanvasGradient, a: number, l: number) {
++    c.strokeStyle = color;
++    c.lineWidth = l;
++    c.globalAlpha = a;
++    c.stroke();
++  }
++  if (mode === "waves") {
++    plasma();
++  } else {
++    const bg = c.createLinearGradient(0, 0, 0, h);
++    const colors =
++      mode === "spectrum"
++        ? dark
++          ? ["#03061b", "#091535", "#02071b"]
++          : ["#f4faff", "#e6faff", "#c5e4fc"]
++        : mode === "mic"
++          ? dark
++            ? ["#09051d", "#080c2a", "#05031a"]
++            : ["#fcf9ff", "#e7f2ff", "#fffaff"]
++          : dark
++            ? ["#020a13", "#031a23", "#020914"]
++            : ["#f1f8fc", "#d9f1f0", "#eff5ff"];
++    colors.forEach((a, i) => bg.addColorStop(i * 0.5, a));
++    c.fillStyle = bg;
++    c.fillRect(0, 0, w, h);
++    c.globalCompositeOperation = dark ? "lighter" : "source-over";
++
++    switch (mode) {
++      case "spectrum":
++        undertow();
++        break;
++      case "matrix":
++        pulseGrid();
++        break;
++      case "mic":
++        vocalAurora();
++        break;
 +    }
 +  }
-+  glow(c, w * 0.5, y, w * 0.65, 3, isDark ? "#89eeff" : "#ffffff");
-+}
++  c.restore();
++  if (s.playMix < 1) {
++    c.save();
++    c.globalCompositeOperation = "destination-in";
++    c.fillStyle = rgba([0, 0, 0], 0.16 + 0.84 * s.playMix);
++    c.fillRect(0, 0, w, h);
++    c.restore();
++  }
 +
-+function waveEnvelope(sim: MusicAudioSim, f: number) {
-+  const x = Math.max(0, Math.min(1, f));
-+  const band = sampleBand(sim.smoothedBands, Math.abs(2 * x - 1) * 0.88);
-+  return Math.sin(x * Math.PI) ** 1.45 * (0.03 * sim.playMix + 0.98 * band + 0.24 * sim.flux);
-+}
++  function undertow() {
++    for (let i = 0; i < 6; i++)
++      wash((w * i) / 5, h * 0.79, w * 0.26, i % 2 ? "#00bfff" : "#631aff", dark ? 0.2 : 0.09, 0.64);
++    for (let n = 0; n < 156; n++) {
++      const p = particles[n];
++      if (!p) continue;
++      const x = driftX(p, time, w, 0),
++        y = h * (p.depth + 0.055 * cos(time * 0.41 + n));
++      drawParticle(
++        x,
++        y,
++        0.26 + noiseAt(n) * 0.89,
++        dark ? "#94efff" : "#5a6ae5",
++        0.1 + 0.4 * noiseAt(25 + n),
++      );
++    }
++    const count = Math.max(1, Math.floor(w / 1.72));
++    for (let layer = 0; layer < 3; layer++) {
++      const ridge: [number, number][] = [],
++        q = time * 0.95 + layer * 0.94;
++      const g = c.createLinearGradient(0, 0, w, 0);
++      const shades = dark
++        ? ["#00ffbc", "#009aff", "#8c45ff", "#ff36c8", "#7b42ff", "#008eff", "#03ffda"]
++        : ["#009888", "#007add", "#5217dc", "#db0087", "#8e16ca", "#036cdc", "#00a5ac"];
++      shades.forEach((v, i) => g.addColorStop(i / 6, v));
++      for (let i = -20; i <= count + 20; i++) {
++        const f = i / count,
++          x = w * f,
++          d = Math.min(1, Math.abs(2 * f - 1));
++        let band = 0;
++        for (let j = -2; j <= 2; j++)
++          band +=
++            sampleBand(s.smoothedBands, Math.max(0, Math.min(1, d + j * 0.027))) *
++            (j === 0 ? 0.4 : Math.abs(j) === 1 ? 0.22 : 0.08);
++        const phase = q - f * 10.3,
++          current = sin(phase) + 0.48 * sin(f * 21 + q * 0.82);
++        const height =
++          h *
++          (0.17 + 0.68 * band + 0.07 * sin(phase * 2.15) + 0.047 * cos(f * 39 + q * 1.7)) *
++          (layer === 0 ? 0.85 : layer === 1 ? 1 : 0.67);
++        const dx = height * 0.46 * current,
++          dy = height * (1 - 0.09 * current * current);
++        const tipX = x + dx,
++          tipY = h - dy;
++        ridge.push([tipX, tipY]);
++        const bend = height * 0.47 * sin(f * 13.7 - q - 1.7);
++        c.beginPath();
++        c.moveTo(x, h + 2);
++        c.bezierCurveTo(
++          x + bend,
++          h - height * 0.36,
++          tipX - dx * 0.85 + height * 0.19 * cos(phase),
++          tipY + height * 0.1,
++          tipX,
++          tipY,
++        );
++        stroke(
++          g,
++          (layer === 0 ? 0.14 : layer === 1 ? 0.47 : 0.29) * (0.62 + 0.38 * noiseAt(i)),
++          0.85,
++        );
++        if (i % 3 === 0) {
++          const y = tipY - noiseAt(i + layer * 33) * (0.04 + 0.13 * s.flux) * h;
++          drawParticle(
++            tipX,
++            y,
++            0.32 + 0.65 * noiseAt(i + 37),
++            dark ? "#bffaff" : (shades[Math.min(6, Math.max(0, Math.round(f * 6)))] ?? "#00bfff"),
++            0.65,
++          );
++        }
++      }
++      for (let j = 0; j < 22; j++) {
++        c.beginPath();
++        for (let i = 0; i < ridge.length; i++) {
++          const point = ridge[i];
++          if (!point) continue;
++          const [x, y] = point,
++            u = j / 21,
++            f = i / count;
++          c.lineTo(
++            x + 10 * u * sin(f * 15 - q),
++            y + (h - y) * u * u * (0.24 + 0.13 * sin(q + f * 23)) + u * 4 * cos(31 * f + q),
++          );
++        }
++        stroke(g, 0.06 + 0.14 * (1 - j / 22), 1.2);
++        if (j === 0) stroke(dark ? "#daffff" : g, layer === 1 ? 0.83 : 0.42, 1.05);
++      }
++      for (let i = 0; i < ridge.length; i += 9) {
++        const point = ridge[i];
++        if (!point) continue;
++        const [x, y] = point;
++        wash(
++          x,
++          y,
++          21,
++          shades[Math.min(6, Math.max(0, Math.round((x / w) * 6)))] ?? "#00bfff",
++          dark ? 0.18 : 0.1,
++          0.64,
++        );
++      }
++    }
++  }
 +
-+function renderSilk({ ctx: c, width: w, height: h, sim }: VisualizerRenderContext) {
-+  const t = sim.simTime;
-+  c.globalCompositeOperation = "source-over";
-+  for (const [j, ribbon] of [
-+    { hue: 318, range: 61, edge: "#ec006f" },
-+    { hue: 5, range: 42, edge: "#ff5000" },
-+    { hue: 270, range: 95, edge: "#9700a4" },
-+  ].entries()) {
-+    const phase = t * (1.43 + j * 0.14) + j * 2.1;
-+    const point = (x: number, u: number) => {
-+      const f = x / w;
-+      const wave =
-+        Math.sin(f * 7.5 + phase + u * 0.52) * (0.17 + 0.07 * sim.beatPulse) +
-+        0.09 * Math.cos(13 * f - phase * 0.83);
-+      const width =
-+        0.12 + 0.054 * sim.vocalEnv + 0.075 * sampleBand(sim.smoothedBands, Math.abs(2 * f - 1));
-+      return (
++  function plasma() {
++    c.globalCompositeOperation = "source-over";
++    c.globalAlpha = 1;
++    c.fillStyle = dark ? "#090319" : "#fff8f7";
++    c.fillRect(0, 0, w, h);
++    c.globalCompositeOperation = dark ? "lighter" : "source-over";
++    const palette = dark
++      ? ["#7620ff", "#ec1075", "#ff4614", "#ffb020"]
++      : ["#4410ba", "#ba007f", "#fb2253", "#f55300"];
++    const n = Math.ceil(w / 3),
++      paths: [number, number, number][] = [];
++    for (let i = 0; i <= n; i++) {
++      const f = i / n,
++        d = Math.abs(2 * f - 1),
++        b = sampleBand(s.smoothedBands, d),
++        env = 0.48 + 0.52 * sin(PI * f);
++      const a = h * (0.09 + 0.28 * b + 0.045 * s.flux) * env;
++      const spine =
 +        h *
 +        (0.51 +
-+          1.55 *
-+            waveEnvelope(sim, f) *
-+            (wave +
-+              u * width * Math.cos(f * 9 - phase + u * 0.65) +
-+              0.025 * Math.sin(f * 20 + t * 2 + u * 2)))
-+      );
-+    };
-+    for (let n = 0; n < 42; n++) {
-+      const u = n / 21 - 1;
-+      c.beginPath();
-+      const steps = Math.ceil(w / 5);
-+      for (let k = 0; k <= steps; k++) c.lineTo(k * 5, point(k * 5, u));
-+      for (let k = steps; k >= 0; k--) c.lineTo(k * 5, point(k * 5, u + 1 / 21));
-+      const shade = 0.5 + 0.5 * Math.sin(4 * u + j + t * 0.7);
-+      c.fillStyle =
-+        "hsl(" +
-+        (ribbon.hue + ribbon.range * shade) +
-+        ",100%," +
-+        (17 + shade * 48 + shade ** 9 * 19) +
-+        "%)";
-+      c.globalAlpha = 0.82;
-+      c.fill();
-+      c.lineWidth = 0.65;
-+      c.strokeStyle = n % 11 === 0 ? "#ffffff8c" : c.fillStyle;
-+      c.stroke();
++          0.074 * sin(9 * f - time * 0.83) +
++          0.053 * cos(16 * f + time * 0.91) +
++          0.092 * s.beatPulse * sin(22 * f - 3 * time));
++      paths.push([f, spine, a]);
 +    }
-+    c.globalAlpha = 1;
-+    for (let n = 0; n < 6; n++) {
-+      c.beginPath();
-+      const u = (n % 2 === 0 ? 1 : -1) * (1 + 0.065 * n);
-+      for (let x = 0; x <= w + 3; x += 3) c.lineTo(x, point(x, u));
-+      c.strokeStyle = n < 2 ? "#fffdf2" : ribbon.edge;
-+      c.lineWidth = n < 2 ? 1.1 : 0.45;
-+      c.stroke();
-+    }
-+    for (let i = 0; i < 100; i++) {
-+      const p = particles[i];
-+      if (!p) continue;
-+      const x = (p.orbit * w + t * (25 + p.size * 77)) % w;
-+      const y = point(x, 2 * p.depth - 1) + (p.angle / tau - 0.5) * h * 0.42;
-+      c.fillStyle = ribbon.edge;
-+      c.fillRect(x, y, 1 + p.size * 1.5, 0.8 + sim.highEnergy);
-+      if (p.size > 0.95) glint(c, x, point(x, 0.76), 6 + sim.highEnergy * 10);
++    for (const [j, col] of palette.entries()) {
++      const p = time * (1.08 + j * 0.16) + j * 1.84;
++      function wave(i: number, u: number) {
++        const point = paths[i];
++        if (!point) return h / 2;
++        const [f, spine, a] = point,
++          phase = 12 * f - p + 0.84 * sin(8 * f + time * 0.7) + u * 0.9;
++        const raw =
++          spine +
++          a *
++            (0.82 * sin(phase) +
++              0.43 * cos(21 * f + p * 0.7 + u) +
++              0.64 * u * cos(phase * 0.73 + u) +
++              0.1 * sin(44 * f + u * 3 - p));
++        return h * (0.5 + 0.47 * Math.tanh((raw / h - 0.5) / 0.47));
++      }
++      for (let i = 0; i < n; i += 7)
++        wash(w * (i / n), wave(i, 0), h * 0.52, col, dark ? 0.125 : 0.08, 0.56);
++      for (let r = 0; r < 31; r++) {
++        const u = (r / 30 - 0.5) * 2;
++        c.beginPath();
++        for (let i = 0; i <= n; i++) c.lineTo(w * (i / n), wave(i, u));
++        stroke(col, (0.064 + 0.1 * (0.5 + 0.5 * sin(u * 8 + p))) * (dark ? 1 : 0.74), 1.15);
++        if (r % 15 === 0)
++          stroke(dark ? (["#ad7aff", "#ff739f", "#ffab56", "#fff1b6"][j] ?? col) : col, 0.86, 1.16);
++      }
++      for (let i = 0; i < 77; i++) {
++        const pt = particles[i];
++        if (!pt) continue;
++        const x = driftX(pt, time, w, j),
++          idx = Math.max(0, Math.min(n, Math.round((x / w) * n))),
++          y = wave(idx, pt.depth * 2 - 1) + (pt.angle / tau - 0.5) * h * 0.54;
++        if (pt.size > 0.9) wash(x, y, 7, col, 0.51);
++        drawParticle(x, y, 0.32 + pt.size * 1.03, dark && pt.size > 0.9 ? "#fffde6" : col, 0.8);
++      }
 +    }
 +  }
-+}
 +
-+function renderWaves(scene: VisualizerRenderContext) {
-+  if (!scene.isDark) return renderSilk(scene);
-+  const { ctx: c, width: w, height: h, sim } = scene;
-+  const t = sim.simTime;
-+
-+  const colors = ["#ff184f", "#ff7715", "#ad22ff"];
-+  for (const [j, col] of colors.entries()) {
-+    const phase = t * 1.55 + j * 2.1;
-+    const y = (x: number, u: number) => {
-+      const a = x / w;
-+      return (
-+        h *
-+        (0.53 +
-+          1.55 *
-+            waveEnvelope(sim, a) *
-+            ((0.15 + 0.08 * sim.beatPulse) *
-+              Math.sin(7 * a + phase + u * 0.92) *
-+              Math.cos(a * 3.9 - u + phase * 0.21) +
-+              0.1 * Math.cos(12 * a - phase * 0.89 + u * 1.5) +
-+              u * (0.07 + 0.08 * sim.vocalEnv) * Math.sin(17 * a + phase) +
-+              0.024 * Math.sin(23 * a + t * 3 + u)))
-+      );
-+    };
-+    c.globalAlpha = 0.09;
-+    for (let x = 0; x < w; x += 24) glow(c, x, y(x, 0), 85, h * 0.27, col);
-+    for (let n = 0; n < 48; n++) {
-+      const u = n / 24 - 1;
-+      c.beginPath();
-+      for (let x = -2; x < w + 5; x += 5)
-+        c.lineTo(
-+          x,
-+          y(x, u) + 0.7 * Math.sin(x * 0.06 + n + t * 4) + h * 0.07 * waveEnvelope(sim, x / w) * u,
++  function pulseGrid() {
++    const columns = Math.max(1, Math.round(w / 7)),
++      rows = 20,
++      dx = w / columns,
++      dy = h * 0.042,
++      baseline = h * 0.84;
++    for (let i = 0; i < columns; i++) {
++      const f = (i + 0.5) / columns,
++        x = dx * (i + 0.5),
++        dist = Math.abs(f * 2 - 1);
++      const level = sampleBand(s.levels, dist) * (rows - 1),
++        peak = sampleBand(s.peaks, dist) * (rows - 1);
++      const heat = sin(f * 13 + time * 0.78) * 9,
++        lit = dist > 0.59 ? "#00ffb0" : dist > 0.26 ? "#00aeff" : "#aa4bff";
++      const beam = (time * (0.28 + 0.33 * noiseAt(i)) + noiseAt(i + 8)) % 1;
++      const flash = Math.max(0, 1 - Math.abs(dist - ((time * 0.76) % 1.4)) * 13) ** 2;
++      wash(x, baseline - dy * level * 0.54, dx * 2.6, lit, dark ? 0.12 : 0.105, 1 + level * 0.11);
++      for (let r = 0; r < rows; r++) {
++        const y = baseline - dy * r,
++          cap = r === Math.round(peak),
++          on = Math.min(1, Math.max(0, level + 0.5 - r));
++        const hue = 258 - 113 * dist - (50 * r) / rows + heat,
++          hot = r >= 15;
++        const bright = Math.max(0, 1 - Math.abs(beam - (1 - r / rows)) * 6) * noiseAt(i);
++        const pigment = "hsl(" + hue + ",100%," + (dark ? 49 + flash * 23 : 36) + "%)";
++        c.fillStyle = cap
++          ? hot
++            ? dark
++              ? "#ffe284"
++              : "#e43900"
++            : dark
++              ? "#ddffff"
++              : "#0c458c"
++          : on
++            ? pigment
++            : dark
++              ? "#32eedf"
++              : "#0b819f";
++        c.globalAlpha = cap ? 1 : on ? 0.54 + 0.33 * on : 0.067 + 0.7 * bright;
++        c.fillRect(x - dx * 0.38, y, dx * 0.76, dy * 0.69);
++        if (on || cap) {
++          c.fillStyle = dark ? "#cffaff" : "#ffffff";
++          c.globalAlpha = 0.26 + 0.4 * flash;
++          c.fillRect(x - dx * 0.36, y, dx * 0.72, 1);
++          if (r < 7) {
++            c.globalAlpha = 0.42 * (1 - r / 7);
++            c.fillStyle = pigment;
++            c.fillRect(x - dx * 0.38, baseline + 7 + r * 2.55, dx * 0.76, 1.4);
++          }
++        }
++        if (cap) {
++          wash(x, y, dx * 1.52, hot ? "#ff7415" : lit, 0.49, 0.83);
++          if (noiseAt(i + 4) > 0.53) {
++            const life = (time * 0.95 + noiseAt(i)) % 1;
++            c.fillStyle = hot ? "#ff9911" : lit;
++            c.globalAlpha = 1 - life;
++            c.fillRect(x - 1, y - 4 - life * 24, 2, 2.5);
++          }
++        }
++      }
++    }
++    wash(w * 0.5, baseline + 4, w * 0.74, dark ? "#24fcff" : "#268aff", 0.65, 0.006);
++    for (const pulse of s.shockwaves)
++      for (const sign of [-1, 1])
++        wash(
++          w * (0.5 + sign * pulse.age * 0.87),
++          h * 0.58,
++          15,
++          "#5ffaff",
++          0.48 * (1 - pulse.age),
++          5,
 +        );
-+      c.strokeStyle = n % 16 === 0 ? "#ffeacd" : col;
-+      c.globalAlpha = n % 16 === 0 ? 0.54 : 0.17 + 0.11 * Math.cos(n * 0.36);
-+      c.lineWidth = n % 16 === 0 ? 1.15 : 0.78;
-+      c.stroke();
++  }
++
++  function vocalAurora() {
++    const amp = Math.min(1, s.vocalEnv * 0.64 + s.midEnergy * 0.56 + 0.16 * s.flux);
++    const cy = h * 0.5;
++    const tones = dark
++      ? ["#014aff", "#8c20ff", "#ff126c", "#00cfef"]
++      : ["#005adf", "#7c0dc9", "#ea087d", "#008697"];
++    for (const [i, tone] of tones.entries())
++      wash(w * (0.22 + 0.195 * i), cy, w * 0.21, tone, 0.07 + 0.24 * amp, (h / w) * 1.48);
++    const samples: { x: number; a: number; v: number }[] = [];
++    for (let x = 0; x <= w + 2; x += 2) {
++      const f = x / w,
++        a = f - 0.5,
++        e = sin(PI * Math.min(1, f)) ** 1.7;
++      const band = sampleBand(s.smoothedBands, Math.abs(a) * 1.85);
++      const v = h * e * (0.024 + 0.32 * amp + 0.105 * band);
++      samples.push({ x, a, v });
 +    }
-+    c.globalAlpha = 1;
-+    c.fillStyle = col;
-+    for (let i = 0; i < 130; i++) {
-+      const p = particles[i];
-+      if (!p) continue;
-+      const x = (p.orbit * w + t * (24 + p.size * 75)) % w;
-+      const py = y(x, p.depth * 2 - 1) + (p.angle / tau - 0.5) * 41;
-+      c.fillRect(x, py, 1 + p.size * 2, 0.85 + sim.highEnergy);
-+      if (p.size > 0.94) glow(c, x, py, 8, 6, col);
++    for (const [j, col] of tones.entries()) {
++      const p = time * (1.44 + j * 0.19) + j * 1.78;
++      for (let n = 0; n < 33; n++) {
++        const u = n / 32,
++          theta = u * 6.283 + p;
++        c.beginPath();
++        for (const { x, a, v } of samples) {
++          const lobe =
++            sin(13 * a + p + 0.63 * sin(theta + 7 * a)) * 0.7 +
++            0.41 * sin(theta + 17 * a + p * 0.54) +
++            0.19 * cos(31 * a - p + u * 2);
++          c.lineTo(x, cy + v * lobe);
++        }
++        stroke(col, dark ? 0.095 : 0.105, 0.82);
++        if (n % 16 === 0)
++          stroke(dark ? (["#6befff", "#c27bff", "#ff83b9", "#56ffed"][j] ?? col) : col, 0.69, 1.12);
++      }
 +    }
++    for (let i = 0; i < 158; i++) {
++      const f = noiseAt(i + 75),
++        d = 2 * f - 1,
++        phase = time * (0.47 + 0.35 * noiseAt(i)) + noiseAt(i + 53) * 6.28;
++      const x = f * w + 6 * cos(phase),
++        y =
++          cy +
++          h * (0.04 + 0.36 * amp) * (1 - d * d) * sin(phase + 10 * f) * (0.23 + noiseAt(i + 3));
++      if (i % 9 === 0) wash(x, y, 6, tones[i % 4] ?? "#008697", amp * 0.56);
++      drawParticle(
++        x,
++        y,
++        0.46 + 0.74 * noiseAt(i),
++        dark
++          ? (["#58ebff", "#ae83ff", "#ff86dc"][i % 3] ?? "#58ebff")
++          : (tones[i % 4] ?? "#008697"),
++        amp * 0.86,
++      );
++    }
++    for (let i = 0; i < 270; i++) {
++      const f = (i + 0.5) / 270,
++        x = w * f,
++        band = sampleBand(s.smoothedBands, Math.abs(f * 2 - 1)),
++        a = sin(f * PI) ** 2;
++      const v = h * a * (0.015 + 0.23 * band + 0.09 * s.flux) * (0.21 + 0.79 * noiseAt(i));
++      c.fillStyle = dark ? "#d7ebff" : "#2c147d";
++      c.globalAlpha = 0.19 + 0.36 * noiseAt(i + 94);
++      c.fillRect(x, cy - v, 1, 2 * v + 0.6);
++    }
++    wash(w * 0.5, cy, w * 0.36, dark ? "#81dfff" : "#ffffff", 0.45, 0.021);
 +  }
 +}
 +
@@ -2995,269 +3189,20 @@ index 0000000000000000000000000000000000000000..cbbf641c70a3929f1f7c11b81507c0cb
 +  ctx.restore();
 +}
 +
-+/**
-+ * Mic (Siri Harmonic Voice Ribbons — Waves A): 5 jewel-toned translucent harmonic waves pinched
-+ * cleanly to the edges. Snaps open when you speak and settles to stillness during silence.
-+ */
-+function renderMic({
-+  ctx,
-+  width: w,
-+  height: h,
-+  safeTop,
-+  isDark,
-+  sim,
-+}: VisualizerRenderContext): void {
-+  const cy = h * 0.52;
-+  const maxAmp = Math.max(28, h * 0.45);
-+  const active = sim.playMix;
-+
-+  const palette: readonly RgbTuple[] = isDark
-+    ? [
-+        [56, 189, 248],
-+        [99, 102, 241],
-+        [192, 132, 252],
-+        [244, 114, 182],
-+        [45, 212, 191],
-+      ]
-+    : [
-+        [2, 132, 199],
-+        [79, 70, 229],
-+        [147, 51, 234],
-+        [219, 39, 119],
-+        [13, 148, 136],
-+      ];
-+
-+  const waves = [
-+    {
-+      color: palette[0]!,
-+      freq: 1.8,
-+      speed: 6.4,
-+      phase: 0.0,
-+      bandCenter: 0.22,
-+      gain: 1.05,
-+      fillA: isDark ? 0.34 : 0.24,
-+      strokeA: isDark ? 0.92 : 0.85,
-+      lw: 2.0,
-+    },
-+    {
-+      color: palette[1]!,
-+      freq: 2.4,
-+      speed: -7.6,
-+      phase: 1.4,
-+      bandCenter: 0.38,
-+      gain: 0.95,
-+      fillA: isDark ? 0.3 : 0.22,
-+      strokeA: isDark ? 0.88 : 0.8,
-+      lw: 1.8,
-+    },
-+    {
-+      color: palette[2]!,
-+      freq: 3.1,
-+      speed: 8.8,
-+      phase: 2.7,
-+      bandCenter: 0.52,
-+      gain: 0.88,
-+      fillA: isDark ? 0.28 : 0.2,
-+      strokeA: isDark ? 0.85 : 0.78,
-+      lw: 1.6,
-+    },
-+    {
-+      color: palette[3]!,
-+      freq: 3.8,
-+      speed: -9.5,
-+      phase: 4.1,
-+      bandCenter: 0.66,
-+      gain: 0.74,
-+      fillA: isDark ? 0.24 : 0.18,
-+      strokeA: isDark ? 0.82 : 0.74,
-+      lw: 1.4,
-+    },
-+    {
-+      color: palette[4]!,
-+      freq: 2.1,
-+      speed: 5.2,
-+      phase: 5.3,
-+      bandCenter: 0.14,
-+      gain: 0.82,
-+      fillA: isDark ? 0.22 : 0.16,
-+      strokeA: isDark ? 0.78 : 0.7,
-+      lw: 1.4,
-+    },
-+  ];
-+
-+  ctx.save();
-+  if (isDark) ctx.globalCompositeOperation = "screen";
-+
-+  const step = 3;
-+  if (active > 0.01) {
-+    for (let wi = 0; wi < waves.length; wi++) {
-+      const wv = waves[wi]!;
-+      const bandE = sampleBand(sim.smoothedBands, wv.bandCenter);
-+      const dynamicAmp =
-+        maxAmp * (0.03 * active + (bandE * 0.74 + sim.vocalEnv * 0.44 + sim.flux * 0.32) * wv.gain);
-+
-+      ctx.beginPath();
-+      ctx.moveTo(0, cy);
-+      for (let x = 0; x <= w; x += step) {
-+        const nx = x / Math.max(1, w);
-+        const env = Math.pow(Math.sin(nx * Math.PI), 2.1);
-+        const localBand = sampleBand(sim.smoothedBands, Math.abs(nx - 0.5) * 1.85);
-+        const carrier =
-+          Math.sin(nx * Math.PI * 2 * wv.freq + sim.simTime * wv.speed + wv.phase) * 0.72 +
-+          Math.sin(nx * Math.PI * 2 * (wv.freq * 1.65) - sim.simTime * (wv.speed * 0.8) + wi) *
-+            0.28;
-+        const yOff = Math.abs(carrier) * dynamicAmp * env * (0.45 + localBand * 1.05);
-+        ctx.lineTo(x, cy - yOff);
-+      }
-+      for (let x = w; x >= 0; x -= step) {
-+        const nx = x / Math.max(1, w);
-+        const env = Math.pow(Math.sin(nx * Math.PI), 2.1);
-+        const localBand = sampleBand(sim.smoothedBands, Math.abs(nx - 0.5) * 1.85);
-+        const carrier =
-+          Math.sin(nx * Math.PI * 2 * wv.freq + sim.simTime * wv.speed + wv.phase + 0.45) * 0.72 +
-+          Math.sin(
-+            nx * Math.PI * 2 * (wv.freq * 1.65) - sim.simTime * (wv.speed * 0.8) + wi + 0.4,
-+          ) *
-+            0.28;
-+        const yOff = Math.abs(carrier) * dynamicAmp * env * (0.45 + localBand * 1.05) * 0.82;
-+        ctx.lineTo(x, cy + yOff);
-+      }
-+      ctx.closePath();
-+
-+      const grad = ctx.createLinearGradient(0, cy - maxAmp, 0, cy + maxAmp);
-+      grad.addColorStop(0, rgba(wv.color, wv.fillA * 0.45 * active));
-+      grad.addColorStop(0.5, rgba(wv.color, wv.fillA * active));
-+      grad.addColorStop(1, rgba(wv.color, wv.fillA * 0.4 * active));
-+      ctx.fillStyle = grad;
-+      ctx.fill();
-+
-+      ctx.strokeStyle = rgba(wv.color, wv.strokeA * active);
-+      ctx.lineWidth = wv.lw;
-+      ctx.stroke();
-+    }
-+  }
-+
-+  // Calm translucent baseline filament (faint when waiting, bright when speaking)
-+  const lineG = ctx.createLinearGradient(0, cy, w, cy);
-+  const coreColor: RgbTuple = isDark ? [224, 242, 254] : [37, 99, 235];
-+  const lineA = (isDark ? 0.52 : 0.4) * (0.14 + 0.86 * Math.max(sim.vocalEnv, active * 0.5));
-+  lineG.addColorStop(0, rgba(coreColor, 0));
-+  lineG.addColorStop(0.2, rgba(coreColor, lineA * 0.6));
-+  lineG.addColorStop(0.5, rgba(coreColor, lineA));
-+  lineG.addColorStop(0.8, rgba(coreColor, lineA * 0.6));
-+  lineG.addColorStop(1, rgba(coreColor, 0));
-+  ctx.strokeStyle = lineG;
-+  ctx.lineWidth = 1.4;
-+  ctx.beginPath();
-+  ctx.moveTo(w * 0.06, cy);
-+  ctx.lineTo(w * 0.94, cy);
-+  ctx.stroke();
-+
-+  ctx.restore();
-+  applyUpperTextFade(ctx, w, h, safeTop);
-+}
-+
-+function renderMatrix({
-+  ctx,
-+  width: w,
-+  height: h,
-+  safeTop,
-+  isDark,
-+  sim,
-+}: VisualizerRenderContext): void {
-+  const padX = 12;
-+  const bandH = Math.max(46, h - 12);
-+  const botY = h - 6;
-+  const topY = botY - bandH;
-+  const rows = Math.max(8, Math.min(16, Math.round(bandH / 10)));
-+  const cellH = bandH / rows;
-+  const targetCellW = cellH * 1.28;
-+  const cols = Math.max(24, Math.min(72, Math.floor((w - padX * 2) / Math.max(1, targetCellW))));
-+  const cellW = (w - padX * 2) / cols;
-+  const dotW = Math.max(3, cellW * 0.62);
-+  const dotH = Math.max(2.6, cellH * 0.58);
-+  const phaseShift = 0.04 + 0.04 * Math.sin(sim.simTime * 0.45);
-+  const maxAlpha = isDark ? 0.78 : 0.66;
-+  const peakMaxAlpha = isDark ? 0.92 : 0.82;
-+
-+  for (let c = 0; c < cols; c++) {
-+    const dist = Math.abs(c - (cols - 1) / 2) / Math.max(1, (cols - 1) / 2);
-+    const val = sampleBand(sim.levels, dist);
-+    const pk = sampleBand(sim.peaks, dist);
-+    const exactRows = val * (rows - 0.5);
-+    const peakRow = pk * (rows - 0.5);
-+
-+    const x = padX + c * cellW + (cellW - dotW) / 2;
-+    const colColorT = (c / Math.max(1, cols - 1)) * 0.4 + phaseShift;
-+    const peakGate = Math.max(0, Math.min(1, (pk - 0.05) / 0.16));
-+
-+    for (let r = 0; r < rows; r++) {
-+      const rowFromBottom = rows - 1 - r;
-+      const y = topY + r * cellH + (cellH - dotH) / 2;
-+
-+      const unlitA = (isDark ? 0.04 : 0.045) * (1 - rowFromBottom / rows);
-+      ctx.fillStyle = isDark
-+        ? `rgba(255,255,255,${unlitA.toFixed(4)})`
-+        : `rgba(15,23,42,${unlitA.toFixed(4)})`;
-+      ctx.beginPath();
-+      ctx.roundRect(x, y, dotW, dotH, 1.8);
-+      ctx.fill();
-+
-+      let bodyCov = 0;
-+      if (rowFromBottom === 0) {
-+        bodyCov = Math.max(0.24, Math.min(1, sim.playMix));
-+      } else if (sim.playMix > 0.01) {
-+        bodyCov = Math.max(0, Math.min(1, exactRows - (rowFromBottom - 1))) * sim.playMix;
-+      }
-+      const bodyA = maxAlpha * bodyCov;
-+
-+      let peakA = 0;
-+      if (peakGate > 0 && sim.playMix > 0.01) {
-+        const peakProx = Math.max(0, 1 - Math.abs(rowFromBottom - peakRow) * 1.1);
-+        peakA = peakMaxAlpha * peakProx * peakGate * sim.playMix;
-+      }
-+
-+      const finalA = Math.max(bodyA, peakA);
-+      if (finalA > 0.002) {
-+        const rgb = samplePalette(colColorT + (rowFromBottom / rows) * 0.06, isDark);
-+        ctx.fillStyle = rgba(rgb, finalA);
-+        ctx.beginPath();
-+        ctx.roundRect(x, y, dotW, dotH, 1.8);
-+        ctx.fill();
-+      }
-+    }
-+  }
-+
-+  applyUpperTextFade(ctx, w, h, safeTop);
-+}
-+
 +export function renderVisualizerMode(
 +  mode: MusicVisualizerMode,
 +  renderCtx: VisualizerRenderContext,
 +): void {
-+  switch (mode) {
-+    case "spectrum":
-+      renderScene(renderCtx, renderSpectrum);
-+      return;
-+    case "waves":
-+      renderScene(renderCtx, renderWaves);
-+      return;
-+    case "aura":
-+      if (!renderEventHorizon(renderCtx)) renderScene(renderCtx, renderAura);
-+      return;
-+    case "matrix":
-+      renderMatrix(renderCtx);
-+      return;
-+    case "mic":
-+      renderMic(renderCtx);
-+      return;
-+    case "off":
-+      return;
++  if (mode === "off") return;
++  if (mode === "aura") {
++    if (!renderEventHorizon(renderCtx)) renderScene(renderCtx, renderAura);
++    return;
 +  }
++  renderBands(mode, renderCtx);
 +}
 diff --git a/apps/web/src/components/chat/musicVisualizer/musicVisualizerTypes.ts b/apps/web/src/components/chat/musicVisualizer/musicVisualizerTypes.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..9ef4819bc0e2a19e99ca924778cd7d665deabf64
+index 0000000000000000000000000000000000000000..9d1de627e24486a395a9dc6362245c784de13812
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/musicVisualizerTypes.ts
 @@ -0,0 +1,73 @@
@@ -3273,11 +3218,11 @@ index 0000000000000000000000000000000000000000..9ef4819bc0e2a19e99ca924778cd7d66
 +export type MusicVisualizerMode = (typeof MUSIC_VISUALIZER_MODES)[number];
 +
 +export const MUSIC_VISUALIZER_MODE_LABELS: Record<MusicVisualizerMode, string> = {
-+  spectrum: "Spectrum · Crystal Palace",
-+  waves: "Waves · Solar Flare",
++  spectrum: "Spectrum · Undertow",
++  waves: "Waves · Plasma",
 +  aura: "Aura · Event Horizon",
-+  matrix: "Matrix",
-+  mic: "Mic",
++  matrix: "Matrix · Pulse grid",
++  mic: "Mic · Vocal aurora",
 +  off: "Off",
 +};
 +

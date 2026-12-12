@@ -27,8 +27,8 @@
     {
       "id": "music-visualizer",
       "title": "Music visualizer",
-      "summary": "Turns the composer into a live 32-band visualizer with Crystal Palace’s glass spectrum and reflections, Solar Flare’s luminous vocal ribbons, and Event Horizon’s bass-reactive liquid metal core, drift of stars, and tempo-driven accretion disk. Strong bass drops warp the scene, glass controls refract the animation, and mode changes zoom and dissolve. Spotify and Apple Music cover colors tint the scene when available. Includes Matrix, voice-gated Mic, Off, reduced motion, and steady brightness while typing. When the audio feed stops, the animation settles.",
-      "version": 10
+      "summary": "Turns the composer into a live 32-band visualizer. Undertow’s flowing spectrum, Plasma’s glowing ribbons, Pulse grid’s falling peaks and Event Horizon’s liquid metal core react to your music. Vocal aurora follows your voice in Mic mode. Includes light and dark palettes, album colors, reactive glass controls, smooth transitions, reduced motion and Off. Typing keeps the same brightness and the animation settles when audio stops.",
+      "version": 11
     },
     {
       "id": "notification-center",
