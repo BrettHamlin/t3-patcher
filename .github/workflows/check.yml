@@ -132,7 +132,7 @@ jobs:
           fi
           mapfile -t CODE < <(printf '%s\n' "${CHANGED[@]}" | grep -E '\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$' || true)
           if [ "${#CODE[@]}" -gt 0 ]; then
-            pnpm exec vp lint --no-error-on-unmatched-pattern "${CODE[@]}"
+            pnpm exec effect-tsgo vp lint --no-error-on-unmatched-pattern "${CODE[@]}"
           fi
 
   installers:
