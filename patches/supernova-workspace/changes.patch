@@ -76,7 +76,7 @@ index 12678d47..066c684e 100644
        className={cn(
          "flex min-w-0 flex-1 items-center gap-2 sm:gap-3",
 -        rightPanelOpen ? "pr-10" : "pr-24",
-+        rightPanelOpen ? "pr-10" : "pr-[14.5rem]",
++        rightPanelOpen ? "pr-10" : "pr-60",
        )}
        onContextMenu={handleHeaderContextMenu}
      >
