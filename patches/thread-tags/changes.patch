@@ -87,7 +87,7 @@ index 5392d694c72b5e85a949c917e56cd1b9dd9763ae..a9d3fe531de00d7913c6d115c3e59331
  
        const preAutoProjection = yield* orchestrator.getThreadProjection(threadId);
 diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
-index f28c9e3efd5f3a428a82c858395640ea9c32670a..3c7894cc199c3bf44aee8172a0686a6a4f9726e3 100644
+index f28c9e3efd5f3a428a82c858395640ea9c32670a..30267c65c227cd74c8157c509298666b4d322a9e 100644
 --- a/apps/web/src/components/Sidebar.tsx
 +++ b/apps/web/src/components/Sidebar.tsx
 @@ -290,10 +290,16 @@ import {
@@ -358,7 +358,17 @@ index f28c9e3efd5f3a428a82c858395640ea9c32670a..3c7894cc199c3bf44aee8172a0686a6a
    return (
      <SidebarFolderDrop>
        <SidebarChromeHeader isElectron={isElectron} />
-@@ -3726,119 +3948,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -3717,7 +3939,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+                   role="presentation"
+                   className={cn(
+                     "relative flex flex-col gap-px",
+-                    sidebarListItems.length > 0 && "flex-1",
++                    // Stretching pins the shelves to the bottom; tag sections follow them instead.
++                    sidebarListItems.length > 0 && tagLayout.tags.length === 0 && "flex-1",
+                     actionSweep !== null && "**:pointer-events-none",
+                     // Projected rows (two boundary labels, two hints) extend the scroll range; a range that
+                     // shrinks as the target changes clamps scrollTop and flips the target under a still pointer.
+@@ -3726,119 +3949,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                    )}
                  >
                    {(() => {
@@ -478,7 +488,7 @@ index f28c9e3efd5f3a428a82c858395640ea9c32670a..3c7894cc199c3bf44aee8172a0686a6a
                      const from = isContextDrag ? null : (dragState?.activeSection ?? null);
                      const items: ReactNode[] = [
                        <SidebarDraftBlock
-@@ -4069,9 +4178,34 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4069,9 +4179,34 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                </SortableContext>
              </DndContext>
            ) : null}
@@ -2661,10 +2671,10 @@ index 0000000000000000000000000000000000000000..3ce132ad6e5e3b187f901c7d2df1a428
 +});
 diff --git a/patcher/journeys/thread-tags.mjs b/patcher/journeys/thread-tags.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..26556726f88b03c055d8c7f7ec273ecda8d14536
+index 0000000000000000000000000000000000000000..b1d0299af7a24db65615ac62412959a09071fc57
 --- /dev/null
 +++ b/patcher/journeys/thread-tags.mjs
-@@ -0,0 +1,375 @@
+@@ -0,0 +1,422 @@
 +// Journey: tag sections below the status sections, a tag added and removed lands in the database
 +// (bumping updated_at) and survives a reload, and Compact rows expand in place.
 +//   T3_PATCHER_APP=<built .app> T3_PATCHER_EVIDENCE=<dir> node patcher/journeys/thread-tags.mjs
@@ -2836,6 +2846,36 @@ index 0000000000000000000000000000000000000000..26556726f88b03c055d8c7f7ec273ecd
 +const statusRow = (page, title) =>
 +  page.locator("li[data-thread-item]:not([data-tag-section])", { hasText: title }).first();
 +
++// Space between the last status section and the first tag header: the tag list's top margin plus
++// one header margin, as between status sections.
++const SECTION_GAP_PX = 24;
++
++// The first tag header's distance below the last laid-out element of the status sections.
++async function tagSectionsGap(page) {
++  return page.evaluate(() => {
++    const statusList = document
++      .querySelector('[data-testid="sidebar-settled-header"]')
++      ?.closest("ul");
++    const header = document.querySelector('[data-testid="sidebar-tag-header"]');
++    if (!statusList || !header) return null;
++    const bottoms = [...statusList.children]
++      .map((child) => child.getBoundingClientRect())
++      .filter((rect) => rect.height > 0)
++      .map((rect) => rect.bottom);
++    return Math.round(header.getBoundingClientRect().top - Math.max(...bottoms));
++  });
++}
++
++async function expectTagSectionsFollowStatus(page, what) {
++  const gap = await tagSectionsGap(page);
++  if (gap === null || gap < 0 || gap > SECTION_GAP_PX) {
++    throw new Error(
++      `${what}: first tag header is ${gap}px below the status sections, expected 0-${SECTION_GAP_PX}px`,
++    );
++  }
++  return gap;
++}
++
 +function expectEqual(actual, expected, what) {
 +  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
 +    throw new Error(`${what}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
@@ -2889,6 +2929,23 @@ index 0000000000000000000000000000000000000000..26556726f88b03c055d8c7f7ec273ecd
 +        "Normal mode row sizes follow the status sections",
 +      );
 +      await screenshot("01-tag-sections");
++
++      step(
++        "verifying tag sections sit right under the status sections, Settled collapsed and expanded",
++      );
++      const collapsedGap = await expectTagSectionsFollowStatus(page, "Settled collapsed");
++      const settledToggle = page.getByTestId("sidebar-settled-shelf-toggle");
++      await settledToggle.click();
++      await statusRow(page, NOTES_TITLE).waitFor({ timeout: STEP_TIMEOUT_MS });
++      const expandedGap = await expectTagSectionsFollowStatus(page, "Settled expanded");
++      await screenshot("01b-tag-sections-settled-expanded");
++      await settledToggle.click();
++      await until("Settled to collapse", async () => ({
++        ok: (await statusRow(page, NOTES_TITLE).count()) === 0,
++      }));
++      console.log(
++        `thread-tags: tag sections gap ${collapsedGap}px collapsed, ${expandedGap}px expanded`,
++      );
 +
 +      step("adding a tag from the chat header's Add tag popover");
 +      // The row menu's Tags… opens this same popover; Electron's native menu can't be clicked over CDP.
