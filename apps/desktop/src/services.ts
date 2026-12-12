@@ -18,6 +18,17 @@ import {
   Source,
 } from "@app/apply";
 import {
+  chosen as chosenCompanions,
+  companionsOn,
+  CompanionProgress,
+  afterInstall,
+  type CompanionRunner,
+  mergedCompanions,
+  runCompanions,
+  withCompanions,
+  withInterrupted,
+} from "@app/companions";
+import {
   DevReporter,
   DevWorkspace,
   formatAnnouncement,
@@ -70,6 +81,7 @@ import {
   gitSource,
   hostLoad,
   macInstallation,
+  processCompanionRunner,
   processDevRunner,
   runLog,
 } from "@app/system";
@@ -124,6 +136,24 @@ const takeLock = Effect.fn("takeLock")(function* (file: string) {
     if (attempt > 0 || (Number.isInteger(pid) && pid > 0 && alive(pid))) return yield* new Busy({ pid });
     yield* fs.remove(file, { force: true });
   }
+});
+
+/** Whether a live process holds `<work>/patcher.lock`: a run (with its companions) is going. */
+export const runGoing = Effect.fn("runGoing")(function* (work: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const file = (yield* Path.Path).join(work, "patcher.lock");
+  const pid = Number.parseInt(yield* fs.readFileString(file).pipe(Effect.orElseSucceed(() => "")), 10);
+  return Number.isInteger(pid) && pid > 0 && alive(pid);
+});
+
+/**
+ * The last run's report as it stands: when no run is going, companions a stopped patcher left pending or running
+ * show as failed, interrupted. None before the first run.
+ */
+export const lastRun = Effect.fn("lastRun")(function* (userdata: string, work: string) {
+  const last = yield* loadReport(userdata);
+  if (Option.isNone(last) || (yield* runGoing(work))) return last;
+  return Option.some(withInterrupted(last.value));
 });
 
 /** Remove the lock file if this process still holds it. */
@@ -218,7 +248,8 @@ export type Services =
   | Installation
   | PublishedPatches
   | HostLoad
-  | RunLog;
+  | RunLog
+  | CompanionRunner;
 
 const hostVerifyWorkers = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -278,6 +309,7 @@ export const servicesFor = (userdata: string, settings: Settings): Layer.Layer<S
         gitPublishedPatches({ root: path.join(settings.work, "repos") }),
         hostLoad,
         runLog(logs),
+        processCompanionRunner(path.join(logs, "companions")),
       );
     }),
   ).pipe(Layer.provide(NodeServices.layer), Layer.merge(stackServices(userdata, settings)));
@@ -326,8 +358,28 @@ const recorder =
     );
 
 /**
+ * After a run whose install passed: each companion that's on, in order (see @app/companions), each one's result added
+ * to the report as it goes, which `tell` hears. They run after the install step has replaced the app and opened it
+ * again, so the app is never kept waiting on them; the run's steps, and so its outcome, never change. Returns the
+ * report with them.
+ */
+const companionsAfter = Effect.fn("companionsAfter")(function* (
+  settings: Settings,
+  report: RunReport,
+  tell: (report: RunReport) => Effect.Effect<void>,
+) {
+  const companions = companionsOn(settings.companions ?? []);
+  if (!afterInstall(report) || companions.length === 0) return report;
+  const results = yield* runCompanions(companions).pipe(
+    Effect.provideService(CompanionProgress, { report: (sofar) => tell(withCompanions(report, sofar)) }),
+  );
+  return withCompanions(report, results);
+});
+
+/**
  * Apply the patches that are on, in stack order, and keep the report as the last run. An install saves the
- * installed record as soon as the app is replaced. Holds the lock throughout.
+ * installed record as soon as the app is replaced; when it passed, the companions run after it. Holds the lock
+ * throughout, companions included, so nothing else replaces the last run while they add to it.
  */
 export const applyStack = Effect.fn("applyStack")(function* (
   userdata: string,
@@ -349,7 +401,39 @@ export const applyStack = Effect.fn("applyStack")(function* (
         ...(options?.device === undefined ? {} : { device: options.device }),
       });
       yield* saveReport(userdata, report);
-      return report;
+      return yield* companionsAfter(settings, report, yield* reporter(userdata));
+    }),
+  );
+});
+
+/**
+ * Run companions by hand: the one named `only` (on or off), else each one that's on, in order, each result saved into
+ * the last run's report as it goes in place of that companion's earlier one (a report with no steps when there's no
+ * last run), as after an install. Holds the lock. Returns their results; none when no companion is on.
+ */
+export const companionsByHand = Effect.fn("companionsByHand")(function* (
+  userdata: string,
+  settings: Settings,
+  only?: string,
+) {
+  return yield* locked(
+    settings.work,
+    Effect.gen(function* () {
+      const companions = yield* chosenCompanions(settings.companions ?? [], only);
+      if (companions.length === 0) return [];
+      const last = yield* loadReport(userdata).pipe(Effect.orElseSucceed(() => Option.none<RunReport>()));
+      const base = withInterrupted(Option.getOrElse(last, (): RunReport => ({ version: "", install: false, steps: [] })));
+      const progress = yield* Progress;
+      // Saved in place of each one's earlier result; told only this run's.
+      return yield* runCompanions(companions).pipe(
+        Effect.provideService(CompanionProgress, {
+          report: (results) =>
+            saveReport(userdata, withCompanions(base, mergedCompanions(base, results))).pipe(
+              Effect.ignore,
+              Effect.andThen(progress.report(withCompanions(base, results))),
+            ),
+        }),
+      );
     }),
   );
 });
@@ -499,7 +583,7 @@ const applyPulled = Effect.fn("applyPulled")(function* (
   };
   const report = withPull(yield* run(settings.target, chosen, true, { evidence }, options).pipe(Effect.provide(prefixed)));
   yield* saveReport(userdata, report);
-  return report;
+  return yield* companionsAfter(settings, report, tell);
 });
 
 const reporter = Effect.fn("reporter")(function* (userdata: string) {

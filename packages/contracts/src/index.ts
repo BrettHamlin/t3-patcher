@@ -123,6 +123,47 @@ export type PatchRepo = typeof PatchRepo.Type;
 
 export const DEFAULT_PATCH_REPO = { url: DEFAULT_REPO_URL, branch: FEED_BRANCH, enabled: true } as const satisfies PatchRepo;
 
+/** A companion's name: lowercase letters, digits and '-', starting with a letter or digit. Only decoding makes one. */
+export const CompanionId = Schema.String.pipe(
+  Schema.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,47}$/)),
+  Schema.brand("CompanionId"),
+);
+export type CompanionId = typeof CompanionId.Type;
+
+/** How long a companion may run when settings don't say: an hour, since an upgrade can backfill for many minutes. */
+export const COMPANION_TIMEOUT_SECONDS = 3600;
+/** The longest timeout settings may give: a week, well inside what a timer can wait. */
+export const COMPANION_TIMEOUT_MAX_SECONDS = 7 * 24 * 3600;
+
+/**
+ * Another tool's upgrade command, run after an install passes, so a machine that only gets updates through the
+ * patcher keeps that tool current too. `command` is run without a shell, in `cwd`: exit 0 is ok, anything else failed;
+ * its last stdout line may be a one-line JSON summary; its logs go to stderr.
+ */
+export const Companion = Schema.Struct({
+  id: CompanionId,
+  /** The folder the command runs in: an absolute path. */
+  cwd: Text.pipe(Schema.check(Schema.isPattern(/^\//))),
+  /** The program and its arguments; a relative program path is taken from `cwd`. */
+  command: Schema.Array(Text).pipe(Schema.check(Schema.isMinLength(1))),
+  enabled: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
+  /** Stopped after this many seconds, and recorded as timed out. */
+  timeoutSeconds: Schema.Int.pipe(
+    Schema.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(COMPANION_TIMEOUT_MAX_SECONDS)),
+    Schema.withDecodingDefaultKey(Effect.succeed(COMPANION_TIMEOUT_SECONDS)),
+  ),
+});
+export type Companion = typeof Companion.Type;
+
+/** Each companion once: two with the same name would make `companions run --id` ambiguous. */
+export const Companions = Schema.Array(Companion).pipe(
+  Schema.check(
+    Schema.makeFilter<ReadonlyArray<Companion>>((companions) => new Set(companions.map((each) => each.id)).size === companions.length, {
+      expected: "companions with different ids",
+    }),
+  ),
+);
+
 /** <user data>/patcher/settings.json. */
 export const Settings = Schema.Struct({
   /** The folder of patches (patches/<id>/). */
@@ -133,6 +174,8 @@ export const Settings = Schema.Struct({
   resolver: Text,
   /** The repositories `update` pulls patches from, in order: where two have a patch of the same name, the first's wins. */
   repos: Schema.Array(PatchRepo).pipe(Schema.withDecodingDefaultKey(Effect.succeed([DEFAULT_PATCH_REPO]))),
+  /** Other tools' upgrade commands, run in order after an install passes. */
+  companions: Schema.optionalKey(Companions),
   target: Target,
 });
 export type Settings = typeof Settings.Type;
@@ -162,13 +205,39 @@ export type Step = typeof Step.Type;
 export const UpdateItem = Schema.Struct({ name: Text, from: Schema.String, to: Text });
 export type UpdateItem = typeof UpdateItem.Type;
 
-/** One run of the stack over the installed version, step by step. An update's run says what it updates. */
+/** Where a companion's run is: waiting its turn, running, or how it ended. */
+export const CompanionStatus = Schema.Literals(["pending", "running", "passed", "failed", "timed-out"]);
+export type CompanionStatus = typeof CompanionStatus.Type;
+
+/**
+ * A companion's run after an install. `exitCode` is null until it exits, and when it was stopped at its timeout or
+ * couldn't be started (`stderrTail` then says why). `summary` is its last non-empty stdout line (`lastLine`) when that
+ * is JSON.
+ */
+export const CompanionResult = Schema.Struct({
+  id: CompanionId,
+  status: CompanionStatus,
+  exitCode: Schema.NullOr(Schema.Int),
+  durationMs: Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0))),
+  lastLine: Schema.String,
+  summary: Schema.optionalKey(Schema.Json),
+  stderrTail: Schema.String,
+  /** Its output, under the work folder's logs; empty until it starts. */
+  log: Schema.String,
+});
+export type CompanionResult = typeof CompanionResult.Type;
+
+/**
+ * One run of the stack over the installed version, step by step. An update's run says what it updates. After an
+ * install passes, each companion's run is added to it as it goes; companions never change the steps.
+ */
 export const RunReport = Schema.Struct({
   version: Schema.String,
   install: Schema.Boolean,
   platform: Schema.optionalKey(BuildPlatform),
   updating: Schema.optionalKey(Schema.Array(UpdateItem)),
   steps: Schema.Array(Step),
+  companions: Schema.optionalKey(Schema.Array(CompanionResult)),
 });
 export type RunReport = typeof RunReport.Type;
 
@@ -262,6 +331,12 @@ export class DuplicateRepo extends Schema.TaggedError<DuplicateRepo>()("Duplicat
   }
 }
 
+export class UnknownCompanion extends Schema.TaggedError<UnknownCompanion>()("UnknownCompanion", { id: Schema.String }) {
+  override get message(): string {
+    return `no companion named ${this.id} in settings`;
+  }
+}
+
 export class RepoNotFound extends Schema.TaggedError<RepoNotFound>()("RepoNotFound", { url: Schema.String }) {
   override get message(): string {
     return `no repository named ${this.url}`;
@@ -294,6 +369,8 @@ export const RunUi = {
   apply: uiId("run-apply"),
   steps: uiId("run-steps"),
   outcome: uiId("run-outcome"),
+  /** The companions run after the install, each one line. */
+  companions: uiId("run-companions"),
 } as const;
 
 /** Making or changing a patch: its workspace, then capturing the changes. */

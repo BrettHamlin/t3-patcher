@@ -3,6 +3,7 @@ import { Progress } from "@app/apply";
 import {
   BuildPlatform,
   CaptureRequest,
+  type CompanionResult,
   type PatchId,
   type RunReport,
   type Settings,
@@ -10,7 +11,7 @@ import {
   type Step,
   type UpdateItem,
 } from "@app/contracts";
-import { defaultSettings, fileLibrary, loadReport, saveFeed, saveFeeds, saveSettings } from "@app/files";
+import { defaultSettings, fileLibrary, saveFeed, saveFeeds, saveSettings } from "@app/files";
 import { recordedFeeds } from "@app/repos";
 import { feedIndex, Library, library, moved, parsePatchId, toggled } from "@app/stack";
 import * as Clock from "effect/Clock";
@@ -43,11 +44,13 @@ import {
   applyStack,
   capturePatch,
   changeStack,
+  companionsByHand,
   consumePrePulledEnv,
   decodeHandoff,
   defaultUserdata,
   devFor,
   installedVersion,
+  lastRun,
   linkElectronCache,
   ownCloneUpdate,
   PREPULLED_ENV,
@@ -67,6 +70,8 @@ import {
 } from "./services.ts";
 import {
   buildEnv,
+  companionLine,
+  companionLines,
   type Line,
   outcome,
   parse,
@@ -88,7 +93,9 @@ const USAGE = `usage: t3-patcher <command> [--userdata <folder>]
   capture <id> --title <text> --summary <text>
   enable <id>
   disable <id>
-  move <id> up|down`;
+  move <id> up|down
+  companions list
+  companions run [--id <id>]`;
 
 class Usage extends Schema.TaggedError<Usage>()("Usage", { what: Schema.String }) {
   override get message(): string {
@@ -113,13 +120,37 @@ const isSettled = (step: Step, report: RunReport): boolean => {
 };
 
 /**
+ * Prints each companion's line once it starts (with its log, since an upgrade can run for many minutes) and once it
+ * finishes, in order.
+ */
+const companionTeller = Effect.gen(function* () {
+  const cursor = yield* Ref.make({ done: 0, announced: -1 });
+  return Effect.fn("tellCompanions")(function* (results: ReadonlyArray<CompanionResult>) {
+    let { done, announced } = yield* Ref.get(cursor);
+    while (done < results.length) {
+      const result = results[done];
+      if (result === undefined || result.status === "pending") break;
+      if (result.status === "running") {
+        if (announced < done) yield* Console.log(companionLine(result));
+        announced = done;
+        break;
+      }
+      yield* Console.log(companionLine(result));
+      done += 1;
+    }
+    yield* Ref.set(cursor, { done, announced });
+  });
+});
+
+/**
  * Prints what an update changes, when a report first says, and each step's final line in canonical plan order once
- * earlier steps have settled so stdout never depends on concurrent scheduling or host load.
+ * earlier steps have settled so stdout never depends on concurrent scheduling or host load; then the companions'.
  */
 export const printer = Layer.effect(Progress)(
   Effect.gen(function* () {
     const nextIndex = yield* Ref.make(0);
     const told = yield* Ref.make<ReadonlyArray<UpdateItem> | undefined>(undefined);
+    const tellCompanions = yield* companionTeller;
     return {
       report: Effect.fn("Progress.report")(function* (report: RunReport) {
         if (report.updating !== undefined && (yield* Ref.getAndSet(told, report.updating)) === undefined) {
@@ -133,7 +164,18 @@ export const printer = Layer.effect(Progress)(
           cursor += 1;
         }
         yield* Ref.set(nextIndex, cursor);
+        if (cursor === report.steps.length) yield* tellCompanions(report.companions ?? []);
       }),
+    };
+  }),
+);
+
+/** Prints only the companions' lines: for `companions run`, whose report keeps the last run's steps. */
+export const companionPrinter = Layer.effect(Progress)(
+  Effect.gen(function* () {
+    const tellCompanions = yield* companionTeller;
+    return {
+      report: Effect.fn("Progress.report")((report: RunReport) => tellCompanions(report.companions ?? [])),
     };
   }),
 );
@@ -209,10 +251,14 @@ const status = Effect.fn("status")(function* (
   yield* Console.log(`installed: ${settings.target.name} ${version}`);
   const lines = stackLines(yield* library.pipe(Effect.provide(stackServices(userdata, settings))));
   yield* Console.log(["stack:", ...(lines.length === 0 ? ["(no patches)"] : lines)].join("\n  "));
-  const last = yield* loadReport(userdata);
+  const last = yield* lastRun(userdata, settings.work);
   yield* Console.log(
     Option.isSome(last) ? `last run: ${outcome(last.value)} (version ${last.value.version})` : "last run: none",
   );
+  const ran = Option.isSome(last) ? (last.value.companions ?? []) : [];
+  if (ran.length > 0) yield* Console.log(ran.map(companionLine).join("\n"));
+  const companions = companionLines(settings.companions ?? []);
+  yield* Console.log(["companions:", ...(companions.length === 0 ? ["(none)"] : companions)].join("\n  "));
 });
 
 /** This repository: the CLI runs from apps/desktop/dist/ (or apps/desktop/src/). */
@@ -511,6 +557,23 @@ export const command = Effect.fn("command")(function* (
       if (second !== "up" && second !== "down") return yield* new Usage({ what: "move needs up or down" });
       yield* restack(userdata, settings, yield* needId(), (stack, id) => moved(stack, id, second === "up" ? -1 : 1));
       return 0;
+    }
+    case "companions": {
+      if (first === "list") {
+        const lines = companionLines(settings.companions ?? []);
+        yield* Console.log(lines.length === 0 ? "(no companions)" : lines.join("\n"));
+        return 0;
+      }
+      if (first !== "run") return yield* new Usage({ what: "companions needs list or run" });
+      if (line.flags.has("id")) return yield* new Usage({ what: "--id needs a companion name" });
+      const results = yield* companionsByHand(userdata, settings, line.options.get("id")).pipe(
+        Effect.provide(Layer.merge(services, companionPrinter)),
+      );
+      if (results.length === 0) {
+        yield* Console.log("no companion is on: turn one on in settings.json, or name one with --id");
+        return 0;
+      }
+      return results.every((result) => result.status === "passed") ? 0 : 1;
     }
     default:
       return yield* new Usage({ what: `unknown command ${name}` });
