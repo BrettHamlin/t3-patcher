@@ -469,10 +469,18 @@ index 27abc5261668461bc8f6adbd23a50b27574d3e37..18108057af602b62f67ebffdcc660175
        setupFiles: [
          "./src/testUtils/gitConfig.setup.ts",
 diff --git a/apps/web/vite.config.ts b/apps/web/vite.config.ts
-index 4ebff8349d55160ef31c4be31be07416fc7ef147..bfcd5a6fbdcfe34b4268bcd0fa66811539e36700 100644
+index 4ebff8349d55160ef31c4be31be07416fc7ef147..4ac83b832affb0c84e094887900204b394180a85 100644
 --- a/apps/web/vite.config.ts
 +++ b/apps/web/vite.config.ts
-@@ -113,6 +113,11 @@ const namesUnitTest = namedTestFiles?.some((file) => !/\.browser\.test\.tsx?$/.t
+@@ -18,6 +18,7 @@ import { cliTestFiles } from "../../scripts/lib/cli-test-files";
+ import { loadRepoEnv } from "../../scripts/lib/public-config";
+ import { resolveTaggedSourceVersion } from "../../scripts/lib/tagged-source-version";
+ import { thirdPartyLicensesPlugin } from "../../scripts/lib/third-party-licenses";
++import * as HostProcess from "@t3tools/shared/HostProcess";
+ import { desktopFrontendPlugin } from "./vite/desktopFrontend";
+ import { tailwindPlugins } from "./vite/tailwind";
+ import { warmBundledDevPlugin } from "./vite/warmBundledDev";
+@@ -113,6 +114,11 @@ const namesUnitTest = namedTestFiles?.some((file) => !/\.browser\.test\.tsx?$/.t
  // Hash checkout paths to ports 20000-23999; Vitest's fixed port collides under inherited strictPort.
  // Stay below ephemeral ranges: Windows reserves Hyper-V/WSL blocks there and EACCES is not skipped.
  const browserTestApiPort = 20_000 + ((Hash.string(import.meta.dirname) >>> 0) % 4_000);
@@ -484,7 +492,7 @@ index 4ebff8349d55160ef31c4be31be07416fc7ef147..bfcd5a6fbdcfe34b4268bcd0fa668115
  
  const browserTestProject = {
    extends: true,
-@@ -152,6 +157,9 @@ const browserTestProject = {
+@@ -152,6 +158,9 @@ const browserTestProject = {
    test: {
      name: "browser",
      include: ["src/**/*.browser.test.{ts,tsx}"],
@@ -494,18 +502,23 @@ index 4ebff8349d55160ef31c4be31be07416fc7ef147..bfcd5a6fbdcfe34b4268bcd0fa668115
      hookTimeout: 15_000,
      testTimeout: 15_000,
      setupFiles: ["./test/browserSetup.ts"],
-@@ -159,7 +167,9 @@ const browserTestProject = {
+@@ -159,7 +168,14 @@ const browserTestProject = {
      browser: {
        enabled: true,
        headless: true,
 -      provider: playwright(),
-+      // Full Chromium in new headless mode, not the headless shell: the shell draws no frames when the Mac has no
-+      // active display (screen locked), so clicks wait forever. t3-patcher runs these tests on locked machines.
-+      provider: playwright({ launchOptions: { channel: "chromium" } }),
++      // On macOS, full Chromium in new headless mode, not the headless shell: the shell draws no frames when the Mac
++      // has no active display (screen locked), so clicks wait forever. t3-patcher runs these tests on locked Macs.
++      // Elsewhere keep upstream's headless shell, whose hover and layout timing the upstream tests are written against.
++      provider: playwright(
++        HostProcess.Platform.defaultValue() === "darwin"
++          ? { launchOptions: { channel: "chromium" } }
++          : {},
++      ),
        instances: [{ browser: "chromium" }],
        screenshotFailures: false,
        commands: {
-@@ -546,6 +556,8 @@ export default defineConfig(({ command, mode }) => {
+@@ -546,6 +562,8 @@ export default defineConfig(({ command, mode }) => {
      },
      worker: { format: "es", plugins: () => [wholeCjkFontsOnlyPlugin()] },
      test: {
