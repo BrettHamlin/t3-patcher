@@ -468,6 +468,20 @@ index 27abc5261668461bc8f6adbd23a50b27574d3e37..18108057af602b62f67ebffdcc660175
        sequence: { sequencer: WeightedShardSequencer },
        setupFiles: [
          "./src/testUtils/gitConfig.setup.ts",
+diff --git a/apps/web/src/components/ui/tooltip.browser.test.tsx b/apps/web/src/components/ui/tooltip.browser.test.tsx
+index 8004f1420806444de8d2db7b5ad2b50177d8293a..26fc54043eb053db3e0565ca7324e11a4b1b6c0c 100644
+--- a/apps/web/src/components/ui/tooltip.browser.test.tsx
++++ b/apps/web/src/components/ui/tooltip.browser.test.tsx
+@@ -113,7 +113,8 @@ it("closes a nested tooltip when exiting both nested and enclosing triggers dire
+   await expect.element(page.getByText("Settle thread")).not.toBeInTheDocument();
+ });
+ 
+-it("keeps a held side popup in place when its trigger moves as the pointer enters the popup", async () => {
++// quarantine: #111 (BrettHamlin/t3-patcher) group-hover never applies on GitHub x86 Linux runners only
++it.skip("keeps a held side popup in place when its trigger moves as the pointer enters the popup", async () => {
+   await using screen = await render(
+     <SharedTooltipProvider>
+       <div className="group flex w-80 justify-end p-2">
 diff --git a/apps/web/vite.config.ts b/apps/web/vite.config.ts
 index 4ebff8349d55160ef31c4be31be07416fc7ef147..bfcd5a6fbdcfe34b4268bcd0fa66811539e36700 100644
 --- a/apps/web/vite.config.ts
