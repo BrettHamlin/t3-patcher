@@ -70,7 +70,7 @@
       "id": "thread-tags",
       "title": "Thread tags",
       "summary": "Tag threads and see one collapsible section per tag below the desktop sidebar's status sections, with tag chips and an Add tag popover in the chat header and Tags… in the thread menu. Tags live on the server's thread (thread.tag.set, matched ignoring case, bumping updatedAt) and tag colors in each environment's server settings, so every client and linked environment sees the same tags and colors; sections merge by name across environments. Settings → Sidebar adds Tag section rows: Normal / Compact, where Compact rows expand in place.",
-      "version": 1
+      "version": 2
     },
     {
       "id": "thread-visibility",
