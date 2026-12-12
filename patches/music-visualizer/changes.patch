@@ -1044,7 +1044,7 @@ index 9c1e92d93641fe72f955127a8059c65161a55060..5f7eec9adbe8091f259f04136de61e25
  }
 diff --git a/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx b/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..608b57f75bb76788ccfe322056539c09921673c1
+index 0000000000000000000000000000000000000000..52450c868d3d51584ac8874c5f50c274c4501206
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx
 @@ -0,0 +1,612 @@
@@ -1208,7 +1208,7 @@ index 0000000000000000000000000000000000000000..608b57f75bb76788ccfe322056539c09
 +              ? 265
 +              : 195
 +            : st.mode === "spectrum" && !st.isDark
-+              ? 186
++              ? 247
 +              : 220;
 +      const shift = hue === undefined ? 0 : ((hue - base + 540) % 360) - 180;
 +      const rotation = st.isDark || st.mode === "matrix" ? shift : shift * 0.32;
@@ -1857,10 +1857,10 @@ index 0000000000000000000000000000000000000000..4091b21006f2ebd8b1cb6ae789c8b4b8
 +});
 diff --git a/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..1eb78a85285f26a00d4d2fad9da209810939e23a
+index 0000000000000000000000000000000000000000..e94ca1a06567aed5c17d3634372416c41103a1f3
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts
-@@ -0,0 +1,959 @@
+@@ -0,0 +1,1091 @@
 +import type { MusicNowPlaying, MusicVisualizerMode } from "./musicVisualizerTypes";
 +
 +export type RgbTuple = readonly [number, number, number];
@@ -2343,15 +2343,41 @@ index 0000000000000000000000000000000000000000..1eb78a85285f26a00d4d2fad9da20981
 +  ctx.restore();
 +}
 +
++function glint(c: CanvasRenderingContext2D, x: number, y: number, r: number) {
++  glow(c, x, y, r * 1.8, r * 0.29, "#ffffff");
++  glow(c, x, y, r * 0.23, r, "#ffffff");
++  glow(c, x, y, r * 0.48, r * 0.48, "#ffffff");
++}
++
 +function renderAura({ ctx: c, width: w, height: h, sim, isDark }: VisualizerRenderContext) {
 +  const t = sim.simTime;
-+  const r = Math.min(w * 0.13, h * 0.205, 68) * (1 + 0.14 * sim.beatPulse);
++  const r = Math.min(w * 0.13, h * (isDark ? 0.205 : 0.267), 68) * (1 + 0.14 * sim.beatPulse);
 +  c.translate(w * 0.57, h * 0.51);
-+  c.rotate(-0.105 + 0.034 * Math.sin(t * 0.65));
++  c.rotate(isDark ? -0.105 + 0.034 * Math.sin(t * 0.65) : -0.13 + 0.075 * Math.sin(t * 0.9));
++  if (!isDark) {
++    const corona = c.createRadialGradient(0, 0, r * 0.95, 0, 0, r * 1.83);
++    ["#ffca31", "#ff6913", "#ffac5477", "#ffbc4200"].forEach((col, i) =>
++      corona.addColorStop(i / 3, col),
++    );
++    c.fillStyle = corona;
++    c.fillRect(-2 * r, -2 * r, 4 * r, 4 * r);
++    for (let i = 0; i < 260; i++) {
++      const p = particles[i];
++      if (!p) continue;
++      const a = p.angle + t * 0.14;
++      const span = r * (1.06 + p.size ** 4 * (0.42 + sim.beatPulse * 0.6 + sim.drop));
++      c.beginPath();
++      c.moveTo(r * Math.cos(a), r * Math.sin(a));
++      c.lineTo(span * Math.cos(a + 0.035), span * Math.sin(a + 0.035));
++      c.strokeStyle = i % 3 === 0 ? "#cb381b66" : "#ef8b0b77";
++      c.lineWidth = 0.25 + p.depth * 0.67;
++      c.stroke();
++    }
++  }
 +  glow(c, 0, 0, w * 0.67, h, isDark ? "#36128e" : "#fff6df");
-+  glow(c, -r * 2, 0, w * 0.34, h * 0.45, isDark ? "#1e51db" : "#83c8d8");
-+  glow(c, r * 2, 0, w * 0.31, h * 0.42, isDark ? "#a0234c" : "#ffce76");
-+  glow(c, 0, 0, w * 0.7, r * 0.45, isDark ? "#ec724dbb" : "#ed98208a");
++  glow(c, -r * 2, 0, w * 0.34, h * 0.45, isDark ? "#1e51db" : "#50b8ff");
++  glow(c, r * 2, 0, w * 0.31, h * 0.42, isDark ? "#a0234c" : "#ffbd37");
++  glow(c, 0, 0, w * 0.7, r * 0.45, isDark ? "#ec724dbb" : "#ff6410bf");
 +  for (const front of [false, true]) {
 +    for (const { orbit, angle, depth, size } of particles) {
 +      const u = (orbit + 1 - ((t * 0.045) % 1)) % 1;
@@ -2374,11 +2400,11 @@ index 0000000000000000000000000000000000000000..1eb78a85285f26a00d4d2fad9da20981
 +            : "#ff368b"
 +        : x < 0
 +          ? depth > 0.47
-+            ? "#006f8b"
-+            : "#102e60"
++            ? "#003eaa"
++            : "#001132"
 +          : depth > 0.4
-+            ? "#e88a09"
-+            : "#ae4209";
++            ? "#ff6400"
++            : "#a20c0c";
 +      c.fillRect(x, y, 0.8 + size * Math.abs(s) * 8, 0.6 + size + sim.highEnergy);
 +    }
 +    c.globalAlpha = 1;
@@ -2386,7 +2412,7 @@ index 0000000000000000000000000000000000000000..1eb78a85285f26a00d4d2fad9da20981
 +    c.globalCompositeOperation = "source-over";
 +    c.beginPath();
 +    c.arc(0, 0, r, 0, tau);
-+    c.fillStyle = isDark ? "#02010a" : "#041d36";
++    c.fillStyle = isDark ? "#02010a" : "#010d25";
 +    c.fill();
 +    c.globalCompositeOperation = isDark ? "lighter" : "source-over";
 +    for (let n = 0; n < 18; n++) {
@@ -2395,6 +2421,13 @@ index 0000000000000000000000000000000000000000..1eb78a85285f26a00d4d2fad9da20981
 +      c.strokeStyle =
 +        (isDark ? "rgba(255,143,90," : "rgba(255,182,49,") + 0.82 * Math.exp(-n * 0.24) + ")";
 +      c.lineWidth = 1.35;
++      c.stroke();
++    }
++    if (!isDark) {
++      c.strokeStyle = "#fffbea";
++      c.lineWidth = 1.8;
++      c.beginPath();
++      c.arc(0, 0, r, 0, tau);
 +      c.stroke();
 +    }
 +    glow(c, -r * 0.82, -r * 0.59, r, r * 0.68, isDark ? "#75caff" : "#5adeee");
@@ -2416,6 +2449,11 @@ index 0000000000000000000000000000000000000000..1eb78a85285f26a00d4d2fad9da20981
 +  }
 +  glow(c, 0, r * 0.29, w * 0.49, 3, isDark ? "#ffbc92aa" : "#ffffffed");
 +  glow(c, r * 1.24, r * 0.25, r * 2, 5, "#fff5d0");
++  if (!isDark) {
++    const a = -0.62 + 0.24 * Math.sin(t * 1.4);
++    glint(c, r * Math.cos(a), r * Math.sin(a), r * (0.64 + sim.beatPulse * 0.7));
++    glint(c, -r * 0.96, r * 0.29, r * 0.45);
++  }
 +  for (const ring of sim.shockwaves) {
 +    c.beginPath();
 +    c.ellipse(0, 0, r + ring.age * w * 0.57, r + ring.age * h * 0.4, 0, 0, tau);
@@ -2440,10 +2478,17 @@ index 0000000000000000000000000000000000000000..1eb78a85285f26a00d4d2fad9da20981
 +  for (let i = 0; i < BANDS; i++) {
 +    const f = i / BANDS,
 +      x = i * b;
-+    const v = (0.09 + 0.82 * Math.sqrt(sim.levels[i] ?? 0)) * y;
++    const energy = Math.sqrt(sim.levels[i] ?? 0);
++    const v =
++      (isDark
++        ? 0.09 + 0.82 * energy
++        : Math.min(
++            0.97,
++            0.14 + 0.76 * energy + 0.13 * (sim.peaks[i] ?? 0) + 0.07 * Math.sin(i * 2.3),
++          )) * y;
 +    const hue = isDark
 +      ? 164 + 113 * f + 12 * Math.sin(sim.simTime + i * 0.2)
-+      : 151 + 69 * f + 5 * Math.sin(sim.simTime + i * 0.2);
++      : 174 + 151 * f + 16 * Math.sin(sim.simTime * 1.6 + i * 0.2);
 +    const color = (l: number, a = 1) => "hsla(" + hue + ",100%," + l + "%," + a + ")";
 +    glow(c, x, y - v * 0.35, b * 2.8, v * 1.3, color(40, isDark ? 0.32 : 0.055));
 +    c.globalCompositeOperation = "source-over";
@@ -2468,8 +2513,30 @@ index 0000000000000000000000000000000000000000..1eb78a85285f26a00d4d2fad9da20981
 +    c.fillRect(a, left, 0.7, y - left);
 +    c.globalCompositeOperation = isDark ? "lighter" : "source-over";
 +    glow(c, e, face, b * 1.7, 10, color(52, isDark ? 0.55 : 0.16));
++    if (!isDark) {
++      const tipY = Math.max(2, top - Math.min(b * 1.3, v * 0.56) * (0.6 + 0.35 * Math.sin(i * 4)));
++      const tipX = x + b * (0.48 + 0.28 * Math.cos(i * 3.2 + sim.simTime));
++      const shine = (1 + Math.cos(sim.simTime * 4 - i * 0.54)) * 0.5;
++      polygon(color(38), a, left, tipX, tipY, d, top + cut * 0.18, e, face);
++      polygon(color(68), a, left, tipX, tipY, e, face);
++      polygon("#ffffffda", tipX, tipY, e, face, a, left);
++      polygon(color(46, 0.8), a, left, e, face, a, y - v * 0.14);
++      polygon(color(17, 0.82), e, face, d, top + cut * 0.18, e, y - v * 0.36);
++      polygon(
++        "rgba(255,255,255," + (0.12 + shine * 0.62) + ")",
++        d,
++        top + cut * 0.18,
++        e,
++        y,
++        d,
++        y - v * 0.35,
++      );
++      polygon("#ffffffa8", a, y - v * 0.16, d, y - v * 0.58, e, y - v * 0.29);
++      polygon(color(23, 0.78), a, y, e, y - v * 0.29, d, y);
++      if (shine > 0.93) glint(c, e, face, b * 1.4 * (shine - 0.93) * 14);
++    }
 +    const reflection = c.createLinearGradient(0, y, 0, y + v * 0.48);
-+    reflection.addColorStop(0, color(isDark ? 55 : 35, isDark ? 0.64 : 0.4));
++    reflection.addColorStop(0, color(isDark ? 55 : 35, isDark ? 0.64 : 0.73));
 +    reflection.addColorStop(1, color(20, 0));
 +    c.fillStyle = reflection;
 +    for (let n = 0; n < v * 0.48; n += 2) {
@@ -2479,10 +2546,75 @@ index 0000000000000000000000000000000000000000..1eb78a85285f26a00d4d2fad9da20981
 +  glow(c, w * 0.5, y, w * 0.65, 3, isDark ? "#89eeff" : "#ffffff");
 +}
 +
-+function renderWaves({ ctx: c, width: w, height: h, sim, isDark }: VisualizerRenderContext) {
++function renderSilk({ ctx: c, width: w, height: h, sim }: VisualizerRenderContext) {
 +  const t = sim.simTime;
-+  if (!isDark) c.globalCompositeOperation = "source-over";
-+  const colors = isDark ? ["#ff184f", "#ff7715", "#ad22ff"] : ["#c40047", "#f36016", "#691044"];
++  c.globalCompositeOperation = "source-over";
++  for (const [j, ribbon] of [
++    { hue: 318, range: 61, edge: "#ec006f" },
++    { hue: 5, range: 42, edge: "#ff5000" },
++    { hue: 270, range: 95, edge: "#9700a4" },
++  ].entries()) {
++    const phase = t * (1.43 + j * 0.14) + j * 2.1;
++    const point = (x: number, u: number) => {
++      const f = x / w;
++      const wave =
++        Math.sin(f * 7.5 + phase + u * 0.52) * (0.17 + 0.07 * sim.beatPulse) +
++        0.09 * Math.cos(13 * f - phase * 0.83);
++      const width = 0.12 + 0.054 * sim.vocalEnv + 0.075 * sampleBand(sim.smoothedBands, f);
++      return (
++        h *
++        (0.51 +
++          wave +
++          u * width * Math.cos(f * 9 - phase + u * 0.65) +
++          0.025 * Math.sin(f * 20 + t * 2 + u * 2))
++      );
++    };
++    for (let n = 0; n < 42; n++) {
++      const u = n / 21 - 1;
++      c.beginPath();
++      const steps = Math.ceil(w / 5);
++      for (let k = 0; k <= steps; k++) c.lineTo(k * 5, point(k * 5, u));
++      for (let k = steps; k >= 0; k--) c.lineTo(k * 5, point(k * 5, u + 1 / 21));
++      const shade = 0.5 + 0.5 * Math.sin(4 * u + j + t * 0.7);
++      c.fillStyle =
++        "hsl(" +
++        (ribbon.hue + ribbon.range * shade) +
++        ",100%," +
++        (17 + shade * 48 + shade ** 9 * 19) +
++        "%)";
++      c.globalAlpha = 0.82;
++      c.fill();
++      c.lineWidth = 0.65;
++      c.strokeStyle = n % 11 === 0 ? "#ffffff8c" : c.fillStyle;
++      c.stroke();
++    }
++    c.globalAlpha = 1;
++    for (let n = 0; n < 6; n++) {
++      c.beginPath();
++      const u = (n % 2 === 0 ? 1 : -1) * (1 + 0.065 * n);
++      for (let x = 0; x <= w + 3; x += 3) c.lineTo(x, point(x, u));
++      c.strokeStyle = n < 2 ? "#fffdf2" : ribbon.edge;
++      c.lineWidth = n < 2 ? 1.1 : 0.45;
++      c.stroke();
++    }
++    for (let i = 0; i < 100; i++) {
++      const p = particles[i];
++      if (!p) continue;
++      const x = (p.orbit * w + t * (25 + p.size * 77)) % w;
++      const y = point(x, 2 * p.depth - 1) + (p.angle / tau - 0.5) * h * 0.42;
++      c.fillStyle = ribbon.edge;
++      c.fillRect(x, y, 1 + p.size * 1.5, 0.8 + sim.highEnergy);
++      if (p.size > 0.95) glint(c, x, point(x, 0.76), 6 + sim.highEnergy * 10);
++    }
++  }
++}
++
++function renderWaves(scene: VisualizerRenderContext) {
++  if (!scene.isDark) return renderSilk(scene);
++  const { ctx: c, width: w, height: h, sim } = scene;
++  const t = sim.simTime;
++
++  const colors = ["#ff184f", "#ff7715", "#ad22ff"];
 +  for (const [j, col] of colors.entries()) {
 +    const phase = t * 1.55 + j * 2.1;
 +    const y = (x: number, u: number) => {
@@ -2498,7 +2630,7 @@ index 0000000000000000000000000000000000000000..1eb78a85285f26a00d4d2fad9da20981
 +          0.024 * Math.sin(23 * a + t * 3 + u))
 +      );
 +    };
-+    c.globalAlpha = isDark ? 0.09 : 0.036;
++    c.globalAlpha = 0.09;
 +    for (let x = 0; x < w; x += 24) glow(c, x, y(x, 0), 85, h * 0.27, col);
 +    for (let n = 0; n < 48; n++) {
 +      const u = n / 24 - 1;
@@ -2510,8 +2642,8 @@ index 0000000000000000000000000000000000000000..1eb78a85285f26a00d4d2fad9da20981
 +            0.7 * Math.sin(x * 0.06 + n + t * 4) +
 +            h * 0.07 * sampleBand(sim.smoothedBands, x / w) * u,
 +        );
-+      c.strokeStyle = n % 16 === 0 ? (isDark ? "#ffeacd" : "#fff5db") : col;
-+      c.globalAlpha = n % 16 === 0 ? 0.54 : (isDark ? 0.17 : 0.28) + 0.11 * Math.cos(n * 0.36);
++      c.strokeStyle = n % 16 === 0 ? "#ffeacd" : col;
++      c.globalAlpha = n % 16 === 0 ? 0.54 : 0.17 + 0.11 * Math.cos(n * 0.36);
 +      c.lineWidth = n % 16 === 0 ? 1.15 : 0.78;
 +      c.stroke();
 +    }
@@ -2523,7 +2655,7 @@ index 0000000000000000000000000000000000000000..1eb78a85285f26a00d4d2fad9da20981
 +      const x = (p.orbit * w + t * (24 + p.size * 75)) % w;
 +      const py = y(x, p.depth * 2 - 1) + (p.angle / tau - 0.5) * 41;
 +      c.fillRect(x, py, 1 + p.size * 2, 0.85 + sim.highEnergy);
-+      if (p.size > 0.94) glow(c, x, py, isDark ? 8 : 4, isDark ? 6 : 3, col);
++      if (p.size > 0.94) glow(c, x, py, 8, 6, col);
 +    }
 +  }
 +}
