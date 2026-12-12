@@ -738,6 +738,32 @@ index f6fa7382496c2198b297e319886bf4a08970eb92..41c5abfc1a82c6f160fb0e285f7ab4c7
        </SettingsSection>
  
        <SettingsSection id="confirmations" title={gt`Confirmations`}>
+diff --git a/apps/web/src/components/settings/scopedSettings.ts b/apps/web/src/components/settings/scopedSettings.ts
+index 55d12486dd4d2f20cc88e6e3fcca31d04c129184..b59cb78c538cd4335a36753dec8536c1dec56a5e 100644
+--- a/apps/web/src/components/settings/scopedSettings.ts
++++ b/apps/web/src/components/settings/scopedSettings.ts
+@@ -102,6 +102,21 @@ export function settlePendingScopedWrites(
+   });
+ }
+ 
++/** One environment's settings with its pending writes shown. */
++export function withPendingScopedWrites(
++  environmentId: EnvironmentId,
++  settings: ServerSettings,
++  writes: readonly PendingScopedWrite[],
++): ServerSettings {
++  return writes.reduce(
++    (current, write) =>
++      write.environmentId === environmentId && pendingWriteApplies(write, settings)
++        ? applyServerSettingsPatch(current, write.patch)
++        : current,
++    settings,
++  );
++}
++
+ export function applyPendingScopedWrites<T extends ScopedSettingsEnvironment>(
+   environments: readonly T[],
+   writes: readonly PendingScopedWrite[],
 diff --git a/apps/web/src/components/settings/settingsSearch.ts b/apps/web/src/components/settings/settingsSearch.ts
 index 1463a51581dbcac6ecc2c5fde418c8e726c799c5..4cc61f907ec137a49b03609a8402b608e41aef55 100644
 --- a/apps/web/src/components/settings/settingsSearch.ts
@@ -1023,19 +1049,28 @@ index 0000000000000000000000000000000000000000..e4f1695962e5b6bcc7ad38975f651c2d
 +}));
 diff --git a/apps/web/src/components/sidebar/threadTagSections.logic.test.ts b/apps/web/src/components/sidebar/threadTagSections.logic.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..e5e039d64e98f20c3f5c0106ab6d84ca1e720995
+index 0000000000000000000000000000000000000000..ed79b632cf4973db39c7ebc7df871d2b2b880232
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/threadTagSections.logic.test.ts
-@@ -0,0 +1,276 @@
+@@ -0,0 +1,336 @@
 +import {
++  DEFAULT_SERVER_SETTINGS,
 +  defaultThreadTagColor,
++  EnvironmentId,
++  type ServerSettings,
 +  THREAD_TAG_COLORS,
 +  threadTagKey,
 +  type ThreadTagColor,
 +  type ThreadTagColors,
 +} from "@t3tools/contracts";
++import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 +import { describe, expect, it } from "vite-plus/test";
 +
++import {
++  type PendingScopedWrite,
++  settlePendingScopedWrites,
++  withPendingScopedWrites,
++} from "../settings/scopedSettings";
 +import {
 +  buildSidebarTagLayout,
 +  orderTagColorRegistries,
@@ -1148,6 +1183,57 @@ index 0000000000000000000000000000000000000000..e5e039d64e98f20c3f5c0106ab6d84ca
 +        colorsByEnvironment: colors,
 +      }),
 +    ).toEqual([{ x: "mint" }, { x: "blue" }]);
++  });
++});
++
++describe("a new tag's color before its environment pushes it back", () => {
++  it("colors the section as chosen while saving and until the push, and drops it on failure", () => {
++    const local = EnvironmentId.make("local");
++    const patch = { threadTagColors: { perf: "mint" as const } };
++    const perf = row("local:a", "local", ["Perf"]);
++    let settings: ServerSettings = DEFAULT_SERVER_SETTINGS;
++    let writes: ReadonlyArray<PendingScopedWrite> = [];
++    const perfColor = () =>
++      buildSidebarTagLayout({
++        statusGroups: [{ section: "active", threads: [perf] }],
++        colorRegistries: orderTagColorRegistries({
++          localEnvironmentId: local,
++          environmentIds: [local],
++          colorsByEnvironment: new Map([
++            [local, withPendingScopedWrites(local, settings, writes).threadTagColors],
++          ]),
++        }),
++      }).tags.map(({ key, color }) => ({ key, color }));
++    const settle = (save: object, saved?: ServerSettings) => {
++      writes = settlePendingScopedWrites(
++        writes,
++        { save, environmentId: local },
++        () => settings,
++        saved,
++      );
++    };
++
++    const saved = {};
++    writes = [...writes, { save: saved, environmentId: local, patch }];
++    const inFlight = perfColor();
++    settle(saved, applyServerSettingsPatch(settings, patch));
++    const savedBeforePush = perfColor();
++    settings = applyServerSettingsPatch(settings, patch);
++    const pushed = perfColor();
++
++    settings = DEFAULT_SERVER_SETTINGS;
++    const failed = {};
++    writes = [{ save: failed, environmentId: local, patch }];
++    settle(failed);
++    const afterFailure = perfColor();
++
++    expect({ inFlight, savedBeforePush, pushed, afterFailure, writes }).toEqual({
++      inFlight: [{ key: "perf", color: "mint" }],
++      savedBeforePush: [{ key: "perf", color: "mint" }],
++      pushed: [{ key: "perf", color: "mint" }],
++      afterFailure: [{ key: "perf", color: defaultThreadTagColor("Perf") }],
++      writes: [],
++    });
 +  });
 +});
 +
@@ -1965,14 +2051,15 @@ index d8eaeeb9d65c4d43033e89a598dd95c036985fc9..6380c55d45bd28ecf648b56e05dd249c
    "b30df6c651944a20": "合并后自动将会话标为已搞定",
 diff --git a/apps/web/src/state/threadTags.ts b/apps/web/src/state/threadTags.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ca3d0827b8bc654bb1a8a44241484c7a6811db70
+index 0000000000000000000000000000000000000000..9acb1c540d3752c121ad0fe136cfc9aaa8c7b46c
 --- /dev/null
 +++ b/apps/web/src/state/threadTags.ts
-@@ -0,0 +1,97 @@
+@@ -0,0 +1,135 @@
 +import { useAtomValue } from "@effect/atom-react";
 +import {
 +  type EnvironmentId,
 +  type ScopedThreadRef,
++  type ServerSettings,
 +  type ThreadTagColor,
 +  type ThreadTagColors,
 +  type ThreadTagName,
@@ -1983,10 +2070,16 @@ index 0000000000000000000000000000000000000000..ca3d0827b8bc654bb1a8a44241484c7a
 +import { Atom } from "effect/reactivity";
 +
 +import {
++  pendingScopedWritesAtom,
++  settlePendingScopedWrites,
++  withPendingScopedWrites,
++} from "../components/settings/scopedSettings";
++import {
 +  buildSidebarTagLayout,
 +  orderTagColorRegistries,
 +} from "../components/sidebar/threadTagSections.logic";
 +import { environmentCatalog } from "../connection/catalog";
++import { appAtomRegistry } from "../rpc/atomRegistry";
 +import { useServerConfigs, useThreadShells } from "./entities";
 +import { localEnvironmentIdAtom } from "./primaryEnvironment";
 +import { serverEnvironment } from "./server";
@@ -1997,13 +2090,21 @@ index 0000000000000000000000000000000000000000..ca3d0827b8bc654bb1a8a44241484c7a
 +/** Each environment's tag colors in precedence order: this computer's first, then catalog order. */
 +const threadTagColorRegistriesAtom = Atom.make((get): ReadonlyArray<ThreadTagColors> => {
 +  const environmentIds = [...get(environmentCatalog.catalogValueAtom).entries.keys()];
++  const pendingWrites = get(pendingScopedWritesAtom);
 +  return orderTagColorRegistries({
 +    localEnvironmentId: get(localEnvironmentIdAtom),
 +    environmentIds,
 +    colorsByEnvironment: new Map(
 +      environmentIds.flatMap((environmentId) => {
 +        const settings = get(serverEnvironment.settingsValueAtom(environmentId));
-+        return settings === null ? [] : [[environmentId, settings.threadTagColors] as const];
++        return settings === null
++          ? []
++          : [
++              [
++                environmentId,
++                withPendingScopedWrites(environmentId, settings, pendingWrites).threadTagColors,
++              ] as const,
++            ];
 +      }),
 +    ),
 +  });
@@ -2053,12 +2154,35 @@ index 0000000000000000000000000000000000000000..ca3d0827b8bc654bb1a8a44241484c7a
 +        environmentId: threadRef.environmentId,
 +        input: { threadId: threadRef.threadId, tag, tagged },
 +      }),
-+    /** The color goes to the thread's environment, so every client of it shows the same one. */
++    /**
++     * The color goes to the thread's environment, so every client of it shows the same one. It
++     * shows here as a pending write until that environment pushes it back, so the new section never
++     * renders in the hashed color first.
++     */
 +    createTag: async (threadRef: ScopedThreadRef, tag: ThreadTagName, color: ThreadTagColor) => {
-+      await updateSettings({
-+        environmentId: threadRef.environmentId,
-+        input: { patch: { threadTagColors: { [threadTagKey(tag)]: color } } },
-+      });
++      const { environmentId } = threadRef;
++      const save = {};
++      const patch = { threadTagColors: { [threadTagKey(tag)]: color } };
++      const settle = (saved?: ServerSettings) =>
++        appAtomRegistry.update(pendingScopedWritesAtom, (writes) =>
++          settlePendingScopedWrites(
++            writes,
++            { save, environmentId },
++            (id) => appAtomRegistry.get(serverEnvironment.settingsValueAtom(id)) ?? undefined,
++            saved,
++          ),
++        );
++      appAtomRegistry.update(pendingScopedWritesAtom, (writes) => [
++        ...writes,
++        { save, environmentId, patch },
++      ]);
++      const saved = await updateSettings({ environmentId, input: { patch } }).catch(
++        (error: unknown) => {
++          settle();
++          throw error;
++        },
++      );
++      settle(saved._tag === "Success" ? saved.value : undefined);
 +      return setTag({
 +        environmentId: threadRef.environmentId,
 +        input: { threadId: threadRef.threadId, tag, tagged: true },
