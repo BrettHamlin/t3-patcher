@@ -35,6 +35,7 @@ export type PatchVersion = typeof PatchVersion.Type;
 export const PatchManifest = Schema.Struct({
   id: PatchId,
   title: Text,
+  themePreset: Schema.optionalKey(PatchId),
   summary: Text,
   version: PatchVersion.pipe(Schema.withDecodingDefaultKey(Effect.succeed(1))),
   base: Schema.Struct({ version: Text, commit: Commit }),
@@ -47,6 +48,7 @@ export type PatchManifest = typeof PatchManifest.Type;
 export interface Patch {
   readonly manifest: PatchManifest;
   readonly diff: string;
+  readonly themeText?: string;
 }
 
 /** The order patches apply in, and which are on. Kept in the user data folder. */

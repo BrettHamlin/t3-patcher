@@ -2512,3 +2512,266 @@ index 0000000000000000000000000000000000000000..a152eb1a83649e73cce7c6de3f83cd60
 +} finally {
 +  NodeFS.rmSync(base, { recursive: true, force: true, maxRetries: 5 });
 +}
+diff --git a/apps/web/src/components/settings/SupernovaPreview.browser.test.tsx b/apps/web/src/components/settings/SupernovaPreview.browser.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..e79de5751f96b082e42bbc7444a9c528df4629ef
+--- /dev/null
++++ b/apps/web/src/components/settings/SupernovaPreview.browser.test.tsx
+@@ -0,0 +1,37 @@
++import "~/index.css";
++import { expect, it } from "vite-plus/test";
++import { render } from "../../../test/render";
++import { STANDARD_THEME_CARDS, ThemePreviewCircles } from "./ThemePreviewCircles";
++
++it("shows distinct loaded Prism arcs only for Supernova and preserves light and dark selection", async () => {
++  const choices: string[] = [];
++  const previews = STANDARD_THEME_CARDS.flatMap((card) => card.previews);
++  await using screen = await render(
++    <div>
++      {["supernova", "another"].map((id) => (
++        <ThemePreviewCircles
++          key={id}
++          themeId={id}
++          label="Supernova · Parallax"
++          activeModes={["dark"]}
++          onSelectMode={(mode) => choices.push(mode)}
++          previews={previews}
++        />
++      ))}
++    </div>,
++  );
++  const images = Array.from(screen.container.querySelectorAll("img"));
++  await Promise.all(images.map((image) => image.decode()));
++  expect(
++    images.map((image) => [
++      image.clientWidth,
++      image.closest("button")?.getAttribute("aria-pressed"),
++    ]),
++  ).toEqual([
++    [52, "false"],
++    [52, "true"],
++  ]);
++  expect(new Set(images.map((image) => image.src)).size).toEqual(2);
++  for (const image of images) image.click();
++  expect(choices).toEqual(["light", "dark"]);
++});
+diff --git a/apps/web/src/components/settings/ThemePreviewCircles.tsx b/apps/web/src/components/settings/ThemePreviewCircles.tsx
+index dfad78a7f7b5210b0690024e0ec0f7738b415433..37acb031072c463a5d013d5fa9ed9c5973f8eab1 100644
+--- a/apps/web/src/components/settings/ThemePreviewCircles.tsx
++++ b/apps/web/src/components/settings/ThemePreviewCircles.tsx
+@@ -14,2 +14,4 @@ import {
+ } from "../../themePalette";
++import prismLight from "../../supernova/prism-light.svg?url";
++import prismDark from "../../supernova/prism-dark.svg?url";
+ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+@@ -152,2 +154,3 @@ export function ThemePreviewCircle({
+ export function ThemePreviewCircles({
++  themeId,
+   label,
+@@ -157,2 +160,3 @@ export function ThemePreviewCircles({
+ }: {
++  themeId: string;
+   label: string;
+@@ -189,3 +193,11 @@ export function ThemePreviewCircles({
+               >
+-                <ThemePreviewCircle colors={preview.colors} mode={mode} />
++                {themeId === "supernova" ? (
++                  <img
++                    alt=""
++                    className="size-14 rounded-full border-2 border-background"
++                    src={mode === "light" ? prismLight : prismDark}
++                  />
++                ) : (
++                  <ThemePreviewCircle colors={preview.colors} mode={mode} />
++                )}
+                 {isPicked ? (
+diff --git a/apps/web/src/components/settings/ThemeSettings.tsx b/apps/web/src/components/settings/ThemeSettings.tsx
+index 6e8fd10a91abe7f5423babb47472120a7391d9c6..5d7c804545f9587340e1f789de3730b2ea0b0e90 100644
+--- a/apps/web/src/components/settings/ThemeSettings.tsx
++++ b/apps/web/src/components/settings/ThemeSettings.tsx
+@@ -322,2 +322,3 @@ function ThemeLibraryCard({
+               <ThemePreviewCircles
++                themeId={theme.id}
+                 label={theme.label}
+diff --git a/apps/web/src/supernova/prism-dark.svg b/apps/web/src/supernova/prism-dark.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..762a911c978bc2209c3d9afd4d0d2c2115f3d616
+--- /dev/null
++++ b/apps/web/src/supernova/prism-dark.svg
+@@ -0,0 +1,85 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" aria-hidden="true">
++<defs>
++<clipPath id="p1_clip">
++<circle cx="60" cy="60" r="60"/>
++</clipPath>
++<linearGradient id="p1_g" x2="1" y2=".3">
++<stop offset="0" stop-color="#74e4ff"/>
++<stop offset="0.25" stop-color="#4393ff"/>
++<stop offset="0.5" stop-color="#c4a7ff"/>
++<stop offset="0.75" stop-color="#ec92bf"/>
++<stop offset="1" stop-color="#ffae89"/>
++</linearGradient>
++<radialGradient id="p1_sky" cx=".3" cy=".35" r=".8">
++<stop offset="0" stop-color="#263c74"/>
++<stop offset="0.33" stop-color="#141c42"/>
++<stop offset="0.67" stop-color="#080c1c"/>
++<stop offset="1" stop-color="#070a14"/>
++</radialGradient>
++<filter id="p1_blur" x="-80%" y="-80%" width="260%" height="260%">
++<feGaussianBlur stdDeviation="4"/>
++</filter>
++</defs>
++<g clip-path="url(#p1_clip)">
++<circle cx="60" cy="60" r="60" fill="url(#p1_sky)"/>
++<circle cx="71.9" cy="31.7" r="0.48" fill="#b5ceff"/>
++<circle cx="23.8" cy="9.8" r="0.48" fill="#b5ceff"/>
++<circle cx="95.7" cy="51.3" r="0.48" fill="#b5ceff"/>
++<circle cx="47.6" cy="39.2" r="0.48" fill="#b5ceff"/>
++<circle cx="119.5" cy="90.5" r="1" fill="#b5ceff"/>
++<circle cx="71.4" cy="88.2" r="0.48" fill="#b5ceff"/>
++<circle cx="23.3" cy="32.3" r="0.48" fill="#b5ceff"/>
++<circle cx="95.2" cy="39.8" r="0.48" fill="#b5ceff"/>
++<circle cx="47.1" cy="110.7" r="0.48" fill="#b5ceff"/>
++<circle cx="119" cy="11" r="1" fill="#b5ceff"/>
++<circle cx="70.9" cy="91.7" r="0.48" fill="#b5ceff"/>
++<circle cx="22.8" cy="1.8" r="0.48" fill="#b5ceff"/>
++<circle cx="94.7" cy="92.3" r="0.48" fill="#b5ceff"/>
++<circle cx="46.6" cy="12.2" r="0.48" fill="#b5ceff"/>
++<circle cx="118.5" cy="112.5" r="1" fill="#b5ceff"/>
++<circle cx="70.4" cy="42.2" r="0.48" fill="#b5ceff"/>
++<circle cx="22.3" cy="35.3" r="0.48" fill="#b5ceff"/>
++<circle cx="94.2" cy="91.8" r="0.48" fill="#b5ceff"/>
++<circle cx="46.1" cy="94.7" r="0.48" fill="#b5ceff"/>
++<circle cx="118" cy="44" r="1" fill="#b5ceff"/>
++<circle cx="69.9" cy="56.7" r="0.48" fill="#b5ceff"/>
++<circle cx="21.8" cy="15.8" r="0.48" fill="#b5ceff"/>
++<circle cx="93.7" cy="38.3" r="0.48" fill="#b5ceff"/>
++<circle cx="45.6" cy="7.2" r="0.48" fill="#b5ceff"/>
++<circle cx="117.5" cy="39.5" r="1" fill="#b5ceff"/>
++<circle cx="69.4" cy="18.2" r="0.48" fill="#b5ceff"/>
++<circle cx="21.3" cy="60.3" r="0.48" fill="#b5ceff"/>
++<circle cx="93.2" cy="48.8" r="0.48" fill="#b5ceff"/>
++<circle cx="45.1" cy="100.7" r="0.48" fill="#b5ceff"/>
++<circle cx="117" cy="99" r="1" fill="#b5ceff"/>
++<circle cx="68.9" cy="43.7" r="0.48" fill="#b5ceff"/>
++<circle cx="20.8" cy="51.8" r="0.48" fill="#b5ceff"/>
++<circle cx="92.7" cy="6.3" r="0.48" fill="#b5ceff"/>
++<circle cx="44.6" cy="24.2" r="0.48" fill="#b5ceff"/>
++<circle cx="116.5" cy="105.5" r="1" fill="#b5ceff"/>
++<circle cx="68.4" cy="16.2" r="0.48" fill="#b5ceff"/>
++<circle cx="20.3" cy="107.3" r="0.48" fill="#b5ceff"/>
++<g filter="url(#p1_blur)">
++<path d="M-14 107 Q25 10 140 36" fill="none" stroke="url(#p1_g)" stroke-width="13" opacity="0.72"/>
++</g>
++<path d="M-14 96 Q25 4 140 28" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="1"/>
++<path d="M-14 98.5 Q26.4 4.9 140 30.7" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.945"/>
++<path d="M-14 101 Q27.8 5.8 140 33.4" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.89"/>
++<path d="M-14 103.5 Q29.2 6.7 140 36.1" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.835"/>
++<path d="M-14 106 Q30.6 7.6 140 38.8" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.78"/>
++<path d="M-14 108.5 Q32 8.5 140 41.5" fill="none" stroke="url(#p1_g)" stroke-width="4" opacity="0.725"/>
++<path d="M-14 111 Q33.4 9.4 140 44.2" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.67"/>
++<path d="M-14 113.5 Q34.8 10.3 140 46.9" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.615"/>
++<path d="M-14 116 Q36.2 11.2 140 49.6" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.56"/>
++<path d="M-14 118.5 Q37.6 12.1 140 52.3" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.505"/>
++<path d="M-14 121 Q39 13 140 55" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.45"/>
++<path d="M-14 123.5 Q40.4 13.9 140 57.7" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.395"/>
++<path d="M-14 126 Q41.8 14.8 140 60.4" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.34"/>
++<path d="M-14 128.5 Q43.2 15.7 140 63.1" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.29"/>
++<path d="M-14 131 Q44.6 16.6 140 65.8" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.23"/>
++<path d="M-14 107 Q25 10 140 36" fill="none" stroke="white" stroke-width="1.6" opacity="1"/>
++<path d="M-8 106 Q36 43 133 91 Q51 50 -8 120Z" fill="url(#p1_g)" opacity=".9"/>
++<path d="M-5 112 Q38 53 126 86" fill="none" stroke="#ffffff" stroke-width="0.8" opacity="0.72"/>
++</g>
++<circle cx="60" cy="60" r="59.35" fill="none" stroke="#ffffff33" stroke-width="1.3"/>
++</svg>
+diff --git a/apps/web/src/supernova/prism-light.svg b/apps/web/src/supernova/prism-light.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..7b340594bd9a0180bdbd33852c150836985eb33d
+--- /dev/null
++++ b/apps/web/src/supernova/prism-light.svg
+@@ -0,0 +1,85 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" aria-hidden="true">
++<defs>
++<clipPath id="p0_clip">
++<circle cx="60" cy="60" r="60"/>
++</clipPath>
++<linearGradient id="p0_g" x2="1" y2=".3">
++<stop offset="0" stop-color="#008ebc"/>
++<stop offset="0.25" stop-color="#6dc4f9"/>
++<stop offset="0.5" stop-color="#6844b6"/>
++<stop offset="0.75" stop-color="#b34d9c"/>
++<stop offset="1" stop-color="#ed753c"/>
++</linearGradient>
++<radialGradient id="p0_sky" cx=".3" cy=".35" r=".8">
++<stop offset="0" stop-color="#ffffff"/>
++<stop offset="0.33" stop-color="#eff8ff"/>
++<stop offset="0.67" stop-color="#e1dffa"/>
++<stop offset="1" stop-color="#fff3ee"/>
++</radialGradient>
++<filter id="p0_blur" x="-80%" y="-80%" width="260%" height="260%">
++<feGaussianBlur stdDeviation="4"/>
++</filter>
++</defs>
++<g clip-path="url(#p0_clip)">
++<circle cx="60" cy="60" r="60" fill="url(#p0_sky)"/>
++<circle cx="71.9" cy="31.7" r="0.48" fill="#a19aca"/>
++<circle cx="23.8" cy="9.8" r="0.48" fill="#a19aca"/>
++<circle cx="95.7" cy="51.3" r="0.48" fill="#a19aca"/>
++<circle cx="47.6" cy="39.2" r="0.48" fill="#a19aca"/>
++<circle cx="119.5" cy="90.5" r="1" fill="#a19aca"/>
++<circle cx="71.4" cy="88.2" r="0.48" fill="#a19aca"/>
++<circle cx="23.3" cy="32.3" r="0.48" fill="#a19aca"/>
++<circle cx="95.2" cy="39.8" r="0.48" fill="#a19aca"/>
++<circle cx="47.1" cy="110.7" r="0.48" fill="#a19aca"/>
++<circle cx="119" cy="11" r="1" fill="#a19aca"/>
++<circle cx="70.9" cy="91.7" r="0.48" fill="#a19aca"/>
++<circle cx="22.8" cy="1.8" r="0.48" fill="#a19aca"/>
++<circle cx="94.7" cy="92.3" r="0.48" fill="#a19aca"/>
++<circle cx="46.6" cy="12.2" r="0.48" fill="#a19aca"/>
++<circle cx="118.5" cy="112.5" r="1" fill="#a19aca"/>
++<circle cx="70.4" cy="42.2" r="0.48" fill="#a19aca"/>
++<circle cx="22.3" cy="35.3" r="0.48" fill="#a19aca"/>
++<circle cx="94.2" cy="91.8" r="0.48" fill="#a19aca"/>
++<circle cx="46.1" cy="94.7" r="0.48" fill="#a19aca"/>
++<circle cx="118" cy="44" r="1" fill="#a19aca"/>
++<circle cx="69.9" cy="56.7" r="0.48" fill="#a19aca"/>
++<circle cx="21.8" cy="15.8" r="0.48" fill="#a19aca"/>
++<circle cx="93.7" cy="38.3" r="0.48" fill="#a19aca"/>
++<circle cx="45.6" cy="7.2" r="0.48" fill="#a19aca"/>
++<circle cx="117.5" cy="39.5" r="1" fill="#a19aca"/>
++<circle cx="69.4" cy="18.2" r="0.48" fill="#a19aca"/>
++<circle cx="21.3" cy="60.3" r="0.48" fill="#a19aca"/>
++<circle cx="93.2" cy="48.8" r="0.48" fill="#a19aca"/>
++<circle cx="45.1" cy="100.7" r="0.48" fill="#a19aca"/>
++<circle cx="117" cy="99" r="1" fill="#a19aca"/>
++<circle cx="68.9" cy="43.7" r="0.48" fill="#a19aca"/>
++<circle cx="20.8" cy="51.8" r="0.48" fill="#a19aca"/>
++<circle cx="92.7" cy="6.3" r="0.48" fill="#a19aca"/>
++<circle cx="44.6" cy="24.2" r="0.48" fill="#a19aca"/>
++<circle cx="116.5" cy="105.5" r="1" fill="#a19aca"/>
++<circle cx="68.4" cy="16.2" r="0.48" fill="#a19aca"/>
++<circle cx="20.3" cy="107.3" r="0.48" fill="#a19aca"/>
++<g filter="url(#p0_blur)">
++<path d="M-14 107 Q25 10 140 36" fill="none" stroke="url(#p0_g)" stroke-width="13" opacity="0.72"/>
++</g>
++<path d="M-14 96 Q25 4 140 28" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="1"/>
++<path d="M-14 98.5 Q26.4 4.9 140 30.7" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.945"/>
++<path d="M-14 101 Q27.8 5.8 140 33.4" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.89"/>
++<path d="M-14 103.5 Q29.2 6.7 140 36.1" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.835"/>
++<path d="M-14 106 Q30.6 7.6 140 38.8" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.78"/>
++<path d="M-14 108.5 Q32 8.5 140 41.5" fill="none" stroke="url(#p0_g)" stroke-width="4" opacity="0.725"/>
++<path d="M-14 111 Q33.4 9.4 140 44.2" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.67"/>
++<path d="M-14 113.5 Q34.8 10.3 140 46.9" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.615"/>
++<path d="M-14 116 Q36.2 11.2 140 49.6" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.56"/>
++<path d="M-14 118.5 Q37.6 12.1 140 52.3" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.505"/>
++<path d="M-14 121 Q39 13 140 55" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.45"/>
++<path d="M-14 123.5 Q40.4 13.9 140 57.7" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.395"/>
++<path d="M-14 126 Q41.8 14.8 140 60.4" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.34"/>
++<path d="M-14 128.5 Q43.2 15.7 140 63.1" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.29"/>
++<path d="M-14 131 Q44.6 16.6 140 65.8" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.23"/>
++<path d="M-14 107 Q25 10 140 36" fill="none" stroke="white" stroke-width="1.6" opacity="1"/>
++<path d="M-8 106 Q36 43 133 91 Q51 50 -8 120Z" fill="url(#p0_g)" opacity=".9"/>
++<path d="M-5 112 Q38 53 126 86" fill="none" stroke="#422389" stroke-width="0.8" opacity="0.72"/>
++</g>
++<circle cx="60" cy="60" r="59.35" fill="none" stroke="#46537e33" stroke-width="1.3"/>
++</svg>

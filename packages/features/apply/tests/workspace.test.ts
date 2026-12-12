@@ -177,7 +177,7 @@ describe("capture", () => {
       expect(yield* Ref.get(fake.events)).toEqual(["existing workspace-new", "write new"]);
     }));
 
-  it.effect("replaces an existing patch's diff, base, title and summary, keeping its version, checks and journeys", () =>
+  it.effect("replaces an existing patch's diff, base, title and summary, keeping its version, theme preset, checks and journeys", () =>
     Effect.gen(function* () {
       const fake = yield* fakes({ existing: new Map([["workspace-a", { version: "0.2.0", pending: "diff:a2" }]]) });
       const a = yield* patch("a", {
@@ -186,13 +186,16 @@ describe("capture", () => {
         checks: [{ name: "unit", run: "bun test a" }],
         journeys: [{ name: "opens", proves: "it opens", run: "run opens" }],
       });
-      const saved = yield* capture(target(), yield* request("a"), a).pipe(Effect.provide(fake.layer));
+      const themePreset = yield* Schema.decodeEffect(PatchId)("supernova");
+      const themed = { ...a, manifest: { ...a.manifest, themePreset } };
+      const saved = yield* capture(target(), yield* request("a"), themed).pipe(Effect.provide(fake.layer));
       expect(saved).toEqual({
         manifest: {
           id: "a",
           title: "New title",
           summary: "New summary",
           version: 4,
+          themePreset,
           base: { version: "0.2.0", commit: fake.baseCommit },
           checks: [{ name: "unit", run: "bun test a" }],
           journeys: [{ name: "opens", proves: "it opens", run: "run opens" }],

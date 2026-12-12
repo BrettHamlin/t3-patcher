@@ -16,6 +16,7 @@ import {
   fileLibrary,
   filePatchWriter,
   fileStackStore,
+  installThemePresets,
   loadInstalled,
   loadReport,
   loadSettings,
@@ -76,6 +77,41 @@ const manifestWith = (version: unknown): string =>
   });
 
 describe("patches", () => {
+  it.effect("installs selected presets, upgrades managed copies and leaves user themes and settings alone", () =>
+    Effect.gen(function* () {
+      const { fs, at } = yield* temporary;
+      const folder = at("repo", "patches");
+      const userdata = at("user", "patcher");
+      const preset = at("repo", "presets", "themes", "supernova.json");
+      const theme = at("user", "themes", "supernova.json");
+      const settings = at("user", "settings.json");
+      const source = yield* manifest("supernova-workspace");
+      const themePreset = (yield* manifest("supernova")).id;
+      yield* writePatch(folder, { manifest: { ...source, themePreset }, diff: "diff" });
+      yield* fs.makeDirectory(at("repo", "presets", "themes"), { recursive: true });
+      yield* fs.makeDirectory(at("user", "themes"), { recursive: true });
+      yield* fs.writeFileString(settings, '{"defaultTheme":"grove"}');
+      yield* fs.writeFileString(preset, '{"name":"First"}');
+      yield* installThemePresets(userdata, []);
+      expect(yield* fs.exists(theme)).toEqual(false);
+      yield* fs.writeFileString(theme, '{"name":"Personal"}');
+      yield* installThemePresets(userdata, yield* patches(folder));
+      expect(yield* fs.readFileString(theme)).toEqual('{"name":"Personal"}');
+      yield* fs.remove(theme);
+      yield* installThemePresets(userdata, yield* patches(folder));
+      expect(yield* fs.readFileString(theme)).toEqual('{"name":"First"}');
+      yield* fs.writeFileString(preset, '{"name":"Second"}');
+      yield* installThemePresets(userdata, yield* patches(folder));
+      expect(yield* fs.readFileString(theme)).toEqual('{"name":"Second"}');
+      yield* fs.writeFileString(theme, '{"name":"Edited"}');
+      yield* installThemePresets(userdata, yield* patches(folder));
+      expect([yield* fs.readFileString(theme), yield* fs.readFileString(settings)]).toEqual([
+        '{"name":"Edited"}',
+        '{"defaultTheme":"grove"}',
+      ]);
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
   it.effect("round-trip through the writer and the library, sorted by id, ignoring folders without patch.json", () =>
     Effect.gen(function* () {
       const { fs, at } = yield* temporary;
