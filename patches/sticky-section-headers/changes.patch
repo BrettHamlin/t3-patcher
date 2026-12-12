@@ -1,16 +1,16 @@
 diff --git a/apps/mobile-nitro/src/features/home/HomeScreen.tsx b/apps/mobile-nitro/src/features/home/HomeScreen.tsx
-index 7acb2a2ff0278ab9a0f98ac7fdbfcaafbb648d66..82251eead23a8bb993336e1af4a8462fb713581d 100644
+index ccf3df4384d9b2f13735a7822f81a4f64fa84986..aaafc679c8c531cba2922922785056572fb46566 100644
 --- a/apps/mobile-nitro/src/features/home/HomeScreen.tsx
 +++ b/apps/mobile-nitro/src/features/home/HomeScreen.tsx
-@@ -148,6 +148,7 @@ import {
- } from "../keyboard/hardwareKeyboardCommands.ts";
+@@ -153,6 +153,7 @@ import {
  import { PendingTaskRow } from "./PendingTaskRow.tsx";
+ import { useScreenSize } from "../thread/embedWidth.ts";
  import {
 +  ActiveSectionHeader,
    HomeEmptyState,
    ListEmptyCard,
    ProjectFolderHeader,
-@@ -207,6 +208,10 @@ type Rows = {
+@@ -215,6 +216,10 @@ type Rows = {
      readonly onPress: () => void;
      readonly sidebarPane: boolean;
    };
@@ -21,7 +21,7 @@ index 7acb2a2ff0278ab9a0f98ac7fdbfcaafbb648d66..82251eead23a8bb993336e1af4a8462f
    shelf: {
      readonly kind: ShelfKind;
      readonly count: number;
-@@ -248,6 +253,9 @@ const renderers: ListRenderers<Rows> = {
+@@ -257,6 +262,9 @@ const chatRenderers: ListRenderers<Rows> = {
      return <ProjectFolderHeader {...headerProps} />;
    },
    projectFolderMore: ({ item }) => <ProjectFolderMoreRow {...item.data} />,
@@ -31,7 +31,7 @@ index 7acb2a2ff0278ab9a0f98ac7fdbfcaafbb648d66..82251eead23a8bb993336e1af4a8462f
    shelf: ({ item }) => (
      <ShelfHeader
        kind={item.data.kind}
-@@ -295,6 +303,8 @@ const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]
+@@ -372,6 +380,8 @@ const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]
    projectFolderMore: (left, right) =>
      left.data.hiddenCount === right.data.hiddenCount &&
      left.data.sidebarPane === right.data.sidebarPane,
@@ -40,7 +40,7 @@ index 7acb2a2ff0278ab9a0f98ac7fdbfcaafbb648d66..82251eead23a8bb993336e1af4a8462f
    shelf: (left, right) =>
      left.data.count === right.data.count &&
      left.data.expanded === right.data.expanded &&
-@@ -829,6 +839,7 @@ function ChatsContent() {
+@@ -927,6 +937,7 @@ function ChatsContent() {
          settledCount: layout.settledCount,
          settledShelfExpanded,
          settledShelfHeaderIndex: layout.settledShelfHeaderIndex,
@@ -48,7 +48,7 @@ index 7acb2a2ff0278ab9a0f98ac7fdbfcaafbb648d66..82251eead23a8bb993336e1af4a8462f
          snoozeLabelNow,
          snoozeEnvironmentIds,
          moveAvailability,
-@@ -840,6 +851,7 @@ function ChatsContent() {
+@@ -938,6 +949,7 @@ function ChatsContent() {
        workingShelfExpanded,
        snoozedShelfExpanded,
        settledShelfExpanded,
@@ -56,7 +56,7 @@ index 7acb2a2ff0278ab9a0f98ac7fdbfcaafbb648d66..82251eead23a8bb993336e1af4a8462f
        snoozeLabelNow,
        snoozeEnvironmentIds,
        moveAvailability,
-@@ -1256,6 +1268,15 @@ function ChatsContent() {
+@@ -1371,6 +1383,15 @@ function ChatsContent() {
              onPress: () => toggleProjectFolderShowAll(entry.folderKey),
            },
          });
@@ -73,7 +73,7 @@ index 7acb2a2ff0278ab9a0f98ac7fdbfcaafbb648d66..82251eead23a8bb993336e1af4a8462f
          const kind: ShelfKind =
            entry.type === "v2-working-shelf"
 diff --git a/apps/mobile-nitro/src/features/home/ThreadListParts.tsx b/apps/mobile-nitro/src/features/home/ThreadListParts.tsx
-index ea0068ac6cc6e357a532ed95c80bb1c48e987bc7..c4c5f201615c58043c48c49f1bc18ba3efb57259 100644
+index 730151c6ece1d4176254c5838995d5bb90a4a6b0..ecc1b04e9e5efbf5563e1db3f18c7558de3f7374 100644
 --- a/apps/mobile-nitro/src/features/home/ThreadListParts.tsx
 +++ b/apps/mobile-nitro/src/features/home/ThreadListParts.tsx
 @@ -4,6 +4,7 @@ import {
@@ -93,9 +93,9 @@ index ea0068ac6cc6e357a532ed95c80bb1c48e987bc7..c4c5f201615c58043c48c49f1bc18ba3
  const SHELF_LABELS = {
    working: msg({ context: "thread list section" })`Working`,
    snoozed: msg({ context: "thread list section" })`Snoozed`,
-@@ -24,7 +27,81 @@ const SHELF_LABELS = {
- // apps/mobile's sidebar pane: an 8 pt list gutter plus 0.75 rem (10.5 pt) of row padding.
+@@ -25,7 +28,81 @@ const SHELF_LABELS = {
  const SIDEBAR_EDGE_INSET = 18.5;
+ export const SHELF_MIN_HEIGHT = 32;
  
 -/** apps/mobile's ThreadListV2ShelfHeader: a label, the shelf's count, and a disclosure chevron. */
 +export function ActiveSectionHeader(props: {
@@ -176,7 +176,7 @@ index ea0068ac6cc6e357a532ed95c80bb1c48e987bc7..c4c5f201615c58043c48c49f1bc18ba3
  export function ShelfHeader(props: {
    readonly kind: keyof typeof SHELF_LABELS;
    readonly count: number;
-@@ -35,33 +112,115 @@ export function ShelfHeader(props: {
+@@ -36,33 +113,113 @@ export function ShelfHeader(props: {
  }) {
    const theme = useTheme();
    const m = useMessages();
@@ -202,14 +202,10 @@ index ea0068ac6cc6e357a532ed95c80bb1c48e987bc7..c4c5f201615c58043c48c49f1bc18ba3
        layout={{
          flexDirection: "row",
          alignItems: "center",
--        gap: 8,
--        minHeight: 32,
+         gap: 8,
+         minHeight: SHELF_MIN_HEIGHT,
 -        paddingLeft: props.sidebarPane === true ? SIDEBAR_EDGE_INSET : 20,
 -        paddingRight: props.sidebarPane === true ? SIDEBAR_EDGE_INSET : 20,
-+        gap: 10,
-+        minHeight: 48,
-+        paddingTop: 14,
-+        paddingBottom: 8,
 +        paddingLeft: edge,
 +        paddingRight: edge,
        }}
@@ -655,18 +651,18 @@ index 039c7d694ed5b083d28ef4f0abf44d1f0605f4c0..68714a890c946ddb209bc64451ff90ef
    }
  }
 diff --git a/apps/mobile/src/features/home/HomeScreen.tsx b/apps/mobile/src/features/home/HomeScreen.tsx
-index 9a2bb6f4dfc0601175f05fe2fca320e9597604cd..aa925d078cfe26064a8f991129a8dfadd0f5d931 100644
+index ec1b241be144d902bbc20f3bd04c0fbc862209ee..e9ba0f383d4f917799ba15a45321db51df3b5ad8 100644
 --- a/apps/mobile/src/features/home/HomeScreen.tsx
 +++ b/apps/mobile/src/features/home/HomeScreen.tsx
 @@ -8,6 +8,7 @@ import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
  import type { ThreadMoveDestination } from "../threads/threadOrder";
- import type { LegendListRef } from "@legendapp/list/react-native";
+ import type { LegendListRef, LegendListState } from "@legendapp/list/react-native";
  import { AnimatedLegendList } from "@legendapp/list/reanimated";
 +import { useSharedValue } from "react-native-reanimated";
  import { THREAD_LIST_ROW_LAYOUT } from "../threads/threadListAnimations";
  import {
    type EnvironmentProject,
-@@ -83,6 +84,7 @@ import {
+@@ -82,6 +83,7 @@ import {
    renderThreadListV2ProjectFolderRow,
    ThreadListV2PendingRow,
    ThreadListV2Row,
@@ -674,7 +670,7 @@ index 9a2bb6f4dfc0601175f05fe2fca320e9597604cd..aa925d078cfe26064a8f991129a8dfad
    ThreadListV2SettledShelfHeader,
    ThreadListV2ShowMoreRow,
    ThreadListV2SnoozedShelfHeader,
-@@ -92,6 +94,7 @@ import { useThreadRowProviderInstanceResolver } from "../threads/thread-provider
+@@ -91,6 +93,7 @@ import { useThreadRowProviderInstanceResolver } from "../threads/thread-provider
  import { useOpenThreadPullRequests } from "../threads/use-open-thread-pull-requests";
  import type { ThreadPrPresentation } from "../../state/thread-pr-presentation";
  import {
@@ -682,7 +678,7 @@ index 9a2bb6f4dfc0601175f05fe2fca320e9597604cd..aa925d078cfe26064a8f991129a8dfad
    isThreadListV2ListItem,
    threadListV2ListItemsAreEqual,
    THREAD_LIST_V2_SETTLED_INITIAL_COUNT,
-@@ -566,6 +569,8 @@ export function HomeScreen(props: HomeScreenProps) {
+@@ -590,6 +593,8 @@ export function HomeScreen(props: HomeScreenProps) {
      onBeforeEnterSelection: () => openSwipeableRef.current?.close(),
    });
    const homeListItems = insertThreadListShelfSpacer(threadListV2Items);
@@ -691,7 +687,7 @@ index 9a2bb6f4dfc0601175f05fe2fca320e9597604cd..aa925d078cfe26064a8f991129a8dfad
    const hasAnyThreads =
      props.threads.some((thread) => thread.archivedAt === null) ||
      props.pendingTasks.length > 0 ||
-@@ -672,6 +677,11 @@ export function HomeScreen(props: HomeScreenProps) {
+@@ -709,6 +714,11 @@ export function HomeScreen(props: HomeScreenProps) {
          pane: sidebarSurface ? "sidebar" : "screen",
        });
      }
@@ -703,7 +699,7 @@ index 9a2bb6f4dfc0601175f05fe2fca320e9597604cd..aa925d078cfe26064a8f991129a8dfad
      if (item.type === "v2-working-shelf") {
        return (
          <ThreadListV2WorkingShelfHeader
-@@ -1003,6 +1013,13 @@ export function HomeScreen(props: HomeScreenProps) {
+@@ -1041,6 +1051,13 @@ export function HomeScreen(props: HomeScreenProps) {
                  onTouchCancel={(event) => trackListTouches(event, false)}
                  renderScrollComponent={Platform.OS === "ios" ? renderHomeScrollView : undefined}
                  data={homeListItems}
@@ -718,7 +714,7 @@ index 9a2bb6f4dfc0601175f05fe2fca320e9597604cd..aa925d078cfe26064a8f991129a8dfad
                  keyExtractor={v2KeyExtractor}
                  getItemType={(item) =>
 diff --git a/apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx b/apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx
-index 71d320953e0ea7aaf28bc65dc08cb4d3009d80ce..bbabe371be0ff38a663931625a6e61a958569e28 100644
+index ba252302aaddb3a346a58bfa3ca9456c47d69c20..4198b78be8d4dfc0c431d70024ab3374f195c58f 100644
 --- a/apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx
 +++ b/apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx
 @@ -89,6 +89,7 @@ import {
@@ -737,7 +733,7 @@ index 71d320953e0ea7aaf28bc65dc08cb4d3009d80ce..bbabe371be0ff38a663931625a6e61a9
    isThreadListV2ListItem,
    threadListV2ListItemsAreEqual,
    THREAD_LIST_V2_SETTLED_INITIAL_COUNT,
-@@ -425,6 +427,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
+@@ -428,6 +430,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
          ]
        : threadListV2Items;
    const listItems: readonly SidebarListItem[] = insertThreadListShelfSpacer(baseListItems);
@@ -745,7 +741,7 @@ index 71d320953e0ea7aaf28bc65dc08cb4d3009d80ce..bbabe371be0ff38a663931625a6e61a9
    const iosListPaddingBottom = Math.max(noticeClearance, Math.max(insets.bottom, 16) + 16);
    const androidListPaddingBottom = Math.max(
      // The list ends this inset above the bottom the notice measures from.
-@@ -680,6 +683,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
+@@ -684,6 +687,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
            onToggleShowAll: toggleProjectFolderShowAll,
            pane: "sidebar",
          });
@@ -754,7 +750,7 @@ index 71d320953e0ea7aaf28bc65dc08cb4d3009d80ce..bbabe371be0ff38a663931625a6e61a9
        case "v2-working-shelf":
          return (
            <ThreadListV2WorkingShelfHeader
-@@ -811,6 +816,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
+@@ -815,6 +820,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                  renderScrollComponent={NativeScrollView}
                  itemLayoutAnimation={THREAD_LIST_ROW_LAYOUT}
                  data={listItems}
@@ -762,7 +758,7 @@ index 71d320953e0ea7aaf28bc65dc08cb4d3009d80ce..bbabe371be0ff38a663931625a6e61a9
                  drawDistance={500}
                  estimatedItemSize={64}
                  maintainVisibleContentPosition={maintainVisibleContentPosition}
-@@ -880,6 +886,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
+@@ -884,6 +890,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                  onLoad={shelfAnchor.sync}
                  itemLayoutAnimation={THREAD_LIST_ROW_LAYOUT}
                  data={listItems}
@@ -783,10 +779,10 @@ index 59bf440feedf47609fa8c7c22189f8b418bb89e0..836081e1b2e581834b9874b3ea1fbb28
          item.type !== "v2-project-folder-more"
        ) {
 diff --git a/apps/mobile/src/features/threads/thread-list-v2-items.tsx b/apps/mobile/src/features/threads/thread-list-v2-items.tsx
-index 53f6a43216deef137b9e2b0a0de35695c17b4b86..1d8678721a761b45c7d8d65d8b3381ccb7c25453 100644
+index e61fd227a0b8b8f6c79790bf9c925e2105a95ed9..2a1bfdd4d4e04aef0158bd206c7913243498a35e 100644
 --- a/apps/mobile/src/features/threads/thread-list-v2-items.tsx
 +++ b/apps/mobile/src/features/threads/thread-list-v2-items.tsx
-@@ -384,12 +384,15 @@ function ThreadListV2Section(props: {
+@@ -388,12 +388,15 @@ function ThreadListV2Section(props: {
    const sidebarPane = props.pane === "sidebar";
    return (
      <View
@@ -805,7 +801,7 @@ index 53f6a43216deef137b9e2b0a0de35695c17b4b86..1d8678721a761b45c7d8d65d8b3381cc
          )}
        >
          {props.label}
-@@ -406,6 +409,55 @@ const ThreadListV2SectionDivider = memo(function ThreadListV2SectionDivider(prop
+@@ -410,6 +413,55 @@ const ThreadListV2SectionDivider = memo(function ThreadListV2SectionDivider(prop
    return <ThreadListV2Section {...props} />;
  });
  
@@ -861,7 +857,7 @@ index 53f6a43216deef137b9e2b0a0de35695c17b4b86..1d8678721a761b45c7d8d65d8b3381cc
  type ThreadListV2ShelfHeaderProps = {
    readonly count: number;
    readonly disabled?: boolean;
-@@ -464,7 +516,9 @@ function ThreadListV2ShelfHeader(
+@@ -468,7 +520,9 @@ function ThreadListV2ShelfHeader(
    const m = useMessages();
    const copy = SHELF_COPY[props.kind];
    const sidebarPane = props.pane === "sidebar";
@@ -872,7 +868,7 @@ index 53f6a43216deef137b9e2b0a0de35695c17b4b86..1d8678721a761b45c7d8d65d8b3381cc
    return (
      <Pressable
        accessibilityHint={m(props.expanded ? copy.collapse : copy.expand)}
-@@ -474,27 +528,70 @@ function ThreadListV2ShelfHeader(
+@@ -478,27 +532,70 @@ function ThreadListV2ShelfHeader(
          disabled: props.disabled,
          expanded: props.expanded,
        }}
@@ -956,10 +952,10 @@ index 53f6a43216deef137b9e2b0a0de35695c17b4b86..1d8678721a761b45c7d8d65d8b3381cc
    );
  }
 diff --git a/apps/mobile/src/features/threads/threadListV2.ts b/apps/mobile/src/features/threads/threadListV2.ts
-index b900e54f3da92e84024893d6b2642c908a57bce8..8959de054022d8c8fe97149499ca29823abd9dfa 100644
+index 8085420efd730c5d95a35ff73c582ae1469e2e79..237477ceab12892f359846c5732dc65f1c009888 100644
 --- a/apps/mobile/src/features/threads/threadListV2.ts
 +++ b/apps/mobile/src/features/threads/threadListV2.ts
-@@ -425,6 +425,12 @@ export interface ThreadListV2PendingListItem {
+@@ -402,6 +402,12 @@ export interface ThreadListV2PendingListItem {
    readonly showTrailingDivider: boolean;
  }
  
@@ -972,7 +968,7 @@ index b900e54f3da92e84024893d6b2642c908a57bce8..8959de054022d8c8fe97149499ca2982
  export interface ThreadListV2WorkingShelfListItem {
    readonly type: "v2-working-shelf";
    readonly key: "v2-working-shelf";
-@@ -455,6 +461,7 @@ export type ThreadListV2ListItem =
+@@ -432,6 +438,7 @@ export type ThreadListV2ListItem =
    | ThreadListV2PendingListItem
    | ThreadListV2ProjectFolderListItem
    | ThreadListV2ProjectFolderMoreListItem
@@ -980,7 +976,7 @@ index b900e54f3da92e84024893d6b2642c908a57bce8..8959de054022d8c8fe97149499ca2982
    | ThreadListV2WorkingShelfListItem
    | ThreadListV2SnoozedShelfListItem
    | ThreadListV2SettledShelfListItem;
-@@ -467,12 +474,31 @@ export function isThreadListV2ListItem(value: {
+@@ -444,12 +451,31 @@ export function isThreadListV2ListItem(value: {
      value.type === "v2-pending" ||
      value.type === "v2-project-folder" ||
      value.type === "v2-project-folder-more" ||
@@ -1012,7 +1008,7 @@ index b900e54f3da92e84024893d6b2642c908a57bce8..8959de054022d8c8fe97149499ca2982
  /** Compare rebuilt items by content so minute ticks and partition runs do not re-render every mounted row. */
  export function threadListV2ListItemsAreEqual(
    previous: ThreadListV2ListItem,
-@@ -508,6 +534,8 @@ export function threadListV2ListItemsAreEqual(
+@@ -486,6 +512,8 @@ export function threadListV2ListItemsAreEqual(
      case "v2-project-folder":
      case "v2-project-folder-more":
        return projectFolderListItemsAreEqual(previous, item);
@@ -1021,7 +1017,7 @@ index b900e54f3da92e84024893d6b2642c908a57bce8..8959de054022d8c8fe97149499ca2982
      case "v2-working-shelf":
        return (
          previous.type === "v2-working-shelf" &&
-@@ -573,6 +601,7 @@ export function buildThreadListV2ListItems(input: {
+@@ -551,6 +579,7 @@ export function buildThreadListV2ListItems(input: {
    readonly pinReorderEnvironmentIds?: ReadonlySet<EnvironmentId>;
    readonly activeReorderEnvironmentIds?: ReadonlySet<EnvironmentId>;
    readonly workingShelfEnabled?: boolean;
@@ -1029,7 +1025,7 @@ index b900e54f3da92e84024893d6b2642c908a57bce8..8959de054022d8c8fe97149499ca2982
    readonly queuedThreadKeys?: ReadonlySet<string>;
    readonly moveAvailability?: ReadonlyMap<string, ThreadMoveAvailability>;
    readonly shelfPreferencesLoading?: boolean;
-@@ -635,11 +664,22 @@ export function buildThreadListV2ListItems(input: {
+@@ -613,11 +642,22 @@ export function buildThreadListV2ListItems(input: {
    const workingEnd = snoozedShelfHeaderIndex ?? snoozedEnd;
    const activeEnd = workingShelfHeaderIndex ?? workingEnd;
    const shelfDisabled = input.shelfPreferencesLoading === true;
@@ -1088,15 +1084,15 @@ index 9c959e2ae132b8ee766dc2e0e6d0d9486ba9fa27..b3766fdb1aeee38df6e93f21c9120772
      moveAvailability,
      input.shelfPreferencesLoaded,
 diff --git a/apps/mobile/src/i18n/translations/de.json b/apps/mobile/src/i18n/translations/de.json
-index 865362b0084bc3e439bff50dab15d25639bfc2b3..21c0aad400dabe3aeb488c4427600e54b96abe9c 100644
+index 68a3fd94fdcb0693e01b338541121781f3d0daba..b56105e6aaef58c6fbdfa6889d8ff0351b5927ff 100644
 --- a/apps/mobile/src/i18n/translations/de.json
 +++ b/apps/mobile/src/i18n/translations/de.json
-@@ -14048,5 +14048,15 @@
-   "ee904ce2d9eb12e8": "Dieses Bild konnte nicht geladen werden.",
-   "3b4425712658dc07": "Erlaube T3 Code in den Einstellungen, Fotos hinzuzufügen.",
-   "9cbfb8fc9be6b579": ["Pull Requests ", ["references"], " werden beobachtet"],
--  "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung."
-+  "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung.",
+@@ -14284,5 +14284,15 @@
+     ")"
+   ],
+   "c868b348e6b2f4b0": "Aus Warteschlange entfernen",
+-  "a8edc9a3b31cf829": "Aus Warteschlange entfernen?"
++  "a8edc9a3b31cf829": "Aus Warteschlange entfernen?",
 +  "9a31e58c08c70b10": [
 +    [
 +      "count",
@@ -1109,15 +1105,15 @@ index 865362b0084bc3e439bff50dab15d25639bfc2b3..21c0aad400dabe3aeb488c4427600e54
 +  ]
  }
 diff --git a/apps/mobile/src/i18n/translations/en.json b/apps/mobile/src/i18n/translations/en.json
-index 584c66ab6ee8a012f08fb8420144b74eb277a1cd..0f9325bcb08ebe8a7d7aff25d0c0a540428d9af9 100644
+index ea52866903ba2d997bcdc85bb3fd34e4318fdbe2..edbb4c9722b51daf0f8de0c4814dda93f932591e 100644
 --- a/apps/mobile/src/i18n/translations/en.json
 +++ b/apps/mobile/src/i18n/translations/en.json
-@@ -13795,5 +13795,15 @@
-   "ee904ce2d9eb12e8": "This image could not be loaded.",
-   "3b4425712658dc07": "Allow T3 Code to add photos in Settings.",
-   "9cbfb8fc9be6b579": ["Watching pull requests ", ["references"]],
--  "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment."
-+  "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment.",
+@@ -14023,5 +14023,15 @@
+     ")"
+   ],
+   "c868b348e6b2f4b0": "Remove from queue",
+-  "a8edc9a3b31cf829": "Remove from queue?"
++  "a8edc9a3b31cf829": "Remove from queue?",
 +  "9a31e58c08c70b10": [
 +    [
 +      "count",
@@ -1130,15 +1126,15 @@ index 584c66ab6ee8a012f08fb8420144b74eb277a1cd..0f9325bcb08ebe8a7d7aff25d0c0a540
 +  ]
  }
 diff --git a/apps/mobile/src/i18n/translations/es.json b/apps/mobile/src/i18n/translations/es.json
-index 64eacabadab9f8d49db195e04760e92a45baea4c..ff40bb2b9cca40a8ced1e0bc716e9bf7c5b8f72c 100644
+index 4c105393f29d4a522a29c87f815b44b917a01eac..23ba868ae4e47a72fa99269db4d29d1bc8b494b4 100644
 --- a/apps/mobile/src/i18n/translations/es.json
 +++ b/apps/mobile/src/i18n/translations/es.json
-@@ -14010,5 +14010,15 @@
-   "ee904ce2d9eb12e8": "No se pudo cargar esta imagen.",
-   "3b4425712658dc07": "Permite que T3 Code añada fotos en Ajustes.",
-   "9cbfb8fc9be6b579": ["Siguiendo las solicitudes de incorporación ", ["references"]],
--  "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno."
-+  "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno.",
+@@ -14250,5 +14250,15 @@
+     ")"
+   ],
+   "c868b348e6b2f4b0": "Quitar de la cola",
+-  "a8edc9a3b31cf829": "¿Quitar de la cola?"
++  "a8edc9a3b31cf829": "¿Quitar de la cola?",
 +  "9a31e58c08c70b10": [
 +    [
 +      "count",
@@ -1151,15 +1147,15 @@ index 64eacabadab9f8d49db195e04760e92a45baea4c..ff40bb2b9cca40a8ced1e0bc716e9bf7
 +  ]
  }
 diff --git a/apps/mobile/src/i18n/translations/fr.json b/apps/mobile/src/i18n/translations/fr.json
-index 53747b50c6f9771785932ea1203fde9013b5d059..bc3f331cf36b835a7c1f2c88b88ab1d5ee7a7b3c 100644
+index 904eecb5d275280b81c6b739b47763001101a619..0231f30e0305a3fcc301b3ae65b1b5bd013cfb8b 100644
 --- a/apps/mobile/src/i18n/translations/fr.json
 +++ b/apps/mobile/src/i18n/translations/fr.json
-@@ -14055,5 +14055,15 @@
-   "ee904ce2d9eb12e8": "Impossible de charger cette image.",
-   "3b4425712658dc07": "Autorisez T3 Code à ajouter des photos dans Réglages.",
-   "9cbfb8fc9be6b579": ["Suivi des demandes de fusion ", ["references"]],
--  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement."
-+  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement.",
+@@ -14291,5 +14291,15 @@
+     ")"
+   ],
+   "c868b348e6b2f4b0": "Retirer de la file d’attente",
+-  "a8edc9a3b31cf829": "Retirer de la file d’attente ?"
++  "a8edc9a3b31cf829": "Retirer de la file d’attente ?",
 +  "9a31e58c08c70b10": [
 +    [
 +      "count",
@@ -1172,15 +1168,15 @@ index 53747b50c6f9771785932ea1203fde9013b5d059..bc3f331cf36b835a7c1f2c88b88ab1d5
 +  ]
  }
 diff --git a/apps/mobile/src/i18n/translations/ja.json b/apps/mobile/src/i18n/translations/ja.json
-index b7ba294dedadffecd21035dd67ca56d823d3ca38..b7292ea998bfc2e194cfb8e193f59fe5934cd03d 100644
+index 1469d6bf75a3ab36931a4eb245c972aa2119d63c..aafbef48965c3035f96144e83774c6f1a544eed7 100644
 --- a/apps/mobile/src/i18n/translations/ja.json
 +++ b/apps/mobile/src/i18n/translations/ja.json
-@@ -13239,5 +13239,14 @@
-   "ee904ce2d9eb12e8": "この画像を読み込めませんでした。",
-   "3b4425712658dc07": "設定で T3 Code に写真の追加を許可してください。",
-   "9cbfb8fc9be6b579": ["プルリクエスト ", ["references"], " を監視中"],
--  "8aa9ad39cfb09049": "リレーがこの環境からのエージェントアクティビティの更新を制限しています。"
-+  "8aa9ad39cfb09049": "リレーがこの環境からのエージェントアクティビティの更新を制限しています。",
+@@ -13483,5 +13483,14 @@
+     ")"
+   ],
+   "c868b348e6b2f4b0": "キューから削除",
+-  "a8edc9a3b31cf829": "キューから削除？"
++  "a8edc9a3b31cf829": "キューから削除？",
 +  "9a31e58c08c70b10": [
 +    [
 +      "count",
@@ -1192,15 +1188,15 @@ index b7ba294dedadffecd21035dd67ca56d823d3ca38..b7292ea998bfc2e194cfb8e193f59fe5
 +  ]
  }
 diff --git a/apps/mobile/src/i18n/translations/ko.json b/apps/mobile/src/i18n/translations/ko.json
-index be9b1a6d6706b5355cfa1b4d5a64b7ef07aa67e9..dc99445ea1844605734d96a110a8950ab07e4abb 100644
+index d14089ab57b4da41e49fa270ed4d3570aeebc436..f5cdd21a8658c547a1f57ff2dba81c2870501884 100644
 --- a/apps/mobile/src/i18n/translations/ko.json
 +++ b/apps/mobile/src/i18n/translations/ko.json
-@@ -13158,5 +13158,14 @@
-   "ee904ce2d9eb12e8": "이 이미지를 불러올 수 없습니다.",
-   "3b4425712658dc07": "설정에서 T3 Code가 사진을 추가하도록 허용하세요.",
-   "9cbfb8fc9be6b579": ["풀 리퀘스트 ", ["references"], " 감시 중"],
--  "8aa9ad39cfb09049": "릴레이가 이 환경의 에이전트 활동 업데이트를 제한하고 있습니다."
-+  "8aa9ad39cfb09049": "릴레이가 이 환경의 에이전트 활동 업데이트를 제한하고 있습니다.",
+@@ -13401,5 +13401,14 @@
+     ")"
+   ],
+   "c868b348e6b2f4b0": "대기열에서 제거",
+-  "a8edc9a3b31cf829": "대기열에서 제거?"
++  "a8edc9a3b31cf829": "대기열에서 제거?",
 +  "9a31e58c08c70b10": [
 +    [
 +      "count",
@@ -1212,15 +1208,15 @@ index be9b1a6d6706b5355cfa1b4d5a64b7ef07aa67e9..dc99445ea1844605734d96a110a8950a
 +  ]
  }
 diff --git a/apps/mobile/src/i18n/translations/pl.json b/apps/mobile/src/i18n/translations/pl.json
-index a0cfa2a679a8cca22a58a8eb9b51ec5fe23e9e64..f5425ea57c85c44bb0fe53493341d851ec42a856 100644
+index ace85e92dd9e30fad3e0f4c435c27f8779bc9257..f775d4c08a9919c02461455144f5fca9667fffdb 100644
 --- a/apps/mobile/src/i18n/translations/pl.json
 +++ b/apps/mobile/src/i18n/translations/pl.json
-@@ -15097,5 +15097,17 @@
-   "ee904ce2d9eb12e8": "Nie udało się wczytać tego obrazu.",
-   "3b4425712658dc07": "Zezwól aplikacji T3 Code na dodawanie zdjęć w Ustawieniach.",
-   "9cbfb8fc9be6b579": ["Obserwowanie pull requestów ", ["references"]],
--  "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska."
-+  "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska.",
+@@ -15339,5 +15339,17 @@
+     ")"
+   ],
+   "c868b348e6b2f4b0": "Usuń z kolejki",
+-  "a8edc9a3b31cf829": "Usuń z kolejki?"
++  "a8edc9a3b31cf829": "Usuń z kolejki?",
 +  "9a31e58c08c70b10": [
 +    [
 +      "count",
@@ -1235,15 +1231,15 @@ index a0cfa2a679a8cca22a58a8eb9b51ec5fe23e9e64..f5425ea57c85c44bb0fe53493341d851
 +  ]
  }
 diff --git a/apps/mobile/src/i18n/translations/pt-BR.json b/apps/mobile/src/i18n/translations/pt-BR.json
-index 3f5bad5f52700888ee3243bea3b21009c9d0620e..ba0ea00222c8781b07fe3a3f31364fe7d786b78d 100644
+index e2d3b42a56a39680beca6849e4189ce61452f3b7..75833b2f531f5580593a08902f24d9d721269fb9 100644
 --- a/apps/mobile/src/i18n/translations/pt-BR.json
 +++ b/apps/mobile/src/i18n/translations/pt-BR.json
-@@ -13998,5 +13998,15 @@
-   "ee904ce2d9eb12e8": "Não foi possível carregar esta imagem.",
-   "3b4425712658dc07": "Permita que o T3 Code adicione fotos nos Ajustes.",
-   "9cbfb8fc9be6b579": ["Monitorando os pull requests ", ["references"]],
--  "8aa9ad39cfb09049": "O relay está limitando as atualizações de atividade do agente deste ambiente."
-+  "8aa9ad39cfb09049": "O relay está limitando as atualizações de atividade do agente deste ambiente.",
+@@ -14230,5 +14230,15 @@
+     ")"
+   ],
+   "c868b348e6b2f4b0": "Remover da fila",
+-  "a8edc9a3b31cf829": "Remover da fila?"
++  "a8edc9a3b31cf829": "Remover da fila?",
 +  "9a31e58c08c70b10": [
 +    [
 +      "count",
@@ -1256,15 +1252,15 @@ index 3f5bad5f52700888ee3243bea3b21009c9d0620e..ba0ea00222c8781b07fe3a3f31364fe7
 +  ]
  }
 diff --git a/apps/mobile/src/i18n/translations/ru.json b/apps/mobile/src/i18n/translations/ru.json
-index c1c9a2f3505d53321d52c062bdfc3e025b27bf48..963601a059d6c5c5b278a5bf4d961780e2a56c62 100644
+index dd41c6cddc03eddd7c3261f5b280c3fb032a6392..8ab431454f727aa76c981ffbd7bfb554aefa998a 100644
 --- a/apps/mobile/src/i18n/translations/ru.json
 +++ b/apps/mobile/src/i18n/translations/ru.json
-@@ -14871,5 +14871,17 @@
-   "ee904ce2d9eb12e8": "Не удалось загрузить это изображение.",
-   "3b4425712658dc07": "Разрешите T3 Code добавлять фото в Настройках.",
-   "9cbfb8fc9be6b579": ["Отслеживание пул-реквестов ", ["references"]],
--  "8aa9ad39cfb09049": "Relay ограничивает обновления активности агента из этой среды."
-+  "8aa9ad39cfb09049": "Relay ограничивает обновления активности агента из этой среды.",
+@@ -15109,5 +15109,17 @@
+     ")"
+   ],
+   "c868b348e6b2f4b0": "Убрать из очереди",
+-  "a8edc9a3b31cf829": "Убрать из очереди?"
++  "a8edc9a3b31cf829": "Убрать из очереди?",
 +  "9a31e58c08c70b10": [
 +    [
 +      "count",
@@ -1279,15 +1275,15 @@ index c1c9a2f3505d53321d52c062bdfc3e025b27bf48..963601a059d6c5c5b278a5bf4d961780
 +  ]
  }
 diff --git a/apps/mobile/src/i18n/translations/sv.json b/apps/mobile/src/i18n/translations/sv.json
-index 84021ba7ba781a92ca396388ffab063ede25af43..15dbe38030f16a273538260f728a7f33bdff94b7 100644
+index d48fe0d0a432855ff041f75f649f1cf26ccd1bea..aa34c9872ccbcd82d63cbecd41bbb3e0d3d641dc 100644
 --- a/apps/mobile/src/i18n/translations/sv.json
 +++ b/apps/mobile/src/i18n/translations/sv.json
-@@ -13860,5 +13860,15 @@
-   "ee904ce2d9eb12e8": "Det gick inte att läsa in den här bilden.",
-   "3b4425712658dc07": "Tillåt T3 Code att lägga till bilder i Inställningar.",
-   "9cbfb8fc9be6b579": ["Bevakar pull requests ", ["references"]],
--  "8aa9ad39cfb09049": "Reläet begränsar uppdateringar av agentaktivitet från den här miljön."
-+  "8aa9ad39cfb09049": "Reläet begränsar uppdateringar av agentaktivitet från den här miljön.",
+@@ -14104,5 +14104,15 @@
+     ")"
+   ],
+   "c868b348e6b2f4b0": "Ta bort från kön",
+-  "a8edc9a3b31cf829": "Ta bort från kön?"
++  "a8edc9a3b31cf829": "Ta bort från kön?",
 +  "9a31e58c08c70b10": [
 +    [
 +      "count",
@@ -1300,15 +1296,15 @@ index 84021ba7ba781a92ca396388ffab063ede25af43..15dbe38030f16a273538260f728a7f33
 +  ]
  }
 diff --git a/apps/mobile/src/i18n/translations/zh.json b/apps/mobile/src/i18n/translations/zh.json
-index 67848993891f4e76a4b1d6ea86e0a9064c16db85..6edd63c60b017ad02e9fe664e23099a1487b2fc5 100644
+index b16f119fe668c2cfc14a5ac51b92277c0a0b9be8..ddf4ca49189f1074631b132c127def0e16122243 100644
 --- a/apps/mobile/src/i18n/translations/zh.json
 +++ b/apps/mobile/src/i18n/translations/zh.json
-@@ -12849,5 +12849,14 @@
-   "ee904ce2d9eb12e8": "无法加载此图片。",
-   "3b4425712658dc07": "请在“设置”中允许 T3 Code 添加照片。",
-   "9cbfb8fc9be6b579": ["正在监视拉取请求 ", ["references"]],
--  "8aa9ad39cfb09049": "中继正在限制来自此环境的智能体活动更新。"
-+  "8aa9ad39cfb09049": "中继正在限制来自此环境的智能体活动更新。",
+@@ -13094,5 +13094,14 @@
+     ")"
+   ],
+   "c868b348e6b2f4b0": "移出队列",
+-  "a8edc9a3b31cf829": "移出队列？"
++  "a8edc9a3b31cf829": "移出队列？",
 +  "9a31e58c08c70b10": [
 +    [
 +      "count",
@@ -1366,10 +1362,10 @@ index 7f8be6fa934c7776090420a590fcf618f0b73421..77648f18c8a8cb681699ea10b3866dd1
            "t3-grove",
            "t3-ocean",
 diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
-index 8377ced3ae94f0278677be301a843020bcb9b97b..4462cf5c8801d68ecbd51162e2c8ad52d0f6f2dd 100644
+index 2ed4e087211d91566967532d9c0a6144a43e8256..f100579a384d2aeb00f90c607fd1ff2b00783e70 100644
 --- a/apps/web/src/components/Sidebar.tsx
 +++ b/apps/web/src/components/Sidebar.tsx
-@@ -3921,6 +3921,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4034,6 +4034,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                label={gt({ context: "sidebar section" })`Active`}
                                visible={from !== null}
                                isDropTarget={dragTargetSection === "active"}
@@ -1378,7 +1374,7 @@ index 8377ced3ae94f0278677be301a843020bcb9b97b..4462cf5c8801d68ecbd51162e2c8ad52
                            );
                            break;
 diff --git a/apps/web/src/components/settings/ThemeSettings.tsx b/apps/web/src/components/settings/ThemeSettings.tsx
-index f087f6f977ecfb632c6eaaa1dc32ac0c98736a9f..5c09e27f9d001feddaae415fe9ae3182a5033a2a 100644
+index b22ae42db0d78d7257dad2744cbdbdd420ab37fc..6e8fd10a91abe7f5423babb47472120a7391d9c6 100644
 --- a/apps/web/src/components/settings/ThemeSettings.tsx
 +++ b/apps/web/src/components/settings/ThemeSettings.tsx
 @@ -23,6 +23,7 @@ import {
@@ -2050,10 +2046,10 @@ index de8f13e95b8c19ac3082926f0f1c1f77f6b67fbd..44d5118969b8443ad3f4fe24dd352e25
    });
  });
 diff --git a/packages/client-runtime/src/state/threadListV2.ts b/packages/client-runtime/src/state/threadListV2.ts
-index 38c631733b45ab418f88f2ba804d657711a658d2..84a1d9927088110bdde9f240f55bf5db3031e243 100644
+index 5234ce64d5409a02069c6ef81bf37cd7797f7c67..0eb16364b077e9139372abf8804e8ef23b50f422 100644
 --- a/packages/client-runtime/src/state/threadListV2.ts
 +++ b/packages/client-runtime/src/state/threadListV2.ts
-@@ -492,6 +492,12 @@ export interface ThreadListV2PendingListItem<
+@@ -524,6 +524,12 @@ export interface ThreadListV2PendingListItem<
    readonly showTrailingDivider: boolean;
  }
  
@@ -2066,7 +2062,7 @@ index 38c631733b45ab418f88f2ba804d657711a658d2..84a1d9927088110bdde9f240f55bf5db
  export interface ThreadListV2WorkingShelfListItem {
    readonly type: "v2-working-shelf";
    readonly key: "v2-working-shelf";
-@@ -539,6 +545,7 @@ export type ThreadListV2ListItem<P extends ThreadListPendingTask = ThreadListPen
+@@ -571,6 +577,7 @@ export type ThreadListV2ListItem<P extends ThreadListPendingTask = ThreadListPen
    | ThreadListV2PendingListItem<P>
    | ThreadListV2ProjectFolderListItem
    | ThreadListV2ProjectFolderMoreListItem
@@ -2074,7 +2070,7 @@ index 38c631733b45ab418f88f2ba804d657711a658d2..84a1d9927088110bdde9f240f55bf5db
    | ThreadListV2WorkingShelfListItem
    | ThreadListV2SnoozedShelfListItem
    | ThreadListV2SettledShelfListItem;
-@@ -632,6 +639,8 @@ export function threadListV2ListItemsAreEqual<P extends ThreadListPendingTask>(
+@@ -665,6 +672,8 @@ export function threadListV2ListItemsAreEqual<P extends ThreadListPendingTask>(
      case "v2-project-folder":
      case "v2-project-folder-more":
        return projectFolderListItemsAreEqual(previous, item);
@@ -2083,7 +2079,7 @@ index 38c631733b45ab418f88f2ba804d657711a658d2..84a1d9927088110bdde9f240f55bf5db
      case "v2-working-shelf":
        return (
          previous.type === "v2-working-shelf" &&
-@@ -692,6 +701,7 @@ export function buildThreadListV2ListItems<P extends ThreadListPendingTask>(inpu
+@@ -725,6 +734,7 @@ export function buildThreadListV2ListItems<P extends ThreadListPendingTask>(inpu
    readonly settledCount?: number;
    readonly settledShelfExpanded?: boolean;
    readonly settledShelfHeaderIndex?: number | null;
@@ -2091,7 +2087,7 @@ index 38c631733b45ab418f88f2ba804d657711a658d2..84a1d9927088110bdde9f240f55bf5db
    readonly snoozeLabelNow?: string;
    readonly snoozeEnvironmentIds?: ReadonlySet<EnvironmentId>;
    readonly queuedThreadKeys?: ReadonlySet<string>;
-@@ -749,11 +759,22 @@ export function buildThreadListV2ListItems<P extends ThreadListPendingTask>(inpu
+@@ -782,11 +792,22 @@ export function buildThreadListV2ListItems<P extends ThreadListPendingTask>(inpu
    const workingEnd = snoozedShelfHeaderIndex ?? snoozedEnd;
    const activeEnd = workingShelfHeaderIndex ?? workingEnd;
    const shelfDisabled = input.shelfPreferencesLoading === true;

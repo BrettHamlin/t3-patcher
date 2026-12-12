@@ -2,10 +2,10 @@
   "id": "sticky-section-headers",
   "title": "Sticky section headers",
   "summary": "Adds sticky section headers for Active, Working, Snoozed, and Settled thread groups in the mobile thread list (both Expo mobile and mobile-nitro) with green Active and red Settled status dots and tinted count pills, pinned scroll offsets, and localized active-thread counts, renders the desktop Active section header row and thread count matching Working, Snoozed, and Settled, and includes Archduke as a built-in stock theme with its light/dark palettes, sidebar colors, and Signal Badges sidebar CSS.",
-  "version": 2,
+  "version": 3,
   "base": {
-    "version": "0.1.15",
-    "commit": "4a68c84103da3859d8b363a009216590b1b795ed"
+    "version": "0.1.16",
+    "commit": "64fe9a63cd58b36bf61ef950796c1a2f7fcfcbff"
   },
   "checks": [
     {
