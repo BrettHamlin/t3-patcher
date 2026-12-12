@@ -1044,10 +1044,10 @@ index 9c1e92d93641fe72f955127a8059c65161a55060..5f7eec9adbe8091f259f04136de61e25
  }
 diff --git a/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx b/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..6ad8da21e40b17bfca833d0526953819ed9039ee
+index 0000000000000000000000000000000000000000..608b57f75bb76788ccfe322056539c09921673c1
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx
-@@ -0,0 +1,600 @@
+@@ -0,0 +1,612 @@
 +import { memo, useEffect, useId, useRef } from "react";
 +
 +import { observeResize } from "~/lib/observeResize";
@@ -1198,12 +1198,24 @@ index 0000000000000000000000000000000000000000..6ad8da21e40b17bfca833d0526953819
 +
 +      const musical = st.mode !== "mic" && st.mode !== "off";
 +      const hue = musical && st.nowPlaying.playing ? st.nowPlaying.artworkHue : undefined;
-+      const base = st.mode === "waves" ? 345 : st.mode === "aura" ? 265 : 220;
-+      const rotation = hue === undefined ? 0 : ((hue - base + 540) % 360) - 180;
++      const base =
++        st.mode === "waves"
++          ? st.isDark
++            ? 345
++            : 338
++          : st.mode === "aura"
++            ? st.isDark
++              ? 265
++              : 195
++            : st.mode === "spectrum" && !st.isDark
++              ? 186
++              : 220;
++      const shift = hue === undefined ? 0 : ((hue - base + 540) % 360) - 180;
++      const rotation = st.isDark || st.mode === "matrix" ? shift : shift * 0.32;
 +      canvas.style.filter = rotation === 0 ? "none" : `hue-rotate(${rotation}deg)`;
 +      const kick = musical && !st.reducedMotion ? st.sim.drop : 0;
 +      const pulse = Math.round(12 * Math.min(1, st.sim.beatPulse * 0.65 + kick * 0.7)) / 12;
-+      const key = [st.mode, pulse, hue].join("/");
++      const key = [st.mode, pulse, hue, st.isDark].join("/");
 +      if (surfaceNode && key !== glassKey) {
 +        glassKey = key;
 +        if (st.mode === "off") {
@@ -1845,10 +1857,10 @@ index 0000000000000000000000000000000000000000..4091b21006f2ebd8b1cb6ae789c8b4b8
 +});
 diff --git a/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..47aa34d768912c69cc386bd9a3131f1f458428f0
+index 0000000000000000000000000000000000000000..1eb78a85285f26a00d4d2fad9da209810939e23a
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts
-@@ -0,0 +1,938 @@
+@@ -0,0 +1,959 @@
 +import type { MusicNowPlaying, MusicVisualizerMode } from "./musicVisualizerTypes";
 +
 +export type RgbTuple = readonly [number, number, number];
@@ -2336,10 +2348,10 @@ index 0000000000000000000000000000000000000000..47aa34d768912c69cc386bd9a3131f1f
 +  const r = Math.min(w * 0.13, h * 0.205, 68) * (1 + 0.14 * sim.beatPulse);
 +  c.translate(w * 0.57, h * 0.51);
 +  c.rotate(-0.105 + 0.034 * Math.sin(t * 0.65));
-+  glow(c, 0, 0, w * 0.67, h, isDark ? "#36128e" : "#c7bdff");
-+  glow(c, -r * 2, 0, w * 0.34, h * 0.45, isDark ? "#1e51db" : "#669aff");
-+  glow(c, r * 2, 0, w * 0.31, h * 0.42, isDark ? "#a0234c" : "#ff89ad");
-+  glow(c, 0, 0, w * 0.7, r * 0.45, isDark ? "#ec724dbb" : "#ff9b5d99");
++  glow(c, 0, 0, w * 0.67, h, isDark ? "#36128e" : "#fff6df");
++  glow(c, -r * 2, 0, w * 0.34, h * 0.45, isDark ? "#1e51db" : "#83c8d8");
++  glow(c, r * 2, 0, w * 0.31, h * 0.42, isDark ? "#a0234c" : "#ffce76");
++  glow(c, 0, 0, w * 0.7, r * 0.45, isDark ? "#ec724dbb" : "#ed98208a");
 +  for (const front of [false, true]) {
 +    for (const { orbit, angle, depth, size } of particles) {
 +      const u = (orbit + 1 - ((t * 0.045) % 1)) % 1;
@@ -2352,8 +2364,21 @@ index 0000000000000000000000000000000000000000..47aa34d768912c69cc386bd9a3131f1f
 +      const y =
 +        s * (radius * 0.115 + r * (front ? 0.21 : 0.94) * bend) + (depth - 0.5) * (3 + u * 15);
 +      c.globalAlpha = Math.sin(Math.PI * u) ** 0.35 * (1 - u * 0.68) * (0.28 + size * 0.72);
-+      c.fillStyle =
-+        x < 0 ? (depth > 0.47 ? "#55aaff" : "#a979ff") : depth > 0.4 ? "#ff7942" : "#ff368b";
++      c.fillStyle = isDark
++        ? x < 0
++          ? depth > 0.47
++            ? "#55aaff"
++            : "#a979ff"
++          : depth > 0.4
++            ? "#ff7942"
++            : "#ff368b"
++        : x < 0
++          ? depth > 0.47
++            ? "#006f8b"
++            : "#102e60"
++          : depth > 0.4
++            ? "#e88a09"
++            : "#ae4209";
 +      c.fillRect(x, y, 0.8 + size * Math.abs(s) * 8, 0.6 + size + sim.highEnergy);
 +    }
 +    c.globalAlpha = 1;
@@ -2361,18 +2386,19 @@ index 0000000000000000000000000000000000000000..47aa34d768912c69cc386bd9a3131f1f
 +    c.globalCompositeOperation = "source-over";
 +    c.beginPath();
 +    c.arc(0, 0, r, 0, tau);
-+    c.fillStyle = isDark ? "#02010a" : "#201442";
++    c.fillStyle = isDark ? "#02010a" : "#041d36";
 +    c.fill();
 +    c.globalCompositeOperation = isDark ? "lighter" : "source-over";
 +    for (let n = 0; n < 18; n++) {
 +      c.beginPath();
 +      c.arc(0, 0, r + n * 0.72, 0, tau);
-+      c.strokeStyle = "rgba(255,143,90," + 0.82 * Math.exp(-n * 0.24) + ")";
++      c.strokeStyle =
++        (isDark ? "rgba(255,143,90," : "rgba(255,182,49,") + 0.82 * Math.exp(-n * 0.24) + ")";
 +      c.lineWidth = 1.35;
 +      c.stroke();
 +    }
-+    glow(c, -r * 0.82, -r * 0.59, r, r * 0.68, "#75caff");
-+    glow(c, r, 0, r * 1.35, r, "#ff8439");
++    glow(c, -r * 0.82, -r * 0.59, r, r * 0.68, isDark ? "#75caff" : "#5adeee");
++    glow(c, r, 0, r * 1.35, r, isDark ? "#ff8439" : "#ffc142");
 +  }
 +  for (let n = 0; n < 16; n++) {
 +    c.beginPath();
@@ -2384,15 +2410,19 @@ index 0000000000000000000000000000000000000000..47aa34d768912c69cc386bd9a3131f1f
 +      );
 +    }
 +    c.lineWidth = 0.8;
-+    c.strokeStyle = n % 5 === 0 ? "#ffcb9966" : "#ff643630";
++    c.strokeStyle =
++      n % 5 === 0 ? (isDark ? "#ffcb9966" : "#fff2adbf") : isDark ? "#ff643630" : "#b469132b";
 +    c.stroke();
 +  }
-+  glow(c, 0, r * 0.29, w * 0.49, 3, "#ffbc92aa");
++  glow(c, 0, r * 0.29, w * 0.49, 3, isDark ? "#ffbc92aa" : "#ffffffed");
 +  glow(c, r * 1.24, r * 0.25, r * 2, 5, "#fff5d0");
 +  for (const ring of sim.shockwaves) {
 +    c.beginPath();
 +    c.ellipse(0, 0, r + ring.age * w * 0.57, r + ring.age * h * 0.4, 0, 0, tau);
-+    c.strokeStyle = rgba([255, 174, 123], ring.strength * (1 - ring.age) ** 2 * 0.56);
++    c.strokeStyle = rgba(
++      isDark ? [255, 174, 123] : [188, 100, 12],
++      ring.strength * (1 - ring.age) ** 2 * 0.56,
++    );
 +    c.stroke();
 +  }
 +}
@@ -2400,7 +2430,7 @@ index 0000000000000000000000000000000000000000..47aa34d768912c69cc386bd9a3131f1f
 +function renderSpectrum({ ctx: c, width: w, height: h, sim, isDark }: VisualizerRenderContext) {
 +  const y = h * 0.694,
 +    b = w / BANDS;
-+  glow(c, w * 0.46, y, w * 0.6, h, isDark ? "#073c60" : "#beeaff");
++  glow(c, w * 0.46, y, w * 0.6, h, isDark ? "#073c60" : "#d4f3ed");
 +  function polygon(color: string | CanvasGradient, ...pts: number[]) {
 +    c.fillStyle = color;
 +    c.beginPath();
@@ -2411,9 +2441,11 @@ index 0000000000000000000000000000000000000000..47aa34d768912c69cc386bd9a3131f1f
 +    const f = i / BANDS,
 +      x = i * b;
 +    const v = (0.09 + 0.82 * Math.sqrt(sim.levels[i] ?? 0)) * y;
-+    const hue = 164 + 113 * f + 12 * Math.sin(sim.simTime + i * 0.2);
++    const hue = isDark
++      ? 164 + 113 * f + 12 * Math.sin(sim.simTime + i * 0.2)
++      : 151 + 69 * f + 5 * Math.sin(sim.simTime + i * 0.2);
 +    const color = (l: number, a = 1) => "hsla(" + hue + ",100%," + l + "%," + a + ")";
-+    glow(c, x, y - v * 0.35, b * 2.8, v * 1.3, color(40, isDark ? 0.32 : 0.12));
++    glow(c, x, y - v * 0.35, b * 2.8, v * 1.3, color(40, isDark ? 0.32 : 0.055));
 +    c.globalCompositeOperation = "source-over";
 +    const cut = Math.min(b, v * 1.1);
 +    const a = x + b * 0.045,
@@ -2423,33 +2455,34 @@ index 0000000000000000000000000000000000000000..47aa34d768912c69cc386bd9a3131f1f
 +      left = top + cut * 0.28,
 +      face = top + cut * 0.49;
 +    const g = c.createLinearGradient(a, top, d, y);
-+    (isDark ? [87, 38, 17, 55, 23] : [95, 64, 45, 83, 51]).forEach((l, n) =>
++    (isDark ? [87, 38, 17, 55, 23] : [90, 49, 32, 75, 36]).forEach((l, n) =>
 +      g.addColorStop(n / 4, color(l, 0.9)),
 +    );
 +    polygon(g, a, left, e, face, e, y, a, y);
-+    polygon(color(isDark ? 22 : 38, 0.85), e, face, d, top + cut * 0.18, d, y, e, y);
-+    polygon(color(85), a, left, x + b * 0.4, top, d, top + cut * 0.18, e, face);
++    polygon(color(isDark ? 22 : 24, 0.85), e, face, d, top + cut * 0.18, d, y, e, y);
++    polygon(color(isDark ? 85 : 76), a, left, x + b * 0.4, top, d, top + cut * 0.18, e, face);
 +    polygon(color(70, 0.44), a, left, e, face, a, y - 2);
 +    polygon(color(72, 0.33), e, y, d, top + cut * 0.18, d, y - v * 0.3);
 +    c.fillStyle = color(86);
 +    c.fillRect(e, face, 1, y - face);
 +    c.fillRect(a, left, 0.7, y - left);
 +    c.globalCompositeOperation = isDark ? "lighter" : "source-over";
-+    glow(c, e, face, b * 1.7, 10, color(52, 0.55));
++    glow(c, e, face, b * 1.7, 10, color(52, isDark ? 0.55 : 0.16));
 +    const reflection = c.createLinearGradient(0, y, 0, y + v * 0.48);
-+    reflection.addColorStop(0, color(55, 0.64));
++    reflection.addColorStop(0, color(isDark ? 55 : 35, isDark ? 0.64 : 0.4));
 +    reflection.addColorStop(1, color(20, 0));
 +    c.fillStyle = reflection;
 +    for (let n = 0; n < v * 0.48; n += 2) {
 +      c.fillRect(a + Math.sin(n * 2 + sim.simTime * 4) * n * 0.12, y + n, d - a, 1.45);
 +    }
 +  }
-+  glow(c, w * 0.5, y, w * 0.65, 3, "#89eeff");
++  glow(c, w * 0.5, y, w * 0.65, 3, isDark ? "#89eeff" : "#ffffff");
 +}
 +
 +function renderWaves({ ctx: c, width: w, height: h, sim, isDark }: VisualizerRenderContext) {
 +  const t = sim.simTime;
-+  const colors = isDark ? ["#ff184f", "#ff7715", "#ad22ff"] : ["#f62a71", "#ff9233", "#824dff"];
++  if (!isDark) c.globalCompositeOperation = "source-over";
++  const colors = isDark ? ["#ff184f", "#ff7715", "#ad22ff"] : ["#c40047", "#f36016", "#691044"];
 +  for (const [j, col] of colors.entries()) {
 +    const phase = t * 1.55 + j * 2.1;
 +    const y = (x: number, u: number) => {
@@ -2465,7 +2498,7 @@ index 0000000000000000000000000000000000000000..47aa34d768912c69cc386bd9a3131f1f
 +          0.024 * Math.sin(23 * a + t * 3 + u))
 +      );
 +    };
-+    c.globalAlpha = isDark ? 0.09 : 0.05;
++    c.globalAlpha = isDark ? 0.09 : 0.036;
 +    for (let x = 0; x < w; x += 24) glow(c, x, y(x, 0), 85, h * 0.27, col);
 +    for (let n = 0; n < 48; n++) {
 +      const u = n / 24 - 1;
@@ -2477,8 +2510,8 @@ index 0000000000000000000000000000000000000000..47aa34d768912c69cc386bd9a3131f1f
 +            0.7 * Math.sin(x * 0.06 + n + t * 4) +
 +            h * 0.07 * sampleBand(sim.smoothedBands, x / w) * u,
 +        );
-+      c.strokeStyle = n % 16 === 0 ? (isDark ? "#ffeacd" : "#991657") : col;
-+      c.globalAlpha = n % 16 === 0 ? 0.54 : 0.17 + 0.11 * Math.cos(n * 0.36);
++      c.strokeStyle = n % 16 === 0 ? (isDark ? "#ffeacd" : "#fff5db") : col;
++      c.globalAlpha = n % 16 === 0 ? 0.54 : (isDark ? 0.17 : 0.28) + 0.11 * Math.cos(n * 0.36);
 +      c.lineWidth = n % 16 === 0 ? 1.15 : 0.78;
 +      c.stroke();
 +    }
@@ -2490,7 +2523,7 @@ index 0000000000000000000000000000000000000000..47aa34d768912c69cc386bd9a3131f1f
 +      const x = (p.orbit * w + t * (24 + p.size * 75)) % w;
 +      const py = y(x, p.depth * 2 - 1) + (p.angle / tau - 0.5) * 41;
 +      c.fillRect(x, py, 1 + p.size * 2, 0.85 + sim.highEnergy);
-+      if (p.size > 0.94) glow(c, x, py, 8, 6, col);
++      if (p.size > 0.94) glow(c, x, py, isDark ? 8 : 4, isDark ? 6 : 3, col);
 +    }
 +  }
 +}
@@ -2502,10 +2535,10 @@ index 0000000000000000000000000000000000000000..47aa34d768912c69cc386bd9a3131f1f
 +  const { ctx, width: w, height: h, sim, isDark } = scene;
 +  if (w <= 0 || h <= 0) return;
 +  ctx.save();
-+  ctx.fillStyle = isDark ? "#040312" : "#f8faff";
++  ctx.fillStyle = isDark ? "#040312" : "#ffffff";
 +  ctx.fillRect(0, 0, w, h);
 +  ctx.globalCompositeOperation = isDark ? "lighter" : "multiply";
-+  ctx.fillStyle = isDark ? "#d8dcff" : "#7964c8";
++  ctx.fillStyle = isDark ? "#d8dcff" : "#54758380";
 +  for (let i = 0; i < 320; i++) {
 +    const p = particles[i];
 +    if (!p) continue;
