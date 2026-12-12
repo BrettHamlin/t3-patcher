@@ -2,10 +2,10 @@
   "id": "supernova-workspace",
   "title": "Supernova workspace",
   "summary": "Adds a Studio / Focus switch beside the chat panel toggles (Focus hides the sidebar and the thread details and right panels and sets larger reading type; switching never remounts the conversation, so the draft and scroll position stay put, and opening the sidebar any other way reads as Studio), All / Needs you / Running filters with live counts under the sidebar search (Needs you: pending approvals or questions and failed runs; Running: working threads; the choice persists, search still reaches every thread), a 'Next · <thread>' link in the conversation footer that walks the open threads needing you while Needs you is on, and under each finished turn's answer the turn's real file edits inline with a toggle between the diff and the resulting code (copyable) plus each test command's result (XCTest, Swift Testing, Vitest/Jest, pytest, cargo, go) with expandable cases, read from the turn's file_change and command_execution items. Web and desktop only; stable data-testid and data-supernova-* hooks let themes such as presets/themes/supernova.json style it.",
-  "version": 1,
+  "version": 2,
   "base": {
-    "version": "0.1.15",
-    "commit": "4a68c84103da3859d8b363a009216590b1b795ed"
+    "version": "0.1.16",
+    "commit": "64fe9a63cd58b36bf61ef950796c1a2f7fcfcbff"
   },
   "checks": [
     {
