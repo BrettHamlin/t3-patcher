@@ -47,6 +47,7 @@ import {
   loadSettings,
   loadFeeds,
   saveFeeds,
+  installThemePresets,
   saveInstalled,
   saveReport,
 } from "@app/files";
@@ -313,6 +314,7 @@ const recorder =
   (version: string, patches: ReadonlyArray<Patch>): Effect.Effect<void, StepFailed> =>
     Effect.gen(function* () {
       const now = DateTime.formatIso(yield* DateTime.now);
+      yield* installThemePresets(userdata, patches);
       yield* saveInstalled(userdata, installedRecord(version, patches, now, source.feeds, source.update));
       // feeds.json is the window's to keep as the repositories change; an install only makes it when there's none (the
       // first install), so it never writes back feeds the window has since changed.

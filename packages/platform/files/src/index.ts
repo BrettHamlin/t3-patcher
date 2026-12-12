@@ -81,7 +81,11 @@ export const fileLibrary = (folder: string): Layer.Layer<Library, never, FileSys
           const manifest = yield* manifestJson.decode(text.value);
           if (manifest.id !== name) return yield* new StorageFailed({ what: `patch ${name}` });
           const diff = yield* fs.readFileString(path.join(folder, name, "changes.patch"));
-          return Option.some({ manifest, diff });
+          if (manifest.themePreset === undefined) return Option.some({ manifest, diff });
+          const themeText = yield* fs.readFileString(
+            path.join(folder, "..", "presets", "themes", `${manifest.themePreset}.json`),
+          );
+          return Option.some({ manifest, diff, themeText });
         }).pipe(Effect.mapError(() => new StorageFailed({ what: `patch ${name}` })));
       return {
         patches: Effect.gen(function* () {
@@ -207,6 +211,28 @@ export const loadInstalled = (
     const { path, load } = yield* io;
     return yield* load(path.join(userdata, "installed.json"), installedJson, "the installed record");
   });
+
+export const installThemePresets = Effect.fn("installThemePresets")(function* (
+  userdata: string,
+  patches: ReadonlyArray<Patch>,
+) {
+  const { path, read, write } = yield* io;
+  for (const { manifest, themeText } of patches) {
+    if (manifest.themePreset === undefined || themeText === undefined) continue;
+    const name = `${manifest.themePreset}.json`;
+    const destination = path.join(userdata, "..", "themes", name);
+    const baseline = path.join(userdata, "theme-presets", name);
+    yield* Effect.gen(function* () {
+      const current = yield* read(destination);
+      if (Option.isSome(current) && current.value !== themeText) {
+        const previous = yield* read(baseline);
+        if (Option.isNone(previous) || previous.value !== current.value) return;
+      }
+      if (Option.isNone(current) || current.value !== themeText) yield* write(destination, themeText);
+      yield* write(baseline, themeText);
+    }).pipe(Effect.mapError(() => new StorageFailed({ what: `theme preset ${name}` })));
+  }
+});
 
 export const saveInstalled = (
   userdata: string,

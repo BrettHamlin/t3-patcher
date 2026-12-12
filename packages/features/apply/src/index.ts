@@ -867,6 +867,7 @@ export const capture: (
         title: request.title,
         summary: request.summary,
         version: existing?.manifest.version ?? 1,
+        ...(existing?.manifest.themePreset === undefined ? {} : { themePreset: existing.manifest.themePreset }),
         base: { version, commit: workspace.base },
         checks: existing?.manifest.checks ?? [],
         journeys: existing?.manifest.journeys ?? [placeholderJourney(request.id)],
