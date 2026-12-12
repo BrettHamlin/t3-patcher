@@ -469,61 +469,54 @@ index 27abc5261668461bc8f6adbd23a50b27574d3e37..18108057af602b62f67ebffdcc660175
        setupFiles: [
          "./src/testUtils/gitConfig.setup.ts",
 diff --git a/apps/web/vite.config.ts b/apps/web/vite.config.ts
-index 4ebff8349d55160ef31c4be31be07416fc7ef147..4ac83b832affb0c84e094887900204b394180a85 100644
+index 4ebff8349d55160ef31c4be31be07416fc7ef147..2b806bc090e631a4201745218e6e99397b865159 100644
 --- a/apps/web/vite.config.ts
 +++ b/apps/web/vite.config.ts
-@@ -18,6 +18,7 @@ import { cliTestFiles } from "../../scripts/lib/cli-test-files";
- import { loadRepoEnv } from "../../scripts/lib/public-config";
- import { resolveTaggedSourceVersion } from "../../scripts/lib/tagged-source-version";
- import { thirdPartyLicensesPlugin } from "../../scripts/lib/third-party-licenses";
-+import * as HostProcess from "@t3tools/shared/HostProcess";
- import { desktopFrontendPlugin } from "./vite/desktopFrontend";
- import { tailwindPlugins } from "./vite/tailwind";
- import { warmBundledDevPlugin } from "./vite/warmBundledDev";
-@@ -113,6 +114,11 @@ const namesUnitTest = namedTestFiles?.some((file) => !/\.browser\.test\.tsx?$/.t
+@@ -113,6 +113,19 @@ const namesUnitTest = namedTestFiles?.some((file) => !/\.browser\.test\.tsx?$/.t
  // Hash checkout paths to ports 20000-23999; Vitest's fixed port collides under inherited strictPort.
  // Stay below ephemeral ranges: Windows reserves Hyper-V/WSL blocks there and EACCES is not skipped.
  const browserTestApiPort = 20_000 + ((Hash.string(import.meta.dirname) >>> 0) % 4_000);
-+const verifyWorkers = Math.max(
-+  1,
-+  Number.parseInt(process.env.VITEST_MAX_WORKERS || process.env.BSTACK_VERIFY_WORKERS || "1", 10) ||
-+    1,
-+);
++// The one-worker default protects busy local machines. CI keeps upstream's parallel test files, the setup
++// upstream's own browser tests run and pass under.
++const verifyWorkersSetting =
++  process.env.VITEST_MAX_WORKERS ||
++  process.env.BSTACK_VERIFY_WORKERS ||
++  (process.env.CI ? "" : "1");
++const verifyWorkers = verifyWorkersSetting
++  ? Math.max(1, Number.parseInt(verifyWorkersSetting, 10) || 1)
++  : undefined;
++const verifyConcurrency =
++  verifyWorkers === undefined
++    ? {}
++    : { fileParallelism: verifyWorkers > 1, maxWorkers: verifyWorkers };
  
  const browserTestProject = {
    extends: true,
-@@ -152,6 +158,9 @@ const browserTestProject = {
+@@ -152,6 +165,8 @@ const browserTestProject = {
    test: {
      name: "browser",
      include: ["src/**/*.browser.test.{ts,tsx}"],
-+    ...(verifyWorkers > 1 ? {} : { sequence: { groupOrder: 1 } }),
-+    fileParallelism: verifyWorkers > 1,
-+    maxWorkers: verifyWorkers,
++    ...(verifyWorkers === 1 ? { sequence: { groupOrder: 1 } } : {}),
++    ...verifyConcurrency,
      hookTimeout: 15_000,
      testTimeout: 15_000,
      setupFiles: ["./test/browserSetup.ts"],
-@@ -159,7 +168,14 @@ const browserTestProject = {
+@@ -159,7 +174,9 @@ const browserTestProject = {
      browser: {
        enabled: true,
        headless: true,
 -      provider: playwright(),
-+      // On macOS, full Chromium in new headless mode, not the headless shell: the shell draws no frames when the Mac
-+      // has no active display (screen locked), so clicks wait forever. t3-patcher runs these tests on locked Macs.
-+      // Elsewhere keep upstream's headless shell, whose hover and layout timing the upstream tests are written against.
-+      provider: playwright(
-+        HostProcess.Platform.defaultValue() === "darwin"
-+          ? { launchOptions: { channel: "chromium" } }
-+          : {},
-+      ),
++      // Full Chromium in new headless mode, not the headless shell: the shell draws no frames when the Mac has no
++      // active display (screen locked), so clicks wait forever. t3-patcher runs these tests on locked machines.
++      provider: playwright({ launchOptions: { channel: "chromium" } }),
        instances: [{ browser: "chromium" }],
        screenshotFailures: false,
        commands: {
-@@ -546,6 +562,8 @@ export default defineConfig(({ command, mode }) => {
+@@ -546,6 +563,7 @@ export default defineConfig(({ command, mode }) => {
      },
      worker: { format: "es", plugins: () => [wholeCjkFontsOnlyPlugin()] },
      test: {
-+      fileParallelism: verifyWorkers > 1,
-+      maxWorkers: verifyWorkers,
++      ...verifyConcurrency,
        projects: [
          ...(namesUnitTest === false ? [] : [defineProject(unitTestProject)]),
          ...(namesBrowserTest === false ? [] : [defineProject(browserTestProject)]),
