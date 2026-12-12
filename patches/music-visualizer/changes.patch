@@ -413,10 +413,10 @@ index 0000000000000000000000000000000000000000..555da40dfd1d873724b03c27761e9e0a
 +export const layer = Layer.mergeAll(nowPlayingRoute, fftStreamRoute);
 diff --git a/apps/server/src/musicVisualizer/nowPlaying.test.ts b/apps/server/src/musicVisualizer/nowPlaying.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..7d17502a363e59e85a803796003101c44010c694
+index 0000000000000000000000000000000000000000..867e7dd623455908b7d6087b64a655f0e59bbb1a
 --- /dev/null
 +++ b/apps/server/src/musicVisualizer/nowPlaying.test.ts
-@@ -0,0 +1,124 @@
+@@ -0,0 +1,137 @@
 +import { it } from "@effect/vitest";
 +import * as HostProcess from "@t3tools/shared/HostProcess";
 +import * as Effect from "effect/Effect";
@@ -427,6 +427,7 @@ index 0000000000000000000000000000000000000000..7d17502a363e59e85a803796003101c4
 +  deriveTrackGroove,
 +  idleNowPlayingSnapshot,
 +  parseAppleScriptTrackLine,
++  parseArtworkHue,
 +  parseMockEnvSnapshot,
 +  readMusicNowPlaying,
 +  resetNowPlayingCacheForTests,
@@ -435,6 +436,18 @@ index 0000000000000000000000000000000000000000..7d17502a363e59e85a803796003101c4
 +describe("musicVisualizer nowPlaying", () => {
 +  afterEach(() => {
 +    resetNowPlayingCacheForTests();
++  });
++
++  it("keeps red artwork distinct from unavailable or invalid colors", () => {
++    expect(["0\n", "255", "", "  ", "-1", "360", "NaN"].map(parseArtworkHue)).toEqual([
++      0,
++      255,
++      undefined,
++      undefined,
++      undefined,
++      undefined,
++      undefined,
++    ]);
 +  });
 +
 +  it("derives deterministic groove parameters in valid musical bounds", () => {
@@ -543,10 +556,10 @@ index 0000000000000000000000000000000000000000..7d17502a363e59e85a803796003101c4
 +});
 diff --git a/apps/server/src/musicVisualizer/nowPlaying.ts b/apps/server/src/musicVisualizer/nowPlaying.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..f1d60afdfcc07a4d8ea62b78692a63b69327e6bd
+index 0000000000000000000000000000000000000000..032a0e9080a35cdcefe175325742b7cbec2b4fc8
 --- /dev/null
 +++ b/apps/server/src/musicVisualizer/nowPlaying.ts
-@@ -0,0 +1,219 @@
+@@ -0,0 +1,278 @@
 +import * as HostProcess from "@t3tools/shared/HostProcess";
 +import * as Clock from "effect/Clock";
 +import * as Effect from "effect/Effect";
@@ -556,6 +569,7 @@ index 0000000000000000000000000000000000000000..f1d60afdfcc07a4d8ea62b78692a63b6
 +export type MusicPlaybackSource = "spotify" | "apple-music" | "mock" | "none";
 +
 +export interface MusicNowPlayingSnapshot {
++  readonly artworkHue?: number;
 +  readonly playing: boolean;
 +  readonly source: MusicPlaybackSource;
 +  readonly trackName: string | null;
@@ -705,16 +719,61 @@ index 0000000000000000000000000000000000000000..f1d60afdfcc07a4d8ea62b78692a63b6
 +  };
 +}
 +
-+const runOsaScript = Effect.fnUntraced(function* (script: string) {
++const COVER_HUE = String.raw`
++ObjC.import("AppKit");
++function hue(image) {
++  const rep = $.NSBitmapImageRep.imageRepWithData(image.TIFFRepresentation);
++  const bins = Array(24).fill(0);
++  for (let i=0; i<12; i++) {
++    for (let j=0; j<12; j++) {
++      const pixel = rep.colorAtXY(Math.floor((i+.5)*rep.pixelsWide/12),Math.floor((j+.5)*rep.pixelsHigh/12)).colorUsingColorSpace($.NSColorSpace.sRGBColorSpace);
++      const weight = pixel.saturationComponent * pixel.brightnessComponent * pixel.alphaComponent;
++      if (weight > .12) bins[Math.round(pixel.hueComponent * 24) % 24] += weight;
++    }
++  }
++  const peak = Math.max(...bins);
++  return peak > .4 ? String(bins.indexOf(peak) * 15) : "";
++}
++function run(args) {
++  const spotify = args[0] === "spotify";
++  const app = Application(spotify ? "Spotify" : "Music");
++  if (!app.running()) return "";
++  const track = app.currentTrack;
++  if (track.name() !== args[1] || track.artist() !== args[2]) return "";
++  let data;
++  if (spotify) {
++    const url = track.artworkUrl();
++    if (!/^https:\/\/i\.scdn\.co\/image\/[a-zA-Z0-9]+$/.test(url)) return "";
++    data = $.NSData.dataWithContentsOfURL($.NSURL.URLWithString(url));
++  } else {
++    ObjC.import("ScriptingBridge");
++    const music = $.SBApplication.applicationWithBundleIdentifier("com.apple.Music");
++    data = music.currentTrack.artworks.objectAtIndex(0).rawData;
++  }
++  if (!data || !data.length || data.length > 12582912) return "";
++  return hue($.NSImage.alloc.initWithData(data));
++}
++`;
++
++export function parseArtworkHue(value: string): number | undefined {
++  const hue = Number(value.trim());
++  return value.trim() && Number.isInteger(hue) && hue >= 0 && hue < 360 ? hue : undefined;
++}
++
++const runOsaScript = Effect.fnUntraced(function* (script: string, args?: string[]) {
 +  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 +  const env = yield* HostProcess.Environment;
 +  return yield* spawner
 +    .string(
-+      ChildProcess.make("osascript", ["-e", script], {
-+        env,
-+        stdin: "ignore",
-+        stderr: "ignore",
-+      }),
++      ChildProcess.make(
++        "osascript",
++        args ? ["-l", "JavaScript", "-e", script, "--", ...args] : ["-e", script],
++        {
++          env,
++          stdin: "ignore",
++          stderr: "ignore",
++        },
++      ),
 +    )
 +    .pipe(
 +      Effect.timeout("900 millis"),
@@ -762,6 +821,19 @@ index 0000000000000000000000000000000000000000..f1d60afdfcc07a4d8ea62b78692a63b6
 +    }
 +  }
 +
++  if (next.playing && next.trackName) {
++    const unchanged =
++      cachedSnapshot?.source === next.source &&
++      cachedSnapshot.trackName === next.trackName &&
++      cachedSnapshot.artistName === next.artistName &&
++      cachedSnapshot.playing;
++    const artworkHue = unchanged
++      ? cachedSnapshot.artworkHue
++      : parseArtworkHue(
++          yield* runOsaScript(COVER_HUE, [next.source, next.trackName, next.artistName ?? ""]),
++        );
++    if (artworkHue !== undefined) next = { ...next, artworkHue };
++  }
 +  cachedSnapshot = next;
 +  cachedAtMs = nowMs;
 +  return next;
@@ -820,7 +892,7 @@ index dc3f0ec9e6d0f3a5263b50e42be949ae4c15c7bb..1fb0e4a4d0b6d46d4af01da03822ecf9
                  {placeholderSuffix}
                </div>
 diff --git a/apps/web/src/components/chat/ChatComposer.tsx b/apps/web/src/components/chat/ChatComposer.tsx
-index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..dfd47499e40d4edc9931d0ca44bc37ff5d5a9511 100644
+index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..74451d093542ac95524127f81e7a8046b3fa55a8 100644
 --- a/apps/web/src/components/chat/ChatComposer.tsx
 +++ b/apps/web/src/components/chat/ChatComposer.tsx
 @@ -343,6 +343,21 @@ import { ComposerControlsBar } from "./ComposerControlsBar";
@@ -864,7 +936,7 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..dfd47499e40d4edc9931d0ca44bc37ff
    const providerInputRejectedRef = useRef(false);
    const composerSelectLockRef = useRef(false);
    const composerMenuItemsRef = useRef<ComposerCommandItem[]>([]);
-@@ -4284,15 +4311,22 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4284,15 +4311,23 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
            <div
              ref={composerSurfaceRef}
              data-chat-composer-surface="true"
@@ -880,6 +952,7 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..dfd47499e40d4edc9931d0ca44bc37ff
              )}
            >
 +            <ComposerMusicVisualizerBackground
++              drafting={Boolean(prompt.trim())}
 +              mode={musicVisualizerMode}
 +              nowPlaying={musicNowPlaying}
 +              isDark={resolvedTheme === "dark"}
@@ -888,7 +961,7 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..dfd47499e40d4edc9931d0ca44bc37ff
              {showCollapsedMobilePromptRow ? (
                <div className="flex items-center justify-between gap-2 px-3 py-2">
                  <button
-@@ -4385,9 +4419,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4385,9 +4420,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                  };
                }}
                data-chat-composer-body="true"
@@ -905,7 +978,7 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..dfd47499e40d4edc9931d0ca44bc37ff
                  isComposerCollapsedMobile && "hidden",
                )}
              >
-@@ -4517,7 +4557,25 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4517,7 +4558,25 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                              ? gt`Choose a project above to start a thread`
                              : showProviderUnavailable
                                ? gt`Enable a provider in Settings to send a message`
@@ -932,7 +1005,7 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..dfd47499e40d4edc9931d0ca44bc37ff
                      }
                      placeholderSuffix={
                        offeredPromptSuggestion !== null ? (
-@@ -4605,7 +4663,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4605,7 +4664,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                <div
                  data-chat-composer-footer="true"
                  className={cn(
@@ -941,7 +1014,7 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..dfd47499e40d4edc9931d0ca44bc37ff
                    pendingUserInputs.length > 0 && "pt-2",
                    showMobilePendingAnswerActions &&
                      speechInput.state.phase === "idle" &&
-@@ -4615,6 +4673,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4615,6 +4674,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                  {composerAttachButton && !dictationTakesFooter ? (
                    <div className="me-2">{composerAttachButton}</div>
                  ) : null}
@@ -958,24 +1031,24 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..dfd47499e40d4edc9931d0ca44bc37ff
                    data-chat-composer-actions="right"
                    data-chat-composer-transition-actions="true"
 diff --git a/apps/web/src/components/chat/ComposerControl.tsx b/apps/web/src/components/chat/ComposerControl.tsx
-index 9c1e92d93641fe72f955127a8059c65161a55060..fcacfa6277821e1160049669161ca8be9c4b64d1 100644
+index 9c1e92d93641fe72f955127a8059c65161a55060..ec672a6e54e68008d1863e58a20160816d650495 100644
 --- a/apps/web/src/components/chat/ComposerControl.tsx
 +++ b/apps/web/src/components/chat/ComposerControl.tsx
 @@ -15,6 +15,7 @@ function composerControlClassName(size: ComposerControlSize, className?: string)
        ? "h-7 gap-1 has-[[data-composer-label]]:gap-1.5 px-1.75 font-normal text-foreground/70 text-sm hover:text-foreground dark:text-muted-foreground sm:h-6 sm:text-xs [&_svg:not([class*='size-'])]:size-4 sm:[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:mx-0 [&_svg[data-composer-control-chevron]]:ms-0 [&_svg[data-composer-control-chevron]]:-me-1"
        : "h-7 gap-1.5 px-2 font-medium text-foreground/80 [&_svg:not([class*='text-'])]:text-muted-foreground hover:text-foreground sm:text-sm [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4",
      "aria-pressed:bg-accent aria-pressed:text-accent-foreground aria-pressed:hover:bg-accent/80",
-+    "in-data-[music-visualizer-active=true]:rounded-full in-data-[music-visualizer-active=true]:border-border/45 in-data-[music-visualizer-active=true]:bg-background/35 in-data-[music-visualizer-active=true]:backdrop-blur-md in-data-[music-visualizer-active=true]:hover:bg-background/55",
++    "in-data-[music-visualizer-active=true]:rounded-full in-data-[music-visualizer-active=true]:border-border/45 in-data-[music-visualizer-active=true]:bg-background/55 in-data-[music-visualizer-active=true]:[backdrop-filter:var(--viz-glass,blur(8px))] in-data-[music-visualizer-active=true]:[box-shadow:var(--viz-rim)] in-data-[music-visualizer-active=true]:hover:bg-background/75",
      className,
    );
  }
 diff --git a/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx b/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..4febb3ea8f907ad1afbbe981ff9b3523cb8b1f1d
+index 0000000000000000000000000000000000000000..6ad8da21e40b17bfca833d0526953819ed9039ee
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx
-@@ -0,0 +1,541 @@
-+import { memo, useEffect, useRef } from "react";
+@@ -0,0 +1,600 @@
++import { memo, useEffect, useId, useRef } from "react";
 +
 +import { observeResize } from "~/lib/observeResize";
 +import { cn } from "~/lib/utils";
@@ -999,6 +1072,7 @@ index 0000000000000000000000000000000000000000..4febb3ea8f907ad1afbbe981ff9b3523
 +  readonly mode: MusicVisualizerMode;
 +  readonly nowPlaying: MusicNowPlaying;
 +  readonly isDark: boolean;
++  readonly drafting: boolean;
 +  readonly surfaceRef: React.RefObject<HTMLDivElement | null>;
 +}
 +
@@ -1013,7 +1087,9 @@ index 0000000000000000000000000000000000000000..4febb3ea8f907ad1afbbe981ff9b3523
 +  nowPlaying,
 +  isDark,
 +  surfaceRef,
++  drafting,
 +}: ComposerMusicVisualizerBackgroundProps) {
++  const filterId = useId().replaceAll(":", "");
 +  const rootRef = useRef<HTMLDivElement | null>(null);
 +  const canvasRef = useRef<HTMLCanvasElement | null>(null);
 +  const scrimRef = useRef<HTMLDivElement | null>(null);
@@ -1099,6 +1175,8 @@ index 0000000000000000000000000000000000000000..4febb3ea8f907ad1afbbe981ff9b3523
 +    if (!canvas) return;
 +    const st = stateRef.current;
 +
++    const surfaceNode = surfaceRef.current;
++    let glassKey = "";
 +    const measureSafeTop = () => {
 +      const surface = surfaceRef.current ?? canvas.parentElement;
 +      if (!surface) return;
@@ -1118,7 +1196,39 @@ index 0000000000000000000000000000000000000000..4febb3ea8f907ad1afbbe981ff9b3523
 +      const { width: w, height: h, dpr, safeTop } = st;
 +      if (w <= 0 || h <= 0) return;
 +
-+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
++      const musical = st.mode !== "mic" && st.mode !== "off";
++      const hue = musical && st.nowPlaying.playing ? st.nowPlaying.artworkHue : undefined;
++      const base = st.mode === "waves" ? 345 : st.mode === "aura" ? 265 : 220;
++      const rotation = hue === undefined ? 0 : ((hue - base + 540) % 360) - 180;
++      canvas.style.filter = rotation === 0 ? "none" : `hue-rotate(${rotation}deg)`;
++      const kick = musical && !st.reducedMotion ? st.sim.drop : 0;
++      const pulse = Math.round(12 * Math.min(1, st.sim.beatPulse * 0.65 + kick * 0.7)) / 12;
++      const key = [st.mode, pulse, hue].join("/");
++      if (surfaceNode && key !== glassKey) {
++        glassKey = key;
++        if (st.mode === "off") {
++          surfaceNode.style.removeProperty("--viz-glass");
++          surfaceNode.style.removeProperty("--viz-rim");
++        } else {
++          surfaceNode.style.setProperty(
++            "--viz-glass",
++            `url("#${filterId}") blur(${4 + 3 * pulse}px) saturate(${1.35 + pulse})`,
++          );
++          surfaceNode.style.setProperty(
++            "--viz-rim",
++            `inset 0 1px 0 rgb(255 255 255 / ${0.24 + pulse * 0.38}), inset 0 -2px ${4 + 8 * pulse}px hsl(${hue ?? base} 98% 66% / ${0.16 + 0.4 * pulse})`,
++          );
++        }
++      }
++      const zoom = 1 + 0.078 * kick;
++      ctx.setTransform(
++        dpr * zoom,
++        0,
++        0,
++        dpr * (1 + 0.038 * kick),
++        w * dpr * (1 - zoom) * 0.57,
++        -h * dpr * 0.019 * kick,
++      );
 +      ctx.clearRect(0, 0, w, h);
 +
 +      if (st.transitionT >= 1 || (st.prevMode === st.mode && !st.useSnapshotFade)) {
@@ -1149,7 +1259,8 @@ index 0000000000000000000000000000000000000000..4febb3ea8f907ad1afbbe981ff9b3523
 +      // Outgoing layer: keep snapshot bottom-aligned even across composer height changes.
 +      ctx.save();
 +      ctx.globalAlpha = 1 - ease;
-+      ctx.setTransform(1, 0, 0, 1, 0, 0);
++      const push = 1 + 0.24 * ease;
++      ctx.setTransform(push, 0, 0, push, pw * (1 - push) * 0.57, ph * (1 - push) * 0.5);
 +      if (
 +        st.useSnapshotFade &&
 +        st.fadeFromCanvas &&
@@ -1191,7 +1302,8 @@ index 0000000000000000000000000000000000000000..4febb3ea8f907ad1afbbe981ff9b3523
 +      });
 +      ctx.save();
 +      ctx.globalAlpha = ease;
-+      ctx.setTransform(1, 0, 0, 1, 0, 0);
++      const pull = 1 + 0.18 * (1 - ease);
++      ctx.setTransform(pull, 0, 0, pull, pw * (1 - pull) * 0.43, ph * (1 - pull) * 0.5);
 +      ctx.drawImage(st.offscreen, 0, 0);
 +      ctx.restore();
 +    };
@@ -1307,6 +1419,7 @@ index 0000000000000000000000000000000000000000..4febb3ea8f907ad1afbbe981ff9b3523
 +        : null;
 +    const onReducedMotionChange = (event: MediaQueryListEvent) => {
 +      st.reducedMotion = event.matches;
++      if (event.matches) st.transitionT = 1;
 +      wake();
 +    };
 +    rmMedia?.addEventListener?.("change", onReducedMotionChange);
@@ -1315,6 +1428,8 @@ index 0000000000000000000000000000000000000000..4febb3ea8f907ad1afbbe981ff9b3523
 +    wake();
 +
 +    return () => {
++      surfaceNode?.style.removeProperty("--viz-glass");
++      surfaceNode?.style.removeProperty("--viz-rim");
 +      stopObservingResize();
 +      rmMedia?.removeEventListener?.("change", onReducedMotionChange);
 +      document.removeEventListener("visibilitychange", wake);
@@ -1325,7 +1440,7 @@ index 0000000000000000000000000000000000000000..4febb3ea8f907ad1afbbe981ff9b3523
 +      st.wake = () => {};
 +      wakeRef.current = () => {};
 +    };
-+  }, [surfaceRef]);
++  }, [surfaceRef, filterId]);
 +
 +  const active = mode !== "off";
 +
@@ -1339,15 +1454,32 @@ index 0000000000000000000000000000000000000000..4febb3ea8f907ad1afbbe981ff9b3523
 +      aria-hidden="true"
 +      className="pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-[inherit]"
 +    >
-+      <canvas ref={canvasRef} className="block size-full" />
++      <svg width="0" height="0" className="absolute">
++        <filter id={filterId} colorInterpolationFilters="sRGB">
++          <feGaussianBlur in="SourceGraphic" stdDeviation="3" result="light" />
++          <feDisplacementMap
++            in="SourceGraphic"
++            in2="light"
++            scale="9"
++            xChannelSelector="R"
++            yChannelSelector="B"
++          />
++        </filter>
++      </svg>
++      <canvas
++        ref={canvasRef}
++        className="block size-full motion-safe:transition-[filter] motion-safe:duration-1000"
++      />
 +      {active ? (
 +        <div
 +          ref={scrimRef}
 +          className="absolute inset-0"
 +          style={{
-+            background: isDark
-+              ? "linear-gradient(180deg, rgba(23,23,29,0.24) 0%, rgba(23,23,29,0.08) 55%, transparent 100%)"
-+              : "linear-gradient(180deg, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0.10) 55%, transparent 100%)",
++            background: drafting
++              ? `linear-gradient(${isDark ? "#080814de" : "#ffffffdf"} var(--viz-safe-top-px,48px), transparent calc(var(--viz-safe-top-px,48px) + 32px))`
++              : isDark
++                ? "radial-gradient(ellipse 300px 54px at 92px 22px,#040411cf,transparent),linear-gradient(180deg, rgba(23,23,29,0.24) 0%, rgba(23,23,29,0.08) 55%, transparent 100%)"
++                : "radial-gradient(ellipse 280px 52px at 92px 22px,#ffffffec,transparent),linear-gradient(180deg,#ffffff30,transparent 50%,#ffffff25)",
 +          }}
 +        />
 +      ) : null}
@@ -1426,7 +1558,7 @@ index 0000000000000000000000000000000000000000..4febb3ea8f907ad1afbbe981ff9b3523
 +            <rect x="11.6" y="5" width="2.4" height="9" rx="1" />
 +          </svg>
 +        )}
-+        <span data-composer-control-label>{label}</span>
++        <span data-composer-control-label>{label.split(" · ")[0]}</span>
 +        <svg
 +          className="size-3 shrink-0 opacity-70"
 +          viewBox="0 0 16 16"
@@ -1518,10 +1650,10 @@ index 0000000000000000000000000000000000000000..4febb3ea8f907ad1afbbe981ff9b3523
 +});
 diff --git a/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.test.ts b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..0d51194cf3d1cbd6d747bb0e16620273ac32e885
+index 0000000000000000000000000000000000000000..4091b21006f2ebd8b1cb6ae789c8b4b8e154bc9c
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.test.ts
-@@ -0,0 +1,175 @@
+@@ -0,0 +1,189 @@
 +import { describe, expect, it, vi } from "vite-plus/test";
 +
 +import {
@@ -1553,6 +1685,7 @@ index 0000000000000000000000000000000000000000..0d51194cf3d1cbd6d747bb0e16620273
 +    save: vi.fn(),
 +    restore: vi.fn(),
 +    translate: vi.fn(),
++    rotate: vi.fn(),
 +    scale: vi.fn(),
 +    beginPath: vi.fn(),
 +    closePath: vi.fn(),
@@ -1664,6 +1797,19 @@ index 0000000000000000000000000000000000000000..0d51194cf3d1cbd6d747bb0e16620273
 +    expect(sim.shockwaves.length).toBeGreaterThan(0);
 +  });
 +
++  it("punches in on a bass drop, releases under sustained bass and resets on reduced motion", () => {
++    const sim = new MusicAudioSim();
++    const bands = new Float32Array(BANDS);
++    for (let i = 0; i < 30; i++) sim.updateFromLiveFft(1 / 60, bands, 0.02, false);
++    bands.fill(0.9, 0, 7);
++    sim.updateFromLiveFft(1 / 60, bands, 0.5, false);
++    expect(sim.drop).toBe(1);
++    for (let i = 0; i < 120; i++) sim.updateFromLiveFft(1 / 60, bands, 0.5, false);
++    expect(sim.drop).toBeLessThan(0.001);
++    sim.applyReducedMotionStatic(true);
++    expect([sim.drop, sim.shockwaves.length]).toEqual([0, 0]);
++  });
++
 +  it("extracts 32 logarithmic vocal bands from Web Audio AnalyserNode FFT bytes", () => {
 +    const freqBytes = new Uint8Array(512);
 +    // Inject strong energy around 300-900 Hz (48 kHz / 1024 = 46.875 Hz per bin -> bins 6..20).
@@ -1699,10 +1845,10 @@ index 0000000000000000000000000000000000000000..0d51194cf3d1cbd6d747bb0e16620273
 +});
 diff --git a/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3348a067551f3da76bf0c2b4cdd8e9445ada8b75
+index 0000000000000000000000000000000000000000..47aa34d768912c69cc386bd9a3131f1f458428f0
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts
-@@ -0,0 +1,1011 @@
+@@ -0,0 +1,938 @@
 +import type { MusicNowPlaying, MusicVisualizerMode } from "./musicVisualizerTypes";
 +
 +export type RgbTuple = readonly [number, number, number];
@@ -1790,28 +1936,15 @@ index 0000000000000000000000000000000000000000..3348a067551f3da76bf0c2b4cdd8e944
 +  strength: number;
 +}
 +
-+interface SupernovaSpark {
-+  ang: number;
-+  dist: number;
-+  readonly speed: number;
-+  readonly size: number;
-+  readonly hue: number;
-+}
-+
 +export class MusicAudioSim {
 +  readonly levels = new Float32Array(BANDS);
 +  readonly smoothedBands = new Float32Array(BANDS);
 +  readonly peaks = new Float32Array(BANDS);
 +  readonly peakVel = new Float32Array(BANDS);
 +  readonly shockwaves: SupernovaShockwave[] = [];
-+  readonly sparks: readonly SupernovaSpark[] = Array.from({ length: 28 }, (_, i) => ({
-+    ang: (i / 28) * Math.PI * 2 + (i % 3) * 0.17,
-+    dist: 0.22 + ((i * 37) % 100) / 100,
-+    speed: 0.45 + ((i * 19) % 100) / 140,
-+    size: 1.0 + (i % 3) * 0.65,
-+    hue: i % 3,
-+  }));
-+
++  drop = 0;
++  private bassFloor = 0;
++  private dropCooldown = 0;
 +  playMix = 0;
 +  simTime = 1.4;
 +  beatEnergy = 0;
@@ -1971,15 +2104,18 @@ index 0000000000000000000000000000000000000000..3348a067551f3da76bf0c2b4cdd8e944
 +      }
 +    }
 +
-+    // Advance supernova ember sparks.
-+    for (const spark of this.sparks) {
-+      spark.dist +=
-+        dt * spark.speed * (0.28 + this.midEnergy * 0.72 + this.highEnergy * 0.85) * this.playMix;
-+      spark.ang += dt * (0.24 + this.midEnergy * 0.34) * this.playMix;
-+      if (spark.dist > 1.35) {
-+        spark.dist = 0.12;
-+      }
++    this.dropCooldown = Math.max(0, this.dropCooldown - dt);
++    this.drop *= Math.exp(-dt / 0.19);
++    if (
++      this.dropCooldown === 0 &&
++      this.playMix > 0.15 &&
++      bassFlux > 0.32 &&
++      this.beatEnergy > this.bassFloor + 0.22
++    ) {
++      this.drop = 1;
++      this.dropCooldown = 120 / this.estimatedBpm;
 +    }
++    this.bassFloor += (this.beatEnergy - this.bassFloor) * (1 - Math.exp(-dt / 0.85));
 +  }
 +
 +  private maxBand(bands: Float32Array): number {
@@ -2014,6 +2150,9 @@ index 0000000000000000000000000000000000000000..3348a067551f3da76bf0c2b4cdd8e944
 +    this.flux = 0.2 * mix;
 +    this.playMix = isPlaying ? 1 : 0;
 +    this.shockwaves.length = 0;
++    this.drop = 0;
++    this.dropCooldown = 0;
++    this.bassFloor = 0;
 +  }
 +
 +  update(dtSec: number, nowPlaying: MusicNowPlaying, reducedMotion: boolean): void {
@@ -2162,296 +2301,230 @@ index 0000000000000000000000000000000000000000..3348a067551f3da76bf0c2b4cdd8e944
 +  ctx.restore();
 +}
 +
-+function renderSpectrum({
-+  ctx,
-+  width: w,
-+  height: h,
-+  safeTop,
-+  isDark,
-+  sim,
-+}: VisualizerRenderContext): void {
-+  const padX = 12;
-+  const usableW = Math.max(1, w - padX * 2);
-+  const count = Math.max(24, Math.min(64, Math.round(usableW / 13)));
-+  const gap = 3;
-+  const barW = Math.max(3, (usableW - gap * (count - 1)) / count);
-+  const maxH = Math.max(48, h - 8);
-+  const phaseShift = 0.04 + 0.04 * Math.sin(sim.simTime * 0.45);
-+  const topAlpha = isDark ? 0.86 : 0.7;
-+  const midAlpha = isDark ? 0.64 : 0.42;
-+  const botAlpha = isDark ? 0.24 : 0.16;
++const tau = Math.PI * 2;
++const particles = Array.from({ length: 1750 }, (_, i) => ({
++  orbit: (i * 0.61803399) % 1,
++  angle: tau * ((i * 0.41421356) % 1),
++  depth: (i * 0.73205081) % 1,
++  size: (i * 0.23606798 + i * i * 0.037) % 1,
++}));
 +
-+  for (let i = 0; i < count; i++) {
-+    const dist = Math.abs(i - (count - 1) / 2) / Math.max(1, (count - 1) / 2);
-+    const val = sampleBand(sim.levels, dist);
-+    const pk = sampleBand(sim.peaks, dist);
-+    const barH = Math.max(2, val * maxH);
-+    const x = padX + i * (barW + gap);
-+    const y = h - barH;
-+
-+    const colorT = (i / Math.max(1, count - 1)) * 0.42 + phaseShift;
-+    const rgb = samplePalette(colorT, isDark);
-+    const rgbTop = samplePalette(colorT + 0.04, isDark);
-+
-+    const grad = ctx.createLinearGradient(0, y, 0, h);
-+    grad.addColorStop(0, rgba(rgbTop, topAlpha));
-+    grad.addColorStop(0.55, rgba(rgb, midAlpha));
-+    grad.addColorStop(1, rgba(rgb, botAlpha));
-+
-+    ctx.fillStyle = grad;
-+    const r = Math.min(3.5, barW / 2);
-+    ctx.beginPath();
-+    ctx.roundRect(x, y, barW, barH + 1, [r, r, 0, 0]);
-+    ctx.fill();
-+
-+    const peakH = pk * maxH;
-+    const capGate = Math.max(0, Math.min(1, (peakH - 2) / 6));
-+    if (capGate > 0) {
-+      const py = h - peakH - 3.5;
-+      ctx.fillStyle = rgba(rgbTop, (isDark ? 0.94 : 0.88) * capGate);
-+      ctx.beginPath();
-+      ctx.roundRect(x, py, barW, 2.4, 1.2);
-+      ctx.fill();
-+    }
-+  }
-+
-+  applyUpperTextFade(ctx, w, h, safeTop);
-+}
-+
-+/**
-+ * Waves (Mirrored Vocal Waveform — Waves B): symmetrical bi-directional voice oscilloscope
-+ * mapped directly to the live 32-band FFT with fast vocal attack/decay and crisp harmonic shimmer.
-+ */
-+function renderWaves({
-+  ctx,
-+  width: w,
-+  height: h,
-+  safeTop,
-+  isDark,
-+  sim,
-+}: VisualizerRenderContext): void {
-+  const cy = h * 0.52;
-+  const maxAmp = Math.max(28, h * 0.44);
-+  const step = 3;
-+  const shift = 0.04 + 0.04 * Math.sin(sim.simTime * 0.42);
-+
-+  const gradX = ctx.createLinearGradient(0, cy, w, cy);
-+  gradX.addColorStop(0.0, rgba(samplePalette(0.36 + shift, isDark), isDark ? 0.9 : 0.86));
-+  gradX.addColorStop(0.28, rgba(samplePalette(0.26 + shift, isDark), isDark ? 0.95 : 0.9));
-+  gradX.addColorStop(0.5, rgba(samplePalette(0.14 + shift, isDark), 0.98));
-+  gradX.addColorStop(0.72, rgba(samplePalette(0.04 + shift, isDark), isDark ? 0.95 : 0.9));
-+  gradX.addColorStop(1.0, rgba(samplePalette(0.36 + shift, isDark), isDark ? 0.9 : 0.86));
-+
-+  const passes = [
-+    { scale: 1.18, speed: 12.5, alpha: isDark ? 0.18 : 0.14, lw: 0, fill: true, phase: 0.7 },
-+    { scale: 0.94, speed: 16.0, alpha: isDark ? 0.34 : 0.25, lw: 1.6, fill: true, phase: 0.0 },
-+    { scale: 0.62, speed: 21.0, alpha: isDark ? 0.92 : 0.86, lw: 2.0, fill: false, phase: -0.5 },
-+  ];
-+
-+  const idleGate = 0.14 + 0.86 * sim.playMix;
-+
++function glow(
++  ctx: CanvasRenderingContext2D,
++  x: number,
++  y: number,
++  rx: number,
++  ry: number,
++  color: string,
++) {
 +  ctx.save();
-+  for (const pass of passes) {
-+    const upper: Array<[number, number]> = [];
-+    const lower: Array<[number, number]> = [];
-+    for (let x = 0; x <= w + step; x += step) {
-+      const nx = Math.min(1, x / Math.max(1, w));
-+      const distCenter = Math.abs(nx - 0.5) * 2;
-+      const env = Math.pow(Math.sin(nx * Math.PI), 1.45);
-+      const b = sampleBand(sim.smoothedBands, distCenter * 0.88);
-+      const mod =
-+        0.62 +
-+        0.38 *
-+          Math.sin(nx * 26 + sim.simTime * pass.speed + pass.phase) *
-+          Math.cos(nx * 11 - sim.simTime * (pass.speed * 0.45));
-+      const amp =
-+        maxAmp * env * (0.03 * sim.playMix + (b * 0.98 + sim.flux * 0.24) * pass.scale * mod);
-+      upper.push([x, cy - amp]);
-+      lower.push([x, cy + amp * 0.88]);
-+    }
-+    if (upper.length < 2 || lower.length < 2) continue;
-+
-+    if (pass.fill) {
-+      ctx.beginPath();
-+      ctx.moveTo(upper[0]![0], upper[0]![1]);
-+      for (let i = 1; i < upper.length; i++) {
-+        ctx.lineTo(upper[i]![0], upper[i]![1]);
-+      }
-+      for (let i = lower.length - 1; i >= 0; i--) {
-+        ctx.lineTo(lower[i]![0], lower[i]![1]);
-+      }
-+      ctx.closePath();
-+      ctx.globalAlpha = pass.alpha * idleGate;
-+      ctx.fillStyle = gradX;
-+      ctx.fill();
-+    }
-+    if (pass.lw > 0) {
-+      ctx.globalAlpha = (pass.fill ? Math.min(1, pass.alpha * 2.1) : pass.alpha) * idleGate;
-+      ctx.strokeStyle = gradX;
-+      ctx.lineWidth = pass.lw;
-+      ctx.lineCap = "round";
-+      ctx.beginPath();
-+      ctx.moveTo(upper[0]![0], upper[0]![1]);
-+      for (let i = 1; i < upper.length; i++) {
-+        ctx.lineTo(upper[i]![0], upper[i]![1]);
-+      }
-+      ctx.stroke();
-+
-+      ctx.beginPath();
-+      ctx.moveTo(lower[0]![0], lower[0]![1]);
-+      for (let i = 1; i < lower.length; i++) {
-+        ctx.lineTo(lower[i]![0], lower[i]![1]);
-+      }
-+      ctx.stroke();
-+    }
-+  }
++  ctx.translate(x, y);
++  ctx.scale(rx, ry);
++  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
++  g.addColorStop(0, color);
++  g.addColorStop(
++    1,
++    color.startsWith("#") ? color.slice(0, 7) + "00" : color.replace(/,[^,]+\)$/, ",0)"),
++  );
++  ctx.fillStyle = g;
++  ctx.fillRect(-1, -1, 2, 2);
 +  ctx.restore();
-+
-+  applyUpperTextFade(ctx, w, h, safeTop);
 +}
 +
-+/**
-+ * Aura (Supernova A): incandescent stellar core, swirling plasma corona filaments, expanding
-+ * bass shockwave rings, shimmering ember sparks on highs, and an anamorphic starburst flare.
-+ */
-+function renderAura({
-+  ctx,
-+  width: w,
-+  height: h,
-+  safeTop,
-+  isDark,
-+  sim,
-+}: VisualizerRenderContext): void {
-+  const cx = w * 0.5;
-+  const cy = h * 0.54;
-+  const energy = Math.min(1, sim.beatEnergy * 0.58 + sim.midEnergy * 0.52 + sim.flux * 0.45);
-+  const active = 0.16 + 0.84 * sim.playMix;
-+  const coreR = Math.min(w * 0.085, h * 0.28) * (0.72 + energy * 0.44);
-+
-+  ctx.save();
-+  if (isDark) ctx.globalCompositeOperation = "lighter";
-+
-+  // 1. Wide cosmic nebula outer bloom
-+  const nebR = coreR * (4.4 + energy * 1.4);
-+  const neb = ctx.createRadialGradient(cx, cy, coreR * 0.2, cx, cy, nebR);
-+  if (isDark) {
-+    neb.addColorStop(0.0, `rgba(255,240,200,${((0.52 + energy * 0.36) * active).toFixed(4)})`);
-+    neb.addColorStop(0.18, `rgba(251,146,60,${((0.4 + energy * 0.3) * active).toFixed(4)})`);
-+    neb.addColorStop(
-+      0.42,
-+      `rgba(217,70,239,${((0.26 + sim.midEnergy * 0.24) * active).toFixed(4)})`,
-+    );
-+    neb.addColorStop(
-+      0.7,
-+      `rgba(56,189,248,${((0.15 + sim.highEnergy * 0.18) * active).toFixed(4)})`,
-+    );
-+    neb.addColorStop(1.0, "rgba(30,27,75,0)");
-+  } else {
-+    neb.addColorStop(0.0, `rgba(255,247,237,${((0.72 + energy * 0.2) * active).toFixed(4)})`);
-+    neb.addColorStop(0.22, `rgba(249,115,22,${((0.44 + energy * 0.25) * active).toFixed(4)})`);
-+    neb.addColorStop(
-+      0.48,
-+      `rgba(192,38,211,${((0.25 + sim.midEnergy * 0.2) * active).toFixed(4)})`,
-+    );
-+    neb.addColorStop(
-+      0.75,
-+      `rgba(2,132,199,${((0.13 + sim.highEnergy * 0.14) * active).toFixed(4)})`,
-+    );
-+    neb.addColorStop(1.0, "rgba(2,132,199,0)");
-+  }
-+  ctx.fillStyle = neb;
-+  ctx.beginPath();
-+  ctx.ellipse(cx, cy, nebR * 1.45, nebR * 0.85, 0, 0, Math.PI * 2);
-+  ctx.fill();
-+
-+  // 2. Swirling plasma corona flares
-+  const arms = 10;
-+  for (let i = 0; i < arms; i++) {
-+    const baseAng = (i / arms) * Math.PI * 2 + sim.simTime * (i % 2 === 0 ? 0.55 : -0.42);
-+    const len = coreR * (1.75 + 1.35 * energy + 0.52 * Math.sin(sim.simTime * 4.5 + i * 1.7));
-+    const x1 = cx + Math.cos(baseAng) * coreR * 0.35;
-+    const y1 = cy + Math.sin(baseAng) * coreR * 0.28;
-+    const ctrlAng = baseAng + 0.42 * (i % 2 === 0 ? 1 : -1);
-+    const x2 = cx + Math.cos(ctrlAng) * len * 0.72 * 1.45;
-+    const y2 = cy + Math.sin(ctrlAng) * len * 0.52;
-+    const x3 = cx + Math.cos(baseAng + 0.18) * len * 1.5;
-+    const y3 = cy + Math.sin(baseAng + 0.18) * len * 0.68;
-+
-+    const fg = ctx.createLinearGradient(x1, y1, x3, y3);
-+    if (i % 3 === 0) {
-+      fg.addColorStop(0, `rgba(255,248,220,${(0.75 * active).toFixed(4)})`);
-+      fg.addColorStop(0.45, `rgba(251,146,60,${(0.46 * active).toFixed(4)})`);
-+      fg.addColorStop(1, "rgba(244,63,94,0)");
-+    } else if (i % 3 === 1) {
-+      fg.addColorStop(0, `rgba(255,240,255,${(0.7 * active).toFixed(4)})`);
-+      fg.addColorStop(0.45, `rgba(217,70,239,${(0.44 * active).toFixed(4)})`);
-+      fg.addColorStop(1, "rgba(99,102,241,0)");
-+    } else {
-+      fg.addColorStop(0, `rgba(224,242,254,${(0.72 * active).toFixed(4)})`);
-+      fg.addColorStop(0.45, `rgba(56,189,248,${(0.42 * active).toFixed(4)})`);
-+      fg.addColorStop(1, "rgba(56,189,248,0)");
++function renderAura({ ctx: c, width: w, height: h, sim, isDark }: VisualizerRenderContext) {
++  const t = sim.simTime;
++  const r = Math.min(w * 0.13, h * 0.205, 68) * (1 + 0.14 * sim.beatPulse);
++  c.translate(w * 0.57, h * 0.51);
++  c.rotate(-0.105 + 0.034 * Math.sin(t * 0.65));
++  glow(c, 0, 0, w * 0.67, h, isDark ? "#36128e" : "#c7bdff");
++  glow(c, -r * 2, 0, w * 0.34, h * 0.45, isDark ? "#1e51db" : "#669aff");
++  glow(c, r * 2, 0, w * 0.31, h * 0.42, isDark ? "#a0234c" : "#ff89ad");
++  glow(c, 0, 0, w * 0.7, r * 0.45, isDark ? "#ec724dbb" : "#ff9b5d99");
++  for (const front of [false, true]) {
++    for (const { orbit, angle, depth, size } of particles) {
++      const u = (orbit + 1 - ((t * 0.045) % 1)) % 1;
++      const radius = r + (w * 0.58 - r) * u * u;
++      const phase = angle + 2.4 * (1 - u) ** 3 + t * 0.38;
++      const s = Math.sin(phase);
++      if (s > 0 !== front) continue;
++      const x = radius * Math.cos(phase);
++      const bend = Math.exp((-x * x) / (r * r * 2.3));
++      const y =
++        s * (radius * 0.115 + r * (front ? 0.21 : 0.94) * bend) + (depth - 0.5) * (3 + u * 15);
++      c.globalAlpha = Math.sin(Math.PI * u) ** 0.35 * (1 - u * 0.68) * (0.28 + size * 0.72);
++      c.fillStyle =
++        x < 0 ? (depth > 0.47 ? "#55aaff" : "#a979ff") : depth > 0.4 ? "#ff7942" : "#ff368b";
++      c.fillRect(x, y, 0.8 + size * Math.abs(s) * 8, 0.6 + size + sim.highEnergy);
 +    }
-+    ctx.strokeStyle = fg;
-+    ctx.lineWidth = 2.0 + energy * 2.2;
-+    ctx.lineCap = "round";
-+    ctx.beginPath();
-+    ctx.moveTo(x1, y1);
-+    ctx.quadraticCurveTo(x2, y2, x3, y3);
-+    ctx.stroke();
++    c.globalAlpha = 1;
++    if (front) break;
++    c.globalCompositeOperation = "source-over";
++    c.beginPath();
++    c.arc(0, 0, r, 0, tau);
++    c.fillStyle = isDark ? "#02010a" : "#201442";
++    c.fill();
++    c.globalCompositeOperation = isDark ? "lighter" : "source-over";
++    for (let n = 0; n < 18; n++) {
++      c.beginPath();
++      c.arc(0, 0, r + n * 0.72, 0, tau);
++      c.strokeStyle = "rgba(255,143,90," + 0.82 * Math.exp(-n * 0.24) + ")";
++      c.lineWidth = 1.35;
++      c.stroke();
++    }
++    glow(c, -r * 0.82, -r * 0.59, r, r * 0.68, "#75caff");
++    glow(c, r, 0, r * 1.35, r, "#ff8439");
 +  }
-+
-+  // 3. Expanding bass shockwave rings
++  for (let n = 0; n < 16; n++) {
++    c.beginPath();
++    for (let x = -w * 0.61; x < w * 0.61; x += 4) {
++      c.lineTo(
++        x,
++        r * (0.16 + n * 0.019) * Math.exp((-x * x) / (14 * r * r)) +
++          1.2 * Math.sin(x * 0.03 + t + n * 0.27),
++      );
++    }
++    c.lineWidth = 0.8;
++    c.strokeStyle = n % 5 === 0 ? "#ffcb9966" : "#ff643630";
++    c.stroke();
++  }
++  glow(c, 0, r * 0.29, w * 0.49, 3, "#ffbc92aa");
++  glow(c, r * 1.24, r * 0.25, r * 2, 5, "#fff5d0");
 +  for (const ring of sim.shockwaves) {
-+    const p = Math.min(1, ring.age / 1.05);
-+    const rx = coreR * (1.1 + p * 5.8);
-+    const ry = coreR * (0.75 + p * 3.1);
-+    const alpha = Math.pow(1 - p, 1.8) * ring.strength * (isDark ? 0.62 : 0.46);
-+    ctx.strokeStyle = isDark
-+      ? `rgba(186,230,253,${alpha.toFixed(4)})`
-+      : `rgba(147,51,234,${alpha.toFixed(4)})`;
-+    ctx.lineWidth = 2.4 * (1 - p) + 0.6;
-+    ctx.beginPath();
-+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-+    ctx.stroke();
++    c.beginPath();
++    c.ellipse(0, 0, r + ring.age * w * 0.57, r + ring.age * h * 0.4, 0, 0, tau);
++    c.strokeStyle = rgba([255, 174, 123], ring.strength * (1 - ring.age) ** 2 * 0.56);
++    c.stroke();
 +  }
++}
 +
-+  // 4. Shimmering supernova ember particles on highs
-+  for (const spark of sim.sparks) {
-+    const px = cx + Math.cos(spark.ang) * coreR * spark.dist * 3.8;
-+    const py = cy + Math.sin(spark.ang) * coreR * spark.dist * 1.9;
-+    const fade = Math.sin(Math.min(1, spark.dist / 1.35) * Math.PI);
-+    const a = fade * (0.26 + sim.highEnergy * 0.68) * sim.playMix;
-+    if (a <= 0.004) continue;
-+    const col = spark.hue === 0 ? "255,237,213" : spark.hue === 1 ? "186,230,253" : "245,208,254";
-+    ctx.fillStyle = `rgba(${col},${a.toFixed(4)})`;
-+    ctx.beginPath();
-+    ctx.arc(px, py, spark.size * (0.85 + sim.highEnergy * 0.6), 0, Math.PI * 2);
-+    ctx.fill();
++function renderSpectrum({ ctx: c, width: w, height: h, sim, isDark }: VisualizerRenderContext) {
++  const y = h * 0.694,
++    b = w / BANDS;
++  glow(c, w * 0.46, y, w * 0.6, h, isDark ? "#073c60" : "#beeaff");
++  function polygon(color: string | CanvasGradient, ...pts: number[]) {
++    c.fillStyle = color;
++    c.beginPath();
++    for (let i = 0; i < pts.length; i += 2) c.lineTo(pts[i] ?? 0, pts[i + 1] ?? 0);
++    c.fill();
 +  }
++  for (let i = 0; i < BANDS; i++) {
++    const f = i / BANDS,
++      x = i * b;
++    const v = (0.09 + 0.82 * Math.sqrt(sim.levels[i] ?? 0)) * y;
++    const hue = 164 + 113 * f + 12 * Math.sin(sim.simTime + i * 0.2);
++    const color = (l: number, a = 1) => "hsla(" + hue + ",100%," + l + "%," + a + ")";
++    glow(c, x, y - v * 0.35, b * 2.8, v * 1.3, color(40, isDark ? 0.32 : 0.12));
++    c.globalCompositeOperation = "source-over";
++    const cut = Math.min(b, v * 1.1);
++    const a = x + b * 0.045,
++      d = x + b * 0.96,
++      e = x + b * 0.61,
++      top = y - v,
++      left = top + cut * 0.28,
++      face = top + cut * 0.49;
++    const g = c.createLinearGradient(a, top, d, y);
++    (isDark ? [87, 38, 17, 55, 23] : [95, 64, 45, 83, 51]).forEach((l, n) =>
++      g.addColorStop(n / 4, color(l, 0.9)),
++    );
++    polygon(g, a, left, e, face, e, y, a, y);
++    polygon(color(isDark ? 22 : 38, 0.85), e, face, d, top + cut * 0.18, d, y, e, y);
++    polygon(color(85), a, left, x + b * 0.4, top, d, top + cut * 0.18, e, face);
++    polygon(color(70, 0.44), a, left, e, face, a, y - 2);
++    polygon(color(72, 0.33), e, y, d, top + cut * 0.18, d, y - v * 0.3);
++    c.fillStyle = color(86);
++    c.fillRect(e, face, 1, y - face);
++    c.fillRect(a, left, 0.7, y - left);
++    c.globalCompositeOperation = isDark ? "lighter" : "source-over";
++    glow(c, e, face, b * 1.7, 10, color(52, 0.55));
++    const reflection = c.createLinearGradient(0, y, 0, y + v * 0.48);
++    reflection.addColorStop(0, color(55, 0.64));
++    reflection.addColorStop(1, color(20, 0));
++    c.fillStyle = reflection;
++    for (let n = 0; n < v * 0.48; n += 2) {
++      c.fillRect(a + Math.sin(n * 2 + sim.simTime * 4) * n * 0.12, y + n, d - a, 1.45);
++    }
++  }
++  glow(c, w * 0.5, y, w * 0.65, 3, "#89eeff");
++}
 +
-+  // 5. Horizontal anamorphic starburst flare + blinding incandescent core
-+  const flareW = w * (0.2 + energy * 0.32);
-+  const fl = ctx.createLinearGradient(cx - flareW, cy, cx + flareW, cy);
-+  fl.addColorStop(0, "rgba(56,189,248,0)");
-+  fl.addColorStop(0.32, `rgba(186,230,253,${((0.2 + energy * 0.25) * active).toFixed(4)})`);
-+  fl.addColorStop(0.5, `rgba(255,255,255,${((0.7 + energy * 0.26) * active).toFixed(4)})`);
-+  fl.addColorStop(0.68, `rgba(253,186,116,${((0.2 + energy * 0.25) * active).toFixed(4)})`);
-+  fl.addColorStop(1, "rgba(251,146,60,0)");
-+  ctx.fillStyle = fl;
-+  ctx.fillRect(cx - flareW, cy - 1.6, flareW * 2, 3.2);
++function renderWaves({ ctx: c, width: w, height: h, sim, isDark }: VisualizerRenderContext) {
++  const t = sim.simTime;
++  const colors = isDark ? ["#ff184f", "#ff7715", "#ad22ff"] : ["#f62a71", "#ff9233", "#824dff"];
++  for (const [j, col] of colors.entries()) {
++    const phase = t * 1.55 + j * 2.1;
++    const y = (x: number, u: number) => {
++      const a = x / w;
++      return (
++        h *
++        (0.53 +
++          (0.15 + 0.08 * sim.beatPulse) *
++            Math.sin(7 * a + phase + u * 0.92) *
++            Math.cos(a * 3.9 - u + phase * 0.21) +
++          0.1 * Math.cos(12 * a - phase * 0.89 + u * 1.5) +
++          u * (0.07 + 0.08 * sim.vocalEnv) * Math.sin(17 * a + phase) +
++          0.024 * Math.sin(23 * a + t * 3 + u))
++      );
++    };
++    c.globalAlpha = isDark ? 0.09 : 0.05;
++    for (let x = 0; x < w; x += 24) glow(c, x, y(x, 0), 85, h * 0.27, col);
++    for (let n = 0; n < 48; n++) {
++      const u = n / 24 - 1;
++      c.beginPath();
++      for (let x = -2; x < w + 5; x += 5)
++        c.lineTo(
++          x,
++          y(x, u) +
++            0.7 * Math.sin(x * 0.06 + n + t * 4) +
++            h * 0.07 * sampleBand(sim.smoothedBands, x / w) * u,
++        );
++      c.strokeStyle = n % 16 === 0 ? (isDark ? "#ffeacd" : "#991657") : col;
++      c.globalAlpha = n % 16 === 0 ? 0.54 : 0.17 + 0.11 * Math.cos(n * 0.36);
++      c.lineWidth = n % 16 === 0 ? 1.15 : 0.78;
++      c.stroke();
++    }
++    c.globalAlpha = 1;
++    c.fillStyle = col;
++    for (let i = 0; i < 130; i++) {
++      const p = particles[i];
++      if (!p) continue;
++      const x = (p.orbit * w + t * (24 + p.size * 75)) % w;
++      const py = y(x, p.depth * 2 - 1) + (p.angle / tau - 0.5) * 41;
++      c.fillRect(x, py, 1 + p.size * 2, 0.85 + sim.highEnergy);
++      if (p.size > 0.94) glow(c, x, py, 8, 6, col);
++    }
++  }
++}
 +
-+  const coreG = ctx.createRadialGradient(cx, cy, 0, cx, cy, coreR * 1.35);
-+  coreG.addColorStop(0, `rgba(255,255,255,${(0.96 * active).toFixed(4)})`);
-+  coreG.addColorStop(0.35, `rgba(254,243,199,${(0.85 * active).toFixed(4)})`);
-+  coreG.addColorStop(0.68, `rgba(251,146,60,${(0.42 * active).toFixed(4)})`);
-+  coreG.addColorStop(1, "rgba(217,70,239,0)");
-+  ctx.fillStyle = coreG;
-+  ctx.beginPath();
-+  ctx.arc(cx, cy, coreR * 1.35, 0, Math.PI * 2);
-+  ctx.fill();
-+
++function renderScene(
++  scene: VisualizerRenderContext,
++  paint: (scene: VisualizerRenderContext) => void,
++) {
++  const { ctx, width: w, height: h, sim, isDark } = scene;
++  if (w <= 0 || h <= 0) return;
++  ctx.save();
++  ctx.fillStyle = isDark ? "#040312" : "#f8faff";
++  ctx.fillRect(0, 0, w, h);
++  ctx.globalCompositeOperation = isDark ? "lighter" : "multiply";
++  ctx.fillStyle = isDark ? "#d8dcff" : "#7964c8";
++  for (let i = 0; i < 320; i++) {
++    const p = particles[i];
++    if (!p) continue;
++    ctx.globalAlpha = p.depth ** 2 * (0.55 + 0.4 * Math.sin(p.angle * 5 + sim.simTime * 3));
++    ctx.fillRect(
++      (p.orbit * w + sim.simTime * 4 * p.depth) % w,
++      (p.angle / tau) * h,
++      p.size * 1.6,
++      p.size * 1.6,
++    );
++  }
++  ctx.globalAlpha = 1;
++  paint(scene);
 +  ctx.restore();
-+  applyUpperTextFade(ctx, w, h, safeTop);
++  ctx.save();
++  ctx.globalCompositeOperation = "destination-in";
++  ctx.fillStyle = rgba([0, 0, 0], (0.16 + 0.84 * sim.playMix) * (isDark ? 1 : 0.91));
++  ctx.fillRect(0, 0, w, h);
++  ctx.restore();
 +}
 +
 +/**
@@ -2696,13 +2769,13 @@ index 0000000000000000000000000000000000000000..3348a067551f3da76bf0c2b4cdd8e944
 +): void {
 +  switch (mode) {
 +    case "spectrum":
-+      renderSpectrum(renderCtx);
++      renderScene(renderCtx, renderSpectrum);
 +      return;
 +    case "waves":
-+      renderWaves(renderCtx);
++      renderScene(renderCtx, renderWaves);
 +      return;
 +    case "aura":
-+      renderAura(renderCtx);
++      renderScene(renderCtx, renderAura);
 +      return;
 +    case "matrix":
 +      renderMatrix(renderCtx);
@@ -2716,10 +2789,10 @@ index 0000000000000000000000000000000000000000..3348a067551f3da76bf0c2b4cdd8e944
 +}
 diff --git a/apps/web/src/components/chat/musicVisualizer/musicVisualizerTypes.ts b/apps/web/src/components/chat/musicVisualizer/musicVisualizerTypes.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d7edcdd9e9bb35db1ab2f8e26b6f24c361c71bf5
+index 0000000000000000000000000000000000000000..9ef4819bc0e2a19e99ca924778cd7d665deabf64
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/musicVisualizerTypes.ts
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,73 @@
 +export const MUSIC_VISUALIZER_MODES = [
 +  "spectrum",
 +  "waves",
@@ -2732,15 +2805,16 @@ index 0000000000000000000000000000000000000000..d7edcdd9e9bb35db1ab2f8e26b6f24c3
 +export type MusicVisualizerMode = (typeof MUSIC_VISUALIZER_MODES)[number];
 +
 +export const MUSIC_VISUALIZER_MODE_LABELS: Record<MusicVisualizerMode, string> = {
-+  spectrum: "Spectrum",
-+  waves: "Waves",
-+  aura: "Aura",
++  spectrum: "Spectrum · Crystal Palace",
++  waves: "Waves · Solar Flare",
++  aura: "Aura · Event Horizon",
 +  matrix: "Matrix",
 +  mic: "Mic",
 +  off: "Off",
 +};
 +
 +export interface MusicNowPlaying {
++  readonly artworkHue?: number;
 +  readonly playing: boolean;
 +  readonly source: "spotify" | "apple-music" | "mock" | "none";
 +  readonly trackName: string | null;
@@ -3158,10 +3232,10 @@ index 0000000000000000000000000000000000000000..cf1f8d32cdb535c113a99163ca9e693a
 +}
 diff --git a/apps/web/src/components/chat/musicVisualizer/useMusicNowPlaying.ts b/apps/web/src/components/chat/musicVisualizer/useMusicNowPlaying.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..0abf57bd9f639846322bf4d299d54090bda93550
+index 0000000000000000000000000000000000000000..39b0a5c311edd7c79fc20fd0fd48447d22e5d113
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/useMusicNowPlaying.ts
-@@ -0,0 +1,92 @@
+@@ -0,0 +1,95 @@
 +import * as Effect from "effect/Effect";
 +import { HttpClient, HttpClientResponse } from "effect/http";
 +import { useEffect, useState } from "react";
@@ -3181,6 +3255,9 @@ index 0000000000000000000000000000000000000000..0abf57bd9f639846322bf4d299d54090
 +      ? obj.source
 +      : "none";
 +  return {
++    ...(typeof obj.artworkHue === "number" && obj.artworkHue >= 0 && obj.artworkHue < 360
++      ? { artworkHue: obj.artworkHue }
++      : {}),
 +    playing: Boolean(obj.playing),
 +    source,
 +    trackName: typeof obj.trackName === "string" ? obj.trackName : null,
@@ -3255,7 +3332,7 @@ index 0000000000000000000000000000000000000000..0abf57bd9f639846322bf4d299d54090
 +  return enabled ? snapshot : DEFAULT_NOW_PLAYING;
 +}
 diff --git a/apps/web/src/components/ui/button.tsx b/apps/web/src/components/ui/button.tsx
-index d3b0c79bab55edb9bac59bb324683fd2d541f0d2..0743b72991feb36d7219d4ee17432890f371309c 100644
+index d3b0c79bab55edb9bac59bb324683fd2d541f0d2..d17f2a1d78889066f74a6d8ee536fca72d0085e0 100644
 --- a/apps/web/src/components/ui/button.tsx
 +++ b/apps/web/src/components/ui/button.tsx
 @@ -53,7 +53,7 @@ const buttonVariants = cva(
@@ -3263,7 +3340,7 @@ index d3b0c79bab55edb9bac59bb324683fd2d541f0d2..0743b72991feb36d7219d4ee17432890
            "border-input bg-popover not-dark:bg-clip-padding text-destructive-foreground shadow-xs/5 not-disabled:not-active:not-data-pressed:before:shadow-[0_1px_--theme(--color-black/4%)] dark:bg-input/32 dark:not-disabled:before:shadow-[0_-1px_--theme(--color-white/2%)] dark:not-disabled:not-active:not-data-pressed:before:shadow-[0_-1px_--theme(--color-white/6%)] [:disabled,:active,[data-pressed]]:shadow-none [:hover,[data-pressed]]:border-destructive/32 [:hover,[data-pressed]]:bg-destructive/4",
          ghost:
 -          "[--control-icon-color:var(--contrast-muted-foreground)] border-transparent text-foreground data-pressed:bg-accent [:hover,[data-pressed]]:bg-accent",
-+          "[--control-icon-color:var(--contrast-muted-foreground)] border-transparent text-foreground data-pressed:bg-accent [:hover,[data-pressed]]:bg-accent in-data-[music-visualizer-active=true]:rounded-full in-data-[music-visualizer-active=true]:before:rounded-full in-data-[music-visualizer-active=true]:border-border/45 in-data-[music-visualizer-active=true]:bg-background/35 in-data-[music-visualizer-active=true]:backdrop-blur-md in-data-[music-visualizer-active=true]:hover:bg-background/55",
++          "[--control-icon-color:var(--contrast-muted-foreground)] border-transparent text-foreground data-pressed:bg-accent [:hover,[data-pressed]]:bg-accent in-data-[music-visualizer-active=true]:rounded-full in-data-[music-visualizer-active=true]:before:rounded-full in-data-[music-visualizer-active=true]:border-border/45 in-data-[music-visualizer-active=true]:bg-background/55 in-data-[music-visualizer-active=true]:[backdrop-filter:var(--viz-glass,blur(8px))] in-data-[music-visualizer-active=true]:[box-shadow:var(--viz-rim)] in-data-[music-visualizer-active=true]:hover:bg-background/75",
          "ghost-muted":
            "[--control-icon-color:currentColor] border-transparent text-muted-foreground data-pressed:bg-accent [:hover,[data-pressed]]:bg-accent [:hover,[data-pressed]]:text-foreground",
          "ghost-destructive":
@@ -3559,7 +3636,7 @@ index 0000000000000000000000000000000000000000..bc35a600b315c406b467c8ddfa0de097
 +}
 diff --git a/patcher/journeys/music-visualizer.mjs b/patcher/journeys/music-visualizer.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..ef9557751cff5e52be44039b7cba2c55da0ea82f
+index 0000000000000000000000000000000000000000..4d083736f25bf33dea8e3ced2891bf1435c11929
 --- /dev/null
 +++ b/patcher/journeys/music-visualizer.mjs
 @@ -0,0 +1,160 @@

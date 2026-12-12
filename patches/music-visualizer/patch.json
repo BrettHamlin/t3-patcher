@@ -1,8 +1,8 @@
 {
   "id": "music-visualizer",
   "title": "Music visualizer",
-  "summary": "Adds 5 full-height live-animated visualizer modes (BPM-locked Prismatic Spectrum Bars, Mirrored Vocal Waves, Supernova Stellar Core Aura with bass shockwaves, BPM-locked Chromatic LED Matrix, and voice-gated Siri Harmonic Mic Ribbons) plus Off spanning top-to-bottom behind T3 Code's chat composer, with translucent rounded-pill glass toolbar controls, cinema contrast-halo text readability, a clean Spotify/Apple Music logo + Song - Artist empty-composer placeholder while music is playing, and a Mic icon + default placeholder in Mic mode. Streams real-time 32-band logarithmic FFT audio at 30 Hz via native macOS CoreAudio Process Tap + Accelerate/vDSP (t3-audio-tap) over GET /api/music-visualizer/fft-stream (SSE), with real-time onset/BPM tempo tracking, gentle auto-gain, automatic now-playing fallback, and Web Audio AnalyserNode mic capture with adaptive noise-floor VAD gating.",
-  "version": 7,
+  "summary": "Turns the composer into a live 32-band visualizer with Crystal Palace’s glass spectrum and reflections, Solar Flare’s luminous vocal ribbons, and Event Horizon’s orbiting particles and bass shockwaves. Strong bass drops warp the scene, glass controls refract the animation, and mode changes zoom and dissolve. Spotify and Apple Music cover colors tint the scene when available. Includes Matrix, voice-gated Mic, Off, reduced motion, draft shading, and now-playing fallback.",
+  "version": 8,
   "base": {
     "version": "0.1.15",
     "commit": "4a68c84103da3859d8b363a009216590b1b795ed"
@@ -16,7 +16,7 @@
   "journeys": [
     {
       "name": "music_visualizer",
-      "proves": "With active mock playback in the built desktop app, the chat composer mounts the multi-color music visualizer canvas, draws live pixels across Spectrum, Waves, Aura (Supernova), and Matrix modes, cycles through Mic and Off (clearing the canvas and toggling translucent toolbar glass pills), and persists the selected mode across reload.",
+      "proves": "With active mock playback in the built desktop app, the chat composer mounts the multi-color music visualizer canvas, draws live pixels across Spectrum (Crystal Palace), Waves (Solar Flare), Aura (Event Horizon), and Matrix modes, cycles through Mic and Off (clearing the canvas and toggling translucent toolbar glass pills), and persists the selected mode across reload.",
       "run": ". \"$T3_PATCHER_ENV\" && node patcher/journeys/music-visualizer.mjs"
     }
   ]
