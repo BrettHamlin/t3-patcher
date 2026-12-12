@@ -1,28 +1,28 @@
 diff --git a/apps/web/src/closedViewStore.ts b/apps/web/src/closedViewStore.ts
-index 8b648230cbe8cc73781daaf9142649a091e140fa..0486a72921ceaae327cb9941d9d870e2ed7bed8a 100644
+index a71e597a1100ab4056e7a1d88c3ebd6b4592d7cd..df7515be7975fdc014a26009962f828253c04e51 100644
 --- a/apps/web/src/closedViewStore.ts
 +++ b/apps/web/src/closedViewStore.ts
-@@ -65,6 +65,7 @@ const isClosedViewEntry = (entry: unknown): entry is ClosedViewEntry => {
-     case "diff":
+@@ -66,6 +66,7 @@ const isClosedViewEntry = (entry: unknown): entry is ClosedViewEntry => {
      case "files":
      case "pull-requests":
+     case "subagents":
 +    case "duplicate":
        return surface.id === surface.kind;
      case "preview":
        return surface.resourceId === null || typeof surface.resourceId === "string";
 diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
-index 564d6f18fa7049c51deb437bba4899fa1f9f55d4..f49000603d5620960626251e9611fab3fad25551 100644
+index 43b91ff6ec8c655dbd9440e3e9714e9b5930aa67..54b496891029dc319ee3b092f2eb4b0740ccb973 100644
 --- a/apps/web/src/components/ChatView.tsx
 +++ b/apps/web/src/components/ChatView.tsx
-@@ -575,6 +575,7 @@ export default function ChatView(props: ChatViewProps) {
-     embedded: parentPanel,
-   } = props;
-   const embedded = parentPanel !== undefined;
+@@ -598,6 +598,7 @@ export default function ChatView(props: ChatViewProps) {
+   // A thread pop-out draws the whole workspace in its own window. It is pinned to its thread:
+   // only the main window's chat follows the app's route and takes app-wide actions.
+   const poppedOut = !embedded && view !== window;
 +  const isDuplicateView = parentPanel?.duplicateView === true;
    const panelHostShell = useQuietThreadShell(parentPanel?.hostRef ?? null);
    const canOperateThread = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
    const canOperateTerminal = useEnvironmentScope(environmentId, AuthTerminalOperateScope);
-@@ -2710,6 +2711,7 @@ export default function ChatView(props: ChatViewProps) {
+@@ -2831,6 +2832,7 @@ export default function ChatView(props: ChatViewProps) {
      activateRightPanelSurfaceStable,
      addDeviceSurfaceStable,
      addDiffSurfaceStable,
@@ -30,7 +30,7 @@ index 564d6f18fa7049c51deb437bba4899fa1f9f55d4..f49000603d5620960626251e9611fab3
      addFilesSurfaceStable,
      addPullRequestSurfaceStable,
      addPullRequestsSurfaceStable,
-@@ -2723,6 +2725,7 @@ export default function ChatView(props: ChatViewProps) {
+@@ -2845,6 +2847,7 @@ export default function ChatView(props: ChatViewProps) {
      onOpenToolDiffStable,
      openChangesFromThreadPanelStable,
      openFileSurfaceStable,
@@ -38,7 +38,7 @@ index 564d6f18fa7049c51deb437bba4899fa1f9f55d4..f49000603d5620960626251e9611fab3
      toggleRightPanelMaximizedStable,
      toggleRightPanelStable,
      toggleThreadPanelStable,
-@@ -3105,7 +3108,7 @@ export default function ChatView(props: ChatViewProps) {
+@@ -3234,7 +3237,7 @@ export default function ChatView(props: ChatViewProps) {
    const timelineSkills = activeProviderStatus
      ? resolveProviderSkillsForCwd(activeProviderStatus, gitCwd)
      : EMPTY_PROVIDER_SKILLS;
@@ -47,32 +47,32 @@ index 564d6f18fa7049c51deb437bba4899fa1f9f55d4..f49000603d5620960626251e9611fab3
    const isThreadFindActive = useThreadFindOpen(activeThreadRef, threadFindEnabled);
    const openThreadFindStable = useStableCallback((threadRef: ScopedThreadRef) => {
      if (threadFindEnabled && scopedThreadKey(threadRef) === activeThreadKey) {
-@@ -3199,6 +3202,7 @@ export default function ChatView(props: ChatViewProps) {
+@@ -3336,6 +3339,7 @@ export default function ChatView(props: ChatViewProps) {
      return window.desktopBridge?.onMenuAction((action) => {
        if (action === "rightPanel.toggle") toggleRightPanelStable();
        else if (action === "rightPanel.toggleMaximized") toggleRightPanelMaximizedStable();
 +      else if (action === "rightPanel.duplicateView") toggleDuplicateViewStable();
        else if (action === "rightPanel.close") closeActiveRightPanelSurfaceStable();
-     });
-   }, [
-@@ -3206,6 +3210,7 @@ export default function ChatView(props: ChatViewProps) {
-     backgroundThread,
+       else if (action === "thread.copyReference" && !isCommandPaletteOpen()) {
+         copyActiveThreadReferenceStable();
+@@ -3347,6 +3351,7 @@ export default function ChatView(props: ChatViewProps) {
+     poppedOut,
      toggleRightPanelStable,
      toggleRightPanelMaximizedStable,
 +    toggleDuplicateViewStable,
      closeActiveRightPanelSurfaceStable,
+     copyActiveThreadReferenceStable,
    ]);
- 
-@@ -4611,6 +4616,7 @@ export default function ChatView(props: ChatViewProps) {
-           onAddPullRequests={addPullRequestsSurfaceStable}
+@@ -4765,6 +4770,7 @@ export default function ChatView(props: ChatViewProps) {
            onAddDevice={addDeviceSurfaceStable}
+           onAddSubagents={isServerThread ? addSubagentsSurfaceStable : undefined}
            onAddSideChat={sideChatsOffered ? openSideChatStable : undefined}
 +          onAddDuplicateView={addDuplicateViewSurfaceStable}
            browserAvailable={canOperatePreview && browserAvailable}
            terminalAvailable={activeProject !== null && canOperateTerminal}
            diffAvailable={diffAvailable}
-@@ -4620,26 +4626,31 @@ export default function ChatView(props: ChatViewProps) {
-           deviceAvailable={activeThreadRef !== null}
+@@ -4776,28 +4782,33 @@ export default function ChatView(props: ChatViewProps) {
+           subagentsStatus={subagentsTabStatus}
            sideChatAvailable={sideChat.available}
            sideChatDisabledReason={sideChatDisabledReason}
 +          duplicateViewAvailable={isServerThread && activeThreadRef !== null}
@@ -100,7 +100,9 @@ index 564d6f18fa7049c51deb437bba4899fa1f9f55d4..f49000603d5620960626251e9611fab3
 +        />
 +      )}
        {embedded ? null : <LinkPullRequestDialogHost />}
-       {embedded || backgroundThread ? null : <ThreadHandoffFollower shell={activeThreadShell} />}
+       {embedded || backgroundThread || poppedOut ? null : (
+         <ThreadHandoffFollower shell={activeThreadShell} />
+       )}
 -      <ThreadVisitWatermark threadRef={routeThreadRef} />
 -      <ExpandedImageDialogHost
 -        threadKey={routeThreadKey}
@@ -117,7 +119,7 @@ index 564d6f18fa7049c51deb437bba4899fa1f9f55d4..f49000603d5620960626251e9611fab3
    );
    return (
 diff --git a/apps/web/src/components/ReopenClosedViewShortcut.tsx b/apps/web/src/components/ReopenClosedViewShortcut.tsx
-index 3f690fb4e6f7d4e0c18339ee822f79d406fbc9e6..48319b81184155c5cc70eb7a2eca5fe956406ca8 100644
+index de322f5061ccd97deb44af23fd05bcff8e001687..6d4ea1cb87326d4321983dc71a31d50313f343da 100644
 --- a/apps/web/src/components/ReopenClosedViewShortcut.tsx
 +++ b/apps/web/src/components/ReopenClosedViewShortcut.tsx
 @@ -73,6 +73,7 @@ const PREVIEW_FORWARDED_COMMANDS = [
@@ -127,7 +129,7 @@ index 3f690fb4e6f7d4e0c18339ee822f79d406fbc9e6..48319b81184155c5cc70eb7a2eca5fe9
 +  "rightPanel.duplicateView",
    "rightPanel.new",
    "rightPanel.close",
-   "preview.focusUrl",
+   "thread.copyReference",
 diff --git a/apps/web/src/components/RightPanelTabs.browser.test.tsx b/apps/web/src/components/RightPanelTabs.browser.test.tsx
 index 4c5d99a0d6b5121a13847b0819cd13e2904dd927..b90ad90b9ef48c31c2752bc2dd6a97ab3ba9b0d7 100644
 --- a/apps/web/src/components/RightPanelTabs.browser.test.tsx
@@ -177,7 +179,7 @@ index 4c5d99a0d6b5121a13847b0819cd13e2904dd927..b90ad90b9ef48c31c2752bc2dd6a97ab
 +  });
 +});
 diff --git a/apps/web/src/components/RightPanelTabs.tsx b/apps/web/src/components/RightPanelTabs.tsx
-index a2419a4703e76ce623d7fe6c6e747e91333eb8fc..f120e462fc9341a60ec1db87f30b8e84fbb214f1 100644
+index 744e97ac72f8688abd8ef722cc3d0537bf0892ff..c195466fde172f1b29b25da511f5274e86afbbf9 100644
 --- a/apps/web/src/components/RightPanelTabs.tsx
 +++ b/apps/web/src/components/RightPanelTabs.tsx
 @@ -52,6 +52,7 @@ import { CSS } from "@dnd-kit/utilities";
@@ -188,8 +190,8 @@ index a2419a4703e76ce623d7fe6c6e747e91333eb8fc..f120e462fc9341a60ec1db87f30b8e84
    Smartphone,
    ChevronDown,
    ChevronLeft,
-@@ -184,6 +185,8 @@ export interface RightPanelTabsProps {
-   onAddDevice: () => void;
+@@ -192,6 +193,8 @@ export interface RightPanelTabsProps {
+   onAddSubagents?: (() => void) | undefined;
    /** Absent where side chats are not offered. */
    onAddSideChat?: (() => void) | undefined;
 +  /** Absent where duplicate views are not offered. */
@@ -197,32 +199,32 @@ index a2419a4703e76ce623d7fe6c6e747e91333eb8fc..f120e462fc9341a60ec1db87f30b8e84
    browserAvailable: boolean;
    terminalAvailable: boolean;
    diffAvailable: boolean;
-@@ -192,6 +195,7 @@ export interface RightPanelTabsProps {
-   pullRequestsAvailable: boolean;
-   deviceAvailable: boolean;
+@@ -202,6 +205,7 @@ export interface RightPanelTabsProps {
+   subagentsAvailable?: boolean;
+   subagentsStatus?: "approval" | "user_input" | "running" | null | undefined;
    sideChatAvailable?: boolean;
 +  duplicateViewAvailable?: boolean;
    /** Overrides the default reason while side chats are available but cannot start. */
    sideChatDisabledReason?: string | null;
    pullRequestStatusSeeds?: Readonly<Record<string, PullRequestTabStatusSeed>>;
-@@ -221,6 +225,7 @@ const SURFACE_DISABLED_REASONS = {
-   pullRequests: msg("This thread has no linked items."),
+@@ -232,6 +236,7 @@ const SURFACE_DISABLED_REASONS = {
    device: msg("Devices are only available from a thread."),
+   subagents: msg("This thread has no subagents yet."),
    sideChat: msg("Side chats start after the first message."),
 +  duplicateView: msg("Duplicate view is only available for server threads."),
  } as const;
  
  // Closed keepMounted popups must stop blocking shortcuts once their exit transition ends.
-@@ -247,6 +252,7 @@ const SURFACE_UNAVAILABLE_HINTS = {
-   pullRequests: msg("No linked items available."),
+@@ -259,6 +264,7 @@ const SURFACE_UNAVAILABLE_HINTS = {
    device: msg("Available from a thread."),
+   subagents: msg("No subagents in this thread yet."),
    sideChat: msg("Available after the first message."),
 +  duplicateView: msg("Available once a thread has started."),
  } as const;
  
  type TabContextMenuAction =
-@@ -372,6 +378,8 @@ function RightPanelEmptyState(props: {
-   onAddDevice: () => void;
+@@ -386,6 +392,8 @@ function RightPanelEmptyState(props: {
+   onAddSubagents?: (() => void) | undefined;
    /** Absent where side chats are not offered. */
    onAddSideChat?: (() => void) | undefined;
 +  /** Absent where duplicate views are not offered. */
@@ -230,15 +232,15 @@ index a2419a4703e76ce623d7fe6c6e747e91333eb8fc..f120e462fc9341a60ec1db87f30b8e84
    browserAvailable: boolean;
    terminalAvailable: boolean;
    diffAvailable: boolean;
-@@ -381,6 +389,7 @@ function RightPanelEmptyState(props: {
-   deviceAvailable: boolean;
+@@ -396,6 +404,7 @@ function RightPanelEmptyState(props: {
+   subagentsAvailable: boolean;
    sideChatAvailable: boolean;
    sideChatDisabledReason: string | null;
 +  duplicateViewAvailable: boolean;
  }) {
    const gt = useGT();
    const messages = useMessages();
-@@ -460,6 +469,19 @@ function RightPanelEmptyState(props: {
+@@ -488,6 +497,19 @@ function RightPanelEmptyState(props: {
            },
          ]
        : []),
@@ -258,7 +260,7 @@ index a2419a4703e76ce623d7fe6c6e747e91333eb8fc..f120e462fc9341a60ec1db87f30b8e84
    ] as const;
  
    type SurfaceAction = (typeof actions)[number];
-@@ -659,6 +681,8 @@ function surfaceTitle(
+@@ -692,6 +714,8 @@ function surfaceTitle(
      case "thread":
        // Until the thread's own title loads.
        return resolve(msg("Thread"));
@@ -267,7 +269,7 @@ index a2419a4703e76ce623d7fe6c6e747e91333eb8fc..f120e462fc9341a60ec1db87f30b8e84
      case "workflow-run":
        return surface.title;
      case "linked-thread":
-@@ -755,6 +779,8 @@ function SurfaceIcon({
+@@ -805,6 +829,8 @@ function SurfaceIcon({
        return <IssueSurfaceIcon surface={surface} environmentId={environmentId} />;
      case "thread":
        return <SideChatTabIcon environmentId={environmentId} threadId={surface.threadId} />;
@@ -276,7 +278,7 @@ index a2419a4703e76ce623d7fe6c6e747e91333eb8fc..f120e462fc9341a60ec1db87f30b8e84
      case "linked-thread":
        return <MessagesSquare className="size-3 shrink-0" />;
      case "workflow-run":
-@@ -1376,6 +1402,18 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
+@@ -1454,6 +1480,18 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
            },
          ]
        : []),
@@ -295,16 +297,16 @@ index a2419a4703e76ce623d7fe6c6e747e91333eb8fc..f120e462fc9341a60ec1db87f30b8e84
    ] as const;
    const canAddSurface = addSurfaceActions.some((action) => action.available);
  
-@@ -1893,6 +1931,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
-             onAddPullRequests={props.onAddPullRequests}
+@@ -1995,6 +2033,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
              onAddDevice={props.onAddDevice}
+             onAddSubagents={props.onAddSubagents}
              onAddSideChat={props.onAddSideChat}
 +            onAddDuplicateView={props.onAddDuplicateView}
              browserAvailable={props.browserAvailable}
              terminalAvailable={props.terminalAvailable}
              diffAvailable={props.diffAvailable}
-@@ -1902,6 +1941,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
-             deviceAvailable={props.deviceAvailable}
+@@ -2005,6 +2044,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
+             subagentsAvailable={props.subagentsAvailable === true}
              sideChatAvailable={props.sideChatAvailable === true}
              sideChatDisabledReason={props.sideChatDisabledReason ?? null}
 +            duplicateViewAvailable={props.duplicateViewAvailable === true}
@@ -358,7 +360,7 @@ index 0000000000000000000000000000000000000000..e8da0a6fd943c15126d18d33318b625d
 +  );
 +}
 diff --git a/apps/web/src/components/chat/RightPanelSurfaceContent.tsx b/apps/web/src/components/chat/RightPanelSurfaceContent.tsx
-index 8dd12632d54e7eda59a0b8b0636d3230c6281b9f..a37a64dc3e952afcd919e69b2f856a01e611c3a5 100644
+index 1baff757fbea1d0413dc62aca3fd068253719422..961df19821e4552c7f062d05d60c7a01976100ae 100644
 --- a/apps/web/src/components/chat/RightPanelSurfaceContent.tsx
 +++ b/apps/web/src/components/chat/RightPanelSurfaceContent.tsx
 @@ -14,6 +14,7 @@ import type {
@@ -367,10 +369,10 @@ index 8dd12632d54e7eda59a0b8b0636d3230c6281b9f..a37a64dc3e952afcd919e69b2f856a01
  import { LinkedThreadPane } from "./LinkedThreadPane";
 +import DuplicateViewPane from "./DuplicateViewPane";
  import SideThreadPane from "./SideThreadPane";
+ import { ThreadSubagentsPanel } from "./ThreadSubagentsPanel";
  import type { ComposerImageAttachment, DraftId } from "../../composerDraftStore";
- import type { ShortcutMatchContext } from "../../keybindings";
-@@ -266,6 +267,14 @@ export function RightPanelSurfaceContent(props: {
-           onClose={() => onCloseSurface(surface)}
+@@ -280,6 +281,14 @@ export function RightPanelSurfaceContent(props: {
+           }
          />
        );
 +    case "duplicate":
@@ -385,30 +387,30 @@ index 8dd12632d54e7eda59a0b8b0636d3230c6281b9f..a37a64dc3e952afcd919e69b2f856a01
        return (
          <LinkedThreadPane
 diff --git a/apps/web/src/components/chat/useChatShortcuts.ts b/apps/web/src/components/chat/useChatShortcuts.ts
-index feb52049d7cea43550fa47c0e5371b19dfbd7746..d888062eac07156dfc7e99d5f1eb11420db0ac2e 100644
+index c4670490a135667cbb2bc7765ff9698395e563d4..0e1a7902712f6e7f61370d7b4d99a9fa0c501357 100644
 --- a/apps/web/src/components/chat/useChatShortcuts.ts
 +++ b/apps/web/src/components/chat/useChatShortcuts.ts
-@@ -31,6 +31,7 @@ const SIDE_CHAT_PANE_COMMANDS: ReadonlySet<KeybindingCommand> = new Set([
+@@ -36,6 +36,7 @@ const SIDE_CHAT_PANE_COMMANDS: ReadonlySet<KeybindingCommand> = new Set([
    "rightPanel.toggle",
    "rightPanel.close",
    "rightPanel.toggleMaximized",
 +  "rightPanel.duplicateView",
  ]);
- /** A side chat's own commands, run from anywhere in its pane: its find and its queue. */
+ /** A side chat's own commands, run from anywhere in its pane: its find, copy, and queue. */
  const SIDE_CHAT_OWN_COMMANDS: ReadonlySet<KeybindingCommand> = new Set([
-@@ -179,6 +180,7 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
+@@ -210,6 +211,7 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
        command === "rightPanel.close" ||
        command === "rightPanel.toggle" ||
        command === "rightPanel.toggleMaximized" ||
 +      command === "rightPanel.duplicateView" ||
        command === "terminal.toggle";
-     if (isBlockedByOpenLayer && document.querySelector(OPEN_LAYER) !== null) return;
-     // Escape dismisses any open layer, the narrow right panel sheet included, before it stops.
+     if (isBlockedByOpenLayer && doc.querySelector(OPEN_LAYER) !== null) return;
+     if (command === "thread.stop" && deferEscapeStop(event, doc)) return;
 diff --git a/apps/web/src/components/chat/useRightPanelActions.ts b/apps/web/src/components/chat/useRightPanelActions.ts
-index 79deb1d5eae806fcbac5c15e7f813fe8ad6f9149..7d5cb932cc78506d26c17dd80eebbb0c6ab9d1ad 100644
+index c5b2400a5e947ce4e887f64c747e58991fb6fd28..3d01baf4610f717cedc8af495353e48ee74f51fb 100644
 --- a/apps/web/src/components/chat/useRightPanelActions.ts
 +++ b/apps/web/src/components/chat/useRightPanelActions.ts
-@@ -184,6 +184,18 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
+@@ -204,6 +204,18 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
      useRightPanelStore.getState().open(activeThreadRef, "device");
    };
    const addDeviceSurfaceStable = useStableCallback(addDeviceSurface);
@@ -427,7 +429,7 @@ index 79deb1d5eae806fcbac5c15e7f813fe8ad6f9149..7d5cb932cc78506d26c17dd80eebbb0c
    const openFileSurface = (relativePath: string, tabMode?: FileTabMode) => {
      if (!activeThreadRef || !activeProject) return;
      useRightPanelStore.getState().openFile(activeThreadRef, relativePath, undefined, tabMode);
-@@ -358,6 +370,9 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
+@@ -374,6 +386,9 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
      "rightPanel.toggleMaximized": ({ event }) => {
        if (!event.repeat) toggleRightPanelMaximized();
      },
@@ -437,7 +439,7 @@ index 79deb1d5eae806fcbac5c15e7f813fe8ad6f9149..7d5cb932cc78506d26c17dd80eebbb0c
      "threadPanel.toggle": () => toggleThreadPanel(),
      "diff.toggle": () => onToggleDiff(),
    } satisfies ChatShortcutCommands;
-@@ -367,6 +382,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
+@@ -383,6 +398,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
      activateRightPanelSurfaceStable,
      addDeviceSurfaceStable,
      addDiffSurfaceStable,
@@ -445,7 +447,7 @@ index 79deb1d5eae806fcbac5c15e7f813fe8ad6f9149..7d5cb932cc78506d26c17dd80eebbb0c
      addFilesSurfaceStable,
      addPullRequestSurfaceStable,
      addPullRequestsSurfaceStable,
-@@ -381,6 +397,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
+@@ -398,6 +414,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
      onToggleDiffStable,
      openChangesFromThreadPanelStable,
      openFileSurfaceStable,
@@ -454,7 +456,7 @@ index 79deb1d5eae806fcbac5c15e7f813fe8ad6f9149..7d5cb932cc78506d26c17dd80eebbb0c
      toggleRightPanelStable,
      toggleThreadPanelStable,
 diff --git a/apps/web/src/components/settings/KeybindingsSettings.logic.test.ts b/apps/web/src/components/settings/KeybindingsSettings.logic.test.ts
-index b0579a495f4bcb2cb7bc55e4805e51714439f43f..375dd710d097643f6c04bfa531f91b150878de28 100644
+index a76b6962c1d8e401f0cf9a2b27b6510dc2730c75..8120daa6cf65d9baac9bfca560317444fcce3301 100644
 --- a/apps/web/src/components/settings/KeybindingsSettings.logic.test.ts
 +++ b/apps/web/src/components/settings/KeybindingsSettings.logic.test.ts
 @@ -2,6 +2,7 @@ import { assert, describe, expect, it } from "vite-plus/test";
@@ -465,7 +467,7 @@ index b0579a495f4bcb2cb7bc55e4805e51714439f43f..375dd710d097643f6c04bfa531f91b15
    parseKeybindingShortcut,
  } from "@t3tools/shared/keybindings";
  import { resolveShortcutCommand } from "../../keybindings";
-@@ -9,7 +10,9 @@ import { resolveShortcutCommand } from "../../keybindings";
+@@ -10,7 +11,9 @@ import { type MessageResolver } from "../../i18n/messages";
  import {
    buildKeybindingRows,
    buildWhenVariableOptions,
@@ -475,7 +477,7 @@ index b0579a495f4bcb2cb7bc55e4805e51714439f43f..375dd710d097643f6c04bfa531f91b15
    keybindingConflictLabels,
    keybindingFromKeyboardEvent,
    parseWhenExpressionDraft,
-@@ -268,4 +271,14 @@ describe("KeybindingsSettings.logic", () => {
+@@ -308,4 +311,14 @@ describe("KeybindingsSettings.logic", () => {
        }),
      ).toEqual(["Chat: New Local"]);
    });
@@ -491,10 +493,10 @@ index b0579a495f4bcb2cb7bc55e4805e51714439f43f..375dd710d097643f6c04bfa531f91b15
 +  });
  });
 diff --git a/apps/web/src/components/settings/KeybindingsSettings.logic.ts b/apps/web/src/components/settings/KeybindingsSettings.logic.ts
-index dabe55dd8b0b22d1e6b8498c72abd08c39aa98ea..1df2265986410dbffb84db4ca7360facfc513381 100644
+index 6e64495e4719ee187f87cf0af6738e281c3c43fa..2edfef4b3999c5ece00ae8e59c75919a0aa4bb1c 100644
 --- a/apps/web/src/components/settings/KeybindingsSettings.logic.ts
 +++ b/apps/web/src/components/settings/KeybindingsSettings.logic.ts
-@@ -508,6 +508,7 @@ const COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
+@@ -509,6 +509,7 @@ const COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
    "terminal.next": msg("Terminal: Next"),
    "rightPanel.toggle": msg("Right Panel: Toggle"),
    "rightPanel.new": msg("Right Panel: New"),
@@ -503,15 +505,33 @@ index dabe55dd8b0b22d1e6b8498c72abd08c39aa98ea..1df2265986410dbffb84db4ca7360fac
    "rightPanel.toggleMaximized": msg("Right Panel: Toggle Maximized"),
    "rightPanel.close": msg("Right Panel: Close"),
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index e4d933ad4ba8cb7e766cf4ee0a0aea39cba8289a..cbe7be793ad9e7b253bb09300d4e499e88cab54d 100644
+index d5695508aa8127c9c16b5abc2b54c3c17f72e22c..30b779c85db79fe4a6e34b01170edfd31d551221 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
-@@ -23548,5 +23548,10 @@
-   "b04d07a7e53f477b": "Das OpenRouter-Modell, das dein Diktat transkribiert.",
-   "e7099a2abf7a2773": "tts text to speech sprachausgabe vorlesen sprechen stimme wiedergabe Grok OpenRouter ElevenLabs",
-   "9cbfb8fc9be6b579": ["Pull Requests ", ["references"], " werden beobachtet"],
--  "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung."
-+  "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung.",
+@@ -16011,7 +16011,16 @@
+   "e05df18a60c4310e": "Gemeinsame Richtlinie",
+   "1a242d5421628927": "Steuert, ob Hintergrundarbeit laufen darf, nachdem ein abonniertes Intervall ausgelöst wurde.",
+   "77fdf9a4e5c0285d": "Status der Remote-Branches im Hintergrund aktualisieren.",
+-  "f611fca39aa67e8f": [["count", "plural", { "one": "Sekunde", "other": "Sekunden" }]],
++  "f611fca39aa67e8f": [
++    [
++      "count",
++      "plural",
++      {
++        "one": "Sekunde",
++        "other": "Sekunden"
++      }
++    ]
++  ],
+   "ec045fc4902f8611": "Intervall für Anbieterzustand",
+   "bae66b38e31db722": "Verfügbarkeit, Versionen und Anmeldestatus der Anbieter aktualisieren. Aktualisierungen des Modellkatalogs folgen den Update-Prüfungen der Anbieter.",
+   "4105164e21ea3baf": "Energiemonitor des Hosts",
+@@ -23491,5 +23500,10 @@
+   "020d18c320e5dd3f": "Nach unten",
+   "f706aecb14cff5d5": ["Eingabe: ", ["tokens"], ", ", ["cached"], " im Cache"],
+   "4dfea773d58f15a8": ["Eingabe: ", ["tokens"]],
+-  "a9de1f058a7e1f55": ["Ausgabe: ", ["tokens"]]
++  "a9de1f058a7e1f55": ["Ausgabe: ", ["tokens"]],
 +  "6f667e66663e8cc9": "Diesen Thread nebeneinander anzeigen.",
 +  "899a4dbb52954737": "Verfügbar, sobald ein Thread gestartet wurde.",
 +  "c25e644c093ccb92": "Ansicht duplizieren",
@@ -519,15 +539,33 @@ index e4d933ad4ba8cb7e766cf4ee0a0aea39cba8289a..cbe7be793ad9e7b253bb09300d4e499e
 +  "fdbc88f1b518bd83": "Rechtes Panel: Ansicht duplizieren"
  }
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index d0bd63ff0f0deb9ea6fabada2b6f9f2e0b7bf8bd..a0aa073e282a9628e94f69c248ff6e663979539a 100644
+index 868b828c4fc5a0ed35b1e8ee8ca958750b83e807..63940acc61227c2ef7bbbdc34cc9726ceb707d64 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
-@@ -23177,5 +23177,10 @@
-   "b04d07a7e53f477b": "The OpenRouter model that transcribes your dictation.",
-   "e7099a2abf7a2773": "tts text to speech speak read aloud Grok OpenRouter ElevenLabs voice playback",
-   "9cbfb8fc9be6b579": ["Watching pull requests ", ["references"]],
--  "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment."
-+  "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment.",
+@@ -15751,7 +15751,16 @@
+   "e05df18a60c4310e": "Shared policy",
+   "1a242d5421628927": "Controls whether background work may run after a subscribed interval fires.",
+   "77fdf9a4e5c0285d": "Refresh remote branch status in the background.",
+-  "f611fca39aa67e8f": [["count", "plural", { "one": "second", "other": "seconds" }]],
++  "f611fca39aa67e8f": [
++    [
++      "count",
++      "plural",
++      {
++        "one": "second",
++        "other": "seconds"
++      }
++    ]
++  ],
+   "ec045fc4902f8611": "Provider health interval",
+   "bae66b38e31db722": "Refresh provider availability, versions, and auth state. Model catalog updates follow Provider update checks.",
+   "4105164e21ea3baf": "Host power monitor",
+@@ -23121,5 +23130,10 @@
+   "020d18c320e5dd3f": "Move down",
+   "f706aecb14cff5d5": ["Input: ", ["tokens"], ", ", ["cached"], " cached"],
+   "4dfea773d58f15a8": ["Input: ", ["tokens"]],
+-  "a9de1f058a7e1f55": ["Output: ", ["tokens"]]
++  "a9de1f058a7e1f55": ["Output: ", ["tokens"]],
 +  "6f667e66663e8cc9": "View this thread side by side.",
 +  "899a4dbb52954737": "Available once a thread has started.",
 +  "c25e644c093ccb92": "Duplicate view",
@@ -535,15 +573,33 @@ index d0bd63ff0f0deb9ea6fabada2b6f9f2e0b7bf8bd..a0aa073e282a9628e94f69c248ff6e66
 +  "fdbc88f1b518bd83": "Right Panel: Duplicate View"
  }
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index 0c6021b2131cfe49aeec0b7c28bbe2a2be4c0a37..4bdda006b22d97f6f9dd1c7f8707ad09d0df6af1 100644
+index 91a6da805d0342efbc1c80c778d737252cd15943..821a1c81b8e605f05d974dffe787a5a8a66bf310 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
-@@ -23465,5 +23465,10 @@
-   "b04d07a7e53f477b": "El modelo de OpenRouter que transcribe tu dictado.",
-   "e7099a2abf7a2773": "tts texto a voz hablar leer en voz alta voz reproducción Grok OpenRouter ElevenLabs",
-   "9cbfb8fc9be6b579": ["Siguiendo las solicitudes de incorporación ", ["references"]],
--  "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno."
-+  "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno.",
+@@ -15942,7 +15942,16 @@
+   "e05df18a60c4310e": "Política compartida",
+   "1a242d5421628927": "Controla si el trabajo en segundo plano puede ejecutarse cuando vence un intervalo suscrito.",
+   "77fdf9a4e5c0285d": "Actualiza en segundo plano el estado de las ramas remotas.",
+-  "f611fca39aa67e8f": [["count", "plural", { "one": "segundo", "other": "segundos" }]],
++  "f611fca39aa67e8f": [
++    [
++      "count",
++      "plural",
++      {
++        "one": "segundo",
++        "other": "segundos"
++      }
++    ]
++  ],
+   "ec045fc4902f8611": "Intervalo de estado de los proveedores",
+   "bae66b38e31db722": "Actualiza la disponibilidad, las versiones y el estado de autenticación de los proveedores. Las actualizaciones del catálogo de modelos siguen a las comprobaciones de actualización de proveedores.",
+   "4105164e21ea3baf": "Monitor de energía del host",
+@@ -23421,5 +23430,10 @@
+   "020d18c320e5dd3f": "Bajar",
+   "f706aecb14cff5d5": ["Entrada: ", ["tokens"], ", ", ["cached"], " en caché"],
+   "4dfea773d58f15a8": ["Entrada: ", ["tokens"]],
+-  "a9de1f058a7e1f55": ["Salida: ", ["tokens"]]
++  "a9de1f058a7e1f55": ["Salida: ", ["tokens"]],
 +  "6f667e66663e8cc9": "Ver este hilo en paralelo.",
 +  "899a4dbb52954737": "Disponible cuando el hilo haya comenzado.",
 +  "c25e644c093ccb92": "Duplicar vista",
@@ -551,15 +607,33 @@ index 0c6021b2131cfe49aeec0b7c28bbe2a2be4c0a37..4bdda006b22d97f6f9dd1c7f8707ad09
 +  "fdbc88f1b518bd83": "Panel derecho: Duplicar vista"
  }
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index bc1d01488608486bf4ee3d23fcf2eeb6d199588c..e8c7c8b7fff7ca02381d5e853475bdbd6ee7bf31 100644
+index 491244b3a535ab6394aff1b8599f02274e511bd5..b4548d36e7b86638c1d91fcc976e0f32bca4dd90 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
-@@ -23581,5 +23581,10 @@
-   "b04d07a7e53f477b": "Le modèle OpenRouter qui transcrit votre dictée.",
-   "e7099a2abf7a2773": "tts synthèse vocale parler lecture à voix haute voix lecture Grok OpenRouter ElevenLabs",
-   "9cbfb8fc9be6b579": ["Suivi des demandes de fusion ", ["references"]],
--  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement."
-+  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement.",
+@@ -16022,7 +16022,16 @@
+   "e05df18a60c4310e": "Politique partagée",
+   "1a242d5421628927": "Détermine si le travail en arrière-plan peut s’exécuter après le déclenchement d’un intervalle abonné.",
+   "77fdf9a4e5c0285d": "Actualiser l’état des branches distantes en arrière-plan.",
+-  "f611fca39aa67e8f": [["count", "plural", { "one": "seconde", "other": "secondes" }]],
++  "f611fca39aa67e8f": [
++    [
++      "count",
++      "plural",
++      {
++        "one": "seconde",
++        "other": "secondes"
++      }
++    ]
++  ],
+   "ec045fc4902f8611": "Intervalle de santé des fournisseurs",
+   "bae66b38e31db722": "Actualise la disponibilité, les versions et l’état d’authentification des fournisseurs. Les mises à jour du catalogue de modèles suivent les vérifications de mise à jour des fournisseurs.",
+   "4105164e21ea3baf": "Moniteur d’alimentation de l’hôte",
+@@ -23528,5 +23537,10 @@
+   "020d18c320e5dd3f": "Descendre",
+   "f706aecb14cff5d5": ["Entrée : ", ["tokens"], ", ", ["cached"], " en cache"],
+   "4dfea773d58f15a8": ["Entrée : ", ["tokens"]],
+-  "a9de1f058a7e1f55": ["Sortie : ", ["tokens"]]
++  "a9de1f058a7e1f55": ["Sortie : ", ["tokens"]],
 +  "6f667e66663e8cc9": "Afficher ce fil côte à côte.",
 +  "899a4dbb52954737": "Disponible une fois le fil démarré.",
 +  "c25e644c093ccb92": "Dupliquer la vue",
@@ -567,15 +641,47 @@ index bc1d01488608486bf4ee3d23fcf2eeb6d199588c..e8c7c8b7fff7ca02381d5e853475bdbd
 +  "fdbc88f1b518bd83": "Panneau droit : Dupliquer la vue"
  }
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index 0ab32aad50d14be3af9d73c60464a0c33671bdb7..1c0c28d1de2215688c247139ca77b5056cf3ca8f 100644
+index 912d1f6e02986b9ff1d2ada5e53b55fe1c6bf0c6..109e599b98ecc80d5960cf7f3b447f3d7154fed9 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
-@@ -22449,5 +22449,10 @@
-   "b04d07a7e53f477b": "音声入力を文字起こしする OpenRouter のモデル。",
-   "e7099a2abf7a2773": "tts 音声合成 読み上げ 音声 再生 Grok OpenRouter ElevenLabs",
-   "9cbfb8fc9be6b579": ["プルリクエスト ", ["references"], " を監視中"],
--  "8aa9ad39cfb09049": "リレーがこの環境からのエージェントアクティビティの更新を制限しています。"
-+  "8aa9ad39cfb09049": "リレーがこの環境からのエージェントアクティビティの更新を制限しています。",
+@@ -15141,7 +15141,15 @@
+   "e05df18a60c4310e": "共有ポリシー",
+   "1a242d5421628927": "購読した間隔が経過した後に、バックグラウンド作業を実行してよいかを制御します。",
+   "77fdf9a4e5c0285d": "リモートブランチの状態をバックグラウンドで更新します。",
+-  "f611fca39aa67e8f": [["count", "plural", { "other": "秒" }]],
++  "f611fca39aa67e8f": [
++    [
++      "count",
++      "plural",
++      {
++        "other": "秒"
++      }
++    ]
++  ],
+   "ec045fc4902f8611": "プロバイダーの状態確認の間隔",
+   "bae66b38e31db722": "プロバイダーの利用可否、バージョン、認証状態を更新します。モデルカタログの更新はプロバイダーの更新確認に従います。",
+   "4105164e21ea3baf": "ホストの電源モニター",
+@@ -22356,7 +22364,13 @@
+   "aefb74928bd5de6a": "対応済みにする",
+   "4412f47232ce48f8": "引き継ぐ",
+   "079c938b15263152": [
+-    ["count", "plural", { "other": ["プルリクエストのあるスレッド ", ["shown"], " 件"] }]
++    [
++      "count",
++      "plural",
++      {
++        "other": ["プルリクエストのあるスレッド ", ["shown"], " 件"]
++      }
++    ]
+   ],
+   "41c31c6ea26aba37": "整理",
+   "cdba86ce40c29852": "引き継ぐ",
+@@ -22382,5 +22396,10 @@
+   "020d18c320e5dd3f": "下へ移動",
+   "f706aecb14cff5d5": ["入力: ", ["tokens"], ", ", ["cached"], " キャッシュ済み"],
+   "4dfea773d58f15a8": ["入力: ", ["tokens"]],
+-  "a9de1f058a7e1f55": ["出力: ", ["tokens"]]
++  "a9de1f058a7e1f55": ["出力: ", ["tokens"]],
 +  "6f667e66663e8cc9": "このスレッドを並べて表示します。",
 +  "899a4dbb52954737": "スレッド開始後に利用できます。",
 +  "c25e644c093ccb92": "ビューを複製",
@@ -583,15 +689,47 @@ index 0ab32aad50d14be3af9d73c60464a0c33671bdb7..1c0c28d1de2215688c247139ca77b505
 +  "fdbc88f1b518bd83": "右パネル: ビューを複製"
  }
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index 222f0a0abd2c9591352c7c1a9098f81bc81a44f7..3f55d4505b3207e94670a670de0392fa1824c6dc 100644
+index 67590f70eaf86dbd79e5df540e4647ca36ac3c1d..5958781725b0bfe65609587c177faee4235303f1 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
-@@ -22273,5 +22273,10 @@
-   "b04d07a7e53f477b": "받아쓰기를 전사하는 OpenRouter 모델입니다.",
-   "e7099a2abf7a2773": "tts 텍스트 음성 변환 소리 내어 읽기 음성 재생 Grok OpenRouter ElevenLabs",
-   "9cbfb8fc9be6b579": ["풀 리퀘스트 ", ["references"], " 감시 중"],
--  "8aa9ad39cfb09049": "릴레이가 이 환경의 에이전트 활동 업데이트를 제한하고 있습니다."
-+  "8aa9ad39cfb09049": "릴레이가 이 환경의 에이전트 활동 업데이트를 제한하고 있습니다.",
+@@ -15059,7 +15059,15 @@
+   "e05df18a60c4310e": "공유 정책",
+   "1a242d5421628927": "구독한 간격이 도래한 후 백그라운드 작업 실행 여부를 제어합니다.",
+   "77fdf9a4e5c0285d": "백그라운드에서 원격 브랜치 상태를 새로 고칩니다.",
+-  "f611fca39aa67e8f": [["count", "plural", { "other": "초" }]],
++  "f611fca39aa67e8f": [
++    [
++      "count",
++      "plural",
++      {
++        "other": "초"
++      }
++    ]
++  ],
+   "ec045fc4902f8611": "제공자 상태 확인 간격",
+   "bae66b38e31db722": "제공자 사용 가능 여부, 버전, 인증 상태를 새로 고칩니다. 모델 카탈로그 업데이트는 제공자 업데이트 확인을 따릅니다.",
+   "4105164e21ea3baf": "호스트 전원 모니터",
+@@ -22189,7 +22197,13 @@
+   "aefb74928bd5de6a": "정리",
+   "4412f47232ce48f8": "넘기기",
+   "079c938b15263152": [
+-    ["count", "plural", { "other": ["풀 리퀘스트가 있는 스레드 ", ["shown"], "개"] }]
++    [
++      "count",
++      "plural",
++      {
++        "other": ["풀 리퀘스트가 있는 스레드 ", ["shown"], "개"]
++      }
++    ]
+   ],
+   "41c31c6ea26aba37": "분류",
+   "cdba86ce40c29852": "전달",
+@@ -22215,5 +22229,10 @@
+   "020d18c320e5dd3f": "아래로 이동",
+   "f706aecb14cff5d5": ["입력: ", ["tokens"], ", ", ["cached"], " 캐시됨"],
+   "4dfea773d58f15a8": ["입력: ", ["tokens"]],
+-  "a9de1f058a7e1f55": ["출력: ", ["tokens"]]
++  "a9de1f058a7e1f55": ["출력: ", ["tokens"]],
 +  "6f667e66663e8cc9": "이 스레드를 나란히 봅니다.",
 +  "899a4dbb52954737": "스레드가 시작된 후 사용할 수 있습니다.",
 +  "c25e644c093ccb92": "보기 복제",
@@ -599,15 +737,29 @@ index 222f0a0abd2c9591352c7c1a9098f81bc81a44f7..3f55d4505b3207e94670a670de0392fa
 +  "fdbc88f1b518bd83": "오른쪽 패널: 보기 복제"
  }
 diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
-index c6ee91557d57e3eeaa433648bd1c0414a5f3fc8a..0a677fd78c8e124d230c4611c2df5db55a3d10d1 100644
+index d925c500b54db170ae2bc4db10663bc756c8084e..4c78127eb10400ec216717059c17175254cc5441 100644
 --- a/apps/web/src/i18n/translations/pl.json
 +++ b/apps/web/src/i18n/translations/pl.json
-@@ -25118,5 +25118,10 @@
-   "b04d07a7e53f477b": "Model OpenRouter, który transkrybuje Twoje dyktowanie.",
-   "e7099a2abf7a2773": "tts text to speech synteza mowy czytanie na głos czytaj mów głos odtwarzanie Grok OpenRouter ElevenLabs",
-   "9cbfb8fc9be6b579": ["Obserwowanie pull requestów ", ["references"]],
--  "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska."
-+  "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska.",
+@@ -17295,7 +17295,12 @@
+     [
+       "count",
+       "plural",
+-      { "few": "sekundy", "many": "sekund", "one": "sekunda", "other": "sekundy" }
++      {
++        "few": "sekundy",
++        "many": "sekund",
++        "one": "sekunda",
++        "other": "sekundy"
++      }
+     ]
+   ],
+   "ec045fc4902f8611": "Interwał sprawdzania stanu dostawcy",
+@@ -25067,5 +25072,10 @@
+   "020d18c320e5dd3f": "Przenieś niżej",
+   "f706aecb14cff5d5": ["Wejście: ", ["tokens"], ", ", ["cached"], " z pamięci podręcznej"],
+   "4dfea773d58f15a8": ["Wejście: ", ["tokens"]],
+-  "a9de1f058a7e1f55": ["Wyjście: ", ["tokens"]]
++  "a9de1f058a7e1f55": ["Wyjście: ", ["tokens"]],
 +  "6f667e66663e8cc9": "Wyświetl ten wątek obok siebie.",
 +  "899a4dbb52954737": "Dostępne po rozpoczęciu wątku.",
 +  "c25e644c093ccb92": "Duplikuj widok",
@@ -615,15 +767,33 @@ index c6ee91557d57e3eeaa433648bd1c0414a5f3fc8a..0a677fd78c8e124d230c4611c2df5db5
 +  "fdbc88f1b518bd83": "Prawy panel: Duplikuj widok"
  }
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index 3e50bb0d5e7b5fa3fa6431f48cd66575d58fcbc6..cc889f41b46255986a6e5bc2b7b3c0de47cf3d2f 100644
+index 99d5da89bbaa085cb2ac6e3df4a197c685e35e96..4ac72914363e900c4f2ef8a62bc2056e11be55d8 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
-@@ -23481,5 +23481,10 @@
-   "b04d07a7e53f477b": "O modelo do OpenRouter que transcreve seu ditado.",
-   "e7099a2abf7a2773": "tts texto para fala ler em voz alta voz reprodução Grok OpenRouter ElevenLabs",
-   "9cbfb8fc9be6b579": ["Monitorando os pull requests ", ["references"]],
--  "8aa9ad39cfb09049": "O relay está limitando as atualizações de atividade do agente deste ambiente."
-+  "8aa9ad39cfb09049": "O relay está limitando as atualizações de atividade do agente deste ambiente.",
+@@ -15981,7 +15981,16 @@
+   "e05df18a60c4310e": "Política compartilhada",
+   "1a242d5421628927": "Controla se o trabalho em segundo plano pode rodar depois que um intervalo inscrito dispara.",
+   "77fdf9a4e5c0285d": "Atualiza o status dos branches remotos em segundo plano.",
+-  "f611fca39aa67e8f": [["count", "plural", { "one": "segundo", "other": "segundos" }]],
++  "f611fca39aa67e8f": [
++    [
++      "count",
++      "plural",
++      {
++        "one": "segundo",
++        "other": "segundos"
++      }
++    ]
++  ],
+   "ec045fc4902f8611": "Intervalo de saúde dos provedores",
+   "bae66b38e31db722": "Atualiza a disponibilidade, as versões e o estado de autenticação dos provedores. As atualizações do catálogo de modelos seguem as verificações de atualização dos provedores.",
+   "4105164e21ea3baf": "Monitor de energia do host",
+@@ -23429,5 +23438,10 @@
+   "020d18c320e5dd3f": "Mover para baixo",
+   "f706aecb14cff5d5": ["Entrada: ", ["tokens"], ", ", ["cached"], " em cache"],
+   "4dfea773d58f15a8": ["Entrada: ", ["tokens"]],
+-  "a9de1f058a7e1f55": ["Saída: ", ["tokens"]]
++  "a9de1f058a7e1f55": ["Saída: ", ["tokens"]],
 +  "6f667e66663e8cc9": "Visualize esta conversa lado a lado.",
 +  "899a4dbb52954737": "Disponível após o início da conversa.",
 +  "c25e644c093ccb92": "Duplicar visualização",
@@ -631,15 +801,29 @@ index 3e50bb0d5e7b5fa3fa6431f48cd66575d58fcbc6..cc889f41b46255986a6e5bc2b7b3c0de
 +  "fdbc88f1b518bd83": "Painel direito: Duplicar visualização"
  }
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index e60f8dfc82ff1ff6650a2cfeaf1e72fb022d2c97..1b10b35546f5b40bc3540a9095ff58532a8d0d6b 100644
+index d1bdbc74eb6cf7e0c10a25484b90a7bec5660cd5..9cec37d1dc71bc04b9aa2145e8a0bcc92e4228d1 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
-@@ -24941,5 +24941,10 @@
-   "b04d07a7e53f477b": "Модель OpenRouter, которая расшифровывает ваш диктант.",
-   "e7099a2abf7a2773": "tts синтез речи озвучка чтение вслух голос воспроизведение Grok OpenRouter ElevenLabs",
-   "9cbfb8fc9be6b579": ["Отслеживание пул-реквестов ", ["references"]],
--  "8aa9ad39cfb09049": "Relay ограничивает обновления активности агента из этой среды."
-+  "8aa9ad39cfb09049": "Relay ограничивает обновления активности агента из этой среды.",
+@@ -17094,7 +17094,12 @@
+     [
+       "count",
+       "plural",
+-      { "few": "секунды", "many": "секунд", "one": "секунда", "other": "секунды" }
++      {
++        "few": "секунды",
++        "many": "секунд",
++        "one": "секунда",
++        "other": "секунды"
++      }
+     ]
+   ],
+   "ec045fc4902f8611": "Интервал проверки провайдеров",
+@@ -24913,5 +24918,10 @@
+   "020d18c320e5dd3f": "Переместить вниз",
+   "f706aecb14cff5d5": ["Ввод: ", ["tokens"], ", ", ["cached"], " из кэша"],
+   "4dfea773d58f15a8": ["Ввод: ", ["tokens"]],
+-  "a9de1f058a7e1f55": ["Вывод: ", ["tokens"]]
++  "a9de1f058a7e1f55": ["Вывод: ", ["tokens"]],
 +  "6f667e66663e8cc9": "Открыть эту ветку рядом.",
 +  "899a4dbb52954737": "Доступно после начала ветки.",
 +  "c25e644c093ccb92": "Дублировать вид",
@@ -647,15 +831,33 @@ index e60f8dfc82ff1ff6650a2cfeaf1e72fb022d2c97..1b10b35546f5b40bc3540a9095ff5853
 +  "fdbc88f1b518bd83": "Правая панель: Дублировать вид"
  }
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index 8aa7aa92417e7a298a69d5c30090a5cf6c1cc19b..fe58a816b886682021bc20e8bfe34e3d4616a397 100644
+index e2a657fa1748d5cbeceeb776d26fdba1a8dc0798..a95c6f1697d6236dc16d15a86c3b31ce9255b38c 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
-@@ -23308,5 +23308,10 @@
-   "b04d07a7e53f477b": "OpenRouter-modellen som transkriberar din diktering.",
-   "e7099a2abf7a2773": "tts text till tal uppläsning läs upp röst uppspelning Grok OpenRouter ElevenLabs",
-   "9cbfb8fc9be6b579": ["Bevakar pull requests ", ["references"]],
--  "8aa9ad39cfb09049": "Reläet begränsar uppdateringar av agentaktivitet från den här miljön."
-+  "8aa9ad39cfb09049": "Reläet begränsar uppdateringar av agentaktivitet från den här miljön.",
+@@ -15867,7 +15867,16 @@
+   "e05df18a60c4310e": "Delad policy",
+   "1a242d5421628927": "Styr om bakgrundsarbete får köras efter att ett prenumererat intervall har utlösts.",
+   "77fdf9a4e5c0285d": "Uppdatera status för fjärrgrenar i bakgrunden.",
+-  "f611fca39aa67e8f": [["count", "plural", { "one": "sekund", "other": "sekunder" }]],
++  "f611fca39aa67e8f": [
++    [
++      "count",
++      "plural",
++      {
++        "one": "sekund",
++        "other": "sekunder"
++      }
++    ]
++  ],
+   "ec045fc4902f8611": "Intervall för leverantörshälsa",
+   "bae66b38e31db722": "Uppdatera leverantörernas tillgänglighet, versioner och autentiseringsstatus. Uppdateringar av modellkatalogen följer leverantörens uppdateringskontroller.",
+   "4105164e21ea3baf": "Strömövervakning av värd",
+@@ -23262,5 +23271,10 @@
+   "020d18c320e5dd3f": "Flytta ned",
+   "f706aecb14cff5d5": ["Indata: ", ["tokens"], ", ", ["cached"], " cachade"],
+   "4dfea773d58f15a8": ["Indata: ", ["tokens"]],
+-  "a9de1f058a7e1f55": ["Utdata: ", ["tokens"]]
++  "a9de1f058a7e1f55": ["Utdata: ", ["tokens"]],
 +  "6f667e66663e8cc9": "Visa den här tråden sida vid sida.",
 +  "899a4dbb52954737": "Tillgängligt när en tråd har startat.",
 +  "c25e644c093ccb92": "Duplicera vy",
@@ -663,15 +865,49 @@ index 8aa7aa92417e7a298a69d5c30090a5cf6c1cc19b..fe58a816b886682021bc20e8bfe34e3d
 +  "fdbc88f1b518bd83": "Högerpanel: Duplicera vy"
  }
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index f42bb91a7f300df1f233ca168b7017d37207631e..43ffef158df549979df4c397de969e4c736ab040 100644
+index 304e4f6728ee3db8c04188ca4d6dfd6fa87797ae..9ab819d4faf4f2d568908b609cb7d92f3df18148 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
-@@ -21871,5 +21871,10 @@
-   "b04d07a7e53f477b": "用于转写你的听写内容的 OpenRouter 模型。",
-   "e7099a2abf7a2773": "tts 文字转语音 朗读 语音 播放 Grok OpenRouter ElevenLabs",
-   "9cbfb8fc9be6b579": ["正在监视拉取请求 ", ["references"]],
--  "8aa9ad39cfb09049": "中继正在限制来自此环境的智能体活动更新。"
-+  "8aa9ad39cfb09049": "中继正在限制来自此环境的智能体活动更新。",
+@@ -14786,7 +14786,15 @@
+   "e05df18a60c4310e": "共享策略",
+   "1a242d5421628927": "控制后台任务达到设定间隔后是否允许运行。",
+   "77fdf9a4e5c0285d": "在后台刷新远程分支状态。",
+-  "f611fca39aa67e8f": [["count", "plural", { "other": "秒" }]],
++  "f611fca39aa67e8f": [
++    [
++      "count",
++      "plural",
++      {
++        "other": "秒"
++      }
++    ]
++  ],
+   "ec045fc4902f8611": "提供方状态检查间隔",
+   "bae66b38e31db722": "刷新提供方的可用状态、版本和认证状态。模型目录是否更新取决于“提供方更新检查”设置。",
+   "4105164e21ea3baf": "主机电源监测",
+@@ -21813,7 +21821,15 @@
+   "1d0c0c1419decff5": "置顶",
+   "aefb74928bd5de6a": "搞定",
+   "4412f47232ce48f8": "移交",
+-  "079c938b15263152": [["count", "plural", { "other": [["shown"], "个包含拉取请求的线程"] }]],
++  "079c938b15263152": [
++    [
++      "count",
++      "plural",
++      {
++        "other": [["shown"], "个包含拉取请求的线程"]
++      }
++    ]
++  ],
+   "41c31c6ea26aba37": "整理",
+   "cdba86ce40c29852": "交接",
+   "1957ad8996a70911": [
+@@ -21838,5 +21854,10 @@
+   "020d18c320e5dd3f": "下移",
+   "f706aecb14cff5d5": ["输入：", ["tokens"], ", ", ["cached"], " 已缓存"],
+   "4dfea773d58f15a8": ["输入：", ["tokens"]],
+-  "a9de1f058a7e1f55": ["输出：", ["tokens"]]
++  "a9de1f058a7e1f55": ["输出：", ["tokens"]],
 +  "6f667e66663e8cc9": "并排查看此对话。",
 +  "899a4dbb52954737": "对话开始后可用。",
 +  "c25e644c093ccb92": "复制视图",
@@ -679,10 +915,10 @@ index f42bb91a7f300df1f233ca168b7017d37207631e..43ffef158df549979df4c397de969e4c
 +  "fdbc88f1b518bd83": "右侧面板：复制视图"
  }
 diff --git a/apps/web/src/lib/sideChatPane.ts b/apps/web/src/lib/sideChatPane.ts
-index 990f89e815c7e5f234288d0e9323f2b5f74282f7..753644c06a2cee838e82cba4f24874e5319134b8 100644
+index 27bcd986a84bed958b86658554e1e9d2b357ac4b..c9129918e1e963c1cdaf60aa9036067e62e93911 100644
 --- a/apps/web/src/lib/sideChatPane.ts
 +++ b/apps/web/src/lib/sideChatPane.ts
-@@ -32,6 +32,8 @@ export interface SideChatParentPanel {
+@@ -34,6 +34,8 @@ export interface SideChatParentPanel {
    readonly hostRef: ScopedThreadRef;
    readonly openToolDiff: (target: ToolCallDiffTarget) => void;
    readonly runShellCommand: (command: string) => void;
@@ -692,10 +928,10 @@ index 990f89e815c7e5f234288d0e9323f2b5f74282f7..753644c06a2cee838e82cba4f24874e5
  
  /**
 diff --git a/apps/web/src/rightPanelStore.test.ts b/apps/web/src/rightPanelStore.test.ts
-index f620cba5f07cf42ebf3a922ed3a2b6430796d12e..bca79078c56d27e5f4d0098023ddbb52cfb264ec 100644
+index e89c23c7d106966630ffb1720f8ab4db615fdbd6..4459171ac266c5cbac271d382e98ccf4d17a0c7d 100644
 --- a/apps/web/src/rightPanelStore.test.ts
 +++ b/apps/web/src/rightPanelStore.test.ts
-@@ -892,4 +892,48 @@ describe("rightPanelStore", () => {
+@@ -992,4 +992,48 @@ describe("rightPanelStore", () => {
        "file:src/next.ts",
      ]);
    });
@@ -745,10 +981,10 @@ index f620cba5f07cf42ebf3a922ed3a2b6430796d12e..bca79078c56d27e5f4d0098023ddbb52
 +  });
  });
 diff --git a/apps/web/src/rightPanelStore.ts b/apps/web/src/rightPanelStore.ts
-index 745c538ef9011ce4c23fb02232d5671b9868b91b..987c923c051a3312e0e01bf2f19dd86f41c2b5e0 100644
+index 4f56280e339f3c7d855aaf4e74c31f6cee95c619..b6378214ccbe2de1529f4c68d3a401cc90e2611b 100644
 --- a/apps/web/src/rightPanelStore.ts
 +++ b/apps/web/src/rightPanelStore.ts
-@@ -34,6 +34,7 @@ const RIGHT_PANEL_KINDS = [
+@@ -35,6 +35,7 @@ const RIGHT_PANEL_KINDS = [
    "thread",
    "linked-thread",
    "workflow-run",
@@ -756,7 +992,7 @@ index 745c538ef9011ce4c23fb02232d5671b9868b91b..987c923c051a3312e0e01bf2f19dd86f
  ] as const;
  export type RightPanelKind = (typeof RIGHT_PANEL_KINDS)[number];
  
-@@ -61,6 +62,7 @@ export type RightPanelSurface =
+@@ -62,6 +63,7 @@ export type RightPanelSurface =
        splitDirection?: "horizontal" | "vertical";
      }
    | { id: "diff"; kind: "diff" }
@@ -764,8 +1000,50 @@ index 745c538ef9011ce4c23fb02232d5671b9868b91b..987c923c051a3312e0e01bf2f19dd86f
    | {
        id: "files";
        kind: "files";
-@@ -352,6 +354,8 @@ const singletonSurface = (
-       return { id: "pull-requests", kind };
+@@ -304,6 +306,8 @@ interface RightPanelStoreState {
+   close: (ref: ScopedThreadRef) => void;
+   setMaximized: (ref: ScopedThreadRef, maximized: boolean) => void;
+   toggleVisibility: (ref: ScopedThreadRef, inPopout?: boolean) => void;
++  /** Closes the panel when `kind` is the active tab; otherwise opens or focuses that tab. */
++  toggle: (ref: ScopedThreadRef, kind: SingletonSurfaceKind) => void;
+   setThreadPanelOpen: (
+     ref: ScopedThreadRef,
+     presentation: ThreadPanelPresentation,
+@@ -329,19 +333,19 @@ const DEFAULT_THREAD_PANEL_VISIBILITY: ThreadPanelVisibility = {
+   popoverOpen: false,
+ };
+ 
+-const singletonSurface = (
+-  kind: Exclude<
+-    RightPanelKind,
+-    | "file"
+-    | "preview"
+-    | "terminal"
+-    | "pull-request"
+-    | "issue"
+-    | "thread"
+-    | "linked-thread"
+-    | "workflow-run"
+-  >,
+-): RightPanelSurface => {
++type SingletonSurfaceKind = Exclude<
++  RightPanelKind,
++  | "file"
++  | "preview"
++  | "terminal"
++  | "pull-request"
++  | "issue"
++  | "thread"
++  | "linked-thread"
++  | "workflow-run"
++>;
++
++const singletonSurface = (kind: SingletonSurfaceKind): RightPanelSurface => {
+   switch (kind) {
+     case "diff":
+       return { id: "diff", kind };
+@@ -353,6 +357,8 @@ const singletonSurface = (
+       return { id: "subagents", kind };
      case "device":
        return { id: "device", kind };
 +    case "duplicate":
@@ -773,11 +1051,30 @@ index 745c538ef9011ce4c23fb02232d5671b9868b91b..987c923c051a3312e0e01bf2f19dd86f
    }
  };
  
+@@ -1661,6 +1667,18 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
+             return { ...current, isOpen: !current.isOpen };
+           }),
+         ),
++      toggle: (ref, kind) =>
++        set((state) =>
++          userAction(state, scopedThreadKey(ref), (current) => {
++            const active = current.surfaces.find(
++              (surface) => surface.id === current.activeSurfaceId,
++            );
++            if (current.isOpen && active?.kind === kind) {
++              return { ...current, isOpen: false };
++            }
++            return upsertSurface(current, singletonSurface(kind));
++          }),
++        ),
+       setThreadPanelOpen: (ref, presentation, open) =>
+         set((state) => ({
+           threadPanelVisibilityByThreadKey: updateThreadPanelVisibilityMap(
 diff --git a/packages/contracts/src/keybindings.ts b/packages/contracts/src/keybindings.ts
-index 4bfc047af67d8d66dba840acb605e3de9078c573..0f4328c428185a56ab8e4b50714e89c7ea12040c 100644
+index 25ef158d696500160e6f13dcc2ad0da94b0fd89c..e99ee167b1256d99871fe216bc8dfed6fe4e480b 100644
 --- a/packages/contracts/src/keybindings.ts
 +++ b/packages/contracts/src/keybindings.ts
-@@ -70,6 +70,7 @@ export const STATIC_KEYBINDING_COMMANDS = [
+@@ -71,6 +71,7 @@ export const STATIC_KEYBINDING_COMMANDS = [
    "terminal.next",
    "rightPanel.toggle",
    "rightPanel.new",
@@ -786,10 +1083,10 @@ index 4bfc047af67d8d66dba840acb605e3de9078c573..0f4328c428185a56ab8e4b50714e89c7
    "rightPanel.toggleMaximized",
    "rightPanel.close",
 diff --git a/packages/shared/src/keybindings.ts b/packages/shared/src/keybindings.ts
-index 3a35c5a3f52996a3a6d8a8dee2ac3aba88b2f4b1..f8f6ceb77623e23e6e6054dee56b97ee861a8308 100644
+index 1f9d8df318df44c119890eab460ee4183cd17875..31b6b4ce6fa338b5c27a92bafd98b3ac10728337 100644
 --- a/packages/shared/src/keybindings.ts
 +++ b/packages/shared/src/keybindings.ts
-@@ -70,6 +70,7 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
+@@ -71,6 +71,7 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
    { key: "mod+j", command: "terminal.toggle" },
    { key: "mod+alt+b", command: "rightPanel.toggle" },
    { key: "mod+alt+e", command: "rightPanel.toggleMaximized" },

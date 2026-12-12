@@ -1,8 +1,8 @@
 diff --git a/apps/server/src/mcp/McpHttpServer.ts b/apps/server/src/mcp/McpHttpServer.ts
-index a82fcd2d4b..c534cf3349 100644
+index e1a109195a0fda7ae895fddbd5eb70d8fa3579dc..a8e4d54f93dd143e5e781b12ab61a103c2bd4393 100644
 --- a/apps/server/src/mcp/McpHttpServer.ts
 +++ b/apps/server/src/mcp/McpHttpServer.ts
-@@ -120,6 +120,8 @@ import {
+@@ -121,6 +121,8 @@ import {
    DeviceStandardToolkit,
  } from "./toolkits/device/tools.ts";
  import * as HtmlHandlers from "./toolkits/html/handlers.ts";
@@ -11,7 +11,7 @@ index a82fcd2d4b..c534cf3349 100644
  import { MessageToolkit } from "./toolkits/message/tools.ts";
  import * as MessageHandlers from "./toolkits/message/handlers.ts";
  import { HtmlPreviewTool, HtmlPreviewToolkit, HtmlRenderToolkit } from "./toolkits/html/tools.ts";
-@@ -1572,6 +1574,10 @@ export const layerOrchestratorToolkit = toolkitRegistration(
+@@ -1573,6 +1575,10 @@ export const layerOrchestratorToolkit = toolkitRegistration(
  ).pipe(Layer.provide(OrchestratorMcpService.layer), Layer.provide(ThreadMetadataMcpService.layer));
  
  export const layerThreadToolkit = toolkitRegistration(ThreadToolkit, ThreadHandlers.layer);
@@ -22,7 +22,7 @@ index a82fcd2d4b..c534cf3349 100644
  const layerWorkflowToolkit = toolkitRegistration(WorkflowToolkit, WorkflowHandlers.layer);
  
  export const layerMessageToolkit = toolkitRegistration(MessageToolkit, MessageHandlers.layer);
-@@ -1680,6 +1686,7 @@ export const layerTools = Layer.mergeAll(
+@@ -1681,6 +1687,7 @@ export const layerTools = Layer.mergeAll(
    layerPullRequestsToolkit,
    layerIssuesToolkit,
    layerDeviceToolkit,
@@ -31,7 +31,7 @@ index a82fcd2d4b..c534cf3349 100644
    layerMessageToolkit,
  );
 diff --git a/apps/server/src/mcp/OrchestratorMcpService.ts b/apps/server/src/mcp/OrchestratorMcpService.ts
-index 4b247e5b30..78f838195e 100644
+index 165565fc8e4ef2011437b44e911b72f75bd4c5c7..b5e4e24667f58f9ede7c6858267581feca78d1c2 100644
 --- a/apps/server/src/mcp/OrchestratorMcpService.ts
 +++ b/apps/server/src/mcp/OrchestratorMcpService.ts
 @@ -5,7 +5,7 @@ import {
@@ -43,7 +43,7 @@ index 4b247e5b30..78f838195e 100644
    NodeId,
    ORCHESTRATOR_MCP_RUNNING_TASK_NEXT,
    TurnItemId,
-@@ -89,6 +89,8 @@ import * as Layer from "effect/Layer";
+@@ -94,6 +94,8 @@ import * as Layer from "effect/Layer";
  import * as Option from "effect/Option";
  import * as Ref from "effect/Ref";
  import * as Schema from "effect/Schema";
@@ -52,8 +52,8 @@ index 4b247e5b30..78f838195e 100644
  import * as Stream from "effect/Stream";
  
  import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
-@@ -3960,6 +3962,26 @@ const make = Effect.gen(function* () {
-       yield* assertTargetWithinLimits(limits, target.thread, scope.client);
+@@ -4096,6 +4098,26 @@ const make = Effect.gen(function* () {
+       yield* assertSendableThread(target.thread, parent?.thread.id);
  
        const mode = input.mode ?? "auto";
 +      let admittedModelSelection: ModelSelection | undefined;
@@ -79,7 +79,7 @@ index 4b247e5b30..78f838195e 100644
        const key = yield* requestKey(input.clientRequestId);
        const messageId = stableOperationMessageId({
          scope,
-@@ -3983,6 +4005,9 @@ const make = Effect.gen(function* () {
+@@ -4119,6 +4141,9 @@ const make = Effect.gen(function* () {
            messageId,
            text: input.message,
            attachments: [],
@@ -91,10 +91,10 @@ index 4b247e5b30..78f838195e 100644
            ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
 diff --git a/apps/server/src/mcp/toolkits/modelRouting/handlers.test.ts b/apps/server/src/mcp/toolkits/modelRouting/handlers.test.ts
 new file mode 100644
-index 0000000000..cd641726ac
+index 0000000000000000000000000000000000000000..305a6fd2545f09f4e54e79c248a1cd7aea27c395
 --- /dev/null
 +++ b/apps/server/src/mcp/toolkits/modelRouting/handlers.test.ts
-@@ -0,0 +1,860 @@
+@@ -0,0 +1,880 @@
 +import { expect, it } from "@effect/vitest";
 +import {
 +  EnvironmentId,
@@ -112,10 +112,9 @@ index 0000000000..cd641726ac
 +
 +import * as ServerEnvironment from "../../../environment/ServerEnvironment.ts";
 +import { ModelRoutingService } from "../../../modelRouting/service.ts";
-+import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 +import * as McpInvocationContext from "../../McpInvocationContext.ts";
 +import * as McpToolAccess from "../../McpToolAccess.ts";
-+import { liveThreadShell } from "../../McpToolAccess.testkit.ts";
++import { liveThreadsLayer } from "../../McpToolAccess.testkit.ts";
 +import * as ModelRoutingHandlers from "./handlers.ts";
 +import { ModelRoutingToolkit } from "./tools.ts";
 +
@@ -123,6 +122,28 @@ index 0000000000..cd641726ac
 +const threadId = ThreadId.make("thread:model-routing");
 +const HASH_A = "a".repeat(64);
 +const HASH_B = "b".repeat(64);
++
++const unusedModelRoutingService: typeof ModelRoutingService.Service = {
++  reportRouteHealth: () => Effect.die("unused ModelRoutingService.reportRouteHealth"),
++  resolveModels: () => Effect.die("unused ModelRoutingService.resolveModels"),
++  validateAssignment: () => Effect.die("unused ModelRoutingService.validateAssignment"),
++  admit: () => Effect.die("unused ModelRoutingService.admit"),
++  captureRun: () => Effect.die("unused ModelRoutingService.captureRun"),
++  executeEvalTurn: () => Effect.die("unused ModelRoutingService.executeEvalTurn"),
++  getStatus: Effect.die("unused ModelRoutingService.getStatus"),
++  getSettings: Effect.die("unused ModelRoutingService.getSettings"),
++  saveBenchmark: () => Effect.die("unused ModelRoutingService.saveBenchmark"),
++  addBan: () => Effect.die("unused ModelRoutingService.addBan"),
++  removeBan: () => Effect.die("unused ModelRoutingService.removeBan"),
++  mapSnapshot: () => Effect.die("unused ModelRoutingService.mapSnapshot"),
++  setRouteTrust: () => Effect.die("unused ModelRoutingService.setRouteTrust"),
++  clearRouteTrip: () => Effect.die("unused ModelRoutingService.clearRouteTrip"),
++  syncNow: Effect.die("unused ModelRoutingService.syncNow"),
++  updateConfig: () => Effect.die("unused ModelRoutingService.updateConfig"),
++  startRun: () => Effect.die("unused ModelRoutingService.startRun"),
++  skip: () => Effect.die("unused ModelRoutingService.skip"),
++  awaitRun: Effect.die("unused ModelRoutingService.awaitRun"),
++};
 +
 +const makeDeps = (service: Partial<typeof ModelRoutingService.Service>) =>
 +  Layer.mergeAll(
@@ -138,13 +159,12 @@ index 0000000000..cd641726ac
 +      capabilities: new Set(["orchestration" as const]),
 +      issuedAt: 0,
 +    }),
-+    Layer.mock(ThreadManagement.ThreadManagementService)({
-+      getThreadShell: () => Effect.succeed(liveThreadShell(threadId)),
-+    }),
-+    Layer.mock(ServerEnvironment.ServerEnvironment)({
++    liveThreadsLayer,
++    Layer.succeed(ServerEnvironment.ServerEnvironment, {
 +      getEnvironmentId: Effect.succeed(environmentId),
++      getDescriptor: Effect.die("unused ServerEnvironment.getDescriptor"),
 +    }),
-+    Layer.mock(ModelRoutingService)(service),
++    Layer.succeed(ModelRoutingService, { ...unusedModelRoutingService, ...service }),
 +  );
 +
 +const makeRecord = (
@@ -957,7 +977,7 @@ index 0000000000..cd641726ac
 +);
 diff --git a/apps/server/src/mcp/toolkits/modelRouting/handlers.ts b/apps/server/src/mcp/toolkits/modelRouting/handlers.ts
 new file mode 100644
-index 0000000000..a43cd462b1
+index 0000000000000000000000000000000000000000..a43cd462b1ede15815ce02d1a7239ae2ee7691cd
 --- /dev/null
 +++ b/apps/server/src/mcp/toolkits/modelRouting/handlers.ts
 @@ -0,0 +1,294 @@
@@ -1257,7 +1277,7 @@ index 0000000000..a43cd462b1
 +});
 diff --git a/apps/server/src/mcp/toolkits/modelRouting/tools.ts b/apps/server/src/mcp/toolkits/modelRouting/tools.ts
 new file mode 100644
-index 0000000000..a17e21ced8
+index 0000000000000000000000000000000000000000..a17e21ced8fa46be6f69d90e377954e5295d29bf
 --- /dev/null
 +++ b/apps/server/src/mcp/toolkits/modelRouting/tools.ts
 @@ -0,0 +1,289 @@
@@ -1551,7 +1571,7 @@ index 0000000000..a17e21ced8
 +  ModelRoutingUpdateConfigTool,
 +);
 diff --git a/apps/server/src/mcp/toolkits/orchestrator/handlers.ts b/apps/server/src/mcp/toolkits/orchestrator/handlers.ts
-index c8d25c3dfd..346fdb402e 100644
+index 0c939ebabacef37483c8d107d5c013eb2aca7b09..3bd4a3e7a35f024ed96dbaa31b34abef1fbe80de 100644
 --- a/apps/server/src/mcp/toolkits/orchestrator/handlers.ts
 +++ b/apps/server/src/mcp/toolkits/orchestrator/handlers.ts
 @@ -1,13 +1,15 @@
@@ -1570,8 +1590,8 @@ index c8d25c3dfd..346fdb402e 100644
 +import { readCaller, unavailable } from "../../threadAccess.ts";
  import * as McpInvocationContext from "../../McpInvocationContext.ts";
  import * as McpToolAccess from "../../McpToolAccess.ts";
- import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
-@@ -183,6 +185,47 @@ const handlers = {
+ import * as ToolFailures from "../../ToolFailures.ts";
+@@ -214,6 +216,47 @@ const handlers = {
        (input) =>
          Effect.gen(function* () {
            const scope = yield* McpInvocationContext.McpInvocationContext;
@@ -1620,11 +1640,11 @@ index c8d25c3dfd..346fdb402e 100644
            return yield* service.sendToThread(scope, input);
          }),
 diff --git a/apps/server/src/mcp/toolkits/project/handlers.ts b/apps/server/src/mcp/toolkits/project/handlers.ts
-index 20b2da22ca..626638dbf7 100644
+index d59ae880110685df22550a764467f2394558a736..123c2b5b5894982353d90316174d046122f2ba55 100644
 --- a/apps/server/src/mcp/toolkits/project/handlers.ts
 +++ b/apps/server/src/mcp/toolkits/project/handlers.ts
-@@ -2,7 +2,7 @@ import {
-   CommandId,
+@@ -3,7 +3,7 @@ import {
+   type EnvironmentId,
    linkOriginIsFenced,
    MessageId,
 -  type ModelSelection,
@@ -1632,7 +1652,7 @@ index 20b2da22ca..626638dbf7 100644
    ThreadId,
    OrchestratorMcpFailure,
    type OrchestrationV2ThreadLaunchWorkspaceStrategy,
-@@ -33,6 +33,7 @@ import * as Repositories from "../../../sourceControl/SourceControlRepositorySer
+@@ -38,6 +38,7 @@ import * as Repositories from "../../../sourceControl/SourceControlRepositorySer
  import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
  import * as ServerSettings from "../../../serverSettings.ts";
  import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
@@ -1640,7 +1660,7 @@ index 20b2da22ca..626638dbf7 100644
  import * as DateTime from "effect/DateTime";
  import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
  import {
-@@ -54,6 +55,36 @@ import { newCommandId, readCaller, resolveProjectId, unavailable } from "../../t
+@@ -68,6 +69,36 @@ import { ThreadToolkit } from "../thread/tools.ts";
  import { ProjectToolkit } from "./tools.ts";
  
  const isAboveCeilingError = Schema.is(OrchestratorRuntimeModeAboveCeilingError);
@@ -1677,99 +1697,99 @@ index 20b2da22ca..626638dbf7 100644
  
  function projectFailure(error: Project.ProjectServiceError) {
    if (error._tag === "ProjectOperationError") return unavailable();
-@@ -234,6 +265,22 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
-     (input, { runtimeMode, interactionMode, linkOrigin }) =>
-       Effect.gen(function* () {
-         const scope = yield* McpInvocationContext.McpInvocationContext;
-+        if (input.resolvedRoute !== undefined) {
-+          const routing = yield* Effect.serviceOption(ModelRoutingService);
-+          if (Option.isNone(routing)) {
-+            return yield* new OrchestratorMcpFailure({
-+              code: "invalid_request",
-+              message: "Model routing admission service is unavailable.",
-+            });
-+          }
-+          const admission = yield* routing.value.admit(input.resolvedRoute);
-+          if (!admission.admitted) {
-+            return yield* new OrchestratorMcpFailure({
-+              code: "invalid_request",
-+              message: `Resolved route admission refused: ${admission.reasons.join("; ")}`,
-+            });
-+          }
+@@ -335,6 +366,22 @@ const launchesThread = McpToolAccess.startsThreads(
+   (input, { runtimeMode, interactionMode, linkOrigin }) =>
+     Effect.gen(function* () {
+       const scope = yield* McpInvocationContext.McpInvocationContext;
++      if (input.resolvedRoute !== undefined) {
++        const routing = yield* Effect.serviceOption(ModelRoutingService);
++        if (Option.isNone(routing)) {
++          return yield* new OrchestratorMcpFailure({
++            code: "invalid_request",
++            message: "Model routing admission service is unavailable.",
++          });
 +        }
-         const context = yield* readCaller();
-         const { caller } = context;
-         // A retry with the same key replays the first launch: the ids derive
-@@ -334,9 +381,47 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
-                 ),
-               }
-             : input.workspaceStrategy;
--        let validatedModelSelection = input.modelSelection;
--        if (!replaying && input.modelSelection !== undefined) {
--          const requestedSelection = input.modelSelection;
-+        let requestedModelSelection = input.modelSelection;
-+        if (input.resolvedRoute !== undefined) {
-+          if (requestedModelSelection !== undefined) {
-+            if (!matchesResolvedRoute(requestedModelSelection, input.resolvedRoute)) {
-+              return yield* new OrchestratorMcpFailure({
-+                code: "invalid_request",
-+                message: "modelSelection must match the admitted resolvedRoute.",
-+              });
-+            }
-+          } else {
-+            const routeOptionEntries = Object.entries(input.resolvedRoute.options).map(
-+              ([id, value]) => ({ id, value }),
-+            );
-+            requestedModelSelection = yield* decodeModelSelection({
-+              instanceId: input.resolvedRoute.route.providerInstanceId,
-+              model: input.resolvedRoute.route.model,
-+              ...(routeOptionEntries.length > 0 ? { options: routeOptionEntries } : {}),
-+            }).pipe(
-+              Effect.mapError(
-+                () =>
-+                  new OrchestratorMcpFailure({
-+                    code: "invalid_request",
-+                    message: "Admitted resolvedRoute could not be bound to a valid modelSelection.",
-+                  }),
-+              ),
-+            );
-+          }
-+          if (
-+            replaying &&
-+            launchedModel !== undefined &&
-+            !matchesResolvedRoute(launchedModel, input.resolvedRoute)
-+          ) {
-+            return yield* new OrchestratorMcpFailure({
-+              code: "invalid_request",
-+              message: "Replayed launch modelSelection does not match the admitted resolvedRoute.",
-+            });
-+          }
++        const admission = yield* routing.value.admit(input.resolvedRoute);
++        if (!admission.admitted) {
++          return yield* new OrchestratorMcpFailure({
++            code: "invalid_request",
++            message: `Resolved route admission refused: ${admission.reasons.join("; ")}`,
++          });
 +        }
-+        let validatedModelSelection = requestedModelSelection;
-+        if (!replaying && requestedModelSelection !== undefined) {
-+          const requestedSelection = requestedModelSelection;
-           const { instanceId, model } = requestedSelection;
-           const registry = yield* ProviderRegistry.ProviderRegistry;
-           // The thread runs in this folder, whose own provider config can add models.
-@@ -395,6 +480,16 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
-                     ),
-                 ),
-               );
-+          if (
-+            input.resolvedRoute !== undefined &&
-+            validatedModelSelection !== undefined &&
-+            !matchesResolvedRoute(validatedModelSelection, input.resolvedRoute)
-+          ) {
++      }
+       const context = yield* readCaller();
+       const { caller } = context;
+       // A retry with the same key replays the first launch: the ids derive
+@@ -435,9 +482,47 @@ const launchesThread = McpToolAccess.startsThreads(
+               ),
+             }
+           : input.workspaceStrategy;
+-      let validatedModelSelection = input.modelSelection;
+-      if (!replaying && input.modelSelection !== undefined) {
+-        const requestedSelection = input.modelSelection;
++      let requestedModelSelection = input.modelSelection;
++      if (input.resolvedRoute !== undefined) {
++        if (requestedModelSelection !== undefined) {
++          if (!matchesResolvedRoute(requestedModelSelection, input.resolvedRoute)) {
 +            return yield* new OrchestratorMcpFailure({
 +              code: "invalid_request",
-+              message: "Validated modelSelection does not match the admitted resolvedRoute.",
++              message: "modelSelection must match the admitted resolvedRoute.",
 +            });
 +          }
-         }
-         const projectSettings =
-           replaying || project === undefined
++        } else {
++          const routeOptionEntries = Object.entries(input.resolvedRoute.options).map(
++            ([id, value]) => ({ id, value }),
++          );
++          requestedModelSelection = yield* decodeModelSelection({
++            instanceId: input.resolvedRoute.route.providerInstanceId,
++            model: input.resolvedRoute.route.model,
++            ...(routeOptionEntries.length > 0 ? { options: routeOptionEntries } : {}),
++          }).pipe(
++            Effect.mapError(
++              (error) =>
++                new OrchestratorMcpFailure({
++                  code: "invalid_request",
++                  message: `Admitted resolvedRoute could not be bound to a valid modelSelection: ${error.message}`,
++                }),
++            ),
++          );
++        }
++        if (
++          replaying &&
++          launchedModel !== undefined &&
++          !matchesResolvedRoute(launchedModel, input.resolvedRoute)
++        ) {
++          return yield* new OrchestratorMcpFailure({
++            code: "invalid_request",
++            message: "Replayed launch modelSelection does not match the admitted resolvedRoute.",
++          });
++        }
++      }
++      let validatedModelSelection = requestedModelSelection;
++      if (!replaying && requestedModelSelection !== undefined) {
++        const requestedSelection = requestedModelSelection;
+         const { instanceId, model } = requestedSelection;
+         const registry = yield* ProviderRegistry.ProviderRegistry;
+         // The thread runs in this folder, whose own provider config can add models.
+@@ -496,6 +581,16 @@ const launchesThread = McpToolAccess.startsThreads(
+                   ),
+               ),
+             );
++        if (
++          input.resolvedRoute !== undefined &&
++          validatedModelSelection !== undefined &&
++          !matchesResolvedRoute(validatedModelSelection, input.resolvedRoute)
++        ) {
++          return yield* new OrchestratorMcpFailure({
++            code: "invalid_request",
++            message: "Validated modelSelection does not match the admitted resolvedRoute.",
++          });
++        }
+       }
+       const projectSettings =
+         replaying || project === undefined
 diff --git a/apps/server/src/mcp/toolkits/project/tools.ts b/apps/server/src/mcp/toolkits/project/tools.ts
-index 219241d8c5..21dd76c760 100644
+index 6657277d68d9fc73258d5d36960b334dd8a2576a..37f1bbe8dc541124378448d60fe5e0633d24bdcb 100644
 --- a/apps/server/src/mcp/toolkits/project/tools.ts
 +++ b/apps/server/src/mcp/toolkits/project/tools.ts
 @@ -3,6 +3,7 @@ import {
@@ -1780,7 +1800,7 @@ index 219241d8c5..21dd76c760 100644
    TrimmedNonEmptyString,
    ThreadId,
    RunId,
-@@ -172,6 +173,7 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
+@@ -181,6 +182,7 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
      delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
      /** Set by a linked environment whose workflow run this thread is a step of; ignored otherwise. */
      workflowRun: Schema.optional(OrchestrationV2WorkflowOrigin),
@@ -1790,7 +1810,7 @@ index 219241d8c5..21dd76c760 100644
      threadId: ThreadId,
 diff --git a/apps/server/src/modelRouting/admission.ts b/apps/server/src/modelRouting/admission.ts
 new file mode 100644
-index 0000000000..4a2899c4e9
+index 0000000000000000000000000000000000000000..4a2899c4e9d8c678105e037d8f8572c962d4dfbd
 --- /dev/null
 +++ b/apps/server/src/modelRouting/admission.ts
 @@ -0,0 +1,149 @@
@@ -1945,7 +1965,7 @@ index 0000000000..4a2899c4e9
 +}
 diff --git a/apps/server/src/modelRouting/canonicalCatalog.ts b/apps/server/src/modelRouting/canonicalCatalog.ts
 new file mode 100644
-index 0000000000..f0c556276c
+index 0000000000000000000000000000000000000000..f0c556276c2d194155942b5201a6f6c0c31d0e27
 --- /dev/null
 +++ b/apps/server/src/modelRouting/canonicalCatalog.ts
 @@ -0,0 +1,239 @@
@@ -2190,7 +2210,7 @@ index 0000000000..f0c556276c
 +}
 diff --git a/apps/server/src/modelRouting/canonicalJson.ts b/apps/server/src/modelRouting/canonicalJson.ts
 new file mode 100644
-index 0000000000..6925671e62
+index 0000000000000000000000000000000000000000..6925671e62407d02908cea146ddf6413f3ebe5c2
 --- /dev/null
 +++ b/apps/server/src/modelRouting/canonicalJson.ts
 @@ -0,0 +1,132 @@
@@ -2328,7 +2348,7 @@ index 0000000000..6925671e62
 +}
 diff --git a/apps/server/src/modelRouting/evalRunner.ts b/apps/server/src/modelRouting/evalRunner.ts
 new file mode 100644
-index 0000000000..a6c72ed6f6
+index 0000000000000000000000000000000000000000..a6c72ed6f63e2e12f0baf87d367d73539d30b8f4
 --- /dev/null
 +++ b/apps/server/src/modelRouting/evalRunner.ts
 @@ -0,0 +1,304 @@
@@ -2638,10 +2658,10 @@ index 0000000000..a6c72ed6f6
 +}
 diff --git a/apps/server/src/modelRouting/evals.ts b/apps/server/src/modelRouting/evals.ts
 new file mode 100644
-index 0000000000..d2705c573e
+index 0000000000000000000000000000000000000000..9e9e6b769e1c7c377cbfdafce11a32bf57d101d7
 --- /dev/null
 +++ b/apps/server/src/modelRouting/evals.ts
-@@ -0,0 +1,221 @@
+@@ -0,0 +1,227 @@
 +import {
 +  ModelRoutingCatalogAdditionsFile,
 +  ModelRoutingEvalsFile,
@@ -2662,6 +2682,7 @@ index 0000000000..d2705c573e
 +  {
 +    subject: Schema.String,
 +    detail: Schema.String,
++    cause: Schema.optional(Schema.Defect()),
 +  },
 +) {
 +  override get message(): string {
@@ -2673,6 +2694,7 @@ index 0000000000..d2705c573e
 +  "ModelRoutingEvalDigestError",
 +  {
 +    detail: Schema.String,
++    cause: Schema.optional(Schema.Defect()),
 +  },
 +) {
 +  override get message(): string {
@@ -2765,8 +2787,9 @@ index 0000000000..d2705c573e
 +
 +  const realRoot = yield* fs.realPath(ledgerRootDir).pipe(
 +    Effect.mapError(
-+      () =>
++      (cause) =>
 +        new ModelRoutingEvalDigestError({
++          cause,
 +          detail: `Ledger root directory is not accessible: ${ledgerRootDir}`,
 +        }),
 +    ),
@@ -2791,8 +2814,9 @@ index 0000000000..d2705c573e
 +    const candidate = path.join(realRoot, ...inputPath.split("/"));
 +    const realCandidate = yield* fs.realPath(candidate).pipe(
 +      Effect.mapError(
-+        () =>
++        (cause) =>
 +          new ModelRoutingEvalDigestError({
++            cause,
 +            detail: `Eval input is missing or unreadable: ${inputPath}`,
 +          }),
 +      ),
@@ -2812,8 +2836,9 @@ index 0000000000..d2705c573e
 +
 +    const stat = yield* fs.stat(realCandidate).pipe(
 +      Effect.mapError(
-+        () =>
++        (cause) =>
 +          new ModelRoutingEvalDigestError({
++            cause,
 +            detail: `Could not stat eval input: ${inputPath}`,
 +          }),
 +      ),
@@ -2826,8 +2851,9 @@ index 0000000000..d2705c573e
 +
 +    const rawBytes = yield* fs.readFile(realCandidate).pipe(
 +      Effect.mapError(
-+        () =>
++        (cause) =>
 +          new ModelRoutingEvalDigestError({
++            cause,
 +            detail: `Could not read eval input: ${inputPath}`,
 +          }),
 +      ),
@@ -2865,7 +2891,7 @@ index 0000000000..d2705c573e
 +});
 diff --git a/apps/server/src/modelRouting/harnessProfiles.ts b/apps/server/src/modelRouting/harnessProfiles.ts
 new file mode 100644
-index 0000000000..e77c51fb44
+index 0000000000000000000000000000000000000000..e77c51fb449ce22bac86479467ad7eec8b1bc271
 --- /dev/null
 +++ b/apps/server/src/modelRouting/harnessProfiles.ts
 @@ -0,0 +1,100 @@
@@ -2971,7 +2997,7 @@ index 0000000000..e77c51fb44
 +}
 diff --git a/apps/server/src/modelRouting/health.ts b/apps/server/src/modelRouting/health.ts
 new file mode 100644
-index 0000000000..4394e9f5ba
+index 0000000000000000000000000000000000000000..4394e9f5ba401c21c8957eb03f6a26627aa239eb
 --- /dev/null
 +++ b/apps/server/src/modelRouting/health.ts
 @@ -0,0 +1,222 @@
@@ -3199,7 +3225,7 @@ index 0000000000..4394e9f5ba
 +}
 diff --git a/apps/server/src/modelRouting/http.ts b/apps/server/src/modelRouting/http.ts
 new file mode 100644
-index 0000000000..5603ee9e41
+index 0000000000000000000000000000000000000000..5603ee9e4101495629bc8bf1730e6492f0bdd3ba
 --- /dev/null
 +++ b/apps/server/src/modelRouting/http.ts
 @@ -0,0 +1,288 @@
@@ -3493,7 +3519,7 @@ index 0000000000..5603ee9e41
 +);
 diff --git a/apps/server/src/modelRouting/index.ts b/apps/server/src/modelRouting/index.ts
 new file mode 100644
-index 0000000000..a60ddf758f
+index 0000000000000000000000000000000000000000..a60ddf758f3bb9fdcbb29cfeefa83b463f677db8
 --- /dev/null
 +++ b/apps/server/src/modelRouting/index.ts
 @@ -0,0 +1,97 @@
@@ -3596,7 +3622,7 @@ index 0000000000..a60ddf758f
 +} from "./turnVerification.ts";
 diff --git a/apps/server/src/modelRouting/ledgerService.ts b/apps/server/src/modelRouting/ledgerService.ts
 new file mode 100644
-index 0000000000..382281b773
+index 0000000000000000000000000000000000000000..382281b773d36815d36307b4f129957f5a210a4b
 --- /dev/null
 +++ b/apps/server/src/modelRouting/ledgerService.ts
 @@ -0,0 +1,2331 @@
@@ -5933,10 +5959,10 @@ index 0000000000..382281b773
 +  );
 diff --git a/apps/server/src/modelRouting/modelRouting.runtime.test.ts b/apps/server/src/modelRouting/modelRouting.runtime.test.ts
 new file mode 100644
-index 0000000000..33bec9cef1
+index 0000000000000000000000000000000000000000..6af4d43591f9f7a33c81d99bf0da674816ad2864
 --- /dev/null
 +++ b/apps/server/src/modelRouting/modelRouting.runtime.test.ts
-@@ -0,0 +1,2062 @@
+@@ -0,0 +1,2065 @@
 +import * as NodeServices from "@effect/platform-node/NodeServices";
 +import { describe, expect, it } from "@effect/vitest";
 +import {
@@ -7112,10 +7138,13 @@ index 0000000000..33bec9cef1
 +      defaultOptionTargets: [],
 +      evals: [evalDef("e1", { command: ["./run.sh"], inputs: ["run.sh"] })],
 +    });
-+    const ledger = Layer.mock(ModelRoutingLedgerService)({
++    const ledger = Layer.succeed(ModelRoutingLedgerService, {
 +      rootDir: ledgerDir,
 +      ledgerDir,
 +      configPath: `${ledgerDir}/config.json`,
++      start: Effect.void,
++      awaitStartup: Effect.void,
++      awaitIdle: Effect.void,
 +      getActiveSnapshot: Effect.succeed(snapshot),
 +      getStatus: Effect.succeed(ledgerStatus),
 +      sync: Effect.succeed(ledgerStatus),
@@ -8001,7 +8030,7 @@ index 0000000000..33bec9cef1
 +});
 diff --git a/apps/server/src/modelRouting/modelRouting.test.ts b/apps/server/src/modelRouting/modelRouting.test.ts
 new file mode 100644
-index 0000000000..4088925b23
+index 0000000000000000000000000000000000000000..4088925b239a7d41f1aadd9b55b43878c8840aba
 --- /dev/null
 +++ b/apps/server/src/modelRouting/modelRouting.test.ts
 @@ -0,0 +1,1463 @@
@@ -9470,7 +9499,7 @@ index 0000000000..4088925b23
 +);
 diff --git a/apps/server/src/modelRouting/options.ts b/apps/server/src/modelRouting/options.ts
 new file mode 100644
-index 0000000000..855c907aab
+index 0000000000000000000000000000000000000000..855c907aab179a2e03773f28bd39dfb99313962f
 --- /dev/null
 +++ b/apps/server/src/modelRouting/options.ts
 @@ -0,0 +1,114 @@
@@ -9590,10 +9619,10 @@ index 0000000000..855c907aab
 +}
 diff --git a/apps/server/src/modelRouting/policyDigest.ts b/apps/server/src/modelRouting/policyDigest.ts
 new file mode 100644
-index 0000000000..cfd6a8a704
+index 0000000000000000000000000000000000000000..cc04275fa8b0ee7757bcc13b613dfdb2db163cd3
 --- /dev/null
 +++ b/apps/server/src/modelRouting/policyDigest.ts
-@@ -0,0 +1,121 @@
+@@ -0,0 +1,122 @@
 +import type {
 +  ModelRoutingCatalogAdditionsFile,
 +  ModelRoutingEvalsFile,
@@ -9646,8 +9675,9 @@ index 0000000000..cfd6a8a704
 +      const fullPath = path.join(ledgerDir, ...relPath.split("/"));
 +      const raw = yield* fs.readFileString(fullPath).pipe(
 +        Effect.mapError(
-+          () =>
++          (cause) =>
 +            new ModelRoutingValidationError({
++              cause,
 +              subject: relPath,
 +              detail: `Could not read ${relPath}`,
 +            }),
@@ -9717,7 +9747,7 @@ index 0000000000..cfd6a8a704
 +);
 diff --git a/apps/server/src/modelRouting/pricing.ts b/apps/server/src/modelRouting/pricing.ts
 new file mode 100644
-index 0000000000..60a97401f6
+index 0000000000000000000000000000000000000000..60a97401f640addab407caafe0ac8b4a1cb7a439
 --- /dev/null
 +++ b/apps/server/src/modelRouting/pricing.ts
 @@ -0,0 +1,180 @@
@@ -9903,7 +9933,7 @@ index 0000000000..60a97401f6
 +}
 diff --git a/apps/server/src/modelRouting/records.ts b/apps/server/src/modelRouting/records.ts
 new file mode 100644
-index 0000000000..c1f56becd4
+index 0000000000000000000000000000000000000000..c1f56becd44610ca5fc8e01f427431812e6f0617
 --- /dev/null
 +++ b/apps/server/src/modelRouting/records.ts
 @@ -0,0 +1,165 @@
@@ -10074,7 +10104,7 @@ index 0000000000..c1f56becd4
 +}
 diff --git a/apps/server/src/modelRouting/routes.ts b/apps/server/src/modelRouting/routes.ts
 new file mode 100644
-index 0000000000..53890d09b4
+index 0000000000000000000000000000000000000000..53890d09b4ca676afc80b87ae2a84020012b3e7b
 --- /dev/null
 +++ b/apps/server/src/modelRouting/routes.ts
 @@ -0,0 +1,142 @@
@@ -10222,7 +10252,7 @@ index 0000000000..53890d09b4
 +});
 diff --git a/apps/server/src/modelRouting/service.ts b/apps/server/src/modelRouting/service.ts
 new file mode 100644
-index 0000000000..c3ffbe48a9
+index 0000000000000000000000000000000000000000..c3ffbe48a9d84fd4f366093cce74c60566ecb68a
 --- /dev/null
 +++ b/apps/server/src/modelRouting/service.ts
 @@ -0,0 +1,1693 @@
@@ -11921,7 +11951,7 @@ index 0000000000..c3ffbe48a9
 +}
 diff --git a/apps/server/src/modelRouting/solver.ts b/apps/server/src/modelRouting/solver.ts
 new file mode 100644
-index 0000000000..530adbcc73
+index 0000000000000000000000000000000000000000..530adbcc73019114bf09db212141c41f18ca4a93
 --- /dev/null
 +++ b/apps/server/src/modelRouting/solver.ts
 @@ -0,0 +1,677 @@
@@ -12604,7 +12634,7 @@ index 0000000000..530adbcc73
 +}
 diff --git a/apps/server/src/modelRouting/turnRunner.ts b/apps/server/src/modelRouting/turnRunner.ts
 new file mode 100644
-index 0000000000..8859c3929a
+index 0000000000000000000000000000000000000000..8859c3929a1a325917b4f584ace8faf26eb8561b
 --- /dev/null
 +++ b/apps/server/src/modelRouting/turnRunner.ts
 @@ -0,0 +1,407 @@
@@ -13017,7 +13047,7 @@ index 0000000000..8859c3929a
 +);
 diff --git a/apps/server/src/modelRouting/turnVerification.ts b/apps/server/src/modelRouting/turnVerification.ts
 new file mode 100644
-index 0000000000..ef4f4a69ec
+index 0000000000000000000000000000000000000000..ef4f4a69ecb9287e81fb21f4b92bd168356b508b
 --- /dev/null
 +++ b/apps/server/src/modelRouting/turnVerification.ts
 @@ -0,0 +1,150 @@
@@ -13172,10 +13202,10 @@ index 0000000000..ef4f4a69ec
 +  return supported.includes(requested) ? requested : null;
 +}
 diff --git a/apps/server/src/orchestration-v2/Orchestrator.ts b/apps/server/src/orchestration-v2/Orchestrator.ts
-index ad11f45171..7a0a67d360 100644
+index 40e442a322c45bc6f4ccffd292904926d6957c50..8499bd594165ba35cd9c2e191b3ced6ca374b634 100644
 --- a/apps/server/src/orchestration-v2/Orchestrator.ts
 +++ b/apps/server/src/orchestration-v2/Orchestrator.ts
-@@ -8552,6 +8552,40 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -8799,6 +8799,40 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
          }
        }
      }
@@ -13217,10 +13247,10 @@ index ad11f45171..7a0a67d360 100644
        yield* ensureGoalCommandSupported(command, command, modelSelection.instanceId);
        yield* dispatchSteerIntoRun({
 diff --git a/apps/server/src/orchestration-v2/ThreadManagementService.ts b/apps/server/src/orchestration-v2/ThreadManagementService.ts
-index 1c6eadbfda..b304a34b3b 100644
+index 0189e92e27068440f4cd01273b5d99dc61476637..625104b7d696c8f61f99cc9bd6f1db7f96510110 100644
 --- a/apps/server/src/orchestration-v2/ThreadManagementService.ts
 +++ b/apps/server/src/orchestration-v2/ThreadManagementService.ts
-@@ -166,6 +166,8 @@ export interface ThreadManagementSendInput {
+@@ -171,6 +171,8 @@ export interface ThreadManagementSendInput {
    readonly text: string;
    readonly attachments: ReadonlyArray<ChatAttachment>;
    readonly modelSelection?: ModelSelection;
@@ -13229,7 +13259,7 @@ index 1c6eadbfda..b304a34b3b 100644
    readonly mode: ThreadManagementSendMode;
    /** Start a new provider session; the orchestrator queues it instead of steering. */
    readonly freshContext?: boolean;
-@@ -977,6 +979,9 @@ const make = Effect.gen(function* () {
+@@ -996,6 +998,9 @@ const make = Effect.gen(function* () {
        text: input.text,
        attachments: input.attachments,
        ...(input.modelSelection === undefined ? {} : { modelSelection: input.modelSelection }),
@@ -13240,7 +13270,7 @@ index 1c6eadbfda..b304a34b3b 100644
        ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
        dispatchMode,
 diff --git a/apps/server/src/provider/AgentContextBudget.test.ts b/apps/server/src/provider/AgentContextBudget.test.ts
-index 6943a2be3f..019c3bf981 100644
+index 6943a2be3f7550fe470bd30b97ee13438b8992a6..019c3bf981ab918da5f36dfa5aeade10f5d9c450 100644
 --- a/apps/server/src/provider/AgentContextBudget.test.ts
 +++ b/apps/server/src/provider/AgentContextBudget.test.ts
 @@ -25,6 +25,7 @@ import { WorkspaceFolders } from "../workspace/WorkspaceFolders.ts";
@@ -13274,21 +13304,21 @@ index 6943a2be3f..019c3bf981 100644
    Layer.mock(McpProviderSessions)({}),
    ThreadViewers.layer,
 diff --git a/apps/server/src/provider/agentContextBudget.json b/apps/server/src/provider/agentContextBudget.json
-index eb9eb56cc7..250e4a937a 100644
+index 1a5861521c376f667243ea90cd1c942ea1ab33b6..d8f27b5bf1e218632ab350b60b1a2db2ab3e58e5 100644
 --- a/apps/server/src/provider/agentContextBudget.json
 +++ b/apps/server/src/provider/agentContextBudget.json
 @@ -1,5 +1,5 @@
  {
-   "claudeSystemAppendBytes": 6348,
-   "codexAdditionalContextBytes": 7936,
--  "mcpToolListJsonBytes": 63243
-+  "mcpToolListJsonBytes": 72229
+   "claudeSystemAppendBytes": 6272,
+   "codexAdditionalContextBytes": 8076,
+-  "mcpToolListJsonBytes": 64165
++  "mcpToolListJsonBytes": 73151
  }
 diff --git a/apps/server/src/server.ts b/apps/server/src/server.ts
-index 9211cd7942..bc2f136261 100644
+index cffb7dfe3bc8ec986cab3dd9f3c77adc126f1782..165667b583d621e44f679ad8778c6f0eb98811cf 100644
 --- a/apps/server/src/server.ts
 +++ b/apps/server/src/server.ts
-@@ -143,6 +143,9 @@ import { hasCloudPublicConfig } from "./cloud/publicConfig.ts";
+@@ -147,6 +147,9 @@ import { hasCloudPublicConfig } from "./cloud/publicConfig.ts";
  import * as ServerSettings from "./serverSettings.ts";
  import * as ManagedLimits from "./policy/managedLimits.ts";
  import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
@@ -13298,7 +13328,7 @@ index 9211cd7942..bc2f136261 100644
  import * as ProjectEnrichmentService from "./project/ProjectEnrichmentService.ts";
  import * as NativeAppIconResolver from "./assets/NativeAppIconResolver.ts";
  import * as AntigravityInstallation from "./provider/AntigravityInstallation.ts";
-@@ -946,6 +949,7 @@ const layerMakeRoutes = Layer.mergeAll(
+@@ -962,6 +965,7 @@ const layerMakeRoutes = Layer.mergeAll(
      ServerHttp.layerDesktopReadinessProofRoute,
      ServerHttp.layerAssetRoute,
      ServerHttp.layerAttachmentUploadRoute,
@@ -13306,7 +13336,7 @@ index 9211cd7942..bc2f136261 100644
      GuestHttp.layer,
      LinkThreadHttp.layer,
      DeviceHubProxy.layer,
-@@ -1370,9 +1374,12 @@ const layerMakeServer = Layer.unwrap(
+@@ -1401,9 +1405,12 @@ const layerMakeServer = Layer.unwrap(
        layerTailscaleServe,
        layerCloudDesiredLinkReconcile,
        HeapSnapshot.layer,
@@ -13320,10 +13350,10 @@ index 9211cd7942..bc2f136261 100644
        Layer.provideMerge(layerRuntimeServices),
        // One gateway for the sessions that route through it and the /mcp/up route that serves them.
 diff --git a/apps/web/src/components/settings/SettingsSidebarNav.tsx b/apps/web/src/components/settings/SettingsSidebarNav.tsx
-index 70c0d9eb06..7dd8d9ff58 100644
+index 40cdaab7f9ff47595674d6a55a7c2f7ffa53c317..dd2aef21441a4dc42af8ce22b45baf7129045a59 100644
 --- a/apps/web/src/components/settings/SettingsSidebarNav.tsx
 +++ b/apps/web/src/components/settings/SettingsSidebarNav.tsx
-@@ -26,6 +26,7 @@ import {
+@@ -27,6 +27,7 @@ import {
    KeyRoundIcon,
    MicIcon,
    PaletteIcon,
@@ -13331,7 +13361,7 @@ index 70c0d9eb06..7dd8d9ff58 100644
    SearchIcon,
    ServerIcon,
    Settings2Icon,
-@@ -107,6 +108,7 @@ const SETTINGS_SECTION_ICONS: Readonly<
+@@ -109,6 +110,7 @@ const SETTINGS_SECTION_ICONS: Readonly<
    "/settings/snap-shot": SnapShotIcon,
    "/settings/providers": BotIcon,
    "/settings/tools": PlugIcon,
@@ -13341,7 +13371,7 @@ index 70c0d9eb06..7dd8d9ff58 100644
    "/settings/devices": SmartphoneIcon,
 diff --git a/apps/web/src/components/settings/modelRouting/ModelRoutingSettingsPanel.browser.test.tsx b/apps/web/src/components/settings/modelRouting/ModelRoutingSettingsPanel.browser.test.tsx
 new file mode 100644
-index 0000000000..18523f7bba
+index 0000000000000000000000000000000000000000..18523f7bba64ce7036e89a87fd173e64ca2f89f9
 --- /dev/null
 +++ b/apps/web/src/components/settings/modelRouting/ModelRoutingSettingsPanel.browser.test.tsx
 @@ -0,0 +1,190 @@
@@ -13537,7 +13567,7 @@ index 0000000000..18523f7bba
 +});
 diff --git a/apps/web/src/components/settings/modelRouting/ModelRoutingSettingsPanel.tsx b/apps/web/src/components/settings/modelRouting/ModelRoutingSettingsPanel.tsx
 new file mode 100644
-index 0000000000..41ada0d674
+index 0000000000000000000000000000000000000000..41ada0d674623d789f1ec42691140a3764dea995
 --- /dev/null
 +++ b/apps/web/src/components/settings/modelRouting/ModelRoutingSettingsPanel.tsx
 @@ -0,0 +1,2457 @@
@@ -16000,7 +16030,7 @@ index 0000000000..41ada0d674
 +}
 diff --git a/apps/web/src/components/settings/modelRouting/modelRoutingApi.ts b/apps/web/src/components/settings/modelRouting/modelRoutingApi.ts
 new file mode 100644
-index 0000000000..1bc2389687
+index 0000000000000000000000000000000000000000..1bc23896873bfdd07edea75e9aba37b1b85d88db
 --- /dev/null
 +++ b/apps/web/src/components/settings/modelRouting/modelRoutingApi.ts
 @@ -0,0 +1,169 @@
@@ -16175,7 +16205,7 @@ index 0000000000..1bc2389687
 +}
 diff --git a/apps/web/src/components/settings/modelRouting/modelRoutingSettings.logic.test.ts b/apps/web/src/components/settings/modelRouting/modelRoutingSettings.logic.test.ts
 new file mode 100644
-index 0000000000..1ebe79708b
+index 0000000000000000000000000000000000000000..1ebe79708b29f54887d2a1f0f9bdf6db56883b1b
 --- /dev/null
 +++ b/apps/web/src/components/settings/modelRouting/modelRoutingSettings.logic.test.ts
 @@ -0,0 +1,358 @@
@@ -16539,7 +16569,7 @@ index 0000000000..1ebe79708b
 +});
 diff --git a/apps/web/src/components/settings/modelRouting/modelRoutingSettings.logic.ts b/apps/web/src/components/settings/modelRouting/modelRoutingSettings.logic.ts
 new file mode 100644
-index 0000000000..45f6be8e63
+index 0000000000000000000000000000000000000000..45f6be8e638cebe42cff56e1554878ef2cb907f4
 --- /dev/null
 +++ b/apps/web/src/components/settings/modelRouting/modelRoutingSettings.logic.ts
 @@ -0,0 +1,510 @@
@@ -17054,7 +17084,7 @@ index 0000000000..45f6be8e63
 +  );
 +}
 diff --git a/apps/web/src/components/settings/settingsSearch.ts b/apps/web/src/components/settings/settingsSearch.ts
-index 747c239449..3acbd9694b 100644
+index f0605f10dbdab288d760502ffee50ec20c82ed1d..1463a51581dbcac6ecc2c5fde418c8e726c799c5 100644
 --- a/apps/web/src/components/settings/settingsSearch.ts
 +++ b/apps/web/src/components/settings/settingsSearch.ts
 @@ -29,6 +29,7 @@ export type SettingsPath =
@@ -17081,7 +17111,7 @@ index 747c239449..3acbd9694b 100644
        "/settings/threads",
        "/settings/browser",
        "/settings/devices",
-@@ -785,6 +788,14 @@ const SETTINGS_SEARCH_ITEMS = [
+@@ -801,6 +804,14 @@ const SETTINGS_SEARCH_ITEMS = [
      requiresThreadAutoSettlement: true,
      scope: "project-defaults",
    },
@@ -17096,7 +17126,7 @@ index 747c239449..3acbd9694b 100644
    {
      id: "compact-idle-threads",
      title: msg("Compact idle threads"),
-@@ -1638,6 +1649,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
+@@ -1703,6 +1714,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
    "/settings/snap-shot": null,
    "/settings/keybindings": null,
    "/settings/providers": null,
@@ -17105,7 +17135,7 @@ index 747c239449..3acbd9694b 100644
    "/settings/browser": null,
    "/settings/devices": null,
 diff --git a/apps/web/src/components/sidebar/SidebarChrome.tsx b/apps/web/src/components/sidebar/SidebarChrome.tsx
-index 41d7914bb7..87b63ada2c 100644
+index 41d7914bb71c2eb5b732a67e90bd247220f624b7..87b63ada2c32c29dbe1176524507290532c27ade 100644
 --- a/apps/web/src/components/sidebar/SidebarChrome.tsx
 +++ b/apps/web/src/components/sidebar/SidebarChrome.tsx
 @@ -37,6 +37,7 @@ import { readPullRequestListPreferences } from "../pullRequest/pullRequestListPr
@@ -17126,7 +17156,7 @@ index 41d7914bb7..87b63ada2c 100644
  });
 diff --git a/apps/web/src/components/sidebar/SidebarModelEvalsPill.browser.test.tsx b/apps/web/src/components/sidebar/SidebarModelEvalsPill.browser.test.tsx
 new file mode 100644
-index 0000000000..d2c0e22de5
+index 0000000000000000000000000000000000000000..d2c0e22de568bc8f50d8a0566b25d9e3a06df5ff
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/SidebarModelEvalsPill.browser.test.tsx
 @@ -0,0 +1,225 @@
@@ -17357,7 +17387,7 @@ index 0000000000..d2c0e22de5
 +});
 diff --git a/apps/web/src/components/sidebar/SidebarModelEvalsPill.tsx b/apps/web/src/components/sidebar/SidebarModelEvalsPill.tsx
 new file mode 100644
-index 0000000000..b0c855e58a
+index 0000000000000000000000000000000000000000..b0c855e58a694b59c4b906f389241702c526c478
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/SidebarModelEvalsPill.tsx
 @@ -0,0 +1,537 @@
@@ -17900,7 +17930,7 @@ index 0000000000..b0c855e58a
 +}
 diff --git a/apps/web/src/components/sidebar/modelEvals.logic.test.ts b/apps/web/src/components/sidebar/modelEvals.logic.test.ts
 new file mode 100644
-index 0000000000..3e9e6d2902
+index 0000000000000000000000000000000000000000..3e9e6d29023c1879eb8ef58f8064f18d2c00c2c2
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/modelEvals.logic.test.ts
 @@ -0,0 +1,162 @@
@@ -18068,7 +18098,7 @@ index 0000000000..3e9e6d2902
 +});
 diff --git a/apps/web/src/components/sidebar/modelEvals.logic.ts b/apps/web/src/components/sidebar/modelEvals.logic.ts
 new file mode 100644
-index 0000000000..02258a7bc7
+index 0000000000000000000000000000000000000000..02258a7bc7d2de970adc8299c859a1b4541b484f
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/modelEvals.logic.ts
 @@ -0,0 +1,67 @@
@@ -18141,7 +18171,7 @@ index 0000000000..02258a7bc7
 +}
 diff --git a/apps/web/src/components/sidebar/modelEvalsNotification.ts b/apps/web/src/components/sidebar/modelEvalsNotification.ts
 new file mode 100644
-index 0000000000..87e3d4cf0d
+index 0000000000000000000000000000000000000000..87e3d4cf0d509c6ec2d3f14b676a5988a0750adc
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/modelEvalsNotification.ts
 @@ -0,0 +1,50 @@
@@ -18196,29 +18226,17 @@ index 0000000000..87e3d4cf0d
 +    .catch(() => undefined);
 +}
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index 298471dca1..a27ec96eac 100644
+index cf842a923d62d7258d7bdcd08a40f9ad6eb130ff..9cd3d73c42f88d6c7973cc9ae7b712faaef8b3e3 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
-@@ -21062,6 +21062,7 @@
-   "009cca2f3dd7fb4d": "Chat",
-   "057b5e3a90013be0": "Diffs & Pull Requests",
-   "6cc80e231e32f6d3": "Tastenkürzel",
+@@ -23521,5 +23521,239 @@
+   "af6aa721e619d73d": "Enthaltene Funktionen",
+   "f182ef95c65c9728": "Patches",
+   "fac2e5e394fb402e": "Verbinden, um installierte Patches anzuzeigen.",
+-  "f28c98ca4ced83d2": "Auf dieser Umgebung sind keine Patches installiert."
++  "f28c98ca4ced83d2": "Auf dieser Umgebung sind keine Patches installiert.",
 +  "148e4d8b3df0278c": "Modell-Routing",
-   "c1d65ff684515b18": "Geplante Aufgaben",
-   "6d094f19f872ffda": "Tools",
-   "d539069ef50b4453": "Versionskontrolle & Issues",
-@@ -21153,6 +21154,7 @@
-   "5d7351a5d05c8872": "Modell testen",
-   "4ee4305040332225": "spracheingabe testen sprache modell transkription erkennung",
-   "6038bf222888a552": "seitenleiste inaktivität tage keine aktivität automatisch",
 +  "99c37da5b16763f4": "benchmarks evals ranglisten modelle proxy vertrauen routen ledger sync sperren snapshots",
-   "94f4f71d712505e4": "claude kontext komprimierung inaktiv cache tokens nutzung zusammenfassung fortsetzen",
-   "3792d438dd71b999": "pull request merge geschlossen automatisch seitenleiste",
-   "6481013eafb34fdb": "pull request inaktivität automatisch erledigen merge schließen seitenleiste",
-@@ -21456,6 +21458,29 @@
-   "615d2fdc0a93bb24": "Aufgeweckt",
-   "3289313a9cc92802": "Fertig",
-   "915c92ecde05b381": "Ausstehend",
 +  "90ccec40604a0e75": "Bestanden",
 +  "5794e21c84d59917": ["Synchronisierungsfehler: ", ["error"]],
 +  "b6cfbcca8218cf87": "Modellbewertungen",
@@ -18242,22 +18260,8 @@ index 298471dca1..a27ec96eac 100644
 +  "90f9225418d84768": "All models up to date",
 +  "f3beeffec8d3851a": "Open Model Routing",
 +  "8fcba43a24626ef0": "Die Modellbewertungen konnten nicht aktualisiert werden.",
-   "231c9f85d96ddef0": ["Issue ", ["key"], ": ", ["title"], ", ", ["state"]],
-   "aa39617918698ec0": [
-     [
-@@ -21684,6 +21709,8 @@
-   "3d9a2f6b9c114039": "Anbieter",
-   "f4baf8deafbb227d": "Übersprungen",
-   "f938bb483eb3d189": "startet zuletzt neu",
 +  "038dffe40f244ca8": ["Bewertungen für ", ["model"], " bestanden"],
 +  "f5025a55b6de0dfa": ["Bewertungen für ", ["model"], " fehlgeschlagen"],
-   "c7a96a282279387e": "T3 Code auf diesem Rechner aktualisieren",
-   "4a537961b4c9ed6d": "nicht verbunden",
-   "b65827a0bb2842d9": "erfordert manuelles Update",
-@@ -22878,6 +22905,213 @@
-   "6d7f7e9d1c304fbf": "Review-Leitfaden fehlgeschlagen",
-   "3c0251c48f1b09b1": "Leitfaden öffnen",
-   "f105ebba00bd4f07": "Review-Leitfaden konnte nicht gestartet werden",
 +  "5637e6fb9fcedd85": ["Score-Verlauf: ", ["name"], " v", ["version"]],
 +  "75bf74887fbfaf2a": "Modell-Score-Verlauf über Eval-Läufe",
 +  "3c0d6039722c5d30": "Dateien geändert",
@@ -18464,34 +18468,20 @@ index 298471dca1..a27ec96eac 100644
 +  "2c13ce6f2dd29c6e": "Geräteübergreifend synchronisieren",
 +  "1bb42d428fcb6392": "Jetzt synchronisieren",
 +  "d84925ca89693166": "Git-Ledger-Remote",
-+  "9031e7500b4a95fe": "Remote speichern",
-   "60b223a4ed49fb07": "Der Schlüssel dieses Rechners hat sich geändert. Aktualisiere und vergleiche den Code erneut.",
-   "93cd1976850fed52": ["Relay hat die Rechneranfrage abgelehnt (", ["reason"], ")."],
-   "2bd26446508bc312": "Diese Rechneranfrage existiert nicht mehr.",
++  "9031e7500b4a95fe": "Remote speichern"
+ }
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index ab09be95b4..f2fab1f782 100644
+index 46d343fb3b22171a6646028dc421a4f8884c75d0..53f2dfe9071d06ef3c385b8125cea7135389f316 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
-@@ -20728,6 +20728,7 @@
-   "009cca2f3dd7fb4d": "Chat",
-   "057b5e3a90013be0": "Diffs & pull requests",
-   "6cc80e231e32f6d3": "Keybindings",
+@@ -23151,5 +23151,233 @@
+   "af6aa721e619d73d": "What’s included",
+   "f182ef95c65c9728": "Patches",
+   "fac2e5e394fb402e": "Connect to view installed patches.",
+-  "f28c98ca4ced83d2": "No patches installed on this environment."
++  "f28c98ca4ced83d2": "No patches installed on this environment.",
 +  "148e4d8b3df0278c": "Model Routing",
-   "c1d65ff684515b18": "Scheduled tasks",
-   "6d094f19f872ffda": "Tools",
-   "d539069ef50b4453": "Source control & issues",
-@@ -20819,6 +20820,7 @@
-   "5d7351a5d05c8872": "Test model",
-   "4ee4305040332225": "test voice speech model transcription recognition",
-   "6038bf222888a552": "sidebar inactivity days no activity automatically",
 +  "99c37da5b16763f4": "benchmarks evals rankings models proxy trust routes ledger sync bans snapshots",
-   "94f4f71d712505e4": "claude context compaction idle cache tokens usage summary resume",
-   "3792d438dd71b999": "pull request merge closed automatically sidebar",
-   "6481013eafb34fdb": "pull request inactivity auto-settle merge close sidebar",
-@@ -21107,6 +21109,29 @@
-   "615d2fdc0a93bb24": "Woke",
-   "3289313a9cc92802": "Done",
-   "915c92ecde05b381": "Pending",
 +  "90ccec40604a0e75": "Passed",
 +  "5794e21c84d59917": ["Sync error: ", ["error"]],
 +  "b6cfbcca8218cf87": "Model Evals",
@@ -18515,22 +18505,8 @@ index ab09be95b4..f2fab1f782 100644
 +  "90f9225418d84768": "All models up to date",
 +  "f3beeffec8d3851a": "Open Model Routing",
 +  "8fcba43a24626ef0": "Could not refresh model evals.",
-   "231c9f85d96ddef0": ["Issue ", ["key"], ": ", ["title"], ", ", ["state"]],
-   "aa39617918698ec0": [
-     [
-@@ -21332,6 +21357,8 @@
-   "3d9a2f6b9c114039": "Providers",
-   "f4baf8deafbb227d": "Skipped",
-   "f938bb483eb3d189": "restarts last",
 +  "038dffe40f244ca8": ["Evals passed for ", ["model"]],
 +  "f5025a55b6de0dfa": ["Evals failed for ", ["model"]],
-   "c7a96a282279387e": "update T3 Code on that machine",
-   "4a537961b4c9ed6d": "not connected",
-   "b65827a0bb2842d9": "needs a manual update",
-@@ -22512,6 +22539,207 @@
-   "6d7f7e9d1c304fbf": "Review guide failed",
-   "3c0251c48f1b09b1": "Open guide",
-   "f105ebba00bd4f07": "Could not start a review guide",
 +  "5637e6fb9fcedd85": ["Score Trend: ", ["name"], " v", ["version"]],
 +  "75bf74887fbfaf2a": "Model score trend over eval runs",
 +  "3c0d6039722c5d30": "files changed",
@@ -18731,34 +18707,20 @@ index ab09be95b4..f2fab1f782 100644
 +  "2c13ce6f2dd29c6e": "Sync Across Machines",
 +  "1bb42d428fcb6392": "Sync now",
 +  "d84925ca89693166": "Git Ledger Remote",
-+  "9031e7500b4a95fe": "Save remote",
-   "60b223a4ed49fb07": "This machine's key changed. Refresh and compare the code again.",
-   "93cd1976850fed52": ["Relay rejected the machine request (", ["reason"], ")."],
-   "2bd26446508bc312": "This machine request no longer exists.",
++  "9031e7500b4a95fe": "Save remote"
+ }
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index c9aea01c4c..a7d4be6e10 100644
+index 62cadd232e92baa234b9cf9e82d92b197ec37865..282c82ae0fadf1246e7afc080355b9840659508a 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
-@@ -20974,6 +20974,7 @@
-   "009cca2f3dd7fb4d": "Chat",
-   "057b5e3a90013be0": "Diffs y pull requests",
-   "6cc80e231e32f6d3": "Atajos de teclado",
+@@ -23451,5 +23451,239 @@
+   "af6aa721e619d73d": "Qué incluye",
+   "f182ef95c65c9728": "Parches",
+   "fac2e5e394fb402e": "Conéctate para ver los parches instalados.",
+-  "f28c98ca4ced83d2": "No hay parches instalados en este entorno."
++  "f28c98ca4ced83d2": "No hay parches instalados en este entorno.",
 +  "148e4d8b3df0278c": "Enrutamiento de modelos",
-   "c1d65ff684515b18": "Tareas programadas",
-   "6d094f19f872ffda": "Herramientas",
-   "d539069ef50b4453": "Control de versiones e issues",
-@@ -21065,6 +21066,7 @@
-   "5d7351a5d05c8872": "Probar modelo",
-   "4ee4305040332225": "probar voz habla modelo transcripción reconocimiento",
-   "6038bf222888a552": "barra lateral inactividad días sin actividad automáticamente",
 +  "99c37da5b16763f4": "benchmarks evaluaciones clasificaciones modelos proxy confianza rutas registro sincronización vetos instantáneas",
-   "94f4f71d712505e4": "claude contexto compactación inactivo caché tokens uso resumen reanudar",
-   "3792d438dd71b999": "pull request fusionar cerrada automáticamente barra lateral",
-   "6481013eafb34fdb": "pull request inactividad resolución automática fusionar cerrar barra lateral",
-@@ -21368,6 +21370,29 @@
-   "615d2fdc0a93bb24": "Reactivado",
-   "3289313a9cc92802": "Hecho",
-   "915c92ecde05b381": "Pendiente",
 +  "90ccec40604a0e75": "Superada",
 +  "5794e21c84d59917": ["Error de sincronización: ", ["error"]],
 +  "b6cfbcca8218cf87": "Evaluaciones de modelos",
@@ -18782,22 +18744,8 @@ index c9aea01c4c..a7d4be6e10 100644
 +  "90f9225418d84768": "All models up to date",
 +  "f3beeffec8d3851a": "Open Model Routing",
 +  "8fcba43a24626ef0": "No se pudieron actualizar las evaluaciones de modelos.",
-   "231c9f85d96ddef0": ["Incidencia ", ["key"], ": ", ["title"], ", ", ["state"]],
-   "aa39617918698ec0": [
-     [
-@@ -21598,6 +21623,8 @@
-   "3d9a2f6b9c114039": "Proveedores",
-   "f4baf8deafbb227d": "Omitido",
-   "f938bb483eb3d189": "se reinicia el último",
 +  "038dffe40f244ca8": [["model"], " superó las evaluaciones"],
 +  "f5025a55b6de0dfa": [["model"], " no superó las evaluaciones"],
-   "c7a96a282279387e": "actualiza T3 Code en ese equipo",
-   "4a537961b4c9ed6d": "sin conexión",
-   "b65827a0bb2842d9": "requiere una actualización manual",
-@@ -22804,6 +22831,213 @@
-   "6d7f7e9d1c304fbf": "Falló la guía de revisión",
-   "3c0251c48f1b09b1": "Abrir guía",
-   "f105ebba00bd4f07": "No se pudo iniciar una guía de revisión",
 +  "5637e6fb9fcedd85": ["Tendencia de puntuación: ", ["name"], " v", ["version"]],
 +  "75bf74887fbfaf2a": "Tendencia de puntuación del modelo en las evaluaciones",
 +  "3c0d6039722c5d30": "archivos modificados",
@@ -19004,34 +18952,20 @@ index c9aea01c4c..a7d4be6e10 100644
 +  "2c13ce6f2dd29c6e": "Sincronización entre equipos",
 +  "1bb42d428fcb6392": "Sincronizar ahora",
 +  "d84925ca89693166": "Remoto del registro Git",
-+  "9031e7500b4a95fe": "Guardar remoto",
-   "60b223a4ed49fb07": "La clave de este equipo cambió. Actualiza y vuelve a comparar el código.",
-   "93cd1976850fed52": ["El relay rechazó la solicitud del equipo (", ["reason"], ")."],
-   "2bd26446508bc312": "Esta solicitud de equipo ya no existe.",
++  "9031e7500b4a95fe": "Guardar remoto"
+ }
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index c5f0faf84e..13e6c8994c 100644
+index 341a9ba6414f054fc68e749680c419a1b3a7d2e4..c5be5a513dee9306ae783cd040dcf3b715a388f6 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
-@@ -21104,6 +21104,7 @@
-   "009cca2f3dd7fb4d": "Discussion",
-   "057b5e3a90013be0": "Diffs et pull requests",
-   "6cc80e231e32f6d3": "Raccourcis clavier",
+@@ -23558,5 +23558,239 @@
+   "af6aa721e619d73d": "Contenu inclus",
+   "f182ef95c65c9728": "Correctifs",
+   "fac2e5e394fb402e": "Connectez-vous pour voir les correctifs installés.",
+-  "f28c98ca4ced83d2": "Aucun correctif installé sur cet environnement."
++  "f28c98ca4ced83d2": "Aucun correctif installé sur cet environnement.",
 +  "148e4d8b3df0278c": "Routage de modèles",
-   "c1d65ff684515b18": "Tâches planifiées",
-   "6d094f19f872ffda": "Outils",
-   "d539069ef50b4453": "Gestion de versions et tickets",
-@@ -21195,6 +21196,7 @@
-   "5d7351a5d05c8872": "Tester le modèle",
-   "4ee4305040332225": "tester voix parole modèle transcription reconnaissance",
-   "6038bf222888a552": "barre latérale inactivité jours aucune activité automatiquement",
 +  "99c37da5b16763f4": "benchmarks évals classements modèles proxy confiance routes registre sync bannissements instantanés",
-   "94f4f71d712505e4": "claude contexte compactage inactif cache jetons utilisation résumé reprendre",
-   "3792d438dd71b999": "pull request fusion fermée automatiquement barre latérale",
-   "6481013eafb34fdb": "pull request inactivité clôture automatique fusion fermeture barre latérale",
-@@ -21488,6 +21490,29 @@
-   "615d2fdc0a93bb24": "Réveillé",
-   "3289313a9cc92802": "Terminé",
-   "915c92ecde05b381": "En attente",
 +  "90ccec40604a0e75": "Réussie",
 +  "5794e21c84d59917": ["Erreur de synchronisation : ", ["error"]],
 +  "b6cfbcca8218cf87": "Évaluations des modèles",
@@ -19055,22 +18989,8 @@ index c5f0faf84e..13e6c8994c 100644
 +  "90f9225418d84768": "All models up to date",
 +  "f3beeffec8d3851a": "Open Model Routing",
 +  "8fcba43a24626ef0": "Impossible d’actualiser les évaluations des modèles.",
-   "231c9f85d96ddef0": ["Ticket ", ["key"], " : ", ["title"], ", ", ["state"]],
-   "aa39617918698ec0": [
-     [
-@@ -21716,6 +21741,8 @@
-   "3d9a2f6b9c114039": "Fournisseurs",
-   "f4baf8deafbb227d": "Ignorés",
-   "f938bb483eb3d189": "redémarre en dernier",
 +  "038dffe40f244ca8": ["Évaluations réussies pour ", ["model"]],
 +  "f5025a55b6de0dfa": ["Évaluations échouées pour ", ["model"]],
-   "c7a96a282279387e": "mettez à jour T3 Code sur cette machine",
-   "4a537961b4c9ed6d": "non connecté",
-   "b65827a0bb2842d9": "nécessite une mise à jour manuelle",
-@@ -22915,6 +22942,213 @@
-   "6d7f7e9d1c304fbf": "Échec du guide de revue",
-   "3c0251c48f1b09b1": "Ouvrir le guide",
-   "f105ebba00bd4f07": "Impossible de démarrer un guide de revue",
 +  "5637e6fb9fcedd85": ["Tendance des scores : ", ["name"], " v", ["version"]],
 +  "75bf74887fbfaf2a": "Évolution des scores du modèle au fil des évals",
 +  "3c0d6039722c5d30": "fichiers modifiés",
@@ -19277,34 +19197,20 @@ index c5f0faf84e..13e6c8994c 100644
 +  "2c13ce6f2dd29c6e": "Synchroniser entre machines",
 +  "1bb42d428fcb6392": "Synchroniser maintenant",
 +  "d84925ca89693166": "Dépôt distant du registre Git",
-+  "9031e7500b4a95fe": "Enregistrer le dépôt distant",
-   "60b223a4ed49fb07": "La clé de cette machine a changé. Actualisez et comparez à nouveau le code.",
-   "93cd1976850fed52": ["Le relais a refusé la demande de la machine (", ["reason"], ")."],
-   "2bd26446508bc312": "Cette demande de machine n'existe plus.",
++  "9031e7500b4a95fe": "Enregistrer le dépôt distant"
+ }
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index efe9511d24..3028ea225e 100644
+index 2c25ce7916e11833a303c52127566fcc19bee936..80ad89699eae9e0f061929941dd17ea731e5cd17 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
-@@ -20091,6 +20091,7 @@
-   "009cca2f3dd7fb4d": "チャット",
-   "057b5e3a90013be0": "差分とプルリクエスト",
-   "6cc80e231e32f6d3": "キーボードショートカット",
+@@ -22416,5 +22416,235 @@
+   "af6aa721e619d73d": "含まれる機能",
+   "f182ef95c65c9728": "パッチ",
+   "fac2e5e394fb402e": "接続してインストール済みのパッチを表示します。",
+-  "f28c98ca4ced83d2": "この環境にはパッチがインストールされていません。"
++  "f28c98ca4ced83d2": "この環境にはパッチがインストールされていません。",
 +  "148e4d8b3df0278c": "モデルルーティング",
-   "c1d65ff684515b18": "スケジュールタスク",
-   "6d094f19f872ffda": "ツール",
-   "d539069ef50b4453": "ソース管理と Issue",
-@@ -20182,6 +20183,7 @@
-   "5d7351a5d05c8872": "モデルをテスト",
-   "4ee4305040332225": "テスト 音声 モデル 文字起こし 認識 test voice",
-   "6038bf222888a552": "サイドバー 非アクティブ 日数 アクティビティなし 自動 inactivity",
 +  "99c37da5b16763f4": "ベンチマーク 評価 ランキング モデル プロキシ 信頼 ルート 台帳 同期 禁止 スナップショット",
-   "94f4f71d712505e4": "Claude コンテキスト 圧縮 アイドル キャッシュ トークン 使用量 要約 再開 compaction",
-   "3792d438dd71b999": "プルリクエスト マージ クローズ 自動 サイドバー pull request",
-   "6481013eafb34fdb": "プルリクエスト 非アクティブ 自動対応済み マージ クローズ サイドバー auto-settle",
-@@ -20467,6 +20469,29 @@
-   "615d2fdc0a93bb24": "再開",
-   "3289313a9cc92802": "完了",
-   "915c92ecde05b381": "保留中",
 +  "90ccec40604a0e75": "成功",
 +  "5794e21c84d59917": ["同期エラー: ", ["error"]],
 +  "b6cfbcca8218cf87": "モデル評価",
@@ -19328,22 +19234,8 @@ index efe9511d24..3028ea225e 100644
 +  "90f9225418d84768": "All models up to date",
 +  "f3beeffec8d3851a": "Open Model Routing",
 +  "8fcba43a24626ef0": "モデル評価を更新できませんでした。",
-   "231c9f85d96ddef0": ["課題 ", ["key"], ": ", ["title"], "、", ["state"]],
-   "aa39617918698ec0": [
-     [
-@@ -20681,6 +20706,8 @@
-   "3d9a2f6b9c114039": "プロバイダー",
-   "f4baf8deafbb227d": "スキップ",
-   "f938bb483eb3d189": "最後に再起動",
 +  "038dffe40f244ca8": [["model"], " の評価に合格しました"],
 +  "f5025a55b6de0dfa": [["model"], " の評価に失敗しました"],
-   "c7a96a282279387e": "そのマシンで T3 Code を更新してください",
-   "4a537961b4c9ed6d": "未接続",
-   "b65827a0bb2842d9": "手動での更新が必要",
-@@ -21804,6 +21831,209 @@
-   "6d7f7e9d1c304fbf": "レビューガイドの作成に失敗しました",
-   "3c0251c48f1b09b1": "ガイドを開く",
-   "f105ebba00bd4f07": "レビューガイドを開始できませんでした",
 +  "5637e6fb9fcedd85": ["スコア推移: ", ["name"], " v", ["version"]],
 +  "75bf74887fbfaf2a": "評価実行ごとのモデルスコア推移",
 +  "3c0d6039722c5d30": "ファイル変更あり",
@@ -19546,34 +19438,20 @@ index efe9511d24..3028ea225e 100644
 +  "2c13ce6f2dd29c6e": "マシン間で同期",
 +  "1bb42d428fcb6392": "今すぐ同期",
 +  "d84925ca89693166": "Git 台帳リモート",
-+  "9031e7500b4a95fe": "リモートを保存",
-   "60b223a4ed49fb07": "このマシンのキーが変わりました。更新してコードをもう一度照合してください。",
-   "93cd1976850fed52": ["リレーがマシンリクエストを拒否しました (", ["reason"], ")。"],
-   "2bd26446508bc312": "このマシンリクエストはもう存在しません。",
++  "9031e7500b4a95fe": "リモートを保存"
+ }
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index 109bc83afb..dc362be52c 100644
+index 77cee5541de4aee03f14bb7b83ecd76c1508baf4..5801fe31a1af08b45a35a7b2576bebf14ecc4e47 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
-@@ -19949,6 +19949,7 @@
-   "009cca2f3dd7fb4d": "채팅",
-   "057b5e3a90013be0": "변경 사항 및 풀 리퀘스트",
-   "6cc80e231e32f6d3": "단축키",
+@@ -22249,5 +22249,235 @@
+   "af6aa721e619d73d": "포함된 기능",
+   "f182ef95c65c9728": "패치",
+   "fac2e5e394fb402e": "설치된 패치를 보려면 연결하세요.",
+-  "f28c98ca4ced83d2": "이 환경에 설치된 패치가 없습니다."
++  "f28c98ca4ced83d2": "이 환경에 설치된 패치가 없습니다.",
 +  "148e4d8b3df0278c": "모델 라우팅",
-   "c1d65ff684515b18": "예약된 작업",
-   "6d094f19f872ffda": "도구",
-   "d539069ef50b4453": "소스 제어 및 이슈",
-@@ -20040,6 +20041,7 @@
-   "5d7351a5d05c8872": "모델 테스트",
-   "4ee4305040332225": "음성 모델 테스트 받아쓰기 인식",
-   "6038bf222888a552": "사이드바 비활성 일 활동 없음 자동",
 +  "99c37da5b16763f4": "벤치마크 평가 순위 모델 프록시 신뢰 라우트 원장 동기화 차단 스냅샷",
-   "94f4f71d712505e4": "Claude 컨텍스트 압축 유휴 캐시 토큰 사용량 요약 재개",
-   "3792d438dd71b999": "풀 리퀘스트 병합 닫힘 자동 사이드바",
-   "6481013eafb34fdb": "풀 리퀘스트 비활성 자동 정리 병합 닫기 사이드바",
-@@ -20311,6 +20313,29 @@
-   "615d2fdc0a93bb24": "깨어남",
-   "3289313a9cc92802": "완료",
-   "915c92ecde05b381": "대기 중",
 +  "90ccec40604a0e75": "통과",
 +  "5794e21c84d59917": ["동기화 오류: ", ["error"]],
 +  "b6cfbcca8218cf87": "모델 평가",
@@ -19597,22 +19475,8 @@ index 109bc83afb..dc362be52c 100644
 +  "90f9225418d84768": "All models up to date",
 +  "f3beeffec8d3851a": "Open Model Routing",
 +  "8fcba43a24626ef0": "모델 평가를 새로 고칠 수 없습니다.",
-   "231c9f85d96ddef0": ["이슈 ", ["key"], ": ", ["title"], ", ", ["state"]],
-   "aa39617918698ec0": [
-     [
-@@ -20524,6 +20549,8 @@
-   "3d9a2f6b9c114039": "제공자",
-   "f4baf8deafbb227d": "건너뜀",
-   "f938bb483eb3d189": "마지막에 다시 시작",
 +  "038dffe40f244ca8": [["model"], " 평가 통과"],
 +  "f5025a55b6de0dfa": [["model"], " 평가 실패"],
-   "c7a96a282279387e": "해당 기기에서 T3 Code를 업데이트하세요",
-   "4a537961b4c9ed6d": "연결되지 않음",
-   "b65827a0bb2842d9": "수동 업데이트 필요",
-@@ -21642,6 +21669,209 @@
-   "6d7f7e9d1c304fbf": "검토 가이드 실패",
-   "3c0251c48f1b09b1": "가이드 열기",
-   "f105ebba00bd4f07": "검토 가이드를 시작할 수 없습니다",
 +  "5637e6fb9fcedd85": ["점수 추이: ", ["name"], " v", ["version"]],
 +  "75bf74887fbfaf2a": "평가 실행별 모델 점수 추이",
 +  "3c0d6039722c5d30": "파일 변경됨",
@@ -19815,34 +19679,20 @@ index 109bc83afb..dc362be52c 100644
 +  "2c13ce6f2dd29c6e": "기기 간 동기화",
 +  "1bb42d428fcb6392": "지금 동기화",
 +  "d84925ca89693166": "Git 원장 원격 저장소",
-+  "9031e7500b4a95fe": "원격 저장소 저장",
-   "60b223a4ed49fb07": "이 컴퓨터의 키가 바뀌었습니다. 새로 고친 뒤 코드를 다시 비교하세요.",
-   "93cd1976850fed52": ["릴레이가 컴퓨터 요청을 거부했습니다 (", ["reason"], ")."],
-   "2bd26446508bc312": "이 컴퓨터 요청은 더 이상 존재하지 않습니다.",
++  "9031e7500b4a95fe": "원격 저장소 저장"
+ }
 diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
-index 3f79d62d30..942eccfd2f 100644
+index 1d5bbfcf3c0fbab19369fc775cd1b4039f51aff3..22321ef06d673327c785294ba303faeabb47a065 100644
 --- a/apps/web/src/i18n/translations/pl.json
 +++ b/apps/web/src/i18n/translations/pl.json
-@@ -22492,6 +22492,7 @@
-   "009cca2f3dd7fb4d": "Czat",
-   "057b5e3a90013be0": "Diffy i pull requesty",
-   "6cc80e231e32f6d3": "Skróty klawiszowe",
+@@ -25095,5 +25095,241 @@
+   "af6aa721e619d73d": "Co zawiera",
+   "f182ef95c65c9728": "Poprawki",
+   "fac2e5e394fb402e": "Połącz się, aby zobaczyć zainstalowane poprawki.",
+-  "f28c98ca4ced83d2": "W tym środowisku nie zainstalowano żadnych poprawek."
++  "f28c98ca4ced83d2": "W tym środowisku nie zainstalowano żadnych poprawek.",
 +  "148e4d8b3df0278c": "Routing modeli",
-   "c1d65ff684515b18": "Zaplanowane zadania",
-   "6d094f19f872ffda": "Narzędzia",
-   "d539069ef50b4453": "Kontrola wersji i zgłoszenia",
-@@ -22583,6 +22584,7 @@
-   "5d7351a5d05c8872": "Testuj model",
-   "4ee4305040332225": "testuj głos mowa model transkrypcja rozpoznawanie",
-   "6038bf222888a552": "panel boczny bezczynność dni brak aktywności automatycznie",
 +  "99c37da5b16763f4": "benchmarki ewaluacje rankingi modele proxy zaufanie trasy rejestr synchronizacja blokady bany migawki",
-   "94f4f71d712505e4": "claude kontekst kompakcja bezczynność pamięć podręczna tokeny użycie podsumowanie wznow",
-   "3792d438dd71b999": "pull request scalenie zamknięty automatycznie panel boczny",
-   "6481013eafb34fdb": "pull request bezczynność automatyczne dokończenie scal zamknij panel boczny",
-@@ -22944,6 +22946,29 @@
-   "615d2fdc0a93bb24": "Obudzony",
-   "3289313a9cc92802": "Gotowe",
-   "915c92ecde05b381": "Oczekujące",
 +  "90ccec40604a0e75": "Zakończone powodzeniem",
 +  "5794e21c84d59917": ["Błąd synchronizacji: ", ["error"]],
 +  "b6cfbcca8218cf87": "Ewaluacje modeli",
@@ -19866,22 +19716,8 @@ index 3f79d62d30..942eccfd2f 100644
 +  "90f9225418d84768": "All models up to date",
 +  "f3beeffec8d3851a": "Open Model Routing",
 +  "8fcba43a24626ef0": "Nie udało się odświeżyć ewaluacji modeli.",
-   "231c9f85d96ddef0": ["Zgłoszenie ", ["key"], ": ", ["title"], ", ", ["state"]],
-   "aa39617918698ec0": [
-     [
-@@ -23208,6 +23233,8 @@
-   "3d9a2f6b9c114039": "Dostawcy",
-   "f4baf8deafbb227d": "Pominięte",
-   "f938bb483eb3d189": "uruchamia się ponownie jako ostatni",
 +  "038dffe40f244ca8": ["Ewaluacje zaliczone dla ", ["model"]],
 +  "f5025a55b6de0dfa": ["Ewaluacje niezaliczone dla ", ["model"]],
-   "c7a96a282279387e": "zaktualizuj T3 Code na tym komputerze",
-   "4a537961b4c9ed6d": "niepołączony",
-   "b65827a0bb2842d9": "wymaga ręcznej aktualizacji",
-@@ -24445,6 +24472,215 @@
-   "6d7f7e9d1c304fbf": "Przewodnik przeglądu nie powiódł się",
-   "3c0251c48f1b09b1": "Otwórz przewodnik",
-   "f105ebba00bd4f07": "Nie udało się rozpocząć przewodnika przeglądu",
 +  "5637e6fb9fcedd85": ["Trend wyników: ", ["name"], " v", ["version"]],
 +  "75bf74887fbfaf2a": "Trend wyników modelu w kolejnych ewaluacjach",
 +  "3c0d6039722c5d30": "zmieniono pliki",
@@ -20090,34 +19926,20 @@ index 3f79d62d30..942eccfd2f 100644
 +  "2c13ce6f2dd29c6e": "Synchronizacja między maszynami",
 +  "1bb42d428fcb6392": "Synchronizuj teraz",
 +  "d84925ca89693166": "Zdalny rejestr Git",
-+  "9031e7500b4a95fe": "Zapisz zdalny adres",
-   "60b223a4ed49fb07": "Klucz tego komputera się zmienił. Odśwież i ponownie porównaj kod.",
-   "93cd1976850fed52": ["Relay odrzucił żądanie komputera (", ["reason"], ")."],
-   "2bd26446508bc312": "To żądanie komputera już nie istnieje.",
++  "9031e7500b4a95fe": "Zapisz zdalny adres"
+ }
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index 8b7bbf2655..8ce2e9a18e 100644
+index 241a3454b7a3177620096e671f5469c622334ead..824e564be52f710952b72e8def5c219eaaf34ac0 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
-@@ -21012,6 +21012,7 @@
-   "009cca2f3dd7fb4d": "Chat",
-   "057b5e3a90013be0": "Diffs e pull requests",
-   "6cc80e231e32f6d3": "Atalhos de teclado",
+@@ -23459,5 +23459,239 @@
+   "af6aa721e619d73d": "O que está incluído",
+   "f182ef95c65c9728": "Patches",
+   "fac2e5e394fb402e": "Conecte-se para ver os patches instalados.",
+-  "f28c98ca4ced83d2": "Nenhum patch instalado neste ambiente."
++  "f28c98ca4ced83d2": "Nenhum patch instalado neste ambiente.",
 +  "148e4d8b3df0278c": "Roteamento de modelos",
-   "c1d65ff684515b18": "Tarefas agendadas",
-   "6d094f19f872ffda": "Ferramentas",
-   "d539069ef50b4453": "Controle de versão e issues",
-@@ -21103,6 +21104,7 @@
-   "5d7351a5d05c8872": "Testar modelo",
-   "4ee4305040332225": "testar voz fala modelo transcrição reconhecimento",
-   "6038bf222888a552": "barra lateral inatividade dias sem atividade automaticamente",
 +  "99c37da5b16763f4": "benchmarks avaliações rankings modelos proxy confiança rotas registro sincronização banimentos snapshots",
-   "94f4f71d712505e4": "claude contexto compactação ocioso cache tokens uso resumo retomar",
-   "3792d438dd71b999": "pull request merge mesclado fechado automaticamente barra lateral",
-   "6481013eafb34fdb": "pull request inatividade conclusão automática merge fechar barra lateral",
-@@ -21396,6 +21398,29 @@
-   "615d2fdc0a93bb24": "Despertou",
-   "3289313a9cc92802": "Pronta",
-   "915c92ecde05b381": "Pendente",
 +  "90ccec40604a0e75": "Passou",
 +  "5794e21c84d59917": ["Erro de sincronização: ", ["error"]],
 +  "b6cfbcca8218cf87": "Avaliações de modelos",
@@ -20141,22 +19963,8 @@ index 8b7bbf2655..8ce2e9a18e 100644
 +  "90f9225418d84768": "All models up to date",
 +  "f3beeffec8d3851a": "Open Model Routing",
 +  "8fcba43a24626ef0": "Não foi possível atualizar as avaliações de modelos.",
-   "231c9f85d96ddef0": ["Issue ", ["key"], ": ", ["title"], ", ", ["state"]],
-   "aa39617918698ec0": [
-     [
-@@ -21624,6 +21649,8 @@
-   "3d9a2f6b9c114039": "Provedores",
-   "f4baf8deafbb227d": "Ignorado",
-   "f938bb483eb3d189": "reinicia por último",
 +  "038dffe40f244ca8": [["model"], " passou nas avaliações"],
 +  "f5025a55b6de0dfa": [["model"], " falhou nas avaliações"],
-   "c7a96a282279387e": "atualize o T3 Code nessa máquina",
-   "4a537961b4c9ed6d": "não conectado",
-   "b65827a0bb2842d9": "precisa de atualização manual",
-@@ -22820,6 +22847,213 @@
-   "6d7f7e9d1c304fbf": "O guia de revisão falhou",
-   "3c0251c48f1b09b1": "Abrir guia",
-   "f105ebba00bd4f07": "Não foi possível iniciar um guia de revisão",
 +  "5637e6fb9fcedd85": ["Tendência de pontuação: ", ["name"], " v", ["version"]],
 +  "75bf74887fbfaf2a": "Tendência de pontuação do modelo ao longo das avaliações",
 +  "3c0d6039722c5d30": "arquivos alterados",
@@ -20363,34 +20171,20 @@ index 8b7bbf2655..8ce2e9a18e 100644
 +  "2c13ce6f2dd29c6e": "Sincronização entre máquinas",
 +  "1bb42d428fcb6392": "Sincronizar agora",
 +  "d84925ca89693166": "Remoto do registro Git",
-+  "9031e7500b4a95fe": "Salvar remoto",
-   "60b223a4ed49fb07": "A chave desta máquina mudou. Atualize e compare o código novamente.",
-   "93cd1976850fed52": ["O relay rejeitou a solicitação da máquina (", ["reason"], ")."],
-   "2bd26446508bc312": "Esta solicitação de máquina não existe mais.",
++  "9031e7500b4a95fe": "Salvar remoto"
+ }
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index 42c957255b..f9fb4ce497 100644
+index 3c8985b3eab54f8ba4cea76a83ec8efe4ff6f229..d425cb3cff8791d9ee115f8c02a443963aa01adb 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
-@@ -22315,6 +22315,7 @@
-   "009cca2f3dd7fb4d": "Чат",
-   "057b5e3a90013be0": "Диффы и пул-реквесты",
-   "6cc80e231e32f6d3": "Сочетания клавиш",
+@@ -24941,5 +24941,235 @@
+   "af6aa721e619d73d": "Что включено",
+   "f182ef95c65c9728": "Патчи",
+   "fac2e5e394fb402e": "Подключитесь, чтобы увидеть установленные патчи.",
+-  "f28c98ca4ced83d2": "В этом окружении нет установленных патчей."
++  "f28c98ca4ced83d2": "В этом окружении нет установленных патчей.",
 +  "148e4d8b3df0278c": "Маршрутизация моделей",
-   "c1d65ff684515b18": "Запланированные задачи",
-   "6d094f19f872ffda": "Инструменты",
-   "d539069ef50b4453": "Контроль версий и issue",
-@@ -22406,6 +22407,7 @@
-   "5d7351a5d05c8872": "Проверить модель",
-   "4ee4305040332225": "проверка голос речь модель расшифровка распознавание",
-   "6038bf222888a552": "боковая панель бездействие дни нет активности автоматически",
 +  "99c37da5b16763f4": "бенчмарки оценки рейтинги модели прокси доверие маршруты реестр синхронизация блокировки снимки",
-   "94f4f71d712505e4": "claude контекст сжатие простой кеш токены использование сводка возобновить",
-   "3792d438dd71b999": "пул-реквест слияние закрыт автоматически боковая панель",
-   "6481013eafb34fdb": "пул-реквест бездействие авторазбор слияние закрытие боковая панель",
-@@ -22761,6 +22763,29 @@
-   "615d2fdc0a93bb24": "Проснулся",
-   "3289313a9cc92802": "Готово",
-   "915c92ecde05b381": "Ожидает",
 +  "90ccec40604a0e75": "Пройдена",
 +  "5794e21c84d59917": ["Ошибка синхронизации: ", ["error"]],
 +  "b6cfbcca8218cf87": "Оценки моделей",
@@ -20414,22 +20208,8 @@ index 42c957255b..f9fb4ce497 100644
 +  "90f9225418d84768": "All models up to date",
 +  "f3beeffec8d3851a": "Open Model Routing",
 +  "8fcba43a24626ef0": "Не удалось обновить оценки моделей.",
-   "231c9f85d96ddef0": ["Задача ", ["key"], ": ", ["title"], ", ", ["state"]],
-   "aa39617918698ec0": [
-     [
-@@ -23030,6 +23055,8 @@
-   "3d9a2f6b9c114039": "Провайдеры",
-   "f4baf8deafbb227d": "Пропущено",
-   "f938bb483eb3d189": "перезапуск последним",
 +  "038dffe40f244ca8": ["Модель ", ["model"], " прошла оценку"],
 +  "f5025a55b6de0dfa": ["Модель ", ["model"], " не прошла оценку"],
-   "c7a96a282279387e": "обновите T3 Code на этом компьютере",
-   "4a537961b4c9ed6d": "не подключено",
-   "b65827a0bb2842d9": "нужно обновить вручную",
-@@ -24281,6 +24308,209 @@
-   "6d7f7e9d1c304fbf": "Не удалось создать гид по ревью",
-   "3c0251c48f1b09b1": "Открыть гид",
-   "f105ebba00bd4f07": "Не удалось запустить гид по ревью",
 +  "5637e6fb9fcedd85": ["Динамика оценок: ", ["name"], " v", ["version"]],
 +  "75bf74887fbfaf2a": "Динамика оценок моделей по запускам",
 +  "3c0d6039722c5d30": "файлы изменены",
@@ -20632,34 +20412,20 @@ index 42c957255b..f9fb4ce497 100644
 +  "2c13ce6f2dd29c6e": "Синхронизация между машинами",
 +  "1bb42d428fcb6392": "Синхронизировать",
 +  "d84925ca89693166": "Удалённый Git-реестр",
-+  "9031e7500b4a95fe": "Сохранить адрес",
-   "60b223a4ed49fb07": "Ключ этого компьютера изменился. Обновите и снова сравните код.",
-   "93cd1976850fed52": ["Relay отклонил запрос компьютера (", ["reason"], ")."],
-   "2bd26446508bc312": "Этого запроса компьютера больше нет.",
++  "9031e7500b4a95fe": "Сохранить адрес"
+ }
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index 13b38cb8dd..42c095d412 100644
+index 47127ec44d8306c040be0a8a5ae8c32f8aa5492e..fe4021e1cb589b0d68e99651d4f73484b26eeb9e 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
-@@ -20879,6 +20879,7 @@
-   "009cca2f3dd7fb4d": "Chatt",
-   "057b5e3a90013be0": "Diffar och pull requests",
-   "6cc80e231e32f6d3": "Kortkommandon",
+@@ -23292,5 +23292,239 @@
+   "af6aa721e619d73d": "Det här ingår",
+   "f182ef95c65c9728": "Patchar",
+   "fac2e5e394fb402e": "Anslut för att visa installerade patchar.",
+-  "f28c98ca4ced83d2": "Inga patchar är installerade i den här miljön."
++  "f28c98ca4ced83d2": "Inga patchar är installerade i den här miljön.",
 +  "148e4d8b3df0278c": "Modellroutning",
-   "c1d65ff684515b18": "Schemalagda uppgifter",
-   "6d094f19f872ffda": "Verktyg",
-   "d539069ef50b4453": "Versionshantering och ärenden",
-@@ -20970,6 +20971,7 @@
-   "5d7351a5d05c8872": "Testa modell",
-   "4ee4305040332225": "testa röst tal modell transkribering igenkänning",
-   "6038bf222888a552": "sidofält inaktivitet dagar ingen aktivitet automatiskt",
 +  "99c37da5b16763f4": "benchmarks utvärderingar rankning modeller proxy förtroende rutter register synk spärrar blockeringar ögonblicksbilder",
-   "94f4f71d712505e4": "claude kontext komprimering inaktiv cache token användning sammanfattning återuppta",
-   "3792d438dd71b999": "pull request merge stängd automatiskt sidofält",
-   "6481013eafb34fdb": "pull request inaktivitet markera som klar automatiskt merge stäng sidofält",
-@@ -21264,6 +21266,29 @@
-   "615d2fdc0a93bb24": "Väckt",
-   "3289313a9cc92802": "Klar",
-   "915c92ecde05b381": "Väntar",
 +  "90ccec40604a0e75": "Godkänd",
 +  "5794e21c84d59917": ["Synkroniseringsfel: ", ["error"]],
 +  "b6cfbcca8218cf87": "Modellutvärderingar",
@@ -20683,22 +20449,8 @@ index 13b38cb8dd..42c095d412 100644
 +  "90f9225418d84768": "All models up to date",
 +  "f3beeffec8d3851a": "Open Model Routing",
 +  "8fcba43a24626ef0": "Det gick inte att uppdatera modellutvärderingarna.",
-   "231c9f85d96ddef0": ["Ärende ", ["key"], ": ", ["title"], ", ", ["state"]],
-   "aa39617918698ec0": [
-     [
-@@ -21486,6 +21511,8 @@
-   "3d9a2f6b9c114039": "Leverantörer",
-   "f4baf8deafbb227d": "Överhoppad",
-   "f938bb483eb3d189": "startar om sist",
 +  "038dffe40f244ca8": [["model"], " klarade utvärderingarna"],
 +  "f5025a55b6de0dfa": [["model"], " klarade inte utvärderingarna"],
-   "c7a96a282279387e": "uppdatera T3 Code på den datorn",
-   "4a537961b4c9ed6d": "inte ansluten",
-   "b65827a0bb2842d9": "behöver uppdateras manuellt",
-@@ -22653,6 +22680,213 @@
-   "6d7f7e9d1c304fbf": "Granskningsguiden misslyckades",
-   "3c0251c48f1b09b1": "Öppna guiden",
-   "f105ebba00bd4f07": "Kunde inte starta en granskningsguide",
 +  "5637e6fb9fcedd85": ["Poängtrend: ", ["name"], " v", ["version"]],
 +  "75bf74887fbfaf2a": "Modellens poängtrend över utvärderingskörningar",
 +  "3c0d6039722c5d30": "filer ändrade",
@@ -20905,34 +20657,20 @@ index 13b38cb8dd..42c095d412 100644
 +  "2c13ce6f2dd29c6e": "Synkronisera mellan maskiner",
 +  "1bb42d428fcb6392": "Synkronisera nu",
 +  "d84925ca89693166": "Git-fjärrregister",
-+  "9031e7500b4a95fe": "Spara fjärrmål",
-   "60b223a4ed49fb07": "Datorns nyckel har ändrats. Uppdatera och jämför koden igen.",
-   "93cd1976850fed52": ["Relay avvisade datorbegäran (", ["reason"], ")."],
-   "2bd26446508bc312": "Den här datorbegäran finns inte längre.",
++  "9031e7500b4a95fe": "Spara fjärrmål"
+ }
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index 9714e348d7..41f94a3ea0 100644
+index 59ac8439b4264e666670c2e5af794d5b7fecac57..0964a5c19854fd5f1282c255edcf37e0663dba9c 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
-@@ -19610,6 +19610,7 @@
-   "009cca2f3dd7fb4d": "聊天",
-   "057b5e3a90013be0": "差异与 PR",
-   "6cc80e231e32f6d3": "快捷键",
+@@ -21874,5 +21874,221 @@
+   "af6aa721e619d73d": "包含内容",
+   "f182ef95c65c9728": "补丁",
+   "fac2e5e394fb402e": "连接后可查看已安装的补丁。",
+-  "f28c98ca4ced83d2": "此环境未安装任何补丁。"
++  "f28c98ca4ced83d2": "此环境未安装任何补丁。",
 +  "148e4d8b3df0278c": "模型路由",
-   "c1d65ff684515b18": "定时任务",
-   "6d094f19f872ffda": "工具",
-   "d539069ef50b4453": "版本控制与 issue",
-@@ -19701,6 +19702,7 @@
-   "5d7351a5d05c8872": "测试模型",
-   "4ee4305040332225": "测试 语音 模型 转写 识别",
-   "6038bf222888a552": "侧边栏 不活跃 天数 无活动 自动",
 +  "99c37da5b16763f4": "基准测试 评测 排名 模型 代理 信任 路由 账本 同步 禁用 快照",
-   "94f4f71d712505e4": "claude 上下文 压缩 空闲 缓存 token 用量 摘要 恢复",
-   "3792d438dd71b999": "PR 合并 关闭 自动 侧边栏",
-   "6481013eafb34fdb": "PR 不活跃 自动搞定 合并 关闭 侧边栏",
-@@ -19958,6 +19960,29 @@
-   "615d2fdc0a93bb24": "已唤醒",
-   "3289313a9cc92802": "完成",
-   "915c92ecde05b381": "待同步",
 +  "90ccec40604a0e75": "已通过",
 +  "5794e21c84d59917": ["同步错误：", ["error"]],
 +  "b6cfbcca8218cf87": "模型评估",
@@ -20956,22 +20694,8 @@ index 9714e348d7..41f94a3ea0 100644
 +  "90f9225418d84768": "All models up to date",
 +  "f3beeffec8d3851a": "Open Model Routing",
 +  "8fcba43a24626ef0": "无法刷新模型评估。",
-   "231c9f85d96ddef0": ["议题 ", ["key"], "：", ["title"], "，", ["state"]],
-   "aa39617918698ec0": [
-     [
-@@ -20171,6 +20196,8 @@
-   "3d9a2f6b9c114039": "智能体提供方",
-   "f4baf8deafbb227d": "已跳过",
-   "f938bb483eb3d189": "最后重启",
 +  "038dffe40f244ca8": [["model"], " 已通过评估"],
 +  "f5025a55b6de0dfa": [["model"], " 未通过评估"],
-   "c7a96a282279387e": "请在该机器上更新 T3 Code",
-   "4a537961b4c9ed6d": "未连接",
-   "b65827a0bb2842d9": "需要手动更新",
-@@ -21264,6 +21291,195 @@
-   "6d7f7e9d1c304fbf": "审查导览生成失败",
-   "3c0251c48f1b09b1": "打开导览",
-   "f105ebba00bd4f07": "无法开始生成审查导览",
 +  "5637e6fb9fcedd85": ["得分趋势：", ["name"], " v", ["version"]],
 +  "75bf74887fbfaf2a": "历次评测运行的模型得分趋势",
 +  "3c0d6039722c5d30": "文件已更改",
@@ -21160,12 +20884,10 @@ index 9714e348d7..41f94a3ea0 100644
 +  "2c13ce6f2dd29c6e": "跨机器同步",
 +  "1bb42d428fcb6392": "立即同步",
 +  "d84925ca89693166": "Git 账本远程地址",
-+  "9031e7500b4a95fe": "保存远程地址",
-   "60b223a4ed49fb07": "此机器的密钥已更改。请刷新并重新核对代码。",
-   "93cd1976850fed52": ["中继拒绝了机器请求（", ["reason"], "）。"],
-   "2bd26446508bc312": "此机器请求已不存在。",
++  "9031e7500b4a95fe": "保存远程地址"
+ }
 diff --git a/apps/web/src/routeTree.gen.ts b/apps/web/src/routeTree.gen.ts
-index adae0ab091..b56bc7b1dd 100644
+index adae0ab0915696172116e1cda060d39dfb71617e..b56bc7b1ddfeea7592170b2a04707a02d23f7360 100644
 --- a/apps/web/src/routeTree.gen.ts
 +++ b/apps/web/src/routeTree.gen.ts
 @@ -37,6 +37,7 @@ import { Route as ChatSettingsScheduledTasksRouteImport } from './routes/_chat.s
@@ -21269,7 +20991,7 @@ index adae0ab091..b56bc7b1dd 100644
    ChatSettingsProvidersRoute: ChatSettingsProvidersRoute,
 diff --git a/apps/web/src/routes/_chat.settings.model-routing.tsx b/apps/web/src/routes/_chat.settings.model-routing.tsx
 new file mode 100644
-index 0000000000..23553ada14
+index 0000000000000000000000000000000000000000..23553ada149cb15f8ace441d038e10ab70e4df1a
 --- /dev/null
 +++ b/apps/web/src/routes/_chat.settings.model-routing.tsx
 @@ -0,0 +1,31 @@
@@ -21305,7 +21027,7 @@ index 0000000000..23553ada14
 +  component: SettingsModelRoutingRoute,
 +});
 diff --git a/packages/contracts/src/index.ts b/packages/contracts/src/index.ts
-index 4f66988d03..2b811788a3 100644
+index 4f66988d03237196b5f385ca5eacc2710904ec18..2b811788a3d53c76833327b697ebc2ee57bf9ccf 100644
 --- a/packages/contracts/src/index.ts
 +++ b/packages/contracts/src/index.ts
 @@ -26,6 +26,7 @@ export * from "./modelSelection.ts";
@@ -21318,7 +21040,7 @@ index 4f66988d03..2b811788a3 100644
  export * from "./settings.ts";
 diff --git a/packages/contracts/src/modelRouting.ts b/packages/contracts/src/modelRouting.ts
 new file mode 100644
-index 0000000000..f100b2356e
+index 0000000000000000000000000000000000000000..f100b2356e683eda0ece283342409bd7c79361fa
 --- /dev/null
 +++ b/packages/contracts/src/modelRouting.ts
 @@ -0,0 +1,977 @@
@@ -22300,10 +22022,10 @@ index 0000000000..f100b2356e
 +});
 +export type ModelRoutingEvalTurnResponse = typeof ModelRoutingEvalTurnResponse.Type;
 diff --git a/packages/contracts/src/orchestrationV2.ts b/packages/contracts/src/orchestrationV2.ts
-index 5531eedf06..4eeea76fb3 100644
+index fc22eb08c61de57aca536634c7985c2de2b6e613..0432e4c368ecfbb934843f30b016e72b610f68e5 100644
 --- a/packages/contracts/src/orchestrationV2.ts
 +++ b/packages/contracts/src/orchestrationV2.ts
-@@ -3960,6 +3960,7 @@ export const OrchestrationV2Command = Schema.Union([
+@@ -4029,6 +4029,7 @@ export const OrchestrationV2Command = Schema.Union([
      attachments: Schema.Array(ChatAttachment),
      titleSeed: Schema.optional(TrimmedNonEmptyString),
      modelSelection: Schema.optional(ModelSelection),
@@ -22312,7 +22034,7 @@ index 5531eedf06..4eeea76fb3 100644
      restartContinuationOfRunId: Schema.optional(RunId),
      usageLimitContinuationOfRunId: Schema.optional(RunId),
 diff --git a/packages/contracts/src/orchestratorMcp.ts b/packages/contracts/src/orchestratorMcp.ts
-index 9a637e9d82..143c70554d 100644
+index c84950473f67d0c6b00d00c3531304a5bc58c939..97aadb1e8c8bbf6a82f52afb71a754cebaf935f3 100644
 --- a/packages/contracts/src/orchestratorMcp.ts
 +++ b/packages/contracts/src/orchestratorMcp.ts
 @@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
@@ -22323,7 +22045,7 @@ index 9a637e9d82..143c70554d 100644
  import {
    ContextTransferId,
    EnvironmentId,
-@@ -572,6 +573,7 @@ export const OrchestratorMcpThreadSendInput = Schema.Struct({
+@@ -631,6 +632,7 @@ export const OrchestratorMcpThreadSendInput = Schema.Struct({
      }),
    ),
    clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
@@ -22333,10 +22055,10 @@ index 9a637e9d82..143c70554d 100644
  
 diff --git a/patcher/journeys/model-routing.mjs b/patcher/journeys/model-routing.mjs
 new file mode 100644
-index 0000000000..76dc624d81
+index 0000000000000000000000000000000000000000..4bb09713687d4ef8988aceff2c91da6f3c6d32bd
 --- /dev/null
 +++ b/patcher/journeys/model-routing.mjs
-@@ -0,0 +1,684 @@
+@@ -0,0 +1,688 @@
 +// Journey: opens a built app on an isolated home with a fake provider and a local ledger.
 +// Proves discovery, Skip persistence and overwrite protection, the live eval gate, and MCP quota failover.
 +// Also checks that a fresh unconfigured home opens normally.
@@ -22545,6 +22267,10 @@ index 0000000000..76dc624d81
 +  );
 +  writeJson(NodePath.join(t3Home, "userdata", "settings.json"), {
 +    providerInstances: {
++      // The default instances would otherwise find this machine's real CLIs on PATH, and their
++      // models would join the fixture's in the discovery counts.
++      codex: { driver: "codex", enabled: false },
++      claudeAgent: { driver: "claudeAgent", enabled: false },
 +      [PROVIDER_ID]: {
 +        driver: "codex",
 +        displayName: "Journey Codex",

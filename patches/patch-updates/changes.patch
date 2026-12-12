@@ -1,8 +1,8 @@
 diff --git a/apps/desktop/src/app/DesktopApp.test.ts b/apps/desktop/src/app/DesktopApp.test.ts
-index a045ffa6e8018f0a05741d39f255a230d3a398db..44f2d5f0b9a7f47abe4ef7d32daec7b4d19989c2 100644
+index 5027e7a8ef2092e8a1a55d7ed0ec109cdb6aacc2..0a21f9726d05f71e7e3740a0e1859b8dd33d6193 100644
 --- a/apps/desktop/src/app/DesktopApp.test.ts
 +++ b/apps/desktop/src/app/DesktopApp.test.ts
-@@ -50,6 +50,7 @@ import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
+@@ -51,6 +51,7 @@ import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
  import * as DesktopShellEnvironment from "../shell/DesktopShellEnvironment.ts";
  import * as DesktopSnapShot from "../snapShot/DesktopSnapShot.ts";
  import * as DesktopRendererHistory from "../telemetry/DesktopRendererHistory.ts";
@@ -10,7 +10,7 @@ index a045ffa6e8018f0a05741d39f255a230d3a398db..44f2d5f0b9a7f47abe4ef7d32daec7b4
  import * as DesktopUpdates from "../updates/DesktopUpdates.ts";
  import * as DesktopApplicationMenu from "../window/DesktopApplicationMenu.ts";
  import * as DesktopWindow from "../window/DesktopWindow.ts";
-@@ -156,6 +157,9 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
+@@ -158,6 +159,9 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
          Effect.provideService(DesktopUpdates.DesktopUpdates, {
            configure: Effect.void,
          } as unknown as DesktopUpdates.DesktopUpdates["Service"]),
@@ -39,7 +39,7 @@ index ef2909045bb4f68019e1572d38f78ffc6e7de8e5..2b3d9554ec2ca7dab4fbd9638f48334e
      Config.withDefault(3000),
    ),
 diff --git a/apps/desktop/src/ipc/DesktopIpcHandlers.ts b/apps/desktop/src/ipc/DesktopIpcHandlers.ts
-index 5f663aa8ccbfc7930b1280c1d82b3a2955179840..f46f68c34451e1e9d1de6b64a62b97b32078ebbd 100644
+index b70247085150ca609597e3a3175004ca80b2a6e0..ffa21a2e12cae01db67ef4a2223dcdea2f8a7d30 100644
 --- a/apps/desktop/src/ipc/DesktopIpcHandlers.ts
 +++ b/apps/desktop/src/ipc/DesktopIpcHandlers.ts
 @@ -40,6 +40,7 @@ import {
@@ -49,8 +49,8 @@ index 5f663aa8ccbfc7930b1280c1d82b3a2955179840..f46f68c34451e1e9d1de6b64a62b97b3
 +import { getPatchUpdateState, runPatchUpdate } from "./methods/patchUpdates.ts";
  import {
    getAppBranding,
-   getDatabaseMigrationProgress,
-@@ -184,6 +185,8 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
+   isCustomFrontend,
+@@ -194,6 +195,8 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
    yield* ipc.handle(downloadUpdate);
    yield* ipc.handle(installUpdate);
    yield* ipc.handle(checkForUpdate);
@@ -60,10 +60,10 @@ index 5f663aa8ccbfc7930b1280c1d82b3a2955179840..f46f68c34451e1e9d1de6b64a62b97b3
    yield* ipc.handle(installCliCommand);
    yield* ipc.handle(uninstallCliCommand);
 diff --git a/apps/desktop/src/ipc/channels.ts b/apps/desktop/src/ipc/channels.ts
-index 2b72d1a80fe0987fe3bd259eb98eb3aa83c68543..b730f42714023bd2c38a184683bf3897c9c15fc9 100644
+index a6834c1861549fd8449ecb08dc17429e3b4f8805..e6f939f08927f9dd4df7639e4c836b828bcbd538 100644
 --- a/apps/desktop/src/ipc/channels.ts
 +++ b/apps/desktop/src/ipc/channels.ts
-@@ -31,6 +31,9 @@ export const UPDATE_SET_CHANNEL_CHANNEL = "desktop:update-set-channel";
+@@ -33,6 +33,9 @@ export const UPDATE_SET_CHANNEL_CHANNEL = "desktop:update-set-channel";
  export const UPDATE_DOWNLOAD_CHANNEL = "desktop:update-download";
  export const UPDATE_INSTALL_CHANNEL = "desktop:update-install";
  export const UPDATE_CHECK_CHANNEL = "desktop:update-check";
@@ -140,10 +140,10 @@ index ca85ee8b0c417ba11a532becf9344c74c66132ef..ceb302c2ef06c0127194446ec0d0ae5f
    }),
  });
 diff --git a/apps/desktop/src/main.ts b/apps/desktop/src/main.ts
-index 8c32805a94463363b84f93291ad14e4581f0b036..77f4c020d1a02ee49a86fc1da32273dce06e4249 100644
+index 3cee37466734c3889f89963ce28de4c97652c190..1802e06641c465ffd7056d45f72a2acf013c1ce9 100644
 --- a/apps/desktop/src/main.ts
 +++ b/apps/desktop/src/main.ts
-@@ -68,6 +68,7 @@ import * as DesktopLegacyLocalStorage from "./app/DesktopLegacyLocalStorage.ts";
+@@ -70,6 +70,7 @@ import * as DesktopLegacyLocalStorage from "./app/DesktopLegacyLocalStorage.ts";
  import * as DesktopTelemetryPublisher from "./telemetry/DesktopTelemetryPublisher.ts";
  import * as DesktopRendererHistory from "./telemetry/DesktopRendererHistory.ts";
  import * as DesktopUpdatePolicy from "./updates/DesktopUpdatePolicy.ts";
@@ -151,7 +151,7 @@ index 8c32805a94463363b84f93291ad14e4581f0b036..77f4c020d1a02ee49a86fc1da32273dc
  import * as DesktopUpdates from "./updates/DesktopUpdates.ts";
  import * as BrowserImport from "./preview/BrowserImport/BrowserImport.ts";
  import * as LinuxBrowserSecret from "./preview/BrowserImport/LinuxBrowserSecret.ts";
-@@ -224,6 +225,9 @@ const layerDesktopApplication = Layer.mergeAll(
+@@ -228,6 +229,9 @@ const layerDesktopApplication = Layer.mergeAll(
        Layer.provide(DesktopUpdatePolicy.layer),
        // The same layer as the foundation's, so the policy is still read once.
        Layer.provide(DesktopManagedPolicy.layer),
@@ -162,10 +162,10 @@ index 8c32805a94463363b84f93291ad14e4581f0b036..77f4c020d1a02ee49a86fc1da32273dc
    ),
    // Updates closes the same tunnels the SSH IPC opens before quitAndInstall.
 diff --git a/apps/desktop/src/preload.ts b/apps/desktop/src/preload.ts
-index 6e1587038195e8925307d6daad57bf0307a68793..ff8e74dfd1fa4b31a2d608faa7f8b8766dd102ca 100644
+index 672644af4b2b617a043b716f15605c83975613b9..b536ed9f9c0bed1e12ef68dab08af49648fdb0d8 100644
 --- a/apps/desktop/src/preload.ts
 +++ b/apps/desktop/src/preload.ts
-@@ -355,6 +355,19 @@ contextBridge.exposeInMainWorld("desktopBridge", {
+@@ -368,6 +368,19 @@ contextBridge.exposeInMainWorld("desktopBridge", {
    downloadUpdate: () => ipcRenderer.invoke(IpcChannels.UPDATE_DOWNLOAD_CHANNEL),
    installUpdate: (expectedVersion) =>
      ipcRenderer.invoke(IpcChannels.UPDATE_INSTALL_CHANNEL, expectedVersion),
@@ -187,10 +187,10 @@ index 6e1587038195e8925307d6daad57bf0307a68793..ff8e74dfd1fa4b31a2d608faa7f8b876
      install: () => ipcRenderer.invoke(IpcChannels.CLI_COMMAND_INSTALL_CHANNEL),
 diff --git a/apps/desktop/src/updates/DesktopPatchUpdates.test.ts b/apps/desktop/src/updates/DesktopPatchUpdates.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..63714bc70cbc436d3292333fd1a1ab9f0a8f4c90
+index 0000000000000000000000000000000000000000..70635716100194fd705ad26c46163d7491f9bbee
 --- /dev/null
 +++ b/apps/desktop/src/updates/DesktopPatchUpdates.test.ts
-@@ -0,0 +1,918 @@
+@@ -0,0 +1,928 @@
 +import * as NodeServices from "@effect/platform-node/NodeServices";
 +import { assert, describe, it } from "@effect/vitest";
 +import type { DesktopPatchUpdateState, DesktopPatchUpdateStep } from "@t3tools/contracts";
@@ -362,11 +362,21 @@ index 0000000000000000000000000000000000000000..63714bc70cbc436d3292333fd1a1ab9f
 +      }),
 +    ),
 +    Layer.provide(
-+      Layer.mock(ElectronWindow.ElectronWindow, {
++      Layer.succeed(ElectronWindow.ElectronWindow, {
++        create: () => Effect.die("unexpected window creation"),
++        main: Effect.die("unexpected main window read"),
++        currentMainOrFirst: Effect.die("unexpected current window read"),
++        focusedMainOrFirst: Effect.die("unexpected focused window read"),
++        setMain: () => Effect.void,
++        clearMain: () => Effect.void,
++        prepareReveal: () => Effect.succeed(false),
++        reveal: () => Effect.void,
 +        sendAll: (_channel, state) =>
 +          Effect.sync(() => {
 +            sent.push(state as DesktopPatchUpdateState);
 +          }),
++        destroyAll: Effect.void,
++        syncAllAppearance: () => Effect.void,
 +      }),
 +    ),
 +    Layer.provide(
@@ -1921,7 +1931,7 @@ index 0000000000000000000000000000000000000000..f37ffdc8741cbb8a4a98ba4cea8d75b4
 +  });
 +});
 diff --git a/apps/desktop/src/updates/DesktopUpdates.ts b/apps/desktop/src/updates/DesktopUpdates.ts
-index 5482c2bbaccc6000ce88f0a4b8462911ae14917b..60aa8b9a4197cde1c5362bfa8f6d681901d57213 100644
+index d7202a50c9df38722a365cf200071abcded51bd5..6d2689f6a59cc2a0448f088f2554dd87c0dbf3b1 100644
 --- a/apps/desktop/src/updates/DesktopUpdates.ts
 +++ b/apps/desktop/src/updates/DesktopUpdates.ts
 @@ -40,6 +40,7 @@ import * as ElectronWindow from "../electron/ElectronWindow.ts";
@@ -1932,17 +1942,18 @@ index 5482c2bbaccc6000ce88f0a4b8462911ae14917b..60aa8b9a4197cde1c5362bfa8f6d6819
  import * as DesktopUpdatePolicy from "./DesktopUpdatePolicy.ts";
  import {
    normalizeDesktopUpdateReleaseNotes,
-@@ -68,6 +69,9 @@ const AUTO_UPDATE_STARTUP_DELAY = "15 seconds";
- const AUTO_UPDATE_POLL_INTERVAL = "1 hour";
- const AUTO_UPDATE_RETRY_DELAY = "2 minutes";
- const UPDATE_CHECK_WAIT = Duration.seconds(90);
+@@ -72,6 +73,10 @@ const UPDATE_CHECK_WAIT = Duration.seconds(90);
+ // an old-version launch in that window is not a failed install.
+ const INSTALL_APPLY_GRACE_MS = 5 * 60_000;
+ 
 +/** What a download says on a build made by T3 Patcher, which installs new versions itself. */
 +export const PATCHED_BUILD_UPDATES =
 +  "This build is updated by T3 Patcher: use Update in the sidebar's update menu to build and install it.";
- 
++
  type UpdateAction = "check" | "download" | "install" | "install-recovery" | "channel";
  
-@@ -198,6 +202,8 @@ export class DesktopUpdates extends Context.Service<
+ interface DesktopPreparedUpdateInstallResult extends DesktopUpdateActionResult {
+@@ -205,6 +210,8 @@ export class DesktopUpdates extends Context.Service<
    DesktopUpdates,
    {
      readonly getState: Effect.Effect<DesktopUpdateState>;
@@ -1951,7 +1962,7 @@ index 5482c2bbaccc6000ce88f0a4b8462911ae14917b..60aa8b9a4197cde1c5362bfa8f6d6819
      readonly isActionActive: Effect.Effect<boolean>;
      readonly isInstallActive: Effect.Effect<boolean>;
      readonly subscribe: Effect.Effect<
-@@ -402,6 +408,10 @@ export const make = Effect.gen(function* () {
+@@ -409,6 +416,10 @@ export const make = Effect.gen(function* () {
    const policy = yield* DesktopUpdatePolicy.DesktopUpdatePolicy;
    // Any user can set the mock flag, so it never replaces an administrator's update source.
    const mockUpdates = config.mockUpdates && policy.message === null;
@@ -1962,7 +1973,7 @@ index 5482c2bbaccc6000ce88f0a4b8462911ae14917b..60aa8b9a4197cde1c5362bfa8f6d6819
  
    const appUpdateYmlConfigRef = yield* Ref.make<Option.Option<AppUpdateYmlConfig>>(Option.none());
    const activeUpdateActionRef = yield* Ref.make<Option.Option<UpdateAction>>(Option.none());
-@@ -485,7 +495,7 @@ export const make = Effect.gen(function* () {
+@@ -492,7 +503,7 @@ export const make = Effect.gen(function* () {
    const hasUpdateFeedConfig = Ref.get(appUpdateYmlConfigRef).pipe(
      Effect.map(
        (appUpdateYmlConfig) =>
@@ -1971,7 +1982,7 @@ index 5482c2bbaccc6000ce88f0a4b8462911ae14917b..60aa8b9a4197cde1c5362bfa8f6d6819
      ),
    );
  
-@@ -1153,10 +1163,13 @@ export const make = Effect.gen(function* () {
+@@ -1183,10 +1194,13 @@ export const make = Effect.gen(function* () {
        Effect.forkScoped,
      );
  
@@ -1988,7 +1999,7 @@ index 5482c2bbaccc6000ce88f0a4b8462911ae14917b..60aa8b9a4197cde1c5362bfa8f6d6819
      yield* forkPoller("poll", (poll) =>
        Effect.sleep(AUTO_UPDATE_POLL_INTERVAL).pipe(Effect.andThen(poll), Effect.forever),
      );
-@@ -1354,8 +1367,17 @@ export const make = Effect.gen(function* () {
+@@ -1384,8 +1398,17 @@ export const make = Effect.gen(function* () {
      );
    });
  
@@ -2006,7 +2017,7 @@ index 5482c2bbaccc6000ce88f0a4b8462911ae14917b..60aa8b9a4197cde1c5362bfa8f6d6819
      isActionActive: activeUpdateAction.pipe(Effect.map(Option.isSome)),
      isInstallActive: activeUpdateAction.pipe(
        Effect.map((action) => Option.isSome(action) && action.value === "install"),
-@@ -1379,6 +1401,7 @@ export const make = Effect.gen(function* () {
+@@ -1409,6 +1432,7 @@ export const make = Effect.gen(function* () {
          void Effect.runPromiseWith(context)(effect);
        };
  
@@ -2014,7 +2025,7 @@ index 5482c2bbaccc6000ce88f0a4b8462911ae14917b..60aa8b9a4197cde1c5362bfa8f6d6819
        const appUpdateYmlConfig = yield* readAppUpdateYml;
        yield* Ref.set(appUpdateYmlConfigRef, appUpdateYmlConfig);
  
-@@ -1402,6 +1425,13 @@ export const make = Effect.gen(function* () {
+@@ -1445,6 +1469,13 @@ export const make = Effect.gen(function* () {
            provider: "generic",
            url: policy.feedUrl,
          } as ElectronUpdater.ElectronUpdaterFeedUrl);
@@ -2028,7 +2039,7 @@ index 5482c2bbaccc6000ce88f0a4b8462911ae14917b..60aa8b9a4197cde1c5362bfa8f6d6819
        }
  
        const settings = yield* desktopSettings.get;
-@@ -1542,6 +1572,15 @@ export const make = Effect.gen(function* () {
+@@ -1585,6 +1616,15 @@ export const make = Effect.gen(function* () {
        };
      }),
      download: Effect.gen(function* () {
@@ -2044,7 +2055,7 @@ index 5482c2bbaccc6000ce88f0a4b8462911ae14917b..60aa8b9a4197cde1c5362bfa8f6d6819
        const result = yield* downloadAvailableUpdate(true);
        return {
          accepted: result.accepted,
-@@ -1549,11 +1588,15 @@ export const make = Effect.gen(function* () {
+@@ -1592,11 +1632,15 @@ export const make = Effect.gen(function* () {
          state: yield* Ref.get(updateStateRef),
        };
      }).pipe(Effect.withSpan("desktop.updates.download")),
@@ -2065,7 +2076,7 @@ index 5482c2bbaccc6000ce88f0a4b8462911ae14917b..60aa8b9a4197cde1c5362bfa8f6d6819
    });
  });
 diff --git a/apps/desktop/src/updates/updatesTestHarness.ts b/apps/desktop/src/updates/updatesTestHarness.ts
-index d1b560d8570fb9b8a0b10538a736a6c080e44e45..2f9f132341461d6c2f25915343c68a6ccf8dfb0e 100644
+index ea83f4832d9f28388d8184515490e1d791b68892..53c023f6e0457d9ddfd61174c4570227adc17968 100644
 --- a/apps/desktop/src/updates/updatesTestHarness.ts
 +++ b/apps/desktop/src/updates/updatesTestHarness.ts
 @@ -16,6 +16,7 @@ import * as ElectronWindow from "../electron/ElectronWindow.ts";
@@ -2093,7 +2104,7 @@ index d1b560d8570fb9b8a0b10538a736a6c080e44e45..2f9f132341461d6c2f25915343c68a6c
  
    const addListener = (eventName: string, listener: (...args: readonly unknown[]) => void) => {
      const eventListeners = listeners.get(eventName) ?? new Set();
-@@ -301,8 +305,34 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
+@@ -302,8 +306,34 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
        }),
    });
  
@@ -2128,7 +2139,7 @@ index d1b560d8570fb9b8a0b10538a736a6c080e44e45..2f9f132341461d6c2f25915343c68a6c
      Layer.provide(DesktopUpdatePolicy.layerTest(options.policy)),
      Layer.provideMerge(layerUpdater),
      Layer.provideMerge(layerPowerMonitor),
-@@ -328,6 +358,8 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
+@@ -329,6 +359,8 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
      checkCount: () => checkCount,
      quitAndInstalls: () => quitAndInstallCount,
      installSteps,
@@ -2138,10 +2149,10 @@ index d1b560d8570fb9b8a0b10538a736a6c080e44e45..2f9f132341461d6c2f25915343c68a6c
      updateInProgressMarker: () =>
        [...updateMarkerContents].find(([path]) => path.endsWith("/desktop-update-in-progress"))?.[1],
 diff --git a/apps/desktop/src/window/DesktopApplicationMenu.test.ts b/apps/desktop/src/window/DesktopApplicationMenu.test.ts
-index e7ad1a67542736b99772ed4a43cd9083c2a4f71b..ef4bf29492ea11f3cfc8a111ba88dcf91631a2f0 100644
+index 6a59e4443b4d01708e95478986de181351c5282a..de0053247b6a7dea9c9a22de8901753faa4d7804 100644
 --- a/apps/desktop/src/window/DesktopApplicationMenu.test.ts
 +++ b/apps/desktop/src/window/DesktopApplicationMenu.test.ts
-@@ -78,6 +78,7 @@ const layerElectronDialog = ({ shownMessageBox }: MenuServices) =>
+@@ -83,6 +83,7 @@ const layerElectronDialog = ({ shownMessageBox }: MenuServices) =>
  
  const layerDesktopUpdates = ({ checkResult }: MenuServices) =>
    Layer.succeed(DesktopUpdates.DesktopUpdates, {
@@ -2439,10 +2450,10 @@ index 0000000000000000000000000000000000000000..0e6f029b006037d92561fb17e4ddbf2e
 +  }
 +}
 diff --git a/apps/mobile/src/App.tsx b/apps/mobile/src/App.tsx
-index 60f43932ae87b71d715de6c1b7ca8e42dfbe71b4..0909c13e76d11addb0f1280af40880b7bcd0e1b6 100644
+index 8b52689348c632a8fe27dd315b79310d9e4c1f82..0732f106b74a0493c09a722ebced6fff52885b54 100644
 --- a/apps/mobile/src/App.tsx
 +++ b/apps/mobile/src/App.tsx
-@@ -117,6 +117,7 @@ import {
+@@ -118,6 +118,7 @@ import {
  import { pruneNewTaskFlowStates } from "./features/threads/new-task-flow-state";
  import { pruneNewTaskBranchCheckouts } from "./features/threads/NewTaskDraftRouteScreen";
  import { installAppUpdateChecks } from "./features/updates/app-updates";
@@ -2450,7 +2461,7 @@ index 60f43932ae87b71d715de6c1b7ca8e42dfbe71b4..0909c13e76d11addb0f1280af40880b7
  import { perfProbe } from "./features/development/perf-probe-hooks";
  
  import "../global.css";
-@@ -255,6 +256,7 @@ const appServiceDisposers = [
+@@ -250,6 +251,7 @@ const appServiceDisposers = [
    installAgentNotificationNavigation(linkToAppPath),
    installAppShortcuts(linkToAppPath),
    installAppUpdateChecks(),
@@ -2542,53 +2553,353 @@ index 6cb99a79319a0d3a6a01b48eaabf9242a35b7974..882db6cd204c5fafd704d5fc5a7165a0
        {updateCheckAvailable ? (
          <Pressable
            accessibilityLabel={gt`Version ${{ version: versionLabel }}`}
+diff --git a/apps/mobile/src/features/updates/android-apk-updater.logic.ts b/apps/mobile/src/features/updates/android-apk-updater.logic.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d85f70e27f6934c47327f060fff1e16af486c8b5
+--- /dev/null
++++ b/apps/mobile/src/features/updates/android-apk-updater.logic.ts
+@@ -0,0 +1,320 @@
++import { msg } from "gt-react-native";
++
++import { m } from "../../i18n/messages";
++
++export const DEFAULT_ANDROID_UPDATE_MANIFEST_URL =
++  "https://github.com/BrettHamlin/t3-patcher/releases/download/android-latest/android-release.json";
++
++export interface AndroidApkReleaseManifest {
++  readonly versionCode: number;
++  readonly versionName: string;
++  readonly apkUrl: string;
++  readonly sha256?: string;
++  readonly notes?: string;
++  readonly publishedAt?: string;
++}
++
++export type AndroidApkUpdateState =
++  | "idle"
++  | "checking"
++  | "available"
++  | "downloading"
++  | "installing"
++  | "current";
++
++export interface AndroidApkUpdateSnapshot {
++  readonly state: AndroidApkUpdateState;
++  readonly available: AndroidApkReleaseManifest | null;
++  readonly progress: number | null;
++  readonly error: string | null;
++}
++
++export interface AndroidApkUpdaterNativeModule {
++  canRequestPackageInstalls(): boolean;
++  openUnknownSourcesSettings(): boolean;
++  downloadApk(url: string, expectedSha256: string | null): Promise<string>;
++  installApk(filePath: string): boolean;
++  addListener?: (
++    eventName: "onDownloadProgress",
++    listener: (event: {
++      readonly downloadedBytes: number;
++      readonly totalBytes: number;
++      readonly progress: number;
++    }) => void,
++  ) => { remove(): void };
++}
++
++export interface AndroidApkUpdateDeps {
++  readonly fetchManifest: (url: string) => Promise<unknown>;
++  readonly getInstalledVersionCode: () => number;
++  readonly getManifestUrl: () => string | null;
++  readonly getNativeModule: () => AndroidApkUpdaterNativeModule | null;
++  readonly confirmUpdate: (manifest: AndroidApkReleaseManifest) => Promise<boolean>;
++  readonly confirmUnknownSources: () => Promise<boolean>;
++  readonly reportError: (message: string) => void;
++}
++
++let snapshot: AndroidApkUpdateSnapshot = {
++  state: "idle",
++  available: null,
++  progress: null,
++  error: null,
++};
++const listeners = new Set<() => void>();
++const promptedVersionCodes = new Set<number>();
++let checkInFlight: Promise<AndroidApkReleaseManifest | null> | null = null;
++let downloadInFlight: Promise<boolean> | null = null;
++
++function setSnapshot(next: AndroidApkUpdateSnapshot): void {
++  snapshot = next;
++  for (const listener of Array.from(listeners)) {
++    listener();
++  }
++}
++
++export function getAndroidApkUpdateSnapshot(): AndroidApkUpdateSnapshot {
++  return snapshot;
++}
++
++export function subscribeAndroidApkUpdateSnapshot(listener: () => void): () => void {
++  listeners.add(listener);
++  return () => {
++    listeners.delete(listener);
++  };
++}
++
++export function parseInstalledVersionCode(value: string | null | undefined): number {
++  if (!value) return 0;
++  const trimmed = value.trim();
++  if (!/^\d+$/.test(trimmed)) return 0;
++  const parsed = Number.parseInt(trimmed, 10);
++  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 0;
++}
++
++export function parseAndroidApkReleaseManifest(value: unknown): AndroidApkReleaseManifest | null {
++  if (typeof value !== "object" || value === null) return null;
++  const record = value as Record<string, unknown>;
++  const versionCode = record.versionCode;
++  const versionName = record.versionName;
++  const apkUrl = record.apkUrl;
++  if (
++    typeof versionCode !== "number" ||
++    !Number.isInteger(versionCode) ||
++    versionCode <= 0 ||
++    typeof versionName !== "string" ||
++    versionName.trim().length === 0 ||
++    typeof apkUrl !== "string" ||
++    !apkUrl.startsWith("https://")
++  ) {
++    return null;
++  }
++  const sha256 =
++    typeof record.sha256 === "string" && record.sha256.trim().length > 0
++      ? record.sha256.trim().toLowerCase()
++      : undefined;
++  const notes =
++    typeof record.notes === "string" && record.notes.trim().length > 0
++      ? record.notes.trim()
++      : undefined;
++  const publishedAt =
++    typeof record.publishedAt === "string" && record.publishedAt.trim().length > 0
++      ? record.publishedAt.trim()
++      : undefined;
++
++  return {
++    versionCode,
++    versionName: versionName.trim(),
++    apkUrl: apkUrl.trim(),
++    ...(sha256 ? { sha256 } : {}),
++    ...(notes ? { notes } : {}),
++    ...(publishedAt ? { publishedAt } : {}),
++  };
++}
++
++export function isAndroidApkUpdateNewer(
++  manifest: AndroidApkReleaseManifest,
++  installedVersionCode: number,
++): boolean {
++  return manifest.versionCode > installedVersionCode;
++}
++
++export function formatDownloadProgress(progress: number | null): string {
++  const base = m(msg("Downloading…"));
++  if (progress === null || !Number.isFinite(progress) || progress < 0) {
++    return base;
++  }
++  const percent = Math.round(Math.min(1, Math.max(0, progress)) * 100);
++  return `${base} ${percent}%`;
++}
++
++export async function checkForAndroidApkUpdateWith(options: {
++  readonly promptIfAvailable?: boolean;
++  readonly showErrors?: boolean;
++  readonly deps: AndroidApkUpdateDeps;
++}): Promise<AndroidApkReleaseManifest | null> {
++  if (checkInFlight) return checkInFlight;
++
++  const deps = options.deps;
++  const manifestUrl = deps.getManifestUrl();
++  const nativeModule = deps.getNativeModule();
++  if (!manifestUrl || !nativeModule) return null;
++
++  const run = async (): Promise<AndroidApkReleaseManifest | null> => {
++    setSnapshot({
++      state: "checking",
++      available: snapshot.available,
++      progress: null,
++      error: null,
++    });
++    try {
++      const raw = await deps.fetchManifest(manifestUrl);
++      const manifest = parseAndroidApkReleaseManifest(raw);
++      if (!manifest) {
++        throw new Error("Update manifest is invalid.");
++      }
++      const installedVersionCode = deps.getInstalledVersionCode();
++      if (!isAndroidApkUpdateNewer(manifest, installedVersionCode)) {
++        setSnapshot({
++          state: "current",
++          available: null,
++          progress: null,
++          error: null,
++        });
++        return null;
++      }
++
++      setSnapshot({
++        state: "available",
++        available: manifest,
++        progress: null,
++        error: null,
++      });
++
++      if (options.promptIfAvailable && !promptedVersionCodes.has(manifest.versionCode)) {
++        promptedVersionCodes.add(manifest.versionCode);
++        const accepted = await deps.confirmUpdate(manifest);
++        if (accepted) {
++          await downloadAndInstallAndroidApkWith(manifest, {
++            showErrors: true,
++            deps,
++          });
++        }
++      }
++      return manifest;
++    } catch (error) {
++      const message = error instanceof Error ? error.message : "Could not check for updates.";
++      setSnapshot({
++        state: snapshot.available ? "available" : "idle",
++        available: snapshot.available,
++        progress: null,
++        error: message,
++      });
++      if (options.showErrors) {
++        deps.reportError(message);
++      }
++      return null;
++    }
++  };
++
++  checkInFlight = run().finally(() => {
++    checkInFlight = null;
++  });
++  return checkInFlight;
++}
++
++export async function downloadAndInstallAndroidApkWith(
++  targetManifest: AndroidApkReleaseManifest | undefined,
++  options: {
++    readonly showErrors?: boolean;
++    readonly deps: AndroidApkUpdateDeps;
++  },
++): Promise<boolean> {
++  if (downloadInFlight) return downloadInFlight;
++
++  const manifest = targetManifest ?? snapshot.available;
++  const deps = options.deps;
++  const nativeModule = deps.getNativeModule();
++  if (!manifest || !nativeModule) return false;
++
++  const run = async (): Promise<boolean> => {
++    if (!nativeModule.canRequestPackageInstalls()) {
++      const openSettings = await deps.confirmUnknownSources();
++      if (openSettings) {
++        nativeModule.openUnknownSourcesSettings();
++      }
++      return false;
++    }
++
++    setSnapshot({
++      state: "downloading",
++      available: manifest,
++      progress: 0,
++      error: null,
++    });
++
++    const subscription = nativeModule.addListener?.("onDownloadProgress", (event) => {
++      setSnapshot({
++        state: "downloading",
++        available: manifest,
++        progress: event.progress >= 0 ? event.progress : null,
++        error: null,
++      });
++    });
++
++    try {
++      const apkPath = await nativeModule.downloadApk(manifest.apkUrl, manifest.sha256 ?? null);
++      subscription?.remove();
++
++      setSnapshot({
++        state: "installing",
++        available: manifest,
++        progress: 1,
++        error: null,
++      });
++
++      const launched = nativeModule.installApk(apkPath);
++      if (!launched) {
++        throw new Error("Could not open the Android package installer.");
++      }
++
++      setSnapshot({
++        state: "available",
++        available: manifest,
++        progress: null,
++        error: null,
++      });
++      return true;
++    } catch (error) {
++      subscription?.remove();
++      const message = error instanceof Error ? error.message : "Could not install update.";
++      setSnapshot({
++        state: "available",
++        available: manifest,
++        progress: null,
++        error: message,
++      });
++      if (options.showErrors !== false) {
++        deps.reportError(message);
++      }
++      return false;
++    }
++  };
++
++  downloadInFlight = run().finally(() => {
++    downloadInFlight = null;
++  });
++  return downloadInFlight;
++}
++
++/** Test-only reset for module state. */
++export function resetAndroidApkUpdateStateForTests(): void {
++  snapshot = {
++    state: "idle",
++    available: null,
++    progress: null,
++    error: null,
++  };
++  promptedVersionCodes.clear();
++  checkInFlight = null;
++  downloadInFlight = null;
++}
 diff --git a/apps/mobile/src/features/updates/android-apk-updater.test.ts b/apps/mobile/src/features/updates/android-apk-updater.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..98446b5abe62bcec4663b2650f74f108c2edffe6
+index 0000000000000000000000000000000000000000..3e68d6e56fc513ca1b36a7e2c4fc8ece84b69ee5
 --- /dev/null
 +++ b/apps/mobile/src/features/updates/android-apk-updater.test.ts
-@@ -0,0 +1,203 @@
+@@ -0,0 +1,193 @@
 +import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-+
-+vi.mock("expo-application", () => ({
-+  nativeBuildVersion: "100",
-+}));
-+
-+vi.mock("expo-constants", () => ({
-+  default: { expoConfig: { extra: {} } },
-+}));
-+
-+vi.mock("expo", () => ({
-+  requireOptionalNativeModule: () => null,
-+}));
-+
-+vi.mock("react-native", () => ({
-+  AppState: {
-+    addEventListener: () => ({ remove: () => {} }),
-+  },
-+  Platform: { OS: "android" },
-+}));
-+
-+vi.mock("gt-react-native", () => ({
-+  msg: (value: string) => value,
-+}));
-+
-+vi.mock("../../i18n/messages", () => ({
-+  m: (value: string) => value,
-+}));
 +
 +import {
 +  type AndroidApkReleaseManifest,
 +  type AndroidApkUpdaterNativeModule,
-+  checkForAndroidApkUpdate,
-+  downloadAndInstallAndroidApk,
++  type AndroidApkUpdateDeps,
++  checkForAndroidApkUpdateWith,
++  downloadAndInstallAndroidApkWith,
 +  formatDownloadProgress,
 +  getAndroidApkUpdateSnapshot,
 +  isAndroidApkUpdateNewer,
 +  parseAndroidApkReleaseManifest,
 +  parseInstalledVersionCode,
 +  resetAndroidApkUpdateStateForTests,
-+} from "./android-apk-updater";
++} from "./android-apk-updater.logic";
 +
 +afterEach(() => {
 +  resetAndroidApkUpdateStateForTests();
@@ -2655,6 +2966,22 @@ index 0000000000000000000000000000000000000000..98446b5abe62bcec4663b2650f74f108
 +});
 +
 +describe("android-apk-updater flow", () => {
++  function makeDeps(overrides: Partial<AndroidApkUpdateDeps>): AndroidApkUpdateDeps {
++    const unused = (name: string) => () => {
++      throw new Error(`unused ${name}`);
++    };
++    return {
++      fetchManifest: unused("fetchManifest"),
++      getInstalledVersionCode: unused("getInstalledVersionCode"),
++      getManifestUrl: unused("getManifestUrl"),
++      getNativeModule: unused("getNativeModule"),
++      confirmUpdate: unused("confirmUpdate"),
++      confirmUnknownSources: unused("confirmUnknownSources"),
++      reportError: unused("reportError"),
++      ...overrides,
++    };
++  }
++
 +  function createNativeModule(
 +    overrides: Partial<AndroidApkUpdaterNativeModule> = {},
 +  ): AndroidApkUpdaterNativeModule {
@@ -2669,8 +2996,8 @@ index 0000000000000000000000000000000000000000..98446b5abe62bcec4663b2650f74f108
 +
 +  it("reports current when installed build is up to date", async () => {
 +    const nativeModule = createNativeModule();
-+    const result = await checkForAndroidApkUpdate({
-+      deps: {
++    const result = await checkForAndroidApkUpdateWith({
++      deps: makeDeps({
 +        fetchManifest: async () => ({
 +          versionCode: 100,
 +          versionName: "0.1.13",
@@ -2679,7 +3006,7 @@ index 0000000000000000000000000000000000000000..98446b5abe62bcec4663b2650f74f108
 +        getInstalledVersionCode: () => 100,
 +        getManifestUrl: () => "https://example.com/manifest.json",
 +        getNativeModule: () => nativeModule,
-+      },
++      }),
 +    });
 +    expect(result).toBeNull();
 +    expect(getAndroidApkUpdateSnapshot().state).toBe("current");
@@ -2700,9 +3027,9 @@ index 0000000000000000000000000000000000000000..98446b5abe62bcec4663b2650f74f108
 +      }),
 +    });
 +
-+    const result = await checkForAndroidApkUpdate({
++    const result = await checkForAndroidApkUpdateWith({
 +      promptIfAvailable: true,
-+      deps: {
++      deps: makeDeps({
 +        fetchManifest: async () => ({
 +          versionCode: 105,
 +          versionName: "0.1.14",
@@ -2715,7 +3042,7 @@ index 0000000000000000000000000000000000000000..98446b5abe62bcec4663b2650f74f108
 +        confirmUpdate: async () => true,
 +        confirmUnknownSources: async () => false,
 +        reportError: vi.fn(),
-+      },
++      }),
 +    });
 +
 +    expect(result?.versionCode).toBe(105);
@@ -2731,18 +3058,18 @@ index 0000000000000000000000000000000000000000..98446b5abe62bcec4663b2650f74f108
 +      canRequestPackageInstalls: vi.fn(() => false),
 +    });
 +
-+    const installed = await downloadAndInstallAndroidApk(
++    const installed = await downloadAndInstallAndroidApkWith(
 +      {
 +        versionCode: 105,
 +        versionName: "0.1.14",
 +        apkUrl: "https://example.com/app.apk",
 +      },
 +      {
-+        deps: {
++        deps: makeDeps({
 +          getNativeModule: () => nativeModule,
 +          confirmUnknownSources: async () => true,
 +          reportError: vi.fn(),
-+        },
++        }),
 +      },
 +    );
 +
@@ -2753,10 +3080,10 @@ index 0000000000000000000000000000000000000000..98446b5abe62bcec4663b2650f74f108
 +});
 diff --git a/apps/mobile/src/features/updates/android-apk-updater.ts b/apps/mobile/src/features/updates/android-apk-updater.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..5b8fe239a4f6a0f5c20a8af9c855332dc59cf918
+index 0000000000000000000000000000000000000000..d8666187744b61edae1e7ed9c7e6cbf633eee935
 --- /dev/null
 +++ b/apps/mobile/src/features/updates/android-apk-updater.ts
-@@ -0,0 +1,447 @@
+@@ -0,0 +1,158 @@
 +import * as Application from "expo-application";
 +import Constants from "expo-constants";
 +import { requireOptionalNativeModule } from "expo";
@@ -2765,90 +3092,23 @@ index 0000000000000000000000000000000000000000..5b8fe239a4f6a0f5c20a8af9c855332d
 +import { AppState, Platform } from "react-native";
 +
 +import { m } from "../../i18n/messages";
++import {
++  type AndroidApkReleaseManifest,
++  type AndroidApkUpdateDeps,
++  type AndroidApkUpdaterNativeModule,
++  type AndroidApkUpdateSnapshot,
++  checkForAndroidApkUpdateWith,
++  DEFAULT_ANDROID_UPDATE_MANIFEST_URL,
++  downloadAndInstallAndroidApkWith,
++  getAndroidApkUpdateSnapshot,
++  parseInstalledVersionCode,
++  subscribeAndroidApkUpdateSnapshot,
++} from "./android-apk-updater.logic";
 +
-+export const DEFAULT_ANDROID_UPDATE_MANIFEST_URL =
-+  "https://github.com/BrettHamlin/t3-patcher/releases/download/android-latest/android-release.json";
-+
-+export interface AndroidApkReleaseManifest {
-+  readonly versionCode: number;
-+  readonly versionName: string;
-+  readonly apkUrl: string;
-+  readonly sha256?: string;
-+  readonly notes?: string;
-+  readonly publishedAt?: string;
-+}
-+
-+export type AndroidApkUpdateState =
-+  | "idle"
-+  | "checking"
-+  | "available"
-+  | "downloading"
-+  | "installing"
-+  | "current";
-+
-+export interface AndroidApkUpdateSnapshot {
-+  readonly state: AndroidApkUpdateState;
-+  readonly available: AndroidApkReleaseManifest | null;
-+  readonly progress: number | null;
-+  readonly error: string | null;
-+}
-+
-+export interface AndroidApkUpdaterNativeModule {
-+  canRequestPackageInstalls(): boolean;
-+  openUnknownSourcesSettings(): boolean;
-+  downloadApk(url: string, expectedSha256: string | null): Promise<string>;
-+  installApk(filePath: string): boolean;
-+  addListener?: (
-+    eventName: "onDownloadProgress",
-+    listener: (event: {
-+      readonly downloadedBytes: number;
-+      readonly totalBytes: number;
-+      readonly progress: number;
-+    }) => void,
-+  ) => { remove(): void };
-+}
-+
-+export interface AndroidApkUpdateDeps {
-+  readonly fetchManifest: (url: string) => Promise<unknown>;
-+  readonly getInstalledVersionCode: () => number;
-+  readonly getManifestUrl: () => string | null;
-+  readonly getNativeModule: () => AndroidApkUpdaterNativeModule | null;
-+  readonly confirmUpdate: (manifest: AndroidApkReleaseManifest) => Promise<boolean>;
-+  readonly confirmUnknownSources: () => Promise<boolean>;
-+  readonly reportError: (message: string) => void;
-+}
++export { formatDownloadProgress } from "./android-apk-updater.logic";
 +
 +const FOREGROUND_RECHECK_AFTER_MS = 15 * 60 * 1000;
 +const STARTUP_CHECK_DELAY_MS = 2_000;
-+
-+let snapshot: AndroidApkUpdateSnapshot = {
-+  state: "idle",
-+  available: null,
-+  progress: null,
-+  error: null,
-+};
-+const listeners = new Set<() => void>();
-+const promptedVersionCodes = new Set<number>();
-+let checkInFlight: Promise<AndroidApkReleaseManifest | null> | null = null;
-+let downloadInFlight: Promise<boolean> | null = null;
-+
-+function setSnapshot(next: AndroidApkUpdateSnapshot): void {
-+  snapshot = next;
-+  for (const listener of Array.from(listeners)) {
-+    listener();
-+  }
-+}
-+
-+export function getAndroidApkUpdateSnapshot(): AndroidApkUpdateSnapshot {
-+  return snapshot;
-+}
-+
-+export function subscribeAndroidApkUpdateSnapshot(listener: () => void): () => void {
-+  listeners.add(listener);
-+  return () => {
-+    listeners.delete(listener);
-+  };
-+}
 +
 +export function useAndroidApkUpdateSnapshot(): AndroidApkUpdateSnapshot {
 +  return useSyncExternalStore(
@@ -2856,70 +3116,6 @@ index 0000000000000000000000000000000000000000..5b8fe239a4f6a0f5c20a8af9c855332d
 +    getAndroidApkUpdateSnapshot,
 +    getAndroidApkUpdateSnapshot,
 +  );
-+}
-+
-+export function parseInstalledVersionCode(value: string | null | undefined): number {
-+  if (!value) return 0;
-+  const trimmed = value.trim();
-+  if (!/^\d+$/.test(trimmed)) return 0;
-+  const parsed = Number.parseInt(trimmed, 10);
-+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 0;
-+}
-+
-+export function parseAndroidApkReleaseManifest(value: unknown): AndroidApkReleaseManifest | null {
-+  if (typeof value !== "object" || value === null) return null;
-+  const record = value as Record<string, unknown>;
-+  const versionCode = record.versionCode;
-+  const versionName = record.versionName;
-+  const apkUrl = record.apkUrl;
-+  if (
-+    typeof versionCode !== "number" ||
-+    !Number.isInteger(versionCode) ||
-+    versionCode <= 0 ||
-+    typeof versionName !== "string" ||
-+    versionName.trim().length === 0 ||
-+    typeof apkUrl !== "string" ||
-+    !apkUrl.startsWith("https://")
-+  ) {
-+    return null;
-+  }
-+  const sha256 =
-+    typeof record.sha256 === "string" && record.sha256.trim().length > 0
-+      ? record.sha256.trim().toLowerCase()
-+      : undefined;
-+  const notes =
-+    typeof record.notes === "string" && record.notes.trim().length > 0
-+      ? record.notes.trim()
-+      : undefined;
-+  const publishedAt =
-+    typeof record.publishedAt === "string" && record.publishedAt.trim().length > 0
-+      ? record.publishedAt.trim()
-+      : undefined;
-+
-+  return {
-+    versionCode,
-+    versionName: versionName.trim(),
-+    apkUrl: apkUrl.trim(),
-+    ...(sha256 ? { sha256 } : {}),
-+    ...(notes ? { notes } : {}),
-+    ...(publishedAt ? { publishedAt } : {}),
-+  };
-+}
-+
-+export function isAndroidApkUpdateNewer(
-+  manifest: AndroidApkReleaseManifest,
-+  installedVersionCode: number,
-+): boolean {
-+  return manifest.versionCode > installedVersionCode;
-+}
-+
-+export function formatDownloadProgress(progress: number | null): string {
-+  const base = m(msg("Downloading…"));
-+  if (progress === null || !Number.isFinite(progress) || progress < 0) {
-+    return base;
-+  }
-+  const percent = Math.round(Math.min(1, Math.max(0, progress)) * 100);
-+  return `${base} ${percent}%`;
 +}
 +
 +export function isAndroidSelfUpdateSupported(): boolean {
@@ -3003,165 +3199,20 @@ index 0000000000000000000000000000000000000000..5b8fe239a4f6a0f5c20a8af9c855332d
 +  reportError: defaultReportError,
 +};
 +
-+export async function checkForAndroidApkUpdate(
++export function checkForAndroidApkUpdate(
 +  options: {
 +    readonly promptIfAvailable?: boolean;
 +    readonly showErrors?: boolean;
-+    readonly deps?: Partial<AndroidApkUpdateDeps>;
 +  } = {},
 +): Promise<AndroidApkReleaseManifest | null> {
-+  if (checkInFlight) return checkInFlight;
-+
-+  const deps: AndroidApkUpdateDeps = { ...defaultDeps, ...options.deps };
-+  const manifestUrl = deps.getManifestUrl();
-+  const nativeModule = deps.getNativeModule();
-+  if (!manifestUrl || !nativeModule) return null;
-+
-+  const run = async (): Promise<AndroidApkReleaseManifest | null> => {
-+    setSnapshot({
-+      state: "checking",
-+      available: snapshot.available,
-+      progress: null,
-+      error: null,
-+    });
-+    try {
-+      const raw = await deps.fetchManifest(manifestUrl);
-+      const manifest = parseAndroidApkReleaseManifest(raw);
-+      if (!manifest) {
-+        throw new Error("Update manifest is invalid.");
-+      }
-+      const installedVersionCode = deps.getInstalledVersionCode();
-+      if (!isAndroidApkUpdateNewer(manifest, installedVersionCode)) {
-+        setSnapshot({
-+          state: "current",
-+          available: null,
-+          progress: null,
-+          error: null,
-+        });
-+        return null;
-+      }
-+
-+      setSnapshot({
-+        state: "available",
-+        available: manifest,
-+        progress: null,
-+        error: null,
-+      });
-+
-+      if (options.promptIfAvailable && !promptedVersionCodes.has(manifest.versionCode)) {
-+        promptedVersionCodes.add(manifest.versionCode);
-+        const accepted = await deps.confirmUpdate(manifest);
-+        if (accepted) {
-+          await downloadAndInstallAndroidApk(manifest, {
-+            showErrors: true,
-+            deps,
-+          });
-+        }
-+      }
-+      return manifest;
-+    } catch (error) {
-+      const message = error instanceof Error ? error.message : "Could not check for updates.";
-+      setSnapshot({
-+        state: snapshot.available ? "available" : "idle",
-+        available: snapshot.available,
-+        progress: null,
-+        error: message,
-+      });
-+      if (options.showErrors) {
-+        deps.reportError(message);
-+      }
-+      return null;
-+    }
-+  };
-+
-+  checkInFlight = run().finally(() => {
-+    checkInFlight = null;
-+  });
-+  return checkInFlight;
++  return checkForAndroidApkUpdateWith({ ...options, deps: defaultDeps });
 +}
 +
-+export async function downloadAndInstallAndroidApk(
++export function downloadAndInstallAndroidApk(
 +  targetManifest?: AndroidApkReleaseManifest,
-+  options: {
-+    readonly showErrors?: boolean;
-+    readonly deps?: Partial<AndroidApkUpdateDeps>;
-+  } = {},
++  options: { readonly showErrors?: boolean } = {},
 +): Promise<boolean> {
-+  if (downloadInFlight) return downloadInFlight;
-+
-+  const manifest = targetManifest ?? snapshot.available;
-+  const deps: AndroidApkUpdateDeps = { ...defaultDeps, ...options.deps };
-+  const nativeModule = deps.getNativeModule();
-+  if (!manifest || !nativeModule) return false;
-+
-+  const run = async (): Promise<boolean> => {
-+    if (!nativeModule.canRequestPackageInstalls()) {
-+      const openSettings = await deps.confirmUnknownSources();
-+      if (openSettings) {
-+        nativeModule.openUnknownSourcesSettings();
-+      }
-+      return false;
-+    }
-+
-+    setSnapshot({
-+      state: "downloading",
-+      available: manifest,
-+      progress: 0,
-+      error: null,
-+    });
-+
-+    const subscription = nativeModule.addListener?.("onDownloadProgress", (event) => {
-+      setSnapshot({
-+        state: "downloading",
-+        available: manifest,
-+        progress: event.progress >= 0 ? event.progress : null,
-+        error: null,
-+      });
-+    });
-+
-+    try {
-+      const apkPath = await nativeModule.downloadApk(manifest.apkUrl, manifest.sha256 ?? null);
-+      subscription?.remove();
-+
-+      setSnapshot({
-+        state: "installing",
-+        available: manifest,
-+        progress: 1,
-+        error: null,
-+      });
-+
-+      const launched = nativeModule.installApk(apkPath);
-+      if (!launched) {
-+        throw new Error("Could not open the Android package installer.");
-+      }
-+
-+      setSnapshot({
-+        state: "available",
-+        available: manifest,
-+        progress: null,
-+        error: null,
-+      });
-+      return true;
-+    } catch (error) {
-+      subscription?.remove();
-+      const message = error instanceof Error ? error.message : "Could not install update.";
-+      setSnapshot({
-+        state: "available",
-+        available: manifest,
-+        progress: null,
-+        error: message,
-+      });
-+      if (options.showErrors !== false) {
-+        deps.reportError(message);
-+      }
-+      return false;
-+    }
-+  };
-+
-+  downloadInFlight = run().finally(() => {
-+    downloadInFlight = null;
-+  });
-+  return downloadInFlight;
++  return downloadAndInstallAndroidApkWith(targetManifest, { ...options, deps: defaultDeps });
 +}
 +
 +export function installAndroidApkUpdateChecks(): () => void {
@@ -3191,25 +3242,12 @@ index 0000000000000000000000000000000000000000..5b8fe239a4f6a0f5c20a8af9c855332d
 +    subscription.remove();
 +  };
 +}
-+
-+/** Test-only reset for module state. */
-+export function resetAndroidApkUpdateStateForTests(): void {
-+  snapshot = {
-+    state: "idle",
-+    available: null,
-+    progress: null,
-+    error: null,
-+  };
-+  promptedVersionCodes.clear();
-+  checkInFlight = null;
-+  downloadInFlight = null;
-+}
 diff --git a/apps/web/src/components/sidebar/SidebarPatchUpdatePill.browser.test.tsx b/apps/web/src/components/sidebar/SidebarPatchUpdatePill.browser.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..eda0e71cfcb02b766ed9ddf984b3eada1e450347
+index 0000000000000000000000000000000000000000..ea0b9a8271096394c1f0be67cddd597066fd871d
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/SidebarPatchUpdatePill.browser.test.tsx
-@@ -0,0 +1,197 @@
+@@ -0,0 +1,174 @@
 +import type {
 +  DesktopPatchUpdateActionResult,
 +  DesktopPatchUpdateState,
@@ -3220,23 +3258,7 @@ index 0000000000000000000000000000000000000000..eda0e71cfcb02b766ed9ddf984b3eada
 +
 +import "~/index.css";
 +import { render } from "../../../test/render";
-+import { SidebarUpdatePill } from "./SidebarUpdatePill";
-+
-+const mocks = vi.hoisted(() => ({
-+  patch: null as DesktopPatchUpdateState | null,
-+  app: null as DesktopUpdateState | null,
-+}));
-+vi.mock("../../state/desktopPatchUpdate", () => ({
-+  useDesktopPatchUpdateState: () => mocks.patch,
-+}));
-+vi.mock("../../state/desktopUpdate", async (importOriginal) => ({
-+  ...(await importOriginal<typeof import("../../state/desktopUpdate")>()),
-+  useDesktopUpdateState: () => mocks.app,
-+}));
-+vi.mock("../../env", async (importOriginal) => ({
-+  ...(await importOriginal<typeof import("../../env")>()),
-+  isElectron: true,
-+}));
++import { SidebarPatchUpdatePill } from "./SidebarPatchUpdatePill";
 +
 +const idle: DesktopPatchUpdateState = {
 +  status: "idle",
@@ -3285,10 +3307,10 @@ index 0000000000000000000000000000000000000000..eda0e71cfcb02b766ed9ddf984b3eada
 +    element.textContent?.trim(),
 +  );
 +
-+describe("SidebarUpdatePill on a patched build", () => {
++describe("SidebarPatchUpdatePill", () => {
 +  it("lists the T3 Code and patch updates, and Update runs the patcher for all of them", async () => {
-+    mocks.app = t3Available;
-+    mocks.patch = {
++    const app = t3Available;
++    const patch: DesktopPatchUpdateState = {
 +      ...idle,
 +      status: "available",
 +      updates: [
@@ -3305,7 +3327,7 @@ index 0000000000000000000000000000000000000000..eda0e71cfcb02b766ed9ddf984b3eada
 +      Promise.resolve({ accepted: true, state: { ...idle, status: "updating" } }),
 +    );
 +    using _bridge = bridgeWith(runPatchUpdate);
-+    await using screen = await render(<SidebarUpdatePill />);
++    await using screen = await render(<SidebarPatchUpdatePill patch={patch} app={app} />);
 +
 +    await userEvent.click(screen.getByRole("button", { name: "Updates available" }));
 +    await expect.element(page.getByTestId("patch-update-popover")).toBeVisible();
@@ -3320,8 +3342,8 @@ index 0000000000000000000000000000000000000000..eda0e71cfcb02b766ed9ddf984b3eada
 +  });
 +
 +  it("shows each step of the run in words with its progress, and the failed step with the log", async () => {
-+    mocks.app = null;
-+    mocks.patch = {
++    const app = null;
++    const patch: DesktopPatchUpdateState = {
 +      ...idle,
 +      status: "error",
 +      errorContext: "update",
@@ -3341,7 +3363,7 @@ index 0000000000000000000000000000000000000000..eda0e71cfcb02b766ed9ddf984b3eada
 +      message: "failed at app: boom",
 +      logPath: "/home/.t3/userdata/patcher/update.log",
 +    };
-+    await using screen = await render(<SidebarUpdatePill />);
++    await using screen = await render(<SidebarPatchUpdatePill patch={patch} app={app} />);
 +
 +    await userEvent.click(screen.getByRole("button", { name: "Updates available" }));
 +    await expect.element(page.getByText("Step 9 of 9")).toBeVisible();
@@ -3362,8 +3384,8 @@ index 0000000000000000000000000000000000000000..eda0e71cfcb02b766ed9ddf984b3eada
 +  });
 +
 +  it("lists what the running update itself changes, removals included", async () => {
-+    mocks.app = t3Available;
-+    mocks.patch = {
++    const app = t3Available;
++    const patch: DesktopPatchUpdateState = {
 +      ...idle,
 +      status: "updating",
 +      updates: [{ id: "picks", title: "Picks", installedVersion: 1, availableVersion: 2 }],
@@ -3373,7 +3395,7 @@ index 0000000000000000000000000000000000000000..eda0e71cfcb02b766ed9ddf984b3eada
 +        { name: "journey-kit", from: "1", to: "removed" },
 +      ],
 +    };
-+    await using screen = await render(<SidebarUpdatePill />);
++    await using screen = await render(<SidebarPatchUpdatePill patch={patch} app={app} />);
 +    await userEvent.click(screen.getByRole("button", { name: "Updating with T3 Patcher…" }));
 +    await expect.element(page.getByTestId("patch-update-popover")).toBeVisible();
 +    expect(texts("patch-update-row")).toEqual([
@@ -3384,27 +3406,20 @@ index 0000000000000000000000000000000000000000..eda0e71cfcb02b766ed9ddf984b3eada
 +  });
 +
 +  it("without an update command, says to update from the command line instead of offering Update", async () => {
-+    mocks.app = null;
-+    mocks.patch = {
++    const app = null;
++    const patch: DesktopPatchUpdateState = {
 +      ...idle,
 +      status: "available",
 +      runnable: false,
 +      updates: [{ id: "picks", title: "Picks", installedVersion: 1, availableVersion: 2 }],
 +    };
-+    await using screen = await render(<SidebarUpdatePill />);
++    await using screen = await render(<SidebarPatchUpdatePill patch={patch} app={app} />);
 +    await userEvent.click(screen.getByRole("button", { name: "Updates available" }));
 +    await expect.element(page.getByTestId("patch-update-popover")).toBeVisible();
 +    expect([texts("patch-update-command"), texts("patch-update-button")]).toEqual([
 +      ["Update from the command line: python3 scripts/patcher.py update"],
 +      [],
 +    ]);
-+  });
-+
-+  it("keeps the app's own pill on an unpatched build", async () => {
-+    mocks.app = t3Available;
-+    mocks.patch = { ...idle, status: "disabled" };
-+    await using _screen = await render(<SidebarUpdatePill />);
-+    expect(document.querySelector('[data-testid="patch-update-pill"]')).toEqual(null);
 +  });
 +});
 diff --git a/apps/web/src/components/sidebar/SidebarPatchUpdatePill.tsx b/apps/web/src/components/sidebar/SidebarPatchUpdatePill.tsx
@@ -3610,7 +3625,7 @@ index 0000000000000000000000000000000000000000..40b6ed585ccb114a719aa627c862b44a
 +  );
 +}
 diff --git a/apps/web/src/components/sidebar/SidebarUpdatePill.tsx b/apps/web/src/components/sidebar/SidebarUpdatePill.tsx
-index 2c410b6a15b30de4a609f0c6f2ed2ec869f15881..24d3d73a8d9d1071b2de8bfd90b048f8c4a9bf9b 100644
+index bf95ddc2484ff00fb8da71ada3aa3ffa9a491888..950b2b7252a984c02164b1823b685186970c6317 100644
 --- a/apps/web/src/components/sidebar/SidebarUpdatePill.tsx
 +++ b/apps/web/src/components/sidebar/SidebarUpdatePill.tsx
 @@ -11,6 +11,7 @@ import { m } from "../../i18n/messages";
@@ -3621,7 +3636,7 @@ index 2c410b6a15b30de4a609f0c6f2ed2ec869f15881..24d3d73a8d9d1071b2de8bfd90b048f8
  import { useDesktopUpdateState } from "../../state/desktopUpdate";
  import { usePrimaryManagedPolicy } from "../../state/managedPolicy";
  import { stackedThreadToast, toastManager } from "../ui/toast";
-@@ -42,6 +43,8 @@ import {
+@@ -43,6 +44,8 @@ import {
  } from "./DesktopUpdateStatusIcon";
  import { SidebarUpdateReleaseNotes } from "./SidebarUpdateReleaseNotes";
  import { SidebarUpdateCapsule } from "./SidebarUpdateCapsule";
@@ -3630,7 +3645,7 @@ index 2c410b6a15b30de4a609f0c6f2ed2ec869f15881..24d3d73a8d9d1071b2de8bfd90b048f8
  import { UpdateEverythingDialog } from "./UpdateEverythingDialog";
  import type { UpdateEverythingRun, UpdateRunLocalState } from "./updateEverything.logic";
  import {
-@@ -198,6 +201,12 @@ export async function installLocalUpdate(
+@@ -199,6 +202,12 @@ export async function installLocalUpdate(
  }
  
  export function SidebarUpdatePill() {
@@ -3928,25 +3943,20 @@ index 0000000000000000000000000000000000000000..b96dbccac489b96c43fd3737a85ce157
 +  };
 +}
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index 5f11eb2ef8205970075d26c89b69971e5ff44f88..8da2f3ca47da9db70c221deaa32b74ffd0547966 100644
+index fd4c345af9ba333bf05c338deaeaf1fa04e08603..54db8d8b7edd335946b696ee2bc5250db86d4fff 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
-@@ -9216,6 +9216,11 @@
-   "9b0bc9933df21dd0": "Netzwerkzugriff des Desktops ist nicht verfügbar.",
-   "cd762e21e23327b2": "Der Freigabestatus des Desktop-Servers konnte nicht geladen werden.",
-   "fdc822182cb2f080": "Die angebotenen Desktop-Endpunkte konnten nicht geladen werden.",
+@@ -23762,5 +23762,49 @@
+   "2c13ce6f2dd29c6e": "Geräteübergreifend synchronisieren",
+   "1bb42d428fcb6392": "Jetzt synchronisieren",
+   "d84925ca89693166": "Git-Ledger-Remote",
+-  "9031e7500b4a95fe": "Remote speichern"
++  "9031e7500b4a95fe": "Remote speichern",
 +  "9cdc0d06877c203d": [
 +    "Der anfängliche Status der Patch-Updates konnte nach ",
 +    ["count"],
 +    " Versuchen nicht gelesen werden."
 +  ],
-   "ad42a5a54e037bcd": "Aufnahme-Einrichtung konnte nicht geprüft werden",
-   "b55661ec711116fa": "Die SSH-Host-Erkennung des Desktops ist nicht verfügbar.",
-   "ce1c7cc8780d4a14": "SSH-Hosts konnten nicht erkannt werden.",
-@@ -21487,6 +21492,16 @@
-   "90f9225418d84768": "All models up to date",
-   "f3beeffec8d3851a": "Open Model Routing",
-   "8fcba43a24626ef0": "Die Modellbewertungen konnten nicht aktualisiert werden.",
 +  "bf09622273c62687": "Patches abrufen",
 +  "6560019f3f6d328c": "T3-Code-Quellcode abrufen",
 +  "9ea8943387109c5e": ["Quellcode von T3 Code ", ["version"], " abrufen"],
@@ -3957,13 +3967,6 @@ index 5f11eb2ef8205970075d26c89b69971e5ff44f88..8da2f3ca47da9db70c221deaa32b74ff
 +  "92717fbbfdf3bec4": "Neu aufgesetzte Patches speichern",
 +  "dc426bf60229ffa3": "Wird mit T3 Patcher aktualisiert…",
 +  "444ab41555e49126": "Updates verfügbar",
-   "231c9f85d96ddef0": ["Issue ", ["key"], ": ", ["title"], ", ", ["state"]],
-   "aa39617918698ec0": [
-     [
-@@ -21970,6 +21985,35 @@
-   ],
-   "98fa843b3d894abe": [["items"], " aktualisieren"],
-   "e419a0d544b3220c": "Das Update konnte nicht gestartet werden",
 +  "1625ab4d1dddaffb": ["hinzugefügt, Version ", ["version"]],
 +  "2bb7b38724e0c4a3": "entfernt",
 +  "06061088ebfd8216": [
@@ -3992,30 +3995,23 @@ index 5f11eb2ef8205970075d26c89b69971e5ff44f88..8da2f3ca47da9db70c221deaa32b74ff
 +      "i": 1,
 +      "v": "v"
 +    }
-+  ],
-   "ef55990f7990c126": [["machine"], ": ", ["failure"]],
-   "a7be9c004ebea0fa": ["Nach ", ["minutes"], " Minuten nicht zurück"],
-   "2d7f09fb99b5c4a9": "Update wurde nicht angewendet",
++  ]
+ }
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index 4a13efcc59915ee3ee4bdc124b3e27d963952b90..9885404a6b94dfb9777b62f1a1b80d485c635028 100644
+index 4dd399b071ae9da311bfc50da01ec2265ffd813d..4480a8492fc1443ce780aa7e5c933d5885111dbc 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
-@@ -8983,6 +8983,11 @@
-   "9b0bc9933df21dd0": "Desktop network access is unavailable.",
-   "cd762e21e23327b2": "Failed to load desktop server exposure state.",
-   "fdc822182cb2f080": "Failed to load advertised desktop endpoints.",
+@@ -23386,5 +23386,49 @@
+   "2c13ce6f2dd29c6e": "Sync Across Machines",
+   "1bb42d428fcb6392": "Sync now",
+   "d84925ca89693166": "Git Ledger Remote",
+-  "9031e7500b4a95fe": "Save remote"
++  "9031e7500b4a95fe": "Save remote",
 +  "9cdc0d06877c203d": [
 +    "Failed to read the initial patch update state after ",
 +    ["count"],
 +    " attempts."
 +  ],
-   "ad42a5a54e037bcd": "Couldn't check capture setup",
-   "b55661ec711116fa": "Desktop SSH host discovery is unavailable.",
-   "ce1c7cc8780d4a14": "Failed to discover SSH hosts.",
-@@ -21138,6 +21143,16 @@
-   "90f9225418d84768": "All models up to date",
-   "f3beeffec8d3851a": "Open Model Routing",
-   "8fcba43a24626ef0": "Could not refresh model evals.",
 +  "bf09622273c62687": "Get patches",
 +  "6560019f3f6d328c": "Get T3 Code source",
 +  "9ea8943387109c5e": ["Get T3 Code ", ["version"], " source"],
@@ -4026,13 +4022,6 @@ index 4a13efcc59915ee3ee4bdc124b3e27d963952b90..9885404a6b94dfb9777b62f1a1b80d48
 +  "92717fbbfdf3bec4": "Save rebased patches",
 +  "dc426bf60229ffa3": "Updating with T3 Patcher…",
 +  "444ab41555e49126": "Updates available",
-   "231c9f85d96ddef0": ["Issue ", ["key"], ": ", ["title"], ", ", ["state"]],
-   "aa39617918698ec0": [
-     [
-@@ -21609,6 +21624,35 @@
-   ],
-   "98fa843b3d894abe": ["Update ", ["items"]],
-   "e419a0d544b3220c": "Could not start the update",
 +  "1625ab4d1dddaffb": ["added, version ", ["version"]],
 +  "2bb7b38724e0c4a3": "removed",
 +  "06061088ebfd8216": [
@@ -4061,30 +4050,23 @@ index 4a13efcc59915ee3ee4bdc124b3e27d963952b90..9885404a6b94dfb9777b62f1a1b80d48
 +      "i": 1,
 +      "v": "v"
 +    }
-+  ],
-   "ef55990f7990c126": [["machine"], ": ", ["failure"]],
-   "a7be9c004ebea0fa": ["Not back after ", ["minutes"], " minutes"],
-   "2d7f09fb99b5c4a9": "Update did not apply",
++  ]
+ }
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index 2462b143ee002346424db90f7141c6dccd142a8f..a50833f21087bd70501f020607c1b95e83218962 100644
+index 2e1e51811bb8b6fae1104fb003d086957b0b71d7..c81005110a08edd7e85fac06feb3cc17b8b1eb9e 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
-@@ -9126,6 +9126,11 @@
-   "9b0bc9933df21dd0": "El acceso a la red del escritorio no está disponible.",
-   "cd762e21e23327b2": "No se pudo cargar el estado de exposición del servidor de escritorio.",
-   "fdc822182cb2f080": "No se pudieron cargar los endpoints anunciados del escritorio.",
+@@ -23692,5 +23692,49 @@
+   "2c13ce6f2dd29c6e": "Sincronización entre equipos",
+   "1bb42d428fcb6392": "Sincronizar ahora",
+   "d84925ca89693166": "Remoto del registro Git",
+-  "9031e7500b4a95fe": "Guardar remoto"
++  "9031e7500b4a95fe": "Guardar remoto",
 +  "9cdc0d06877c203d": [
 +    "No se pudo leer el estado inicial de las actualizaciones de parches tras ",
 +    ["count"],
 +    " intentos."
 +  ],
-   "ad42a5a54e037bcd": "No se pudo comprobar la configuración de captura",
-   "b55661ec711116fa": "La detección de hosts SSH del escritorio no está disponible.",
-   "ce1c7cc8780d4a14": "No se pudieron detectar hosts SSH.",
-@@ -21399,6 +21404,16 @@
-   "90f9225418d84768": "All models up to date",
-   "f3beeffec8d3851a": "Open Model Routing",
-   "8fcba43a24626ef0": "No se pudieron actualizar las evaluaciones de modelos.",
 +  "bf09622273c62687": "Obtener parches",
 +  "6560019f3f6d328c": "Obtener el código fuente de T3 Code",
 +  "9ea8943387109c5e": ["Obtener el código fuente de T3 Code ", ["version"]],
@@ -4095,13 +4077,6 @@ index 2462b143ee002346424db90f7141c6dccd142a8f..a50833f21087bd70501f020607c1b95e
 +  "92717fbbfdf3bec4": "Guardar parches reajustados",
 +  "dc426bf60229ffa3": "Actualizando con T3 Patcher…",
 +  "444ab41555e49126": "Actualizaciones disponibles",
-   "231c9f85d96ddef0": ["Incidencia ", ["key"], ": ", ["title"], ", ", ["state"]],
-   "aa39617918698ec0": [
-     [
-@@ -21876,6 +21891,35 @@
-   ],
-   "98fa843b3d894abe": ["Actualizar ", ["items"]],
-   "e419a0d544b3220c": "No se pudo iniciar la actualización",
 +  "1625ab4d1dddaffb": ["añadido, versión ", ["version"]],
 +  "2bb7b38724e0c4a3": "eliminado",
 +  "06061088ebfd8216": [
@@ -4130,30 +4105,23 @@ index 2462b143ee002346424db90f7141c6dccd142a8f..a50833f21087bd70501f020607c1b95e
 +      "i": 1,
 +      "v": "v"
 +    }
-+  ],
-   "ef55990f7990c126": [["machine"], ": ", ["failure"]],
-   "a7be9c004ebea0fa": ["No ha vuelto tras ", ["minutes"], " minutos"],
-   "2d7f09fb99b5c4a9": "No se aplicó la actualización",
++  ]
+ }
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index b85017b16154265a09cefc03f7cf43fc4d7697e0..3ddab9decacbd4dab08f58ecd12cef5e909cc435 100644
+index d15f8a51c8e249713b3392f2d072dc8c506dc318..71c6d8bb94faa67fbcbb4a9cb858464580e40980 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
-@@ -9188,6 +9188,11 @@
-   "9b0bc9933df21dd0": "L’accès réseau de l’app desktop n’est pas disponible.",
-   "cd762e21e23327b2": "Échec du chargement de l’état d’exposition du serveur desktop.",
-   "fdc822182cb2f080": "Échec du chargement des points de terminaison desktop annoncés.",
+@@ -23799,5 +23799,49 @@
+   "2c13ce6f2dd29c6e": "Synchroniser entre machines",
+   "1bb42d428fcb6392": "Synchroniser maintenant",
+   "d84925ca89693166": "Dépôt distant du registre Git",
+-  "9031e7500b4a95fe": "Enregistrer le dépôt distant"
++  "9031e7500b4a95fe": "Enregistrer le dépôt distant",
 +  "9cdc0d06877c203d": [
 +    "Impossible de lire l’état initial des mises à jour de correctifs après ",
 +    ["count"],
 +    " tentatives."
 +  ],
-   "ad42a5a54e037bcd": "Impossible de vérifier la configuration de capture",
-   "b55661ec711116fa": "La découverte d’hôtes SSH de l’app desktop n’est pas disponible.",
-   "ce1c7cc8780d4a14": "Échec de la découverte des hôtes SSH.",
-@@ -21519,6 +21524,16 @@
-   "90f9225418d84768": "All models up to date",
-   "f3beeffec8d3851a": "Open Model Routing",
-   "8fcba43a24626ef0": "Impossible d’actualiser les évaluations des modèles.",
 +  "bf09622273c62687": "Récupérer les correctifs",
 +  "6560019f3f6d328c": "Récupérer les sources de T3 Code",
 +  "9ea8943387109c5e": ["Récupérer les sources de T3 Code ", ["version"]],
@@ -4164,13 +4132,6 @@ index b85017b16154265a09cefc03f7cf43fc4d7697e0..3ddab9decacbd4dab08f58ecd12cef5e
 +  "92717fbbfdf3bec4": "Enregistrer les correctifs rebasés",
 +  "dc426bf60229ffa3": "Mise à jour avec T3 Patcher…",
 +  "444ab41555e49126": "Mises à jour disponibles",
-   "231c9f85d96ddef0": ["Ticket ", ["key"], " : ", ["title"], ", ", ["state"]],
-   "aa39617918698ec0": [
-     [
-@@ -21997,6 +22012,35 @@
-   ],
-   "98fa843b3d894abe": ["Mettre à jour ", ["items"]],
-   "e419a0d544b3220c": "Impossible de lancer la mise à jour",
 +  "1625ab4d1dddaffb": ["ajouté, version ", ["version"]],
 +  "2bb7b38724e0c4a3": "supprimé",
 +  "06061088ebfd8216": [
@@ -4199,29 +4160,22 @@ index b85017b16154265a09cefc03f7cf43fc4d7697e0..3ddab9decacbd4dab08f58ecd12cef5e
 +      "i": 1,
 +      "v": "v"
 +    }
-+  ],
-   "ef55990f7990c126": [["machine"], " : ", ["failure"]],
-   "a7be9c004ebea0fa": ["Pas revenu après ", ["minutes"], " minutes"],
-   "2d7f09fb99b5c4a9": "La mise à jour ne s’est pas appliquée",
++  ]
+ }
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index 729504914cd10889dfd9f78aa938bd29a5137a93..1163952330d795693c684529c2f27b6803d0ae5c 100644
+index bb96c9400fa0590dca71b2b7d59e3134b8dd4e62..a67b77de85cf90ee84310a9126457cb7a9ba0cfd 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
-@@ -8645,6 +8645,10 @@
-   "9b0bc9933df21dd0": "デスクトップのネットワークアクセスを利用できません。",
-   "cd762e21e23327b2": "デスクトップサーバーの公開状態を読み込めませんでした。",
-   "fdc822182cb2f080": "公開されているデスクトップのエンドポイントを読み込めませんでした。",
+@@ -22653,5 +22653,48 @@
+   "2c13ce6f2dd29c6e": "マシン間で同期",
+   "1bb42d428fcb6392": "今すぐ同期",
+   "d84925ca89693166": "Git 台帳リモート",
+-  "9031e7500b4a95fe": "リモートを保存"
++  "9031e7500b4a95fe": "リモートを保存",
 +  "9cdc0d06877c203d": [
 +    ["count"],
 +    " 回試行しましたが、パッチ更新の初期状態を読み込めませんでした。"
 +  ],
-   "ad42a5a54e037bcd": "キャプチャの設定を確認できませんでした",
-   "b55661ec711116fa": "デスクトップの SSH ホスト検出を利用できません。",
-   "ce1c7cc8780d4a14": "SSH ホストを検出できませんでした。",
-@@ -20498,6 +20502,16 @@
-   "90f9225418d84768": "All models up to date",
-   "f3beeffec8d3851a": "Open Model Routing",
-   "8fcba43a24626ef0": "モデル評価を更新できませんでした。",
 +  "bf09622273c62687": "パッチを取得",
 +  "6560019f3f6d328c": "T3 Code のソースを取得",
 +  "9ea8943387109c5e": ["T3 Code ", ["version"], " のソースを取得"],
@@ -4232,13 +4186,6 @@ index 729504914cd10889dfd9f78aa938bd29a5137a93..1163952330d795693c684529c2f27b68
 +  "92717fbbfdf3bec4": "リベースしたパッチを保存",
 +  "dc426bf60229ffa3": "T3 Patcher で更新中…",
 +  "444ab41555e49126": "アップデートがあります",
-   "231c9f85d96ddef0": ["課題 ", ["key"], ": ", ["title"], "、", ["state"]],
-   "aa39617918698ec0": [
-     [
-@@ -20951,6 +20965,35 @@
-   ],
-   "98fa843b3d894abe": [["items"], " を更新"],
-   "e419a0d544b3220c": "更新を開始できませんでした",
 +  "1625ab4d1dddaffb": ["追加、バージョン ", ["version"]],
 +  "2bb7b38724e0c4a3": "削除",
 +  "06061088ebfd8216": [
@@ -4267,26 +4214,19 @@ index 729504914cd10889dfd9f78aa938bd29a5137a93..1163952330d795693c684529c2f27b68
 +      "i": 1,
 +      "v": "v"
 +    }
-+  ],
-   "ef55990f7990c126": [["machine"], ": ", ["failure"]],
-   "a7be9c004ebea0fa": [["minutes"], " 分経っても復帰しません"],
-   "2d7f09fb99b5c4a9": "更新は適用されませんでした",
++  ]
+ }
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index 35d8b101600fe324e28fc250fb9d886474528f04..0edbbd229de887d0b0c1e41b7d562440c75ee105 100644
+index b091aaf1e61d4a5d35867605cd5dd4e81879eef5..9ecfda4b57f658f9af5dd9132b3df007550fda3e 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
-@@ -8543,6 +8543,7 @@
-   "9b0bc9933df21dd0": "데스크톱 네트워크 액세스를 사용할 수 없습니다.",
-   "cd762e21e23327b2": "데스크톱 서버 노출 상태를 불러오지 못했습니다.",
-   "fdc822182cb2f080": "알려진 데스크톱 엔드포인트를 불러오지 못했습니다.",
+@@ -22486,5 +22486,45 @@
+   "2c13ce6f2dd29c6e": "기기 간 동기화",
+   "1bb42d428fcb6392": "지금 동기화",
+   "d84925ca89693166": "Git 원장 원격 저장소",
+-  "9031e7500b4a95fe": "원격 저장소 저장"
++  "9031e7500b4a95fe": "원격 저장소 저장",
 +  "9cdc0d06877c203d": [["count"], "번 시도했지만 패치 업데이트의 초기 상태를 읽지 못했습니다."],
-   "ad42a5a54e037bcd": "캡처 설정을 확인할 수 없습니다",
-   "b55661ec711116fa": "데스크톱 SSH 호스트 검색을 사용할 수 없습니다.",
-   "ce1c7cc8780d4a14": "SSH 호스트를 검색하지 못했습니다.",
-@@ -20342,6 +20343,16 @@
-   "90f9225418d84768": "All models up to date",
-   "f3beeffec8d3851a": "Open Model Routing",
-   "8fcba43a24626ef0": "모델 평가를 새로 고칠 수 없습니다.",
 +  "bf09622273c62687": "패치 가져오기",
 +  "6560019f3f6d328c": "T3 Code 소스 가져오기",
 +  "9ea8943387109c5e": ["T3 Code ", ["version"], " 소스 가져오기"],
@@ -4297,13 +4237,6 @@ index 35d8b101600fe324e28fc250fb9d886474528f04..0edbbd229de887d0b0c1e41b7d562440
 +  "92717fbbfdf3bec4": "리베이스한 패치 저장",
 +  "dc426bf60229ffa3": "T3 Patcher로 업데이트하는 중…",
 +  "444ab41555e49126": "업데이트 가능",
-   "231c9f85d96ddef0": ["이슈 ", ["key"], ": ", ["title"], ", ", ["state"]],
-   "aa39617918698ec0": [
-     [
-@@ -20794,6 +20805,35 @@
-   ],
-   "98fa843b3d894abe": [["items"], " 업데이트"],
-   "e419a0d544b3220c": "업데이트를 시작할 수 없습니다",
 +  "1625ab4d1dddaffb": ["추가됨, 버전 ", ["version"]],
 +  "2bb7b38724e0c4a3": "제거됨",
 +  "06061088ebfd8216": [
@@ -4332,30 +4265,23 @@ index 35d8b101600fe324e28fc250fb9d886474528f04..0edbbd229de887d0b0c1e41b7d562440
 +      "i": 1,
 +      "v": "v"
 +    }
-+  ],
-   "ef55990f7990c126": [["machine"], ": ", ["failure"]],
-   "a7be9c004ebea0fa": [["minutes"], "분이 지나도 돌아오지 않음"],
-   "2d7f09fb99b5c4a9": "업데이트가 적용되지 않았습니다",
++  ]
+ }
 diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
-index 28c6c3269f4a0198337a3f66eab2913628eccf9e..ad6a16b4f6beba3050d02cecf917ef12d31ae955 100644
+index dafecd36218618a4e54e79136a3208be851bb1e6..a2d70579d27cda6b820bd354ad72ab54ead8ede7 100644
 --- a/apps/web/src/i18n/translations/pl.json
 +++ b/apps/web/src/i18n/translations/pl.json
-@@ -10079,6 +10079,11 @@
-   "9b0bc9933df21dd0": "Dostęp sieciowy desktopa jest niedostępny.",
-   "cd762e21e23327b2": "Nie udało się wczytać stanu eksponowania serwera desktopa.",
-   "fdc822182cb2f080": "Nie udało się wczytać rozgłaszanych punktów końcowych desktopa.",
+@@ -25338,5 +25338,49 @@
+   "7f485d3cbfd284c9": "Wyczyść wszystko",
+   "43818b2cd4cc9e86": "Brak powiadomień",
+   "5d84e5d629a61e37": "Alerty pojawiają się tutaj, gdy inny wątek zakończy pracę, napotka błąd lub będzie wymagał Twojej reakcji.",
+-  "b4d739ae2f709d72": "Prośba o wybory"
++  "b4d739ae2f709d72": "Prośba o wybory",
 +  "9cdc0d06877c203d": [
 +    "Nie udało się odczytać początkowego stanu aktualizacji łatek po ",
 +    ["count"],
 +    " próbach."
 +  ],
-   "ad42a5a54e037bcd": "Nie udało się sprawdzić konfiguracji przechwytywania",
-   "b55661ec711116fa": "Wykrywanie hostów SSH desktopa jest niedostępne.",
-   "ce1c7cc8780d4a14": "Nie udało się wykryć hostów SSH.",
-@@ -22975,6 +22980,16 @@
-   "90f9225418d84768": "All models up to date",
-   "f3beeffec8d3851a": "Open Model Routing",
-   "8fcba43a24626ef0": "Nie udało się odświeżyć ewaluacji modeli.",
 +  "bf09622273c62687": "Pobierz łatki",
 +  "6560019f3f6d328c": "Pobierz kod źródłowy T3 Code",
 +  "9ea8943387109c5e": ["Pobierz kod źródłowy T3 Code ", ["version"]],
@@ -4366,13 +4292,6 @@ index 28c6c3269f4a0198337a3f66eab2913628eccf9e..ad6a16b4f6beba3050d02cecf917ef12
 +  "92717fbbfdf3bec4": "Zapisz przebazowane łatki",
 +  "dc426bf60229ffa3": "Aktualizowanie przez T3 Patcher…",
 +  "444ab41555e49126": "Dostępne aktualizacje",
-   "231c9f85d96ddef0": ["Zgłoszenie ", ["key"], ": ", ["title"], ", ", ["state"]],
-   "aa39617918698ec0": [
-     [
-@@ -23521,6 +23536,35 @@
-   ],
-   "98fa843b3d894abe": ["Zaktualizuj ", ["items"]],
-   "e419a0d544b3220c": "Nie udało się rozpocząć aktualizacji",
 +  "1625ab4d1dddaffb": ["dodano, wersja ", ["version"]],
 +  "2bb7b38724e0c4a3": "usunięto",
 +  "06061088ebfd8216": [
@@ -4401,30 +4320,23 @@ index 28c6c3269f4a0198337a3f66eab2913628eccf9e..ad6a16b4f6beba3050d02cecf917ef12
 +      "i": 1,
 +      "v": "v"
 +    }
-+  ],
-   "ef55990f7990c126": [["machine"], ": ", ["failure"]],
-   "a7be9c004ebea0fa": ["Nie wróciła po ", ["minutes"], " minutach"],
-   "2d7f09fb99b5c4a9": "Aktualizacja nie została zastosowana",
++  ]
+ }
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index 3008e5de0cc920dd0531327c481b0c63f1ac8913..4dbe87cb78a488a35b9f8d7ae868517b876d485a 100644
+index 92e32fe22e6ad305f9fe677ec5d8575faa993751..f109f518f398772dfa50daf9f09ee91e06ee308a 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
-@@ -9166,6 +9166,11 @@
-   "9b0bc9933df21dd0": "O acesso à rede do desktop não está disponível.",
-   "cd762e21e23327b2": "Falha ao carregar o estado de exposição do servidor do desktop.",
-   "fdc822182cb2f080": "Falha ao carregar os endpoints anunciados do desktop.",
+@@ -23700,5 +23700,49 @@
+   "2c13ce6f2dd29c6e": "Sincronização entre máquinas",
+   "1bb42d428fcb6392": "Sincronizar agora",
+   "d84925ca89693166": "Remoto do registro Git",
+-  "9031e7500b4a95fe": "Salvar remoto"
++  "9031e7500b4a95fe": "Salvar remoto",
 +  "9cdc0d06877c203d": [
 +    "Não foi possível ler o estado inicial das atualizações de patches após ",
 +    ["count"],
 +    " tentativas."
 +  ],
-   "ad42a5a54e037bcd": "Não foi possível verificar a configuração de captura",
-   "b55661ec711116fa": "A descoberta de hosts SSH do desktop não está disponível.",
-   "ce1c7cc8780d4a14": "Falha ao descobrir hosts SSH.",
-@@ -21427,6 +21432,16 @@
-   "90f9225418d84768": "All models up to date",
-   "f3beeffec8d3851a": "Open Model Routing",
-   "8fcba43a24626ef0": "Não foi possível atualizar as avaliações de modelos.",
 +  "bf09622273c62687": "Obter patches",
 +  "6560019f3f6d328c": "Obter o código-fonte do T3 Code",
 +  "9ea8943387109c5e": ["Obter o código-fonte do T3 Code ", ["version"]],
@@ -4435,13 +4347,6 @@ index 3008e5de0cc920dd0531327c481b0c63f1ac8913..4dbe87cb78a488a35b9f8d7ae868517b
 +  "92717fbbfdf3bec4": "Salvar patches rebaseados",
 +  "dc426bf60229ffa3": "Atualizando com o T3 Patcher…",
 +  "444ab41555e49126": "Atualizações disponíveis",
-   "231c9f85d96ddef0": ["Issue ", ["key"], ": ", ["title"], ", ", ["state"]],
-   "aa39617918698ec0": [
-     [
-@@ -21906,6 +21921,35 @@
-   ],
-   "98fa843b3d894abe": ["Atualizar ", ["items"]],
-   "e419a0d544b3220c": "Não foi possível iniciar a atualização",
 +  "1625ab4d1dddaffb": ["adicionado, versão ", ["version"]],
 +  "2bb7b38724e0c4a3": "removido",
 +  "06061088ebfd8216": [
@@ -4470,30 +4375,23 @@ index 3008e5de0cc920dd0531327c481b0c63f1ac8913..4dbe87cb78a488a35b9f8d7ae868517b
 +      "i": 1,
 +      "v": "v"
 +    }
-+  ],
-   "ef55990f7990c126": [["machine"], ": ", ["failure"]],
-   "a7be9c004ebea0fa": ["Não voltou após ", ["minutes"], " minutos"],
-   "2d7f09fb99b5c4a9": "A atualização não foi aplicada",
++  ]
+ }
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index f291c551f8add760a510b9b746c7bf355ef6b993..c1c3b7a28bbcb9edfd90e237385373a7f3592ee6 100644
+index c3d0f2dd43b7c67147d7cd580ac79baa60593846..dcfd9937fa278d45aaafc3a7a28c39005b793a2d 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
-@@ -10003,6 +10003,11 @@
-   "9b0bc9933df21dd0": "Сетевой доступ десктопа недоступен.",
-   "cd762e21e23327b2": "Не удалось загрузить состояние доступности десктопного сервера.",
-   "fdc822182cb2f080": "Не удалось загрузить объявленные адреса десктопа.",
+@@ -25178,5 +25178,49 @@
+   "7f485d3cbfd284c9": "Очистить все",
+   "43818b2cd4cc9e86": "Уведомлений пока нет",
+   "5d84e5d629a61e37": "Оповещения появляются здесь, когда другой тред завершается, завершается с ошибкой или ждёт ввода.",
+-  "b4d739ae2f709d72": "Запрошен выбор"
++  "b4d739ae2f709d72": "Запрошен выбор",
 +  "9cdc0d06877c203d": [
 +    "Не удалось прочитать начальное состояние обновлений патчей после ",
 +    ["count"],
 +    " попыток."
 +  ],
-   "ad42a5a54e037bcd": "Не удалось проверить настройку захвата",
-   "b55661ec711116fa": "Поиск SSH-хостов в десктопе недоступен.",
-   "ce1c7cc8780d4a14": "Не удалось найти SSH-хосты.",
-@@ -22792,6 +22797,16 @@
-   "90f9225418d84768": "All models up to date",
-   "f3beeffec8d3851a": "Open Model Routing",
-   "8fcba43a24626ef0": "Не удалось обновить оценки моделей.",
 +  "bf09622273c62687": "Получить патчи",
 +  "6560019f3f6d328c": "Получить исходный код T3 Code",
 +  "9ea8943387109c5e": ["Получить исходный код T3 Code ", ["version"]],
@@ -4504,13 +4402,6 @@ index f291c551f8add760a510b9b746c7bf355ef6b993..c1c3b7a28bbcb9edfd90e237385373a7
 +  "92717fbbfdf3bec4": "Сохранить перенесённые патчи",
 +  "dc426bf60229ffa3": "Обновление через T3 Patcher…",
 +  "444ab41555e49126": "Доступны обновления",
-   "231c9f85d96ddef0": ["Задача ", ["key"], ": ", ["title"], ", ", ["state"]],
-   "aa39617918698ec0": [
-     [
-@@ -23340,6 +23355,35 @@
-   ],
-   "98fa843b3d894abe": ["Обновить: ", ["items"]],
-   "e419a0d544b3220c": "Не удалось начать обновление",
 +  "1625ab4d1dddaffb": ["добавлен, версия ", ["version"]],
 +  "2bb7b38724e0c4a3": "удалён",
 +  "06061088ebfd8216": [
@@ -4539,30 +4430,23 @@ index f291c551f8add760a510b9b746c7bf355ef6b993..c1c3b7a28bbcb9edfd90e237385373a7
 +      "i": 1,
 +      "v": "v"
 +    }
-+  ],
-   "ef55990f7990c126": [["machine"], ": ", ["failure"]],
-   "a7be9c004ebea0fa": ["Не вернулся через ", ["minutes"], " мин"],
-   "2d7f09fb99b5c4a9": "Обновление не применилось",
++  ]
+ }
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index 2f1c62723792c459ae3d1cf2e9d9fd43015b3c9e..565a91a99e2f8fcd1229c830f3c4dcf7d1efde61 100644
+index 5b80a17d7cead95159f70b1a6f47c09a7d092f26..ffce3aea526d7f59aa9355b2076f09cde1295879 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
-@@ -9082,6 +9082,11 @@
-   "9b0bc9933df21dd0": "Skrivbordsappens nätverksåtkomst är inte tillgänglig.",
-   "cd762e21e23327b2": "Det gick inte att läsa in skrivbordsserverns exponeringsstatus.",
-   "fdc822182cb2f080": "Det gick inte att läsa in skrivbordsappens annonserade slutpunkter.",
+@@ -23533,5 +23533,49 @@
+   "2c13ce6f2dd29c6e": "Synkronisera mellan maskiner",
+   "1bb42d428fcb6392": "Synkronisera nu",
+   "d84925ca89693166": "Git-fjärrregister",
+-  "9031e7500b4a95fe": "Spara fjärrmål"
++  "9031e7500b4a95fe": "Spara fjärrmål",
 +  "9cdc0d06877c203d": [
 +    "Det gick inte att läsa det ursprungliga läget för patchuppdateringar efter ",
 +    ["count"],
 +    " försök."
 +  ],
-   "ad42a5a54e037bcd": "Kunde inte kontrollera inspelningskonfigurationen",
-   "b55661ec711116fa": "Identifiering av SSH-värdar i skrivbordsappen är inte tillgänglig.",
-   "ce1c7cc8780d4a14": "Det gick inte att hitta SSH-värdar.",
-@@ -21295,6 +21300,16 @@
-   "90f9225418d84768": "All models up to date",
-   "f3beeffec8d3851a": "Open Model Routing",
-   "8fcba43a24626ef0": "Det gick inte att uppdatera modellutvärderingarna.",
 +  "bf09622273c62687": "Hämta patchar",
 +  "6560019f3f6d328c": "Hämta källkoden för T3 Code",
 +  "9ea8943387109c5e": ["Hämta källkoden för T3 Code ", ["version"]],
@@ -4573,13 +4457,6 @@ index 2f1c62723792c459ae3d1cf2e9d9fd43015b3c9e..565a91a99e2f8fcd1229c830f3c4dcf7
 +  "92717fbbfdf3bec4": "Spara ombaserade patchar",
 +  "dc426bf60229ffa3": "Uppdaterar med T3 Patcher…",
 +  "444ab41555e49126": "Uppdateringar finns",
-   "231c9f85d96ddef0": ["Ärende ", ["key"], ": ", ["title"], ", ", ["state"]],
-   "aa39617918698ec0": [
-     [
-@@ -21767,6 +21782,35 @@
-   ],
-   "98fa843b3d894abe": ["Uppdatera ", ["items"]],
-   "e419a0d544b3220c": "Kunde inte starta uppdateringen",
 +  "1625ab4d1dddaffb": ["tillagd, version ", ["version"]],
 +  "2bb7b38724e0c4a3": "borttagen",
 +  "06061088ebfd8216": [
@@ -4608,26 +4485,19 @@ index 2f1c62723792c459ae3d1cf2e9d9fd43015b3c9e..565a91a99e2f8fcd1229c830f3c4dcf7
 +      "i": 1,
 +      "v": "v"
 +    }
-+  ],
-   "ef55990f7990c126": [["machine"], ": ", ["failure"]],
-   "a7be9c004ebea0fa": ["Inte tillbaka efter ", ["minutes"], " minuter"],
-   "2d7f09fb99b5c4a9": "Uppdateringen tillämpades inte",
++  ]
+ }
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index 851d3e1157e6329127b983d1ed2a96030437b805..dcc665d2371da28f46bd943cbf4a841be18af677 100644
+index 164385322035b24d9994ce8a3d9c7dfe4f2551ce..6c417923de3824d223633a0a40e36117d34b9c3d 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
-@@ -8338,6 +8338,7 @@
-   "9b0bc9933df21dd0": "桌面网络访问不可用。",
-   "cd762e21e23327b2": "无法加载桌面服务器开放状态。",
-   "fdc822182cb2f080": "无法加载桌面应用公布的端点。",
+@@ -22097,5 +22097,46 @@
+   "7f485d3cbfd284c9": "全部清除",
+   "43818b2cd4cc9e86": "暂无通知",
+   "5d84e5d629a61e37": "当其他会话完成、失败或需要输入时，提醒会显示在这里。",
+-  "b4d739ae2f709d72": "已请求选择"
++  "b4d739ae2f709d72": "已请求选择",
 +  "9cdc0d06877c203d": ["尝试 ", ["count"], " 次后仍无法读取补丁更新的初始状态。"],
-   "ad42a5a54e037bcd": "无法检查截图设置",
-   "b55661ec711116fa": "桌面 SSH 主机发现不可用。",
-   "ce1c7cc8780d4a14": "无法发现 SSH 主机。",
-@@ -19989,6 +19990,16 @@
-   "90f9225418d84768": "All models up to date",
-   "f3beeffec8d3851a": "Open Model Routing",
-   "8fcba43a24626ef0": "无法刷新模型评估。",
 +  "bf09622273c62687": "获取补丁",
 +  "6560019f3f6d328c": "获取 T3 Code 源代码",
 +  "9ea8943387109c5e": ["获取 T3 Code ", ["version"], " 源代码"],
@@ -4638,13 +4508,6 @@ index 851d3e1157e6329127b983d1ed2a96030437b805..dcc665d2371da28f46bd943cbf4a841b
 +  "92717fbbfdf3bec4": "保存变基后的补丁",
 +  "dc426bf60229ffa3": "正在通过 T3 Patcher 更新…",
 +  "444ab41555e49126": "有可用更新",
-   "231c9f85d96ddef0": ["议题 ", ["key"], "：", ["title"], "，", ["state"]],
-   "aa39617918698ec0": [
-     [
-@@ -20426,6 +20437,36 @@
-   ],
-   "98fa843b3d894abe": ["更新 ", ["items"]],
-   "e419a0d544b3220c": "无法开始更新",
 +  "1625ab4d1dddaffb": ["已添加，版本 ", ["version"]],
 +  "2bb7b38724e0c4a3": "已移除",
 +  "06061088ebfd8216": [
@@ -4674,10 +4537,8 @@ index 851d3e1157e6329127b983d1ed2a96030437b805..dcc665d2371da28f46bd943cbf4a841b
 +      "i": 1,
 +      "v": "v"
 +    }
-+  ],
-   "ef55990f7990c126": [["machine"], "：", ["failure"]],
-   "a7be9c004ebea0fa": [["minutes"], " 分钟后仍未恢复"],
-   "2d7f09fb99b5c4a9": "更新未生效",
++  ]
+ }
 diff --git a/apps/web/src/state/desktopPatchUpdate.test.ts b/apps/web/src/state/desktopPatchUpdate.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..968880281397c7d8b6ffc38abd3d3a546207ffbc
@@ -4840,7 +4701,7 @@ index 0000000000000000000000000000000000000000..91d2ed3ef10e448c98e01de67526b381
 +  return AsyncResult.getOrElse(useAtomValue(desktopPatchUpdateStateAtom), () => null);
 +}
 diff --git a/packages/contracts/src/ipc.ts b/packages/contracts/src/ipc.ts
-index ea99e7f1d0cab25cd364dc1a36f2d1498e035fc0..29c697f7b7d60247a051eaca173d4a8ef4e657bd 100644
+index 8a612b69f7b85eb55bbe2c486696656c3fe42382..62e1231b400cb562a082a926462bb04b15fdfd85 100644
 --- a/packages/contracts/src/ipc.ts
 +++ b/packages/contracts/src/ipc.ts
 @@ -370,6 +370,76 @@ export const DesktopUpdateActionResultSchema = Schema.Struct({
@@ -4920,7 +4781,7 @@ index ea99e7f1d0cab25cd364dc1a36f2d1498e035fc0..29c697f7b7d60247a051eaca173d4a8e
  export interface DesktopUpdateCheckResult {
    checked: boolean;
    state: DesktopUpdateState;
-@@ -1248,6 +1318,10 @@ export interface DesktopBridge {
+@@ -1270,6 +1340,10 @@ export interface DesktopBridge {
    /** With a version, installs only that downloaded build. */
    installUpdate: (expectedVersion?: string) => Promise<DesktopUpdateActionResult>;
    onUpdateState: (listener: (state: DesktopUpdateState) => void) => () => void;

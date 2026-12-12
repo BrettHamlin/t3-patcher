@@ -1,5 +1,5 @@
 diff --git a/apps/mobile/src/features/threads/threadListV2.test.ts b/apps/mobile/src/features/threads/threadListV2.test.ts
-index 129e48eedeee1e0698a43a4d3367f4091b1a3829..1647b009a7fc0e492c2006a336052fbc5992ab7e 100644
+index 8c20ed8de8a4143eac876653e572850ae4697214..eb8f49c75c29c7fc821dabb00de33e8dfcba4d97 100644
 --- a/apps/mobile/src/features/threads/threadListV2.test.ts
 +++ b/apps/mobile/src/features/threads/threadListV2.test.ts
 @@ -29,6 +29,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
@@ -16,9 +16,9 @@ index 129e48eedeee1e0698a43a4d3367f4091b1a3829..1647b009a7fc0e492c2006a336052fbc
  } from "@t3tools/contracts";
 +import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
  import type { MenuAction } from "@react-native-menu/menu";
- import { describe, expect, it } from "vite-plus/test";
+ import { describe, expect, it, vi } from "vite-plus/test";
  import type { PendingNewTask } from "../../state/use-pending-new-tasks";
-@@ -1361,3 +1363,69 @@ describe("thread multi-select state and bulk action planning", () => {
+@@ -1592,3 +1594,69 @@ describe("thread multi-select state and bulk action planning", () => {
      ]);
    });
  });
@@ -122,26 +122,26 @@ index 03c337996f08ad035a93904f07fe3a6a8afdf689..668963fd0f2b3ba23747658fbf79cc46
          END
        ORDER BY "updatedAt" DESC, id ASC
 diff --git a/apps/server/src/mcp/OrchestratorMcpService.ts b/apps/server/src/mcp/OrchestratorMcpService.ts
-index 26ab4caad1cc60988cf4c5028c543f301359b934..e834d93021ce0be6c86417cea9b001d65b231247 100644
+index 99ab9d9965af2d4e2f08b69f3196570e637f8343..f9e78a2f66586ee4917f38af0c91088b05eb8e53 100644
 --- a/apps/server/src/mcp/OrchestratorMcpService.ts
 +++ b/apps/server/src/mcp/OrchestratorMcpService.ts
-@@ -1101,6 +1101,7 @@ function listItemFromShell(
-     ...threadBackgroundWork(shell),
+@@ -1132,6 +1132,7 @@ function listItemFromShell(
      parentThreadId: shell.lineage.parentThreadId,
      relationshipToParent: shell.lineage.relationshipToParent,
+     ...orchestratorMcpThreadReadOnly(shell),
 +    ...(shell.lineage.hidden === true ? { hidden: true } : {}),
      ...(shell.delegatedFrom == null ? {} : { delegatedFrom: shell.delegatedFrom }),
      itemCount: shell.visibleItemCount,
      createdAt: DateTime.formatIso(shell.createdAt),
-@@ -1166,6 +1167,7 @@ function threadDetail(
-     worktreePath: projection.thread.worktreePath,
+@@ -1217,6 +1218,7 @@ function threadDetail(
      parentThreadId: projection.thread.lineage.parentThreadId,
      relationshipToParent: projection.thread.lineage.relationshipToParent,
+     ...orchestratorMcpThreadReadOnly(projection.thread),
 +    ...(projection.thread.lineage.hidden === true ? { hidden: true } : {}),
      ...(projection.thread.delegatedFrom == null
        ? {}
        : { delegatedFrom: projection.thread.delegatedFrom }),
-@@ -3748,6 +3750,7 @@ const make = Effect.gen(function* () {
+@@ -3871,6 +3873,7 @@ const make = Effect.gen(function* () {
          .listProjectThreads({
            projectId: projectId ?? undefined,
            includeSubagents: input.includeSubagents !== false,
@@ -150,22 +150,22 @@ index 26ab4caad1cc60988cf4c5028c543f301359b934..e834d93021ce0be6c86417cea9b001d6
          .pipe(Effect.mapError(listFailure));
        const nowMs = yield* Clock.currentTimeMillis;
 diff --git a/apps/server/src/mcp/toolkits/project/handlers.ts b/apps/server/src/mcp/toolkits/project/handlers.ts
-index 626638dbf76f39d970bd96df8fd1328dd3ed6931..24b650bd0004f150d75e03b4ea220d77d9e13e9c 100644
+index 123c2b5b5894982353d90316174d046122f2ba55..abca1cdc7349f882495819266d539179bb02a81e 100644
 --- a/apps/server/src/mcp/toolkits/project/handlers.ts
 +++ b/apps/server/src/mcp/toolkits/project/handlers.ts
-@@ -613,6 +613,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
-           ...(linkOrigin === undefined || input.workflowRun === undefined
-             ? {}
-             : { workflowRun: input.workflowRun }),
-+          ...(input.hidden === true ? { hidden: true } : {}),
-         }).pipe(
-           Effect.mapError((error) => {
-             if (error._tag === "AttachmentClaimError") {
+@@ -714,6 +714,7 @@ const launchesThread = McpToolAccess.startsThreads(
+         ...(linkOrigin === undefined || input.workflowRun === undefined
+           ? {}
+           : { workflowRun: input.workflowRun }),
++        ...(input.hidden === true ? { hidden: true } : {}),
+       }).pipe(
+         Effect.mapError((error) => {
+           if (error._tag === "AttachmentClaimError") {
 diff --git a/apps/server/src/mcp/toolkits/project/tools.ts b/apps/server/src/mcp/toolkits/project/tools.ts
-index 21dd76c760a064897868cf8d1494084c3ffc86a5..92d74b335e4015dc597122edf25315d48a6c0246 100644
+index 37f1bbe8dc541124378448d60fe5e0633d24bdcb..fe79a4e36e3499d79e2b082125c9c3c3b82a00ea 100644
 --- a/apps/server/src/mcp/toolkits/project/tools.ts
 +++ b/apps/server/src/mcp/toolkits/project/tools.ts
-@@ -169,6 +169,11 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
+@@ -172,6 +172,11 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
        }),
      ),
      clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
@@ -174,15 +174,15 @@ index 21dd76c760a064897868cf8d1494084c3ffc86a5..92d74b335e4015dc597122edf25315d4
 +        description: "Hide from sidebars, default lists, and notifications.",
 +      }),
 +    ),
-     /** Set by a linked environment launching its agent's delegated task here; ignored otherwise. */
-     delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
-     /** Set by a linked environment whose workflow run this thread is a step of; ignored otherwise. */
+     notifyOnCompletion: Schema.optional(
+       Schema.Boolean.annotate({
+         description:
 diff --git a/apps/server/src/mcp/toolkits/thread/visibility.test.ts b/apps/server/src/mcp/toolkits/thread/visibility.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..b7b8e096aa44faadf5fc8e6237ac8a3e6bf6c28e
+index 0000000000000000000000000000000000000000..f701475b92e4ef81c1eea861c2ae23ba3bcb050d
 --- /dev/null
 +++ b/apps/server/src/mcp/toolkits/thread/visibility.test.ts
-@@ -0,0 +1,647 @@
+@@ -0,0 +1,649 @@
 +import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 +import * as NodeServices from "@effect/platform-node/NodeServices";
 +import { expect, it } from "@effect/vitest";
@@ -209,6 +209,7 @@ index 0000000000000000000000000000000000000000..b7b8e096aa44faadf5fc8e6237ac8a3e
 +import { McpSchema, McpServer } from "effect/ai";
 +import * as DateTime from "effect/DateTime";
 +import * as Effect from "effect/Effect";
++import * as FetchHttpClient from "effect/http/FetchHttpClient";
 +import * as Fiber from "effect/Fiber";
 +import * as FileSystem from "effect/FileSystem";
 +import * as Layer from "effect/Layer";
@@ -410,6 +411,7 @@ index 0000000000000000000000000000000000000000..b7b8e096aa44faadf5fc8e6237ac8a3e
 +    }),
 +    NodeServices.layer,
 +    NodeCrypto.layer,
++    FetchHttpClient.layer,
 +    Layer.mock(SourceControlProviderRegistry.SourceControlProviderRegistry)({
 +      resolveLink: () => Effect.die("unused"),
 +    }),
@@ -831,10 +833,10 @@ index 0000000000000000000000000000000000000000..b7b8e096aa44faadf5fc8e6237ac8a3e
 +    ).pipe(Effect.provide(NodeServices.layer)),
 +);
 diff --git a/apps/server/src/orchestration-v2/Orchestrator.ts b/apps/server/src/orchestration-v2/Orchestrator.ts
-index a8123b7ab68bc374f5d6341a6820adcf63d5efa3..20b2b09485d011d60b0d003bf6eee4f9869c1971 100644
+index a81de7a8e8cd5d59e456787a91e38e9e77c33188..b04db18dda80284f16a6694d1bca6e616405ffd0 100644
 --- a/apps/server/src/orchestration-v2/Orchestrator.ts
 +++ b/apps/server/src/orchestration-v2/Orchestrator.ts
-@@ -4386,6 +4386,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -4482,6 +4482,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
          relationshipToParent: null,
          rootThreadId: command.threadId,
          ...(command.workflowRun === undefined ? {} : { workflowStep: true }),
@@ -843,10 +845,10 @@ index a8123b7ab68bc374f5d6341a6820adcf63d5efa3..20b2b09485d011d60b0d003bf6eee4f9
        forkedFrom: null,
        createdAt: now,
 diff --git a/apps/server/src/orchestration-v2/ProjectionStore.ts b/apps/server/src/orchestration-v2/ProjectionStore.ts
-index 86cdd68d0df67a0e645ea3c20b1e123e5d1ee30b..bea6ed28a3e722175df2f450781ec7648e2ffe66 100644
+index bc7ace2c1e7bbb78db33221dc9622103cc81a97f..42808540d7eb44041f07f9cc0ed8523651ae13ce 100644
 --- a/apps/server/src/orchestration-v2/ProjectionStore.ts
 +++ b/apps/server/src/orchestration-v2/ProjectionStore.ts
-@@ -1495,6 +1495,7 @@ const shellIndexLineage = (row: {
+@@ -1559,6 +1559,7 @@ const shellIndexLineage = (row: {
    readonly parent_thread_id: string | null;
    readonly root_thread_id: string;
    readonly side_chat: number | null;
@@ -854,7 +856,7 @@ index 86cdd68d0df67a0e645ea3c20b1e123e5d1ee30b..bea6ed28a3e722175df2f450781ec764
  }): OrchestrationV2ThreadShell["lineage"] => ({
    parentThreadId: row.parent_thread_id === null ? null : ThreadId.make(row.parent_thread_id),
    relationshipToParent:
-@@ -1503,6 +1504,7 @@ const shellIndexLineage = (row: {
+@@ -1567,6 +1568,7 @@ const shellIndexLineage = (row: {
        : null,
    rootThreadId: ThreadId.make(row.root_thread_id),
    ...(row.side_chat === null ? {} : { sideChat: row.side_chat === 1 }),
@@ -862,7 +864,7 @@ index 86cdd68d0df67a0e645ea3c20b1e123e5d1ee30b..bea6ed28a3e722175df2f450781ec764
  });
  
  const encodeIdList = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Schema.String)));
-@@ -10659,7 +10661,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
+@@ -10806,7 +10808,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
              WHERE ${includeDeleted ? sql`1 = 1` : sql`t.deleted_at IS NULL`}${
                listedOnly
                  ? sql` AND json_extract(t.payload_json, '$.lineage.relationshipToParent') IS NOT 'subagent'
@@ -872,7 +874,7 @@ index 86cdd68d0df67a0e645ea3c20b1e123e5d1ee30b..bea6ed28a3e722175df2f450781ec764
                  : sql``
              }${threadId === undefined ? sql`` : sql` AND t.thread_id = ${threadId}`}${
                projectId === undefined ? sql`` : sql` AND t.project_id = ${projectId}`
-@@ -11843,6 +11846,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
+@@ -12035,6 +12038,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
          readonly parent_thread_id: string | null;
          readonly root_thread_id: string;
          readonly side_chat: number | null;
@@ -880,7 +882,7 @@ index 86cdd68d0df67a0e645ea3c20b1e123e5d1ee30b..bea6ed28a3e722175df2f450781ec764
          readonly delegated_from_environment_id: string | null;
          readonly delegated_from_thread_id: string | null;
          readonly delegated_from_title: string | null;
-@@ -11861,6 +11865,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
+@@ -12053,6 +12057,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
            ${indexedField("$.lineage.parentThreadId")} AS parent_thread_id,
            ${indexedField("$.lineage.rootThreadId")} AS root_thread_id,
            ${indexedField("$.lineage.sideChat")} AS side_chat,
@@ -888,7 +890,7 @@ index 86cdd68d0df67a0e645ea3c20b1e123e5d1ee30b..bea6ed28a3e722175df2f450781ec764
            ${indexedField("$.delegatedFrom.environmentId")} AS delegated_from_environment_id,
            ${indexedField("$.delegatedFrom.threadId")} AS delegated_from_thread_id,
            ${indexedField("$.delegatedFrom.title")} AS delegated_from_title,
-@@ -11925,6 +11930,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
+@@ -12117,6 +12122,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
          readonly root_thread_id: string;
          readonly side_chat: number | null;
          readonly workflow_step: number | null;
@@ -896,7 +898,7 @@ index 86cdd68d0df67a0e645ea3c20b1e123e5d1ee30b..bea6ed28a3e722175df2f450781ec764
          readonly delegated_from_environment_id: string | null;
          readonly delegated_from_thread_id: string | null;
          readonly delegated_from_title: string | null;
-@@ -11942,6 +11948,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
+@@ -12134,6 +12140,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
            json_extract(t.payload_json, '$.lineage.rootThreadId') AS root_thread_id,
            json_extract(t.payload_json, '$.lineage.sideChat') AS side_chat,
            json_extract(t.payload_json, '$.lineage.workflowStep') AS workflow_step,
@@ -904,7 +906,7 @@ index 86cdd68d0df67a0e645ea3c20b1e123e5d1ee30b..bea6ed28a3e722175df2f450781ec764
            json_extract(t.payload_json, '$.delegatedFrom.environmentId') AS delegated_from_environment_id,
            json_extract(t.payload_json, '$.delegatedFrom.threadId') AS delegated_from_thread_id,
            json_extract(t.payload_json, '$.delegatedFrom.title') AS delegated_from_title,
-@@ -12033,6 +12040,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
+@@ -12225,6 +12232,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
            AND t.archived_at IS NULL
            AND json_extract(t.payload_json, '$.lineage.relationshipToParent') IS NOT 'subagent'
            AND json_extract(t.payload_json, '$.lineage.sideChat') IS NOT 1
@@ -913,10 +915,10 @@ index 86cdd68d0df67a0e645ea3c20b1e123e5d1ee30b..bea6ed28a3e722175df2f450781ec764
            AND json_extract(t.payload_json, '$.settledOverride') = 'settled'
            AND json_extract(t.payload_json, '$.settledAt') IS NOT NULL${
 diff --git a/apps/server/src/orchestration-v2/ThreadLaunchService.ts b/apps/server/src/orchestration-v2/ThreadLaunchService.ts
-index 49419242e37fe4ab9cd558e894a529809d32b1e8..2779c0b205ded72f225353e485c2234af51cbe25 100644
+index f99a66f046ca014e05381348421279e5a897c0af..6200eb3047fec182f31bef2cc406c1dcb61b5612 100644
 --- a/apps/server/src/orchestration-v2/ThreadLaunchService.ts
 +++ b/apps/server/src/orchestration-v2/ThreadLaunchService.ts
-@@ -132,6 +132,8 @@ export interface ThreadLaunchInput {
+@@ -135,6 +135,8 @@ export interface ThreadLaunchInput {
    readonly delegatedFrom?: OrchestrationV2DelegatedFrom;
    /** The workflow run this thread is an agent step of. */
    readonly workflowRun?: OrchestrationV2WorkflowOrigin;
@@ -925,19 +927,19 @@ index 49419242e37fe4ab9cd558e894a529809d32b1e8..2779c0b205ded72f225353e485c2234a
  }
  
  type PreparationInput = Pick<
-@@ -1628,6 +1630,7 @@ const make = Effect.gen(function* () {
-                   ? {}
-                   : { delegatedFrom: input.delegatedFrom }),
-                 ...(input.workflowRun === undefined ? {} : { workflowRun: input.workflowRun }),
-+                ...(input.hidden === true ? { hidden: true } : {}),
-                 createdBy: input.createdBy,
-                 creationSource: input.creationSource,
-                 ...(initialMessage === undefined
+@@ -1658,6 +1660,7 @@ const make = Effect.gen(function* () {
+               ...(input.linkOrigin === undefined ? {} : { linkOrigin: input.linkOrigin }),
+               ...(input.delegatedFrom === undefined ? {} : { delegatedFrom: input.delegatedFrom }),
+               ...(input.workflowRun === undefined ? {} : { workflowRun: input.workflowRun }),
++              ...(input.hidden === true ? { hidden: true } : {}),
+               createdBy: input.createdBy,
+               creationSource: input.creationSource,
+               ...(initialMessage === undefined
 diff --git a/apps/server/src/orchestration-v2/ThreadManagementService.ts b/apps/server/src/orchestration-v2/ThreadManagementService.ts
-index 80a5a362b325143ce9aaea12f0054ae6444948bf..3a62ea69e0728224af3ec49e580f402fa39a012c 100644
+index 809c415949944dde44ced8b427252157c46b97c0..94bad40e56881eed6c3834a17f9117d84bb409ed 100644
 --- a/apps/server/src/orchestration-v2/ThreadManagementService.ts
 +++ b/apps/server/src/orchestration-v2/ThreadManagementService.ts
-@@ -494,6 +494,7 @@ export interface ThreadManagementServiceShape {
+@@ -510,6 +510,7 @@ export interface ThreadManagementServiceShape {
    readonly listProjectThreads: (input: {
      readonly projectId?: ProjectId | undefined;
      readonly includeSubagents: boolean;
@@ -945,7 +947,7 @@ index 80a5a362b325143ce9aaea12f0054ae6444948bf..3a62ea69e0728224af3ec49e580f402f
    }) => Effect.Effect<ReadonlyArray<ActiveThreadListEntry>, ThreadManagementError>;
    readonly sendToThread: (
      input: ThreadManagementSendInput,
-@@ -982,9 +983,11 @@ const make = Effect.gen(function* () {
+@@ -1001,9 +1002,11 @@ const make = Effect.gen(function* () {
        Effect.map((threads) =>
          threads
            .filter((thread) =>
@@ -961,10 +963,10 @@ index 80a5a362b325143ce9aaea12f0054ae6444948bf..3a62ea69e0728224af3ec49e580f402f
            .toSorted(
              (left, right) =>
 diff --git a/apps/server/src/orchestration-v2/messageSearchIndex.ts b/apps/server/src/orchestration-v2/messageSearchIndex.ts
-index f8b6c4c961a22b8cdcae72b4ac0892e246bf50c0..623abb8a8a38457c2278f0da02c1d5f0daed58b3 100644
+index f080040d75a9f9f8e72cd4baa5c45ffb828a8156..071fcd1d1db26e47fe100c29666292cbdc3fc36b 100644
 --- a/apps/server/src/orchestration-v2/messageSearchIndex.ts
 +++ b/apps/server/src/orchestration-v2/messageSearchIndex.ts
-@@ -27,6 +27,7 @@ const excludedThreadSql = (alias: string) => `
+@@ -28,6 +28,7 @@ const excludedThreadSql = (alias: string) => `
        json_extract(${alias}.payload_json, '$.lineage.relationshipToParent') IS 'subagent'
        OR json_extract(${alias}.payload_json, '$.lineage.sideChat') IS 1
        OR json_extract(${alias}.payload_json, '$.lineage.workflowStep') IS 1
@@ -985,7 +987,7 @@ index da25d04c6ebf79bb04bf356d21c284496e88dc19..e5f998afba2e0062c3f203093d92962f
        CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.settledAt') END,
        CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.pinnedAt') END,
 diff --git a/apps/server/src/provider/AgentContextBudget.test.ts b/apps/server/src/provider/AgentContextBudget.test.ts
-index d09a94cbbef2ac05380700d7be488b23aea47ce3..3a2e2a56d3c81fd903e65b4e04dddc15bed56047 100644
+index 2e63ff8ab4c0dcefdb69e01ea28c8cd31f0c19fc..fc75c28d21ab31086f32789eee29bdc6099384f2 100644
 --- a/apps/server/src/provider/AgentContextBudget.test.ts
 +++ b/apps/server/src/provider/AgentContextBudget.test.ts
 @@ -203,9 +203,14 @@ it.effect("agent context matches the committed budget", () =>
@@ -1065,10 +1067,10 @@ index 30a5af822ab7c7eaf2077dacc6beba5f9a3903be..2c9da97d56cffa4cb62389d387918f86
      ...visibleThreadPullRequests(thread.pullRequests ?? []).map(threadPullRequestKeyOf),
      ...(thread.issues ?? []).map(threadIssueKeyOf),
 diff --git a/apps/server/src/ws.ts b/apps/server/src/ws.ts
-index f503b14ec6656eeb9237214cccbcef046e18bd72..366258a5ddf0a2299c57e74bdeb37164abe750f1 100644
+index 6c90bd5d71bbf2b45896a547ae7f03f74a8e50da..302e387fd968ee36537bbfe91bf9c89f478c4ca9 100644
 --- a/apps/server/src/ws.ts
 +++ b/apps/server/src/ws.ts
-@@ -2566,7 +2566,7 @@ export const layerWsRpc = (
+@@ -2600,7 +2600,7 @@ export const layerWsRpc = (
              schemaVersion: threads.schemaVersion,
              snapshotSequence,
              projects: enriched.projects,
@@ -1078,7 +1080,7 @@ index f503b14ec6656eeb9237214cccbcef046e18bd72..366258a5ddf0a2299c57e74bdeb37164
              ...(input.compactIds === true ? { idTable: true as const } : {}),
            } as const;
 diff --git a/apps/web/src/components/Sidebar.logic.test.ts b/apps/web/src/components/Sidebar.logic.test.ts
-index eb39e6e372a87188038df08aaba02bb77516f5df..75a2d5217321a09da5ef4471f9370284bbe8d10c 100644
+index 9b98c032b9823d238f39910fd094473789cffd27..825c42d6774d417b24ff06a873a3fac970ffffb5 100644
 --- a/apps/web/src/components/Sidebar.logic.test.ts
 +++ b/apps/web/src/components/Sidebar.logic.test.ts
 @@ -12,6 +12,7 @@ import {
@@ -1089,7 +1091,7 @@ index eb39e6e372a87188038df08aaba02bb77516f5df..75a2d5217321a09da5ef4471f9370284
  import {
    shouldCreateNewThreadInCurrentProject,
    resolveScopedNewThreadProjectRef,
-@@ -834,3 +835,53 @@ describe("resolveScopedNewThreadProjectRef", () => {
+@@ -1113,3 +1114,53 @@ describe("resolveScopedNewThreadProjectRef", () => {
      ).toBe(remote);
    });
  });
@@ -1143,305 +1145,23 @@ index eb39e6e372a87188038df08aaba02bb77516f5df..75a2d5217321a09da5ef4471f9370284
 +    ).toBeNull();
 +  });
 +});
-diff --git a/apps/web/src/components/ThreadNotificationCoordinator.visibility.browser.test.ts b/apps/web/src/components/ThreadNotificationCoordinator.visibility.browser.test.ts
-new file mode 100644
-index 0000000000000000000000000000000000000000..d4df2f4046c35c2b4993941585ad05523ff7da2a
---- /dev/null
-+++ b/apps/web/src/components/ThreadNotificationCoordinator.visibility.browser.test.ts
-@@ -0,0 +1,288 @@
-+import type { AnyRouter } from "@tanstack/react-router";
-+import * as DateTime from "effect/DateTime";
-+import * as Option from "effect/Option";
-+import { Atom, AtomRegistry } from "effect/reactivity";
-+import { expect, it, vi } from "vite-plus/test";
-+
-+import { stubGlobal } from "../../test/render";
-+
-+const NOTIFICATION_CENTER_STORAGE_KEY = "t3code:notification-center:v1";
-+
-+const state = vi.hoisted(() => ({
-+  mode: "notifications",
-+  inApp: true,
-+  toast: vi.fn(),
-+  closeToast: vi.fn(),
-+  shells: null as unknown as { set: (id: string, value: unknown) => void },
-+  navigate: vi.fn(),
-+  sound: vi.fn(),
-+  unlock: vi.fn(),
-+  badge: vi.fn(),
-+  settingsListeners: new Set<() => void>(),
-+}));
-+vi.mock(import("./ui/toast"), async (original) => {
-+  const actual = await original();
-+  return {
-+    ...actual,
-+    toastManager: {
-+      ...actual.toastManager,
-+      add: state.toast as never,
-+      close: state.closeToast as never,
-+    },
-+  };
-+});
-+vi.mock(import("../state/shell"), async (original) => {
-+  const actual = await original();
-+  return {
-+    ...actual,
-+    environmentShell: {
-+      ...actual.environmentShell,
-+      stateValueAtom: ((id: string) => shellAtom(id)) as never,
-+    },
-+  };
-+});
-+vi.mock(import("../state/presentation"), async (original) => {
-+  const actual = await original();
-+  return {
-+    ...actual,
-+    environmentSummaries: {
-+      ...actual.environmentSummaries,
-+      get environmentIdsAtom() {
-+        return environmentIdsAtom as never;
-+      },
-+    },
-+  };
-+});
-+vi.mock(import("../state/threads"), async (original) => {
-+  const actual = await original();
-+  return {
-+    ...actual,
-+    environmentThreadShells: {
-+      ...actual.environmentThreadShells,
-+      pendingSubagentRequestsAtom: (() => noRequestsAtom) as never,
-+      get delegatedUnderParentAtom() {
-+        return noDelegatedAtom as never;
-+      },
-+    },
-+  };
-+});
-+vi.mock(import("../hooks/useSettings"), async (original) => ({
-+  ...(await original()),
-+  subscribeClientSettings: ((listener: () => void) => {
-+    state.settingsListeners.add(listener);
-+    return () => state.settingsListeners.delete(listener);
-+  }) as never,
-+  getClientSettings: (() => ({
-+    notificationMode: state.mode,
-+    inAppNotificationsEnabled: state.inApp,
-+  })) as never,
-+}));
-+vi.mock(import("../threadNotifications"), async (original) => ({
-+  ...(await original()),
-+  playNotificationSound: state.sound,
-+  unlockNotificationAudio: state.unlock,
-+  setNotificationBadge: state.badge,
-+}));
-+
-+import { startThreadNotifications } from "./ThreadNotificationCoordinator";
-+
-+let registry: AtomRegistry.AtomRegistry;
-+const shellAtom = Atom.family((_id: string) => Atom.make<unknown>(null));
-+const environmentIdsAtom = Atom.make<ReadonlyArray<string>>([]);
-+const noRequestsAtom = Atom.make(new Map());
-+const noDelegatedAtom = Atom.make<ReadonlySet<string>>(new Set<string>());
-+state.shells = { set: (id, value) => registry.set(shellAtom(id), value) };
-+
-+class TestNotification extends EventTarget {
-+  static permission = "granted";
-+  static sent: TestNotification[] = [];
-+  close = vi.fn();
-+  get tag() {
-+    return this.options.tag ?? "";
-+  }
-+  constructor(
-+    readonly title: string,
-+    readonly options: NotificationOptions,
-+  ) {
-+    super();
-+    TestNotification.sent.push(this);
-+  }
-+}
-+
-+const SHELL_NOW = DateTime.makeUnsafe("2026-09-13T07:00:00.000Z");
-+
-+const baseThread = {
-+  id: "thread",
-+  title: "Test thread",
-+  hidden: false,
-+  hasPendingApprovals: false,
-+  hasPendingUserInput: false,
-+  pendingRequestId: "request-1",
-+  latestTurn: { turnId: "turn", state: "running", completedAt: null as string | null },
-+};
-+
-+function makeShell(override: Partial<typeof baseThread>) {
-+  const input = { ...baseThread, ...override };
-+  return {
-+    id: input.id,
-+    projectId: "project",
-+    title: input.title,
-+    providerInstanceId: "codex",
-+    modelSelection: { instanceId: "codex", model: "gpt-5.4" },
-+    runtimeMode: "full-access",
-+    interactionMode: "default",
-+    branch: null,
-+    worktreePath: null,
-+    activeProviderThreadId: null,
-+    lineage: {
-+      rootThreadId: input.id,
-+      parentThreadId: null,
-+      relationshipToParent: null,
-+      ...(input.hidden ? { hidden: true } : {}),
-+    },
-+    forkedFrom: null,
-+    createdBy: "user",
-+    creationSource: "web",
-+    latestRunId: input.latestTurn.turnId,
-+    activeRunId: null,
-+    status:
-+      input.latestTurn.state === "completed"
-+        ? "completed"
-+        : input.latestTurn.state === "error"
-+          ? "failed"
-+          : "running",
-+    pendingRuntimeRequest: input.hasPendingUserInput
-+      ? { id: input.pendingRequestId, kind: "user_input", createdAt: SHELL_NOW }
-+      : input.hasPendingApprovals
-+        ? { id: input.pendingRequestId, kind: "command", createdAt: SHELL_NOW }
-+        : null,
-+    latestVisibleMessage: null,
-+    latestUserMessageAt: null,
-+    hasActionableProposedPlan: false,
-+    itemCount: 0,
-+    visibleItemCount: 0,
-+    createdAt: SHELL_NOW,
-+    updatedAt: SHELL_NOW,
-+    latestRunRequestedAt: SHELL_NOW,
-+    latestRunStartedAt: SHELL_NOW,
-+    latestRunCompletedAt: input.latestTurn.completedAt
-+      ? DateTime.makeUnsafe(input.latestTurn.completedAt)
-+      : undefined,
-+    archivedAt: null,
-+    settledOverride: null,
-+    settledAt: null,
-+    lastVisitedAt: null,
-+    deletedAt: null,
-+  };
-+}
-+
-+function liveSnapshot(...threads: ReadonlyArray<ReturnType<typeof makeShell>>) {
-+  return { status: "live", snapshot: Option.some({ threads }) };
-+}
-+
-+it("suppresses desktop OS notifications, in-app toasts, and notification center entries for hidden threads across all lifecycle states", async () => {
-+  vi.clearAllMocks();
-+  window.localStorage.removeItem(NOTIFICATION_CENTER_STORAGE_KEY);
-+  await using stack = new AsyncDisposableStack();
-+  registry = AtomRegistry.make();
-+  const testRegistry = registry;
-+  stack.defer(() => testRegistry.dispose());
-+  state.mode = "notifications";
-+  state.inApp = true;
-+  state.settingsListeners.clear();
-+  registry.set(environmentIdsAtom, ["one"]);
-+  let focused = false;
-+  TestNotification.permission = "granted";
-+  TestNotification.sent = [];
-+  stack.use(stubGlobal("Notification", TestNotification));
-+  stack.use(vi.spyOn(window, "focus").mockImplementation(() => undefined));
-+  stack.use(vi.spyOn(document, "hasFocus").mockImplementation(() => focused));
-+  stack.use(
-+    vi
-+      .spyOn(document, "visibilityState", "get")
-+      .mockImplementation(() => "visible" as DocumentVisibilityState),
-+  );
-+  const router = {
-+    state: { matches: [{ params: {} }] },
-+    navigate: state.navigate,
-+    subscribe: () => () => {},
-+  } as unknown as AnyRouter;
-+
-+  state.shells.set(
-+    "one",
-+    liveSnapshot(
-+      makeShell({ id: "ordinary", title: "Ordinary task" }),
-+      makeShell({ id: "hid-done", title: "fullsend-build-1", hidden: true }),
-+      makeShell({ id: "hid-fail", title: "fullsend-fix-1", hidden: true }),
-+      makeShell({ id: "hid-ask", title: "fullsend-ask-1", hidden: true }),
-+    ),
-+  );
-+  stack.defer(startThreadNotifications(testRegistry, router));
-+
-+  focused = false;
-+  state.shells.set(
-+    "one",
-+    liveSnapshot(
-+      makeShell({
-+        id: "ordinary",
-+        title: "Ordinary task",
-+        latestTurn: { turnId: "turn-1", state: "completed", completedAt: "2026-09-13T07:03:00Z" },
-+      }),
-+      makeShell({
-+        id: "hid-done",
-+        title: "fullsend-build-1",
-+        hidden: true,
-+        latestTurn: { turnId: "turn-2", state: "completed", completedAt: "2026-09-13T07:03:01Z" },
-+      }),
-+      makeShell({
-+        id: "hid-fail",
-+        title: "fullsend-fix-1",
-+        hidden: true,
-+        latestTurn: { turnId: "turn-3", state: "error", completedAt: "2026-09-13T07:03:02Z" },
-+      }),
-+      makeShell({
-+        id: "hid-ask",
-+        title: "fullsend-ask-1",
-+        hidden: true,
-+        hasPendingApprovals: true,
-+      }),
-+    ),
-+  );
-+
-+  focused = true;
-+  state.shells.set(
-+    "one",
-+    liveSnapshot(
-+      makeShell({
-+        id: "ordinary",
-+        title: "Ordinary task",
-+        latestTurn: { turnId: "turn-4", state: "error", completedAt: "2026-09-13T07:04:00Z" },
-+      }),
-+      makeShell({
-+        id: "hid-ask",
-+        title: "fullsend-ask-1",
-+        hidden: true,
-+        hasPendingUserInput: true,
-+      }),
-+    ),
-+  );
-+
-+  expect(TestNotification.sent.map((entry) => entry.options.body)).toEqual(["Ordinary task"]);
-+  expect(
-+    state.toast.mock.calls.map(
-+      (call) => (call[0] as { readonly description?: string }).description,
-+    ),
-+  ).toEqual(["Ordinary task"]);
-+
-+  const rawStored = window.localStorage.getItem(NOTIFICATION_CENTER_STORAGE_KEY);
-+  if (rawStored !== null) {
-+    const parsed = JSON.parse(rawStored) as ReadonlyArray<{
-+      readonly threadId: string | null;
-+      readonly category: string;
-+    }>;
-+    expect(parsed.map((item) => ({ threadId: item.threadId, category: item.category }))).toEqual([
-+      { threadId: "ordinary", category: "failed" },
-+      { threadId: "ordinary", category: "completion" },
-+    ]);
-+  }
-+});
+diff --git a/oxlint-plugin-t3code/legacy-mock-soup-allowlist.json b/oxlint-plugin-t3code/legacy-mock-soup-allowlist.json
+index c801ad0e772e201a9d23f7580af11983bac4feed..747081052b73407d2fd0cf8e06fd1e5e35db5948 100644
+--- a/oxlint-plugin-t3code/legacy-mock-soup-allowlist.json
++++ b/oxlint-plugin-t3code/legacy-mock-soup-allowlist.json
+@@ -235,6 +235,7 @@
+   "apps/server/src/mcp/toolkits/project/handlers.test.ts",
+   "apps/server/src/mcp/toolkits/pullRequests/handlers.test.ts",
+   "apps/server/src/mcp/toolkits/thread/move.test.ts",
++  "apps/server/src/mcp/toolkits/thread/visibility.test.ts",
+   "apps/server/src/mcp/toolkits/workflow/handlers.test.ts",
+   "apps/server/src/mcp/toolkits/worktree/handlers.test.ts",
+   "apps/server/src/mcpApps/McpAppRequests.test.ts",
 diff --git a/packages/client-runtime/src/state/threadShell.ts b/packages/client-runtime/src/state/threadShell.ts
-index ab3e3da8d5e8a59a9367d3a9000e249a0a9d3d6c..08222b48135b31e058578484cc96b6824f78e0a1 100644
+index 0fec07bf5ef3fbd173bd4af6f79b636406361c2f..521321bc27835d739d8d806a11659f6458930644 100644
 --- a/packages/client-runtime/src/state/threadShell.ts
 +++ b/packages/client-runtime/src/state/threadShell.ts
-@@ -213,6 +213,7 @@ export function pendingSubagentRequestsByThread(
+@@ -250,6 +250,7 @@ export function pendingSubagentRequestsByThread(
      }
    };
    for (const child of threads) {
@@ -1449,7 +1169,7 @@ index ab3e3da8d5e8a59a9367d3a9000e249a0a9d3d6c..08222b48135b31e058578484cc96b682
      const parentId = child.lineage.parentThreadId;
      if (child.lineage.sideChat === true) {
        const request = sideChatRequest(child);
-@@ -483,6 +484,7 @@ export function createEnvironmentThreadShellAtoms(input: {
+@@ -560,6 +561,7 @@ export function createEnvironmentThreadShellAtoms(input: {
      >();
      for (const runsIn of enabledEnvironmentIds(get(input.catalogValueAtom))) {
        for (const thread of get(environmentThreadsAtom(runsIn))) {
@@ -1458,10 +1178,10 @@ index ab3e3da8d5e8a59a9367d3a9000e249a0a9d3d6c..08222b48135b31e058578484cc96b682
          if (from === undefined || from.environmentId === runsIn) continue;
          const task = { runsIn, thread, parentThreadId: from.threadId };
 diff --git a/packages/contracts/src/orchestrationV2.ts b/packages/contracts/src/orchestrationV2.ts
-index 76d1cf3d465172a0a2494e572c55583905205acf..a934fb6388babc49061698ca880a56a867004d3b 100644
+index 250856016e958364d5c160d98eaf4aaef09a4c48..ce9d2d2947c513ae18047d5cae3eebaf72f85dde 100644
 --- a/packages/contracts/src/orchestrationV2.ts
 +++ b/packages/contracts/src/orchestrationV2.ts
-@@ -239,17 +239,20 @@ export const OrchestrationV2AppThreadLineage = Schema.Struct({
+@@ -248,17 +248,20 @@ export const OrchestrationV2AppThreadLineage = Schema.Struct({
    sideChat: Schema.optional(Schema.Boolean),
    /** An agent step of a workflow run, which the thread's `workflowRun` names. */
    workflowStep: Schema.optional(Schema.Boolean),
@@ -1485,7 +1205,7 @@ index 76d1cf3d465172a0a2494e572c55583905205acf..a934fb6388babc49061698ca880a56a8
  
  export const OrchestrationV2ContextTransferType = Schema.Literals([
    "fork",
-@@ -3702,6 +3705,8 @@ export const OrchestrationV2Command = Schema.Union([
+@@ -3763,6 +3766,8 @@ export const OrchestrationV2Command = Schema.Union([
      delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
      /** Only the server sets this, for a thread that is a workflow run's agent step. */
      workflowRun: Schema.optional(OrchestrationV2WorkflowOrigin),
@@ -1495,10 +1215,10 @@ index 76d1cf3d465172a0a2494e572c55583905205acf..a934fb6388babc49061698ca880a56a8
        Schema.Struct({
          ref: Schema.Struct({
 diff --git a/packages/contracts/src/orchestratorMcp.ts b/packages/contracts/src/orchestratorMcp.ts
-index 143c70554da778f8bb031e74e881b3b23ac6df14..c3cb4b00429ba6264533258752939a61f47b2eef 100644
+index 97aadb1e8c8bbf6a82f52afb71a754cebaf935f3..688a706d33bb7e8e4cdafdb988aa1fe74d6e2322 100644
 --- a/packages/contracts/src/orchestratorMcp.ts
 +++ b/packages/contracts/src/orchestratorMcp.ts
-@@ -371,6 +371,7 @@ export const OrchestratorMcpThreadListInput = Schema.Struct({
+@@ -422,6 +422,7 @@ export const OrchestratorMcpThreadListInput = Schema.Struct({
    settled: Schema.optional(Schema.Boolean),
    snoozed: Schema.optional(Schema.Boolean),
    includeSubagents: Schema.optional(Schema.Boolean),
@@ -1506,19 +1226,19 @@ index 143c70554da778f8bb031e74e881b3b23ac6df14..c3cb4b00429ba6264533258752939a61
    cursor: Schema.optional(NonNegativeInt),
    limit: Schema.optional(clampedPositiveInt(100)),
  });
-@@ -428,6 +429,8 @@ export const OrchestratorMcpThreadListItem = Schema.Struct({
-   pendingBackgroundTasks: Schema.optional(Schema.Array(OrchestratorMcpThreadBackgroundTask)),
+@@ -483,6 +484,8 @@ export const OrchestratorMcpThreadListItem = Schema.Struct({
    parentThreadId: Schema.NullOr(ThreadId),
    relationshipToParent: Schema.NullOr(Schema.Literals(["fork", "subagent"])),
+   readOnly: OrchestratorMcpThreadReadOnly,
 +  /** True when launched with `hidden: true`; absent otherwise. */
 +  hidden: Schema.optional(Schema.Boolean),
    /** The linked environment's thread that delegated this one; absent otherwise. */
    delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
    itemCount: NonNegativeInt,
-@@ -487,6 +490,8 @@ export const OrchestratorMcpThreadDetail = Schema.Struct({
-   worktreePath: Schema.NullOr(Schema.String),
+@@ -543,6 +546,8 @@ export const OrchestratorMcpThreadDetail = Schema.Struct({
    parentThreadId: Schema.NullOr(ThreadId),
    relationshipToParent: Schema.NullOr(Schema.Literals(["fork", "subagent"])),
+   readOnly: OrchestratorMcpThreadReadOnly,
 +  /** True when launched with `hidden: true`; absent otherwise. */
 +  hidden: Schema.optional(Schema.Boolean),
    /** The linked environment's thread that delegated this one; absent otherwise. */

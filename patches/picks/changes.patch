@@ -1,5 +1,5 @@
 diff --git a/apps/desktop/src/compileCache.ts b/apps/desktop/src/compileCache.ts
-index 7bbd9adc7f407383679ce70abbfd717f9cce5598..9244e79aa343c54abccd6d990176ce395f456fa4 100644
+index b4f7694526eeb63b267587fb1bcc30fb3d6c332d..f96fc38de27ce5db6fa96c550fe234ac5f905513 100644
 --- a/apps/desktop/src/compileCache.ts
 +++ b/apps/desktop/src/compileCache.ts
 @@ -6,6 +6,10 @@ import { enablePreparedServerCache } from "../../../scripts/lib/server-compile-c
@@ -130,7 +130,7 @@ index 0000000000000000000000000000000000000000..8559df8c722453b4ae62431778988065
 +  <path android:fillColor="#000000" android:pathData="M3,5C3,3.9 3.9,3 5,3H10C11.1,3 12,3.9 12,5V19C12,20.1 11.1,21 10,21H5C3.9,21 3,20.1 3,19V5ZM5,5V19H10V5H5ZM14,5C14,3.9 14.9,3 16,3H19C20.1,3 21,3.9 21,5V19C21,20.1 20.1,21 19,21H16C14.9,21 14,20.1 14,19V5ZM16,5V19H19V5H16Z" />
 +</vector>
 diff --git a/apps/mobile/src/Stack.tsx b/apps/mobile/src/Stack.tsx
-index 9d6ce8a2eaacf6e9ddd1f4fb93f3656dd4fec4ed..9145a0409b9c1d9957b911fcb883758da32e49c4 100644
+index 476dbf25c2580b150981a9e1bdfa005a49a4344e..f037847b591431f1842d3e176c766d677826e9ab 100644
 --- a/apps/mobile/src/Stack.tsx
 +++ b/apps/mobile/src/Stack.tsx
 @@ -50,6 +50,7 @@ import {
@@ -141,7 +141,7 @@ index 9d6ce8a2eaacf6e9ddd1f4fb93f3656dd4fec4ed..9145a0409b9c1d9957b911fcb883758d
  import { ConnectOnboardingRouteScreen } from "./features/cloud/ConnectOnboardingRouteScreen";
  import { AttachmentFileScreen } from "./features/files/AttachmentFileScreen";
  import { ThreadFilesTreeScreen, ThreadFileScreen } from "./features/files/ThreadFilesRouteScreen";
-@@ -762,6 +763,11 @@ const RootStackConfig = createWorkspaceStackNavigator({
+@@ -772,6 +773,11 @@ const RootStackConfig = createWorkspaceStackNavigator({
        linking: "environments/:environmentId/local-preview",
        options: immersiveRoute({ fullWidth: true }),
      }),
@@ -255,10 +255,10 @@ index 924eb100c3e652c034d415ff38195036a75f1e0d..24514276b9cfc5f0bda4c3c60bfecae7
      issues: 0,
      workflows: 0,
 diff --git a/apps/mobile/src/features/layout/workspace/WorkspaceToolbar.tsx b/apps/mobile/src/features/layout/workspace/WorkspaceToolbar.tsx
-index bb9cf08e4e6d5d53fc210114ff77f9f28de0c2c8..97eede84eab29e7689e042e5354ca24ad24a8571 100644
+index 99be0a7d0523e220ee8b3520f5f2eca7e78579f8..b341cb4604d63b83d97daf88fef3b281a2695e29 100644
 --- a/apps/mobile/src/features/layout/workspace/WorkspaceToolbar.tsx
 +++ b/apps/mobile/src/features/layout/workspace/WorkspaceToolbar.tsx
-@@ -58,7 +58,11 @@ export function WorkspaceToolbar(props: {
+@@ -60,7 +60,11 @@ export function WorkspaceToolbar(props: {
    const selectedTab = workspace.settingsOpen ? "settings" : workspace.state.selectedTab;
    const tab = workspace.state.tabs[selectedTab];
    const searchLabel = m(
@@ -3937,7 +3937,7 @@ index 0000000000000000000000000000000000000000..a132b3f95bbf2193573992178e678f82
 +  },
 +});
 diff --git a/apps/mobile/src/features/threads/ThreadFeed.tsx b/apps/mobile/src/features/threads/ThreadFeed.tsx
-index 0b14fcf352c206138bcb73b8820cec8790bb17f5..6a1db81d1be3b8bf941f2fdfd13fd52831754c62 100644
+index 1c6dd9f931f0ef28c1caedd662fafd32531c8a4e..302cf64a403bd361d193f714ca92e5923f631e4e 100644
 --- a/apps/mobile/src/features/threads/ThreadFeed.tsx
 +++ b/apps/mobile/src/features/threads/ThreadFeed.tsx
 @@ -53,6 +53,7 @@ import {
@@ -3948,7 +3948,7 @@ index 0b14fcf352c206138bcb73b8820cec8790bb17f5..6a1db81d1be3b8bf941f2fdfd13fd528
  import { FeedbackRequestCard } from "./FeedbackRequestCard";
  import { HandoffRequestCard } from "./HandoffRequestCard";
  import { SecretRequestCard } from "./SecretRequestCard";
-@@ -274,6 +275,7 @@ import {
+@@ -281,6 +282,7 @@ import {
    isContextCompactionActivityGroup,
    isContextHandoffActivityGroup,
    isLinkRequestActivityGroup,
@@ -3956,7 +3956,7 @@ index 0b14fcf352c206138bcb73b8820cec8790bb17f5..6a1db81d1be3b8bf941f2fdfd13fd528
    isFeedbackRequestActivityGroup,
    isHandoffRequestActivityGroup,
    isSecretRequestActivityGroup,
-@@ -2381,6 +2383,16 @@ function renderFeedEntry(
+@@ -2394,6 +2396,16 @@ function renderFeedEntry(
      );
    }
  
@@ -3974,10 +3974,10 @@ index 0b14fcf352c206138bcb73b8820cec8790bb17f5..6a1db81d1be3b8bf941f2fdfd13fd528
      const label = entry.activities[0]!.summary;
      const item = entry.activities[0]!.projectedItem.item;
 diff --git a/apps/mobile/src/i18n/translations/de.json b/apps/mobile/src/i18n/translations/de.json
-index e7bcef993c4a6c501f3a317b34f0cc3ea9db3aa2..865362b0084bc3e439bff50dab15d25639bfc2b3 100644
+index 1c3d72d7db681762cb0d09205f6ca8abbe6c007b..68a3fd94fdcb0693e01b338541121781f3d0daba 100644
 --- a/apps/mobile/src/i18n/translations/de.json
 +++ b/apps/mobile/src/i18n/translations/de.json
-@@ -10017,6 +10017,7 @@
+@@ -10064,6 +10064,7 @@
    "93518930036bf744": "Thread geforkt",
    "680804065f42e3a9": "Thread erstellt",
    "804788512db53b4b": [["target"], " verknüpfen"],
@@ -3985,7 +3985,7 @@ index e7bcef993c4a6c501f3a317b34f0cc3ea9db3aa2..865362b0084bc3e439bff50dab15d256
    "3731506899160dae": "Tool-Aufruf",
    "91fd96002f12aebc": "Plan aktualisiert",
    "dcd6d2153897f9d9": "Benutzernachricht",
-@@ -10599,6 +10600,11 @@
+@@ -10647,6 +10648,11 @@
    "dc739255cb39d311": "Im Dateibetrachter öffnen",
    "bfea4e1c08096661": "Video wird gespeichert…",
    "185e40f146327a75": "Bild wird gespeichert…",
@@ -3997,7 +3997,7 @@ index e7bcef993c4a6c501f3a317b34f0cc3ea9db3aa2..865362b0084bc3e439bff50dab15d256
    "4a9289e77a1b2b26": "Teilen-Menü wird geöffnet…",
    "e08b80d1dd34d864": "Refs konnten nicht geladen werden.",
    "ee22957b5fbb641a": "Diese Verbindung kann keine Host-Dateien durchsuchen.",
-@@ -11421,6 +11427,56 @@
+@@ -11468,6 +11474,56 @@
    "6df1ea6bc820ea5f": "Früher",
    "d69ef10730ed7136": "Alle Benachrichtigungen gelöscht",
    "42d85ed7e49b903a": "Benachrichtigung verworfen",
@@ -4054,9 +4054,9 @@ index e7bcef993c4a6c501f3a317b34f0cc3ea9db3aa2..865362b0084bc3e439bff50dab15d256
    "f5e7433b460e2114": "Projekt nicht hinzugefügt",
    "3b89afbe41e33667": "Ordnerpfad",
    "d9d9a3d7a0cf8739": ["PR #", ["number"]],
-@@ -12635,6 +12691,10 @@
+@@ -12693,6 +12749,10 @@
    },
-   "a5ab121035166e53": "Fülle die ausstehenden Antworten aus",
+   "d6b5637818cf8693": "Wähle alle zutreffenden Optionen aus",
    "545e67cafc32dc6b": "Diese Verbindung kann keine Antworten absenden.",
 +  "fcf968268f1486bb": "Auswahl öffnen",
 +  "8bfecbb1ab797184": "Picks-Anfrage",
@@ -4065,7 +4065,7 @@ index e7bcef993c4a6c501f3a317b34f0cc3ea9db3aa2..865362b0084bc3e439bff50dab15d256
    "24072b0c95f5549b": [
      {
        "i": 1,
-@@ -12968,6 +13028,27 @@
+@@ -13025,6 +13085,27 @@
    "f7f2709e6c390635": "Rechner konnte nicht gewechselt werden",
    "432b9348e3be0d06": "Der Server konnte die Triage nicht vorbereiten.",
    "d709f5b9ca38b7d9": "Wird gesendet…",
@@ -4093,7 +4093,7 @@ index e7bcef993c4a6c501f3a317b34f0cc3ea9db3aa2..865362b0084bc3e439bff50dab15d256
    "55122b5dbc32e6d1": "Anbietererkennung fehlgeschlagen.",
    "346e42415ac6d374": "Frühere Ausgabe nicht angezeigt",
    "fcbb0fb807f28ffe": "Anbieterkonto anzeigen",
-@@ -13447,6 +13528,7 @@
+@@ -13459,6 +13540,7 @@
    "abea4309fea8f0d0": "Navigation",
    "a7d580b66c9dff55": [["product"], ", ", ["title"]],
    "d818bb7d6e141dec": "Threads",
@@ -4102,10 +4102,10 @@ index e7bcef993c4a6c501f3a317b34f0cc3ea9db3aa2..865362b0084bc3e439bff50dab15d256
    "d25bb6870d32fe56": [
      "Gestartet",
 diff --git a/apps/mobile/src/i18n/translations/en.json b/apps/mobile/src/i18n/translations/en.json
-index 3ad89d7c8ffe9a926c1d29b342e83d9146c58d76..584c66ab6ee8a012f08fb8420144b74eb277a1cd 100644
+index 2b2b178bd550aaca135e7160e437cf88929bc756..ea52866903ba2d997bcdc85bb3fd34e4318fdbe2 100644
 --- a/apps/mobile/src/i18n/translations/en.json
 +++ b/apps/mobile/src/i18n/translations/en.json
-@@ -9819,6 +9819,7 @@
+@@ -9866,6 +9866,7 @@
    "93518930036bf744": "Thread forked",
    "680804065f42e3a9": "Thread created",
    "804788512db53b4b": ["Link ", ["target"]],
@@ -4113,7 +4113,7 @@ index 3ad89d7c8ffe9a926c1d29b342e83d9146c58d76..584c66ab6ee8a012f08fb8420144b74e
    "3731506899160dae": "Tool call",
    "91fd96002f12aebc": "Plan updated",
    "dcd6d2153897f9d9": "User message",
-@@ -10380,6 +10381,11 @@
+@@ -10428,6 +10429,11 @@
    "dc739255cb39d311": "Open in file viewer",
    "bfea4e1c08096661": "Saving video…",
    "185e40f146327a75": "Saving image…",
@@ -4125,7 +4125,7 @@ index 3ad89d7c8ffe9a926c1d29b342e83d9146c58d76..584c66ab6ee8a012f08fb8420144b74e
    "4a9289e77a1b2b26": "Opening share sheet…",
    "e08b80d1dd34d864": "Failed to load refs.",
    "ee22957b5fbb641a": "This connection cannot search host files.",
-@@ -11198,6 +11204,56 @@
+@@ -11245,6 +11251,56 @@
    "6df1ea6bc820ea5f": "Earlier",
    "d69ef10730ed7136": "Cleared all notifications",
    "42d85ed7e49b903a": "Notification dismissed",
@@ -4182,9 +4182,9 @@ index 3ad89d7c8ffe9a926c1d29b342e83d9146c58d76..584c66ab6ee8a012f08fb8420144b74e
    "f5e7433b460e2114": "Project not added",
    "3b89afbe41e33667": "Folder path",
    "d9d9a3d7a0cf8739": ["PR #", ["number"]],
-@@ -12411,6 +12467,10 @@
+@@ -12469,6 +12525,10 @@
    },
-   "a5ab121035166e53": "Fill in the pending answers",
+   "d6b5637818cf8693": "Select all that apply",
    "545e67cafc32dc6b": "This connection cannot submit answers.",
 +  "fcf968268f1486bb": "Open picks",
 +  "8bfecbb1ab797184": "Picks request",
@@ -4193,7 +4193,7 @@ index 3ad89d7c8ffe9a926c1d29b342e83d9146c58d76..584c66ab6ee8a012f08fb8420144b74e
    "24072b0c95f5549b": [
      "Cloning ",
      {
-@@ -12718,6 +12778,27 @@
+@@ -12775,6 +12835,27 @@
    "f7f2709e6c390635": "Could not switch machine",
    "432b9348e3be0d06": "The server could not prepare triage.",
    "d709f5b9ca38b7d9": "Sending…",
@@ -4221,7 +4221,7 @@ index 3ad89d7c8ffe9a926c1d29b342e83d9146c58d76..584c66ab6ee8a012f08fb8420144b74e
    "55122b5dbc32e6d1": "Provider discovery failed.",
    "346e42415ac6d374": "Earlier output not shown",
    "fcbb0fb807f28ffe": "Show provider account",
-@@ -13197,6 +13278,7 @@
+@@ -13209,6 +13290,7 @@
    "abea4309fea8f0d0": "Navigation",
    "a7d580b66c9dff55": [["product"], ", ", ["title"]],
    "d818bb7d6e141dec": "Threads",
@@ -4230,10 +4230,10 @@ index 3ad89d7c8ffe9a926c1d29b342e83d9146c58d76..584c66ab6ee8a012f08fb8420144b74e
    "d25bb6870d32fe56": [
      "Started",
 diff --git a/apps/mobile/src/i18n/translations/es.json b/apps/mobile/src/i18n/translations/es.json
-index cde7fc316b69106e67f52fe8a0db252cbd9bc5e4..64eacabadab9f8d49db195e04760e92a45baea4c 100644
+index 0933b0177dda8246bb1a912145c38f0f78aa4491..4c105393f29d4a522a29c87f815b44b917a01eac 100644
 --- a/apps/mobile/src/i18n/translations/es.json
 +++ b/apps/mobile/src/i18n/translations/es.json
-@@ -9982,6 +9982,7 @@
+@@ -10029,6 +10029,7 @@
    "93518930036bf744": "Hilo bifurcado",
    "680804065f42e3a9": "Hilo creado",
    "804788512db53b4b": ["Vincular ", ["target"]],
@@ -4241,7 +4241,7 @@ index cde7fc316b69106e67f52fe8a0db252cbd9bc5e4..64eacabadab9f8d49db195e04760e92a
    "3731506899160dae": "Llamada a herramienta",
    "91fd96002f12aebc": "Plan actualizado",
    "dcd6d2153897f9d9": "Mensaje del usuario",
-@@ -10570,6 +10571,11 @@
+@@ -10618,6 +10619,11 @@
    "dc739255cb39d311": "Abrir en el visor de archivos",
    "bfea4e1c08096661": "Guardando vídeo…",
    "185e40f146327a75": "Guardando imagen…",
@@ -4253,7 +4253,7 @@ index cde7fc316b69106e67f52fe8a0db252cbd9bc5e4..64eacabadab9f8d49db195e04760e92a
    "4a9289e77a1b2b26": "Abriendo la hoja para compartir…",
    "e08b80d1dd34d864": "No se pudieron cargar las refs.",
    "ee22957b5fbb641a": "Esta conexión no puede buscar archivos del host.",
-@@ -11391,6 +11397,56 @@
+@@ -11438,6 +11444,56 @@
    "6df1ea6bc820ea5f": "Anteriores",
    "d69ef10730ed7136": "Todas las notificaciones borradas",
    "42d85ed7e49b903a": "Notificación descartada",
@@ -4310,9 +4310,9 @@ index cde7fc316b69106e67f52fe8a0db252cbd9bc5e4..64eacabadab9f8d49db195e04760e92a
    "f5e7433b460e2114": "No se añadió el proyecto",
    "3b89afbe41e33667": "Ruta de la carpeta",
    "d9d9a3d7a0cf8739": ["PR #", ["number"]],
-@@ -12612,6 +12668,10 @@
+@@ -12670,6 +12726,10 @@
    },
-   "a5ab121035166e53": "Completa las respuestas pendientes",
+   "d6b5637818cf8693": "Selecciona todas las opciones que correspondan",
    "545e67cafc32dc6b": "Esta conexión no puede enviar respuestas.",
 +  "fcf968268f1486bb": "Abrir selecciones",
 +  "8bfecbb1ab797184": "Solicitud de elecciones",
@@ -4321,7 +4321,7 @@ index cde7fc316b69106e67f52fe8a0db252cbd9bc5e4..64eacabadab9f8d49db195e04760e92a
    "24072b0c95f5549b": [
      "Clonando ",
      {
-@@ -12924,6 +12984,27 @@
+@@ -12981,6 +13041,27 @@
    "f7f2709e6c390635": "No se pudo cambiar de máquina",
    "432b9348e3be0d06": "El servidor no pudo preparar el triaje.",
    "d709f5b9ca38b7d9": "Enviando…",
@@ -4349,7 +4349,7 @@ index cde7fc316b69106e67f52fe8a0db252cbd9bc5e4..64eacabadab9f8d49db195e04760e92a
    "55122b5dbc32e6d1": "Falló la detección de proveedores.",
    "346e42415ac6d374": "No se muestra la salida anterior",
    "fcbb0fb807f28ffe": "Mostrar cuenta del proveedor",
-@@ -13412,6 +13493,7 @@
+@@ -13424,6 +13505,7 @@
    "abea4309fea8f0d0": "Navegación",
    "a7d580b66c9dff55": [["product"], ", ", ["title"]],
    "d818bb7d6e141dec": "Hilos",
@@ -4358,10 +4358,10 @@ index cde7fc316b69106e67f52fe8a0db252cbd9bc5e4..64eacabadab9f8d49db195e04760e92a
    "d25bb6870d32fe56": [
      "Iniciada",
 diff --git a/apps/mobile/src/i18n/translations/fr.json b/apps/mobile/src/i18n/translations/fr.json
-index 0ffdcc51dae57efd441db6dfe4b0614e595c8dad..53747b50c6f9771785932ea1203fde9013b5d059 100644
+index 3afe08a7881741b201c7b37381308335f5827efd..904eecb5d275280b81c6b739b47763001101a619 100644
 --- a/apps/mobile/src/i18n/translations/fr.json
 +++ b/apps/mobile/src/i18n/translations/fr.json
-@@ -10029,6 +10029,7 @@
+@@ -10076,6 +10076,7 @@
    "93518930036bf744": "Fil dupliqué",
    "680804065f42e3a9": "Fil créé",
    "804788512db53b4b": ["Associer ", ["target"]],
@@ -4369,7 +4369,7 @@ index 0ffdcc51dae57efd441db6dfe4b0614e595c8dad..53747b50c6f9771785932ea1203fde90
    "3731506899160dae": "Appel d’outil",
    "91fd96002f12aebc": "Plan mis à jour",
    "dcd6d2153897f9d9": "Message de l’utilisateur",
-@@ -10623,6 +10624,11 @@
+@@ -10671,6 +10672,11 @@
    "dc739255cb39d311": "Ouvrir dans la visionneuse de fichiers",
    "bfea4e1c08096661": "Enregistrement de la vidéo…",
    "185e40f146327a75": "Enregistrement de l’image…",
@@ -4381,7 +4381,7 @@ index 0ffdcc51dae57efd441db6dfe4b0614e595c8dad..53747b50c6f9771785932ea1203fde90
    "4a9289e77a1b2b26": "Ouverture de la feuille de partage…",
    "e08b80d1dd34d864": "Échec du chargement des refs.",
    "ee22957b5fbb641a": "Cette connexion ne peut pas rechercher dans les fichiers de l’hôte.",
-@@ -11441,6 +11447,56 @@
+@@ -11488,6 +11494,56 @@
    "6df1ea6bc820ea5f": "Plus tôt",
    "d69ef10730ed7136": "Toutes les notifications effacées",
    "42d85ed7e49b903a": "Notification ignorée",
@@ -4438,9 +4438,9 @@ index 0ffdcc51dae57efd441db6dfe4b0614e595c8dad..53747b50c6f9771785932ea1203fde90
    "f5e7433b460e2114": "Projet non ajouté",
    "3b89afbe41e33667": "Chemin du dossier",
    "d9d9a3d7a0cf8739": ["PR #", ["number"]],
-@@ -12659,6 +12715,10 @@
+@@ -12717,6 +12773,10 @@
    },
-   "a5ab121035166e53": "Complétez les réponses en attente",
+   "d6b5637818cf8693": "Sélectionnez toutes les réponses qui s’appliquent",
    "545e67cafc32dc6b": "Cette connexion ne peut pas envoyer de réponses.",
 +  "fcf968268f1486bb": "Ouvrir les choix",
 +  "8bfecbb1ab797184": "Demande de choix",
@@ -4449,7 +4449,7 @@ index 0ffdcc51dae57efd441db6dfe4b0614e595c8dad..53747b50c6f9771785932ea1203fde90
    "24072b0c95f5549b": [
      "Clonage de ",
      {
-@@ -12974,6 +13034,27 @@
+@@ -13031,6 +13091,27 @@
    "f7f2709e6c390635": "Impossible de changer de machine",
    "432b9348e3be0d06": "Le serveur n’a pas pu préparer le tri.",
    "d709f5b9ca38b7d9": "Envoi…",
@@ -4477,7 +4477,7 @@ index 0ffdcc51dae57efd441db6dfe4b0614e595c8dad..53747b50c6f9771785932ea1203fde90
    "55122b5dbc32e6d1": "La découverte des fournisseurs a échoué.",
    "346e42415ac6d374": "Sortie antérieure non affichée",
    "fcbb0fb807f28ffe": "Afficher le compte du fournisseur",
-@@ -13453,6 +13534,7 @@
+@@ -13465,6 +13546,7 @@
    "abea4309fea8f0d0": "Navigation",
    "a7d580b66c9dff55": [["product"], ", ", ["title"]],
    "d818bb7d6e141dec": "Conversations",
@@ -4486,10 +4486,10 @@ index 0ffdcc51dae57efd441db6dfe4b0614e595c8dad..53747b50c6f9771785932ea1203fde90
    "d25bb6870d32fe56": [
      "Démarré",
 diff --git a/apps/mobile/src/i18n/translations/ja.json b/apps/mobile/src/i18n/translations/ja.json
-index 6527586d95453b3eb0073b657fe4ba60c2cca1e6..b7ba294dedadffecd21035dd67ca56d823d3ca38 100644
+index dfaaa4b073dee8b2e3d2ca96610622d387b7e8ea..1469d6bf75a3ab36931a4eb245c972aa2119d63c 100644
 --- a/apps/mobile/src/i18n/translations/ja.json
 +++ b/apps/mobile/src/i18n/translations/ja.json
-@@ -9530,6 +9530,7 @@
+@@ -9572,6 +9572,7 @@
    "93518930036bf744": "スレッドをフォークしました",
    "680804065f42e3a9": "スレッドを作成しました",
    "804788512db53b4b": [["target"], " をリンク"],
@@ -4497,7 +4497,7 @@ index 6527586d95453b3eb0073b657fe4ba60c2cca1e6..b7ba294dedadffecd21035dd67ca56d8
    "3731506899160dae": "ツール呼び出し",
    "91fd96002f12aebc": "プランを更新しました",
    "dcd6d2153897f9d9": "ユーザーのメッセージ",
-@@ -10094,6 +10095,11 @@
+@@ -10137,6 +10138,11 @@
    "dc739255cb39d311": "ファイルビューアーで開く",
    "bfea4e1c08096661": "動画を保存しています…",
    "185e40f146327a75": "画像を保存しています…",
@@ -4509,7 +4509,7 @@ index 6527586d95453b3eb0073b657fe4ba60c2cca1e6..b7ba294dedadffecd21035dd67ca56d8
    "4a9289e77a1b2b26": "共有シートを開いています…",
    "e08b80d1dd34d864": "ref を読み込めませんでした。",
    "ee22957b5fbb641a": "この接続ではホストのファイルを検索できません。",
-@@ -10809,6 +10815,56 @@
+@@ -10851,6 +10857,56 @@
    "6df1ea6bc820ea5f": "以前",
    "d69ef10730ed7136": "すべての通知を消去しました",
    "42d85ed7e49b903a": "通知を閉じました",
@@ -4566,9 +4566,9 @@ index 6527586d95453b3eb0073b657fe4ba60c2cca1e6..b7ba294dedadffecd21035dd67ca56d8
    "f5e7433b460e2114": "プロジェクトは追加されませんでした",
    "3b89afbe41e33667": "フォルダーのパス",
    "d9d9a3d7a0cf8739": ["PR #", ["number"]],
-@@ -11940,6 +11996,10 @@
+@@ -11993,6 +12049,10 @@
    },
-   "a5ab121035166e53": "未回答の項目を入力してください",
+   "d6b5637818cf8693": "当てはまるものをすべて選択してください",
    "545e67cafc32dc6b": "この接続では回答を送信できません。",
 +  "fcf968268f1486bb": "選択を開く",
 +  "8bfecbb1ab797184": "ピック依頼",
@@ -4577,7 +4577,7 @@ index 6527586d95453b3eb0073b657fe4ba60c2cca1e6..b7ba294dedadffecd21035dd67ca56d8
    "24072b0c95f5549b": [
      {
        "i": 1,
-@@ -12245,6 +12305,27 @@
+@@ -12297,6 +12357,27 @@
    "f7f2709e6c390635": "マシンを切り替えられませんでした",
    "432b9348e3be0d06": "サーバーはトリアージを準備できませんでした。",
    "d709f5b9ca38b7d9": "送信しています…",
@@ -4605,7 +4605,7 @@ index 6527586d95453b3eb0073b657fe4ba60c2cca1e6..b7ba294dedadffecd21035dd67ca56d8
    "55122b5dbc32e6d1": "プロバイダーの検出に失敗しました。",
    "346e42415ac6d374": "以前の出力は表示されていません",
    "fcbb0fb807f28ffe": "プロバイダーのアカウントを表示",
-@@ -12679,6 +12760,7 @@
+@@ -12711,6 +12792,7 @@
    "abea4309fea8f0d0": "ナビゲーション",
    "a7d580b66c9dff55": [["product"], "、", ["title"]],
    "d818bb7d6e141dec": "スレッド",
@@ -4614,10 +4614,10 @@ index 6527586d95453b3eb0073b657fe4ba60c2cca1e6..b7ba294dedadffecd21035dd67ca56d8
    "d25bb6870d32fe56": [
      {
 diff --git a/apps/mobile/src/i18n/translations/ko.json b/apps/mobile/src/i18n/translations/ko.json
-index bd5b3a999d2b166388a2e6b9c95a2565ef33b5d0..be9b1a6d6706b5355cfa1b4d5a64b7ef07aa67e9 100644
+index 2cbc08b330816f8c7c28e457d031cd140e8a1fad..d14089ab57b4da41e49fa270ed4d3570aeebc436 100644
 --- a/apps/mobile/src/i18n/translations/ko.json
 +++ b/apps/mobile/src/i18n/translations/ko.json
-@@ -9440,6 +9440,7 @@
+@@ -9481,6 +9481,7 @@
    "93518930036bf744": "스레드 포크됨",
    "680804065f42e3a9": "스레드 생성됨",
    "804788512db53b4b": [["target"], " 연결"],
@@ -4625,7 +4625,7 @@ index bd5b3a999d2b166388a2e6b9c95a2565ef33b5d0..be9b1a6d6706b5355cfa1b4d5a64b7ef
    "3731506899160dae": "도구 호출",
    "91fd96002f12aebc": "계획 업데이트됨",
    "dcd6d2153897f9d9": "사용자 메시지",
-@@ -9993,6 +9994,11 @@
+@@ -10035,6 +10036,11 @@
    "dc739255cb39d311": "파일 뷰어에서 열기",
    "bfea4e1c08096661": "동영상 저장 중…",
    "185e40f146327a75": "이미지 저장 중…",
@@ -4637,7 +4637,7 @@ index bd5b3a999d2b166388a2e6b9c95a2565ef33b5d0..be9b1a6d6706b5355cfa1b4d5a64b7ef
    "4a9289e77a1b2b26": "공유 시트 여는 중…",
    "e08b80d1dd34d864": "참조를 불러오지 못했습니다.",
    "ee22957b5fbb641a": "이 연결로는 호스트 파일을 검색할 수 없습니다.",
-@@ -10713,6 +10719,56 @@
+@@ -10754,6 +10760,56 @@
    "6df1ea6bc820ea5f": "이전",
    "d69ef10730ed7136": "모든 알림을 지웠습니다",
    "42d85ed7e49b903a": "알림을 닫았습니다",
@@ -4694,9 +4694,9 @@ index bd5b3a999d2b166388a2e6b9c95a2565ef33b5d0..be9b1a6d6706b5355cfa1b4d5a64b7ef
    "f5e7433b460e2114": "프로젝트가 추가되지 않았습니다",
    "3b89afbe41e33667": "폴더 경로",
    "d9d9a3d7a0cf8739": ["PR #", ["number"]],
-@@ -11848,6 +11904,10 @@
+@@ -11900,6 +11956,10 @@
    },
-   "a5ab121035166e53": "대기 중인 답변을 입력하세요",
+   "d6b5637818cf8693": "해당하는 항목을 모두 선택하세요",
    "545e67cafc32dc6b": "이 연결로는 답변을 제출할 수 없습니다.",
 +  "fcf968268f1486bb": "선택 열기",
 +  "8bfecbb1ab797184": "선택 요청",
@@ -4705,7 +4705,7 @@ index bd5b3a999d2b166388a2e6b9c95a2565ef33b5d0..be9b1a6d6706b5355cfa1b4d5a64b7ef
    "24072b0c95f5549b": [
      {
        "i": 1,
-@@ -12153,6 +12213,27 @@
+@@ -12204,6 +12264,27 @@
    "f7f2709e6c390635": "머신을 전환할 수 없습니다",
    "432b9348e3be0d06": "서버에서 분류를 준비할 수 없습니다.",
    "d709f5b9ca38b7d9": "보내는 중…",
@@ -4733,7 +4733,7 @@ index bd5b3a999d2b166388a2e6b9c95a2565ef33b5d0..be9b1a6d6706b5355cfa1b4d5a64b7ef
    "55122b5dbc32e6d1": "제공자 검색에 실패했습니다.",
    "346e42415ac6d374": "이전 출력은 표시되지 않음",
    "fcbb0fb807f28ffe": "제공자 계정 표시",
-@@ -12589,6 +12670,7 @@
+@@ -12620,6 +12701,7 @@
    "abea4309fea8f0d0": "탐색",
    "a7d580b66c9dff55": [["product"], ", ", ["title"]],
    "d818bb7d6e141dec": "스레드",
@@ -4742,10 +4742,10 @@ index bd5b3a999d2b166388a2e6b9c95a2565ef33b5d0..be9b1a6d6706b5355cfa1b4d5a64b7ef
    "d25bb6870d32fe56": [
      {
 diff --git a/apps/mobile/src/i18n/translations/pl.json b/apps/mobile/src/i18n/translations/pl.json
-index 06ad1d4be804e52e7ebf60a7a66716043e662bb5..a0cfa2a679a8cca22a58a8eb9b51ec5fe23e9e64 100644
+index e7d300423461603fc48038f34f3799de5108df32..ace85e92dd9e30fad3e0f4c435c27f8779bc9257 100644
 --- a/apps/mobile/src/i18n/translations/pl.json
 +++ b/apps/mobile/src/i18n/translations/pl.json
-@@ -10747,6 +10747,7 @@
+@@ -10806,6 +10806,7 @@
    "93518930036bf744": "Wątek sforkowany",
    "680804065f42e3a9": "Utworzono wątek",
    "804788512db53b4b": ["Podłącz ", ["target"]],
@@ -4753,7 +4753,7 @@ index 06ad1d4be804e52e7ebf60a7a66716043e662bb5..a0cfa2a679a8cca22a58a8eb9b51ec5f
    "3731506899160dae": "Wywołanie narzędzia",
    "91fd96002f12aebc": "Plan zaktualizowany",
    "dcd6d2153897f9d9": "Wiadomość użytkownika",
-@@ -11341,6 +11342,11 @@
+@@ -11401,6 +11402,11 @@
    "dc739255cb39d311": "Otwórz w przeglądarce plików",
    "bfea4e1c08096661": "Zapisywanie filmu…",
    "185e40f146327a75": "Zapisywanie obrazu…",
@@ -4765,7 +4765,7 @@ index 06ad1d4be804e52e7ebf60a7a66716043e662bb5..a0cfa2a679a8cca22a58a8eb9b51ec5f
    "4a9289e77a1b2b26": "Otwieranie arkusza udostępniania…",
    "e08b80d1dd34d864": "Nie udało się wczytać refów.",
    "ee22957b5fbb641a": "To połączenie nie może przeszukiwać plików hosta.",
-@@ -12361,6 +12367,56 @@
+@@ -12420,6 +12426,56 @@
    "6df1ea6bc820ea5f": "Wcześniejsze",
    "d69ef10730ed7136": "Wyczyszczono wszystkie powiadomienia",
    "42d85ed7e49b903a": "Powiadomienie odrzucone",
@@ -4822,9 +4822,9 @@ index 06ad1d4be804e52e7ebf60a7a66716043e662bb5..a0cfa2a679a8cca22a58a8eb9b51ec5f
    "f5e7433b460e2114": "Projekt nie został dodany",
    "3b89afbe41e33667": "Ścieżka folderu",
    "d9d9a3d7a0cf8739": ["PR #", ["number"]],
-@@ -13614,6 +13670,10 @@
+@@ -13684,6 +13740,10 @@
    },
-   "a5ab121035166e53": "Wypełnij oczekujące odpowiedzi",
+   "d6b5637818cf8693": "Zaznacz wszystkie pasujące odpowiedzi",
    "545e67cafc32dc6b": "To połączenie nie może przesłać odpowiedzi.",
 +  "fcf968268f1486bb": "Otwórz wybory",
 +  "8bfecbb1ab797184": "Prośba o wybory",
@@ -4833,7 +4833,7 @@ index 06ad1d4be804e52e7ebf60a7a66716043e662bb5..a0cfa2a679a8cca22a58a8eb9b51ec5f
    "24072b0c95f5549b": [
      "Klonowanie ",
      {
-@@ -13959,6 +14019,27 @@
+@@ -14028,6 +14088,27 @@
    "f7f2709e6c390635": "Nie udało się przełączyć maszyny",
    "432b9348e3be0d06": "Serwer nie mógł przygotować triage.",
    "d709f5b9ca38b7d9": "Wysyłanie…",
@@ -4861,7 +4861,7 @@ index 06ad1d4be804e52e7ebf60a7a66716043e662bb5..a0cfa2a679a8cca22a58a8eb9b51ec5f
    "55122b5dbc32e6d1": "Wykrywanie dostawców nie powiodło się.",
    "346e42415ac6d374": "Wcześniejsze wyjście niewyświetlone",
    "fcbb0fb807f28ffe": "Pokaż konto dostawcy",
-@@ -14459,6 +14540,7 @@
+@@ -14479,6 +14560,7 @@
    "abea4309fea8f0d0": "Nawigacja",
    "a7d580b66c9dff55": [["product"], ", ", ["title"]],
    "d818bb7d6e141dec": "Wątki",
@@ -4870,10 +4870,10 @@ index 06ad1d4be804e52e7ebf60a7a66716043e662bb5..a0cfa2a679a8cca22a58a8eb9b51ec5f
    "d25bb6870d32fe56": [
      "Rozpoczęto",
 diff --git a/apps/mobile/src/i18n/translations/pt-BR.json b/apps/mobile/src/i18n/translations/pt-BR.json
-index c099043139d9c1f1a389eab0e577f778cdbf8f08..3f5bad5f52700888ee3243bea3b21009c9d0620e 100644
+index 06e97df2cddc25bb41a2d1e25a7b0af868d064ef..e2d3b42a56a39680beca6849e4189ce61452f3b7 100644
 --- a/apps/mobile/src/i18n/translations/pt-BR.json
 +++ b/apps/mobile/src/i18n/translations/pt-BR.json
-@@ -9978,6 +9978,7 @@
+@@ -10029,6 +10029,7 @@
    "93518930036bf744": "Thread ramificada",
    "680804065f42e3a9": "Thread criada",
    "804788512db53b4b": ["Vincular ", ["target"]],
@@ -4881,7 +4881,7 @@ index c099043139d9c1f1a389eab0e577f778cdbf8f08..3f5bad5f52700888ee3243bea3b21009
    "3731506899160dae": "Chamada de ferramenta",
    "91fd96002f12aebc": "Plano atualizado",
    "dcd6d2153897f9d9": "Mensagem do usuário",
-@@ -10556,6 +10557,11 @@
+@@ -10608,6 +10609,11 @@
    "dc739255cb39d311": "Abrir no visualizador de arquivos",
    "bfea4e1c08096661": "Salvando vídeo…",
    "185e40f146327a75": "Salvando imagem…",
@@ -4893,7 +4893,7 @@ index c099043139d9c1f1a389eab0e577f778cdbf8f08..3f5bad5f52700888ee3243bea3b21009
    "4a9289e77a1b2b26": "Abrindo menu de compartilhamento…",
    "e08b80d1dd34d864": "Falha ao carregar as refs.",
    "ee22957b5fbb641a": "Esta conexão não pode pesquisar arquivos do host.",
-@@ -11374,6 +11380,56 @@
+@@ -11425,6 +11431,56 @@
    "6df1ea6bc820ea5f": "Anteriores",
    "d69ef10730ed7136": "Todas as notificações limpas",
    "42d85ed7e49b903a": "Notificação dispensada",
@@ -4950,9 +4950,9 @@ index c099043139d9c1f1a389eab0e577f778cdbf8f08..3f5bad5f52700888ee3243bea3b21009
    "f5e7433b460e2114": "Projeto não adicionado",
    "3b89afbe41e33667": "Caminho da pasta",
    "d9d9a3d7a0cf8739": ["PR #", ["number"]],
-@@ -12592,6 +12648,10 @@
+@@ -12654,6 +12710,10 @@
    },
-   "a5ab121035166e53": "Preencha as respostas pendentes",
+   "d6b5637818cf8693": "Selecione todas as opções aplicáveis",
    "545e67cafc32dc6b": "Esta conexão não pode enviar respostas.",
 +  "fcf968268f1486bb": "Abrir escolhas",
 +  "8bfecbb1ab797184": "Solicitação de escolhas",
@@ -4961,7 +4961,7 @@ index c099043139d9c1f1a389eab0e577f778cdbf8f08..3f5bad5f52700888ee3243bea3b21009
    "24072b0c95f5549b": [
      "Clonando ",
      {
-@@ -12913,6 +12973,27 @@
+@@ -12974,6 +13034,27 @@
    "f7f2709e6c390635": "Não foi possível trocar de máquina",
    "432b9348e3be0d06": "O servidor não conseguiu preparar a triagem.",
    "d709f5b9ca38b7d9": "Enviando…",
@@ -4989,7 +4989,7 @@ index c099043139d9c1f1a389eab0e577f778cdbf8f08..3f5bad5f52700888ee3243bea3b21009
    "55122b5dbc32e6d1": "A descoberta de provedores falhou.",
    "346e42415ac6d374": "Saída anterior não mostrada",
    "fcbb0fb807f28ffe": "Mostrar conta do provedor",
-@@ -13400,6 +13481,7 @@
+@@ -13416,6 +13497,7 @@
    "abea4309fea8f0d0": "Navegação",
    "a7d580b66c9dff55": [["product"], ", ", ["title"]],
    "d818bb7d6e141dec": "Threads",
@@ -4998,10 +4998,10 @@ index c099043139d9c1f1a389eab0e577f778cdbf8f08..3f5bad5f52700888ee3243bea3b21009
    "d25bb6870d32fe56": [
      "Iniciado",
 diff --git a/apps/mobile/src/i18n/translations/ru.json b/apps/mobile/src/i18n/translations/ru.json
-index 33f9125c31f268a44c55e5cb2409ef3eb7b02d8e..c1c9a2f3505d53321d52c062bdfc3e025b27bf48 100644
+index 654f65d5de0c9800c83b0ebfcbd96e0426957345..dd41c6cddc03eddd7c3261f5b280c3fb032a6392 100644
 --- a/apps/mobile/src/i18n/translations/ru.json
 +++ b/apps/mobile/src/i18n/translations/ru.json
-@@ -10734,6 +10734,7 @@
+@@ -10785,6 +10785,7 @@
    "93518930036bf744": "Тред ответвлён",
    "680804065f42e3a9": "Тред создан",
    "804788512db53b4b": ["Привязать ", ["target"]],
@@ -5009,7 +5009,7 @@ index 33f9125c31f268a44c55e5cb2409ef3eb7b02d8e..c1c9a2f3505d53321d52c062bdfc3e02
    "3731506899160dae": "Вызов инструмента",
    "91fd96002f12aebc": "План обновлён",
    "dcd6d2153897f9d9": "Сообщение пользователя",
-@@ -11333,6 +11334,11 @@
+@@ -11385,6 +11386,11 @@
    "dc739255cb39d311": "Открыть в просмотрщике файлов",
    "bfea4e1c08096661": "Сохранение видео…",
    "185e40f146327a75": "Сохранение изображения…",
@@ -5021,7 +5021,7 @@ index 33f9125c31f268a44c55e5cb2409ef3eb7b02d8e..c1c9a2f3505d53321d52c062bdfc3e02
    "4a9289e77a1b2b26": "Открытие меню «Поделиться»…",
    "e08b80d1dd34d864": "Не удалось загрузить ссылки.",
    "ee22957b5fbb641a": "Это подключение не может искать файлы на хосте.",
-@@ -12198,6 +12204,55 @@
+@@ -12249,6 +12255,55 @@
    "6df1ea6bc820ea5f": "Ранее",
    "d69ef10730ed7136": "Все уведомления очищены",
    "42d85ed7e49b903a": "Уведомление скрыто",
@@ -5077,9 +5077,9 @@ index 33f9125c31f268a44c55e5cb2409ef3eb7b02d8e..c1c9a2f3505d53321d52c062bdfc3e02
    "f5e7433b460e2114": "Проект не добавлен",
    "3b89afbe41e33667": "Путь к папке",
    "d9d9a3d7a0cf8739": ["PR #", ["number"]],
-@@ -13409,6 +13464,10 @@
+@@ -13471,6 +13526,10 @@
    },
-   "a5ab121035166e53": "Заполните оставшиеся ответы",
+   "d6b5637818cf8693": "Выберите все подходящие варианты",
    "545e67cafc32dc6b": "Это подключение не может отправлять ответы.",
 +  "fcf968268f1486bb": "Открыть выбор",
 +  "8bfecbb1ab797184": "Запрос выбора",
@@ -5088,7 +5088,7 @@ index 33f9125c31f268a44c55e5cb2409ef3eb7b02d8e..c1c9a2f3505d53321d52c062bdfc3e02
    "24072b0c95f5549b": [
      "Клонирование ",
      {
-@@ -13746,6 +13805,27 @@
+@@ -13807,6 +13866,27 @@
    "f7f2709e6c390635": "Не удалось сменить машину",
    "432b9348e3be0d06": "Сервер не смог подготовить сортировку.",
    "d709f5b9ca38b7d9": "Отправка…",
@@ -5116,7 +5116,7 @@ index 33f9125c31f268a44c55e5cb2409ef3eb7b02d8e..c1c9a2f3505d53321d52c062bdfc3e02
    "55122b5dbc32e6d1": "Не удалось обнаружить провайдеров.",
    "346e42415ac6d374": "Более ранний вывод не показан",
    "fcbb0fb807f28ffe": "Показать аккаунт провайдера",
-@@ -14239,6 +14319,7 @@
+@@ -14251,6 +14331,7 @@
    "abea4309fea8f0d0": "Навигация",
    "a7d580b66c9dff55": [["product"], ", ", ["title"]],
    "d818bb7d6e141dec": "Треды",
@@ -5125,10 +5125,10 @@ index 33f9125c31f268a44c55e5cb2409ef3eb7b02d8e..c1c9a2f3505d53321d52c062bdfc3e02
    "d25bb6870d32fe56": [
      "Начат",
 diff --git a/apps/mobile/src/i18n/translations/sv.json b/apps/mobile/src/i18n/translations/sv.json
-index c55abb11ec2dfb787bc79845b93e19478f268f15..84021ba7ba781a92ca396388ffab063ede25af43 100644
+index f57461f378f153184c80e053e34db00e26bc1db8..d48fe0d0a432855ff041f75f649f1cf26ccd1bea 100644
 --- a/apps/mobile/src/i18n/translations/sv.json
 +++ b/apps/mobile/src/i18n/translations/sv.json
-@@ -9917,6 +9917,7 @@
+@@ -9955,6 +9955,7 @@
    "93518930036bf744": "Tråden forkades",
    "680804065f42e3a9": "Tråden skapades",
    "804788512db53b4b": ["Länka ", ["target"]],
@@ -5136,7 +5136,7 @@ index c55abb11ec2dfb787bc79845b93e19478f268f15..84021ba7ba781a92ca396388ffab063e
    "3731506899160dae": "Verktygsanrop",
    "91fd96002f12aebc": "Planen uppdaterades",
    "dcd6d2153897f9d9": "Användarmeddelande",
-@@ -10491,6 +10492,11 @@
+@@ -10530,6 +10531,11 @@
    "dc739255cb39d311": "Öppna i filvisaren",
    "bfea4e1c08096661": "Sparar videon…",
    "185e40f146327a75": "Sparar bilden…",
@@ -5148,7 +5148,7 @@ index c55abb11ec2dfb787bc79845b93e19478f268f15..84021ba7ba781a92ca396388ffab063e
    "4a9289e77a1b2b26": "Öppnar delningsbladet…",
    "e08b80d1dd34d864": "Det gick inte att läsa in refs.",
    "ee22957b5fbb641a": "Den här anslutningen kan inte söka i värdens filer.",
-@@ -11310,6 +11316,56 @@
+@@ -11348,6 +11354,56 @@
    "6df1ea6bc820ea5f": "Tidigare",
    "d69ef10730ed7136": "Rensade alla aviseringar",
    "42d85ed7e49b903a": "Avisering avfärdad",
@@ -5205,9 +5205,9 @@ index c55abb11ec2dfb787bc79845b93e19478f268f15..84021ba7ba781a92ca396388ffab063e
    "f5e7433b460e2114": "Projektet lades inte till",
    "3b89afbe41e33667": "Sökväg till mappen",
    "d9d9a3d7a0cf8739": ["PR #", ["number"]],
-@@ -12509,6 +12565,10 @@
+@@ -12558,6 +12614,10 @@
    },
-   "a5ab121035166e53": "Fyll i de väntande svaren",
+   "d6b5637818cf8693": "Välj alla som stämmer",
    "545e67cafc32dc6b": "Den här anslutningen kan inte skicka svar.",
 +  "fcf968268f1486bb": "Öppna val",
 +  "8bfecbb1ab797184": "Valförfrågan",
@@ -5216,7 +5216,7 @@ index c55abb11ec2dfb787bc79845b93e19478f268f15..84021ba7ba781a92ca396388ffab063e
    "24072b0c95f5549b": [
      "Klonar ",
      {
-@@ -12816,6 +12876,27 @@
+@@ -12864,6 +12924,27 @@
    "f7f2709e6c390635": "Kunde inte byta dator",
    "432b9348e3be0d06": "Servern kunde inte förbereda triage.",
    "d709f5b9ca38b7d9": "Skickar…",
@@ -5244,7 +5244,7 @@ index c55abb11ec2dfb787bc79845b93e19478f268f15..84021ba7ba781a92ca396388ffab063e
    "55122b5dbc32e6d1": "Identifieringen av leverantörer misslyckades.",
    "346e42415ac6d374": "Tidigare utdata visas inte",
    "fcbb0fb807f28ffe": "Visa leverantörskonto",
-@@ -13270,6 +13351,7 @@
+@@ -13298,6 +13379,7 @@
    "abea4309fea8f0d0": "Navigering",
    "a7d580b66c9dff55": [["product"], ", ", ["title"]],
    "d818bb7d6e141dec": "Trådar",
@@ -5253,10 +5253,10 @@ index c55abb11ec2dfb787bc79845b93e19478f268f15..84021ba7ba781a92ca396388ffab063e
    "d25bb6870d32fe56": [
      "Startad",
 diff --git a/apps/mobile/src/i18n/translations/zh.json b/apps/mobile/src/i18n/translations/zh.json
-index 9043bd9f68c9523d89bdd9e670422b0b5eb411c6..67848993891f4e76a4b1d6ea86e0a9064c16db85 100644
+index cdf918dcd8d8ac08583bee0adbdbb37a79d74e42..b16f119fe668c2cfc14a5ac51b92277c0a0b9be8 100644
 --- a/apps/mobile/src/i18n/translations/zh.json
 +++ b/apps/mobile/src/i18n/translations/zh.json
-@@ -9195,6 +9195,7 @@
+@@ -9237,6 +9237,7 @@
    "93518930036bf744": "会话已分叉",
    "680804065f42e3a9": "会话已创建",
    "804788512db53b4b": ["关联 ", ["target"]],
@@ -5264,7 +5264,7 @@ index 9043bd9f68c9523d89bdd9e670422b0b5eb411c6..67848993891f4e76a4b1d6ea86e0a906
    "3731506899160dae": "工具调用",
    "91fd96002f12aebc": "计划已更新",
    "dcd6d2153897f9d9": "用户消息",
-@@ -9727,6 +9728,11 @@
+@@ -9770,6 +9771,11 @@
    "dc739255cb39d311": "在文件查看器中打开",
    "bfea4e1c08096661": "正在保存视频…",
    "185e40f146327a75": "正在保存图片…",
@@ -5276,7 +5276,7 @@ index 9043bd9f68c9523d89bdd9e670422b0b5eb411c6..67848993891f4e76a4b1d6ea86e0a906
    "4a9289e77a1b2b26": "正在打开分享面板…",
    "e08b80d1dd34d864": "无法加载引用。",
    "ee22957b5fbb641a": "此连接无法搜索主机文件。",
-@@ -10422,6 +10428,55 @@
+@@ -10464,6 +10470,55 @@
    "6df1ea6bc820ea5f": "更早",
    "d69ef10730ed7136": "已清除所有通知",
    "42d85ed7e49b903a": "已关闭通知",
@@ -5332,9 +5332,9 @@ index 9043bd9f68c9523d89bdd9e670422b0b5eb411c6..67848993891f4e76a4b1d6ea86e0a906
    "f5e7433b460e2114": "项目未添加",
    "3b89afbe41e33667": "文件夹路径",
    "d9d9a3d7a0cf8739": ["PR #", ["number"]],
-@@ -11561,6 +11616,10 @@
+@@ -11614,6 +11669,10 @@
    },
-   "a5ab121035166e53": "填写待回答的问题",
+   "d6b5637818cf8693": "请选择所有适用项",
    "545e67cafc32dc6b": "此连接无法提交答案。",
 +  "fcf968268f1486bb": "打开选择",
 +  "8bfecbb1ab797184": "盲选请求",
@@ -5343,7 +5343,7 @@ index 9043bd9f68c9523d89bdd9e670422b0b5eb411c6..67848993891f4e76a4b1d6ea86e0a906
    "24072b0c95f5549b": [
      "正在克隆 ",
      {
-@@ -11858,6 +11917,27 @@
+@@ -11910,6 +11969,27 @@
    "f7f2709e6c390635": "无法切换机器",
    "432b9348e3be0d06": "服务器无法准备分类。",
    "d709f5b9ca38b7d9": "正在发送…",
@@ -5371,7 +5371,7 @@ index 9043bd9f68c9523d89bdd9e670422b0b5eb411c6..67848993891f4e76a4b1d6ea86e0a906
    "55122b5dbc32e6d1": "提供方发现失败。",
    "346e42415ac6d374": "更早的输出未显示",
    "fcbb0fb807f28ffe": "显示提供方账户",
-@@ -12288,6 +12368,7 @@
+@@ -12320,6 +12400,7 @@
    "abea4309fea8f0d0": "导航",
    "a7d580b66c9dff55": [["product"], "，", ["title"]],
    "d818bb7d6e141dec": "会话",
@@ -5576,7 +5576,7 @@ index 0000000000000000000000000000000000000000..28f9e1d1c7447d7a12010862af377b44
 +  );
 +}
 diff --git a/apps/server/integration/wireTransferBenchmark.integration.test.ts b/apps/server/integration/wireTransferBenchmark.integration.test.ts
-index 4530696258a45a8a27d68b257e77d586947fd4a2..4c88b7fcc0a9ccc2fc786a4923c43a9ef9803556 100644
+index dfe251e5c9784bbd7b408a4aa9f7e6a46fef78f2..b69721a13eca0b33fe007d20ccbd290e2b8c3d4f 100644
 --- a/apps/server/integration/wireTransferBenchmark.integration.test.ts
 +++ b/apps/server/integration/wireTransferBenchmark.integration.test.ts
 @@ -140,6 +140,7 @@ import * as ThreadManagementService from "../src/orchestration-v2/ThreadManageme
@@ -5609,7 +5609,7 @@ index 12f44c0740631a9ca2697e9bf6a57943c8443567..4c66c6435eb7abb6f6d825d3f55e013f
    [WS_METHODS.pullRequestsFilterOptions]: AuthOrchestrationReadScope,
    [WS_METHODS.pullRequestsSummary]: AuthOrchestrationReadScope,
 diff --git a/apps/server/src/bin.ts b/apps/server/src/bin.ts
-index 2bc6510e053baf64fb130d615668e11c381e5eec..b88791ca249325ac62938e6e5964f7ebd67d3419 100644
+index 07166839187b062a049aaab04a7d81fbecb24235..df6c34c2c13101ddef2de6893f313497c388bebe 100644
 --- a/apps/server/src/bin.ts
 +++ b/apps/server/src/bin.ts
 @@ -6,6 +6,9 @@ import * as NodeURL from "node:url";
@@ -5623,10 +5623,10 @@ index 2bc6510e053baf64fb130d615668e11c381e5eec..b88791ca249325ac62938e6e5964f7eb
  async function loadCliMain(): Promise<typeof import("./binMain.ts")> {
    if (!NodeSea.isSea()) return import("./binMain.ts");
 diff --git a/apps/server/src/mcp/McpHttpServer.ts b/apps/server/src/mcp/McpHttpServer.ts
-index c534cf334912b1dfab8620f2347e8cc1d0098e8c..bea8f84dc7291b4a340aca6a218e819abd83517a 100644
+index a8e4d54f93dd143e5e781b12ab61a103c2bd4393..b04a228ba9b011612a5ca993e0317630ff46da22 100644
 --- a/apps/server/src/mcp/McpHttpServer.ts
 +++ b/apps/server/src/mcp/McpHttpServer.ts
-@@ -124,6 +124,8 @@ import { ModelRoutingToolkit } from "./toolkits/modelRouting/tools.ts";
+@@ -125,6 +125,8 @@ import { ModelRoutingToolkit } from "./toolkits/modelRouting/tools.ts";
  import * as ModelRoutingHandlers from "./toolkits/modelRouting/handlers.ts";
  import { MessageToolkit } from "./toolkits/message/tools.ts";
  import * as MessageHandlers from "./toolkits/message/handlers.ts";
@@ -5635,7 +5635,7 @@ index c534cf334912b1dfab8620f2347e8cc1d0098e8c..bea8f84dc7291b4a340aca6a218e819a
  import { HtmlPreviewTool, HtmlPreviewToolkit, HtmlRenderToolkit } from "./toolkits/html/tools.ts";
  import { MCP_HTTP_PATH } from "../httpCors.ts";
  import { requestUrl } from "../requestUrl.ts";
-@@ -1582,6 +1584,8 @@ const layerWorkflowToolkit = toolkitRegistration(WorkflowToolkit, WorkflowHandle
+@@ -1583,6 +1585,8 @@ const layerWorkflowToolkit = toolkitRegistration(WorkflowToolkit, WorkflowHandle
  
  export const layerMessageToolkit = toolkitRegistration(MessageToolkit, MessageHandlers.layer);
  
@@ -5644,7 +5644,7 @@ index c534cf334912b1dfab8620f2347e8cc1d0098e8c..bea8f84dc7291b4a340aca6a218e819a
  const layerWorktreeToolkitRegistration = toolkitRegistration(
    WorktreeToolkit,
    WorktreeHandlers.layer,
-@@ -1689,6 +1693,7 @@ export const layerTools = Layer.mergeAll(
+@@ -1690,6 +1694,7 @@ export const layerTools = Layer.mergeAll(
    layerModelRoutingToolkit,
    layerHtmlToolkit,
    layerMessageToolkit,
@@ -5653,10 +5653,10 @@ index c534cf334912b1dfab8620f2347e8cc1d0098e8c..bea8f84dc7291b4a340aca6a218e819a
  
  const enabledWhenFallbackClient = {
 diff --git a/apps/server/src/mcp/OrchestratorMcpService.ts b/apps/server/src/mcp/OrchestratorMcpService.ts
-index 78f838195ef35eaa13e319a2799cd85b466e2661..26ab4caad1cc60988cf4c5028c543f301359b934 100644
+index b5e4e24667f58f9ede7c6858267581feca78d1c2..99ab9d9965af2d4e2f08b69f3196570e637f8343 100644
 --- a/apps/server/src/mcp/OrchestratorMcpService.ts
 +++ b/apps/server/src/mcp/OrchestratorMcpService.ts
-@@ -1320,6 +1320,8 @@ function turnItemText(item: OrchestrationV2TurnItem): string | null {
+@@ -1379,6 +1379,8 @@ function turnItemText(item: OrchestrationV2TurnItem): string | null {
        return item.linkStatus === "linked"
          ? `Linked ${item.linkedLabel ?? item.url ?? "an environment"} (${item.linkedAccess}).`
          : `Asked the user to link ${item.url ?? "an environment"}: ${item.linkStatus}.`;
@@ -5741,10 +5741,10 @@ index 8158f5e96facd05e9c37cc89492367c4259a374d..beb045a21a1395a1f3813a20f652345a
    [WS_METHODS.threadHandoffOptions]: "threadHandoff",
    [WS_METHODS.threadHandoffStart]: "threadHandoff",
 diff --git a/apps/server/src/orchestration-v2/Orchestrator.ts b/apps/server/src/orchestration-v2/Orchestrator.ts
-index 7a0a67d360c838a19f52724f8e4d695bc5a58bdf..e0a8d20ff661f206e5efdb6c07bbd6364558d495 100644
+index 8499bd594165ba35cd9c2e191b3ced6ca374b634..423a237641c697e412469679a403dd8567264f9f 100644
 --- a/apps/server/src/orchestration-v2/Orchestrator.ts
 +++ b/apps/server/src/orchestration-v2/Orchestrator.ts
-@@ -25,6 +25,7 @@ import {
+@@ -26,6 +26,7 @@ import {
  } from "../sourceControl/threadPullRequests.ts";
  import {
    ORCHESTRATION_V2_WORKSPACE_PREPARATION_FAILURE_CODE,
@@ -5752,15 +5752,15 @@ index 7a0a67d360c838a19f52724f8e4d695bc5a58bdf..e0a8d20ff661f206e5efdb6c07bbd636
    type ChatAttachment,
    CommandId,
    type GuestMessageId,
-@@ -240,6 +241,7 @@ import {
- import { planThreadDeletion } from "./ThreadDeletion.ts";
+@@ -249,6 +250,7 @@ import { planThreadDeletion } from "./ThreadDeletion.ts";
  import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
  import * as ServerSettings from "../serverSettings.ts";
+ import { limitRecoveryCommand } from "./usageLimitRecovery.ts";
 +import { pickRequestDeletedWake, pickRequestWake } from "../picks/pickWake.ts";
  
  const isMessageQuestionAnswer = Schema.is(
    Schema.Union([TrimmedNonEmptyString, Schema.NonEmptyArray(TrimmedNonEmptyString)]),
-@@ -780,6 +782,10 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
+@@ -805,6 +807,10 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
      case "link_request.record":
      case "feedback_request.record":
      case "handoff_request.record":
@@ -5771,7 +5771,7 @@ index 7a0a67d360c838a19f52724f8e4d695bc5a58bdf..e0a8d20ff661f206e5efdb6c07bbd636
        return command.threadId;
      case "thread.fork":
      case "thread.merge_back":
-@@ -6277,6 +6283,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -6474,6 +6480,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
      }
      if (command.type === "thread.archive" || command.type === "thread.settle") {
        yield* closePendingLinkRequests({ command, events, threadId: command.threadId, now });
@@ -5779,7 +5779,7 @@ index 7a0a67d360c838a19f52724f8e4d695bc5a58bdf..e0a8d20ff661f206e5efdb6c07bbd636
      }
  
      if (liveSessions.length > 0) {
-@@ -12549,6 +12556,331 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -12833,6 +12840,331 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
      },
    );
  
@@ -6111,7 +6111,7 @@ index 7a0a67d360c838a19f52724f8e4d695bc5a58bdf..e0a8d20ff661f206e5efdb6c07bbd636
    const dispatchRuntimeRequestRespond = Effect.fn("Orchestrator.dispatchRuntimeRequestRespond")(
      function* (
        command: Extract<OrchestrationV2Command, { readonly type: "runtime-request.respond" }>,
-@@ -14840,6 +15172,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -15218,6 +15550,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
        });
      }
      yield* closePendingLinkRequests({ ...input, threadId: thread.id });
@@ -6119,7 +6119,7 @@ index 7a0a67d360c838a19f52724f8e4d695bc5a58bdf..e0a8d20ff661f206e5efdb6c07bbd636
    });
  
    const dispatchInterruptUnresponsive = Effect.fn("Orchestrator.dispatchInterruptUnresponsive")(
-@@ -17342,6 +17675,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -17959,6 +18292,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
              cause: `Thread ${command.threadId} has a queued run that may still start.`,
            });
          }
@@ -6142,7 +6142,7 @@ index 7a0a67d360c838a19f52724f8e4d695bc5a58bdf..e0a8d20ff661f206e5efdb6c07bbd636
          yield* dispatchThreadMutation(
            {
              type: "thread.settle",
-@@ -17808,6 +18157,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -18441,6 +18790,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
        case "link_request.record":
          yield* dispatchLinkRequestRecord(command, events, effects);
          break;
@@ -6162,10 +6162,10 @@ index 7a0a67d360c838a19f52724f8e4d695bc5a58bdf..e0a8d20ff661f206e5efdb6c07bbd636
          return yield* dispatchUnsupported(command);
      }
 diff --git a/apps/server/src/orchestration-v2/ProjectionStore.ts b/apps/server/src/orchestration-v2/ProjectionStore.ts
-index 6ce1bbd7342c9394be5fca4c85fabd4434252c8f..b6816ee7eec745d61e7b23a2a0f9410a74d477e6 100644
+index 37caac38e73d7722e34fb7923960309320aa9246..0cc5592bdf06b8d12ad5ac80d9c6674775fbe75f 100644
 --- a/apps/server/src/orchestration-v2/ProjectionStore.ts
 +++ b/apps/server/src/orchestration-v2/ProjectionStore.ts
-@@ -912,7 +912,7 @@ export interface ProjectionStoreV2Shape {
+@@ -956,7 +956,7 @@ export interface ProjectionStoreV2Shape {
      threadId: ThreadId,
      runId: RunId,
      nodeId: NodeId,
@@ -6174,7 +6174,7 @@ index 6ce1bbd7342c9394be5fca4c85fabd4434252c8f..b6816ee7eec745d61e7b23a2a0f9410a
    ) => Effect.Effect<
      ProjectionRecords<
        "runs" | "nodes" | "providerThreads" | "providerTurns" | "attempts" | "turnItems"
-@@ -8206,7 +8206,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
+@@ -8329,7 +8329,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
        from: number,
        through: number,
      ) {
@@ -6183,7 +6183,7 @@ index 6ce1bbd7342c9394be5fca4c85fabd4434252c8f..b6816ee7eec745d61e7b23a2a0f9410a
          sql<{ id: string }>`
        SELECT DISTINCT json_extract(attachment.value, '$.id') AS id
        FROM orchestration_v2_projection_messages AS message,
-@@ -8232,11 +8232,21 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
+@@ -8355,11 +8355,21 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
        WHERE item.thread_id = ${threadId}
          AND item.type = 'user_input_request'
          AND ${runOrdinalBetween("item.run_id", from, through)}
@@ -6205,56 +6205,8 @@ index 6ce1bbd7342c9394be5fca4c85fabd4434252c8f..b6816ee7eec745d61e7b23a2a0f9410a
          ...threadHtmlRenderAttachmentIds(
            threadId,
            renders.map((row) => {
-diff --git a/apps/server/src/orchestration-v2/ProviderRuntimeRecoveryService.test.ts b/apps/server/src/orchestration-v2/ProviderRuntimeRecoveryService.test.ts
-index d32ac067ea3f48ddbc88ba67b4092b0d936d538d..8a29354ba1d52b88eddc69b14e4a7799bf29b7b4 100644
---- a/apps/server/src/orchestration-v2/ProviderRuntimeRecoveryService.test.ts
-+++ b/apps/server/src/orchestration-v2/ProviderRuntimeRecoveryService.test.ts
-@@ -326,7 +326,7 @@ it.effect("cancels a stale waiting run when no checkpoint capture can finish it"
- });
- 
- it.effect(
--  "recovery closes a secret card but leaves link and feedback cards and an unread steer open",
-+  "recovery closes a secret card but leaves link, feedback, and pick cards and an unread steer open",
-   () => {
-     const threadId = ThreadId.make("thread_secret_recovery");
-     const runId = RunId.make("run_secret_recovery");
-@@ -384,6 +384,18 @@ it.effect(
-           status: "waiting",
-           feedbackStatus: "pending",
-         },
-+        {
-+          id: "turn-item:pick-request:recovery",
-+          threadId,
-+          runId,
-+          nodeId: null,
-+          type: "pick_request",
-+          status: "waiting",
-+          pickStatus: "pending",
-+          allowTie: true,
-+          questionCount: 1,
-+          answeredCount: 0,
-+        },
-         {
-           id: "turn-item:steer:recovery",
-           threadId,
-@@ -430,13 +442,14 @@ it.effect(
-       const secret = cards.find((card) => card.type === "secret_request");
-       assert.equal(secret?.status, "cancelled");
-       assert.equal(secret?.type === "secret_request" ? secret.secretStatus : null, "cancelled");
--      // Nothing in memory waits on a link or feedback card; the user can still answer it.
-+      // Nothing in memory waits on a link, feedback, or pick card; the user can still answer it.
-       // Claude never reported reading the steer, so the orchestrator queues it.
-       assert.deepEqual(
-         cards.filter(
-           (card) =>
-             card.type === "link_request" ||
-             card.type === "feedback_request" ||
-+            card.type === "pick_request" ||
-             card.type === "user_message",
-         ),
-         [],
 diff --git a/apps/server/src/orchestration-v2/ProviderRuntimeRecoveryService.ts b/apps/server/src/orchestration-v2/ProviderRuntimeRecoveryService.ts
-index f6e253b297a4be3f6c95ed69a28b44766b779264..a7999cb9378f9dae2de77722cbd3c95e2845cff6 100644
+index 7cad3e0244cfbec1afa9f3125243708c68e84185..daa19890356081700e7b3215a7002890a3604080 100644
 --- a/apps/server/src/orchestration-v2/ProviderRuntimeRecoveryService.ts
 +++ b/apps/server/src/orchestration-v2/ProviderRuntimeRecoveryService.ts
 @@ -776,11 +776,12 @@ export const make = Effect.gen(function* () {
@@ -6272,10 +6224,10 @@ index f6e253b297a4be3f6c95ed69a28b44766b779264..a7999cb9378f9dae2de77722cbd3c95e
              !(
                candidate.type === "user_message" &&
 diff --git a/apps/server/src/orchestration-v2/WireProjection.ts b/apps/server/src/orchestration-v2/WireProjection.ts
-index aa0eb889660681f79ecbd83bcc40b3e988c84158..a6d618dff15f3d9c95d2b921199e6ab5da51b580 100644
+index e96feeeb15f3c9772b775b8c6b2f8d0f4e797afd..0814d0c0df13842eb5c71b1f7871182db7b6c38e 100644
 --- a/apps/server/src/orchestration-v2/WireProjection.ts
 +++ b/apps/server/src/orchestration-v2/WireProjection.ts
-@@ -482,6 +482,11 @@ function projectTurnItemForWireBase(item: OrchestrationV2TurnItem): Orchestratio
+@@ -486,6 +486,11 @@ function projectTurnItemForWireBase(item: OrchestrationV2TurnItem): Orchestratio
        const { summary: _summary, ...projected } = item;
        return projected;
      }
@@ -6287,7 +6239,7 @@ index aa0eb889660681f79ecbd83bcc40b3e988c84158..a6d618dff15f3d9c95d2b921199e6ab5
      case "command_execution": {
        const { output, ...projected } = item;
        // A successful search can print "ENOENT" or "exit code 2", so output text
-@@ -631,6 +636,7 @@ export function projectTurnItemForDetail(item: OrchestrationV2TurnItem): Orchest
+@@ -635,6 +640,7 @@ export function projectTurnItemForDetail(item: OrchestrationV2TurnItem): Orchest
            : {}),
        };
      case "handoff":
@@ -6297,10 +6249,10 @@ index aa0eb889660681f79ecbd83bcc40b3e988c84158..a6d618dff15f3d9c95d2b921199e6ab5
        return item;
 diff --git a/apps/server/src/picks/PickRequests.test.ts b/apps/server/src/picks/PickRequests.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..af21265fa4f515d9bc60b47c69abea0d0b2557c3
+index 0000000000000000000000000000000000000000..97516cbc6992b1fe83cc37976dfb651cb9ba5545
 --- /dev/null
 +++ b/apps/server/src/picks/PickRequests.test.ts
-@@ -0,0 +1,1654 @@
+@@ -0,0 +1,1655 @@
 +import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 +import * as NodeServices from "@effect/platform-node/NodeServices";
 +import {
@@ -6510,6 +6462,7 @@ index 0000000000000000000000000000000000000000..af21265fa4f515d9bc60b47c69abea0d
 +        .pipe(Effect.as(path.join(media, name)));
 +    return {
 +      picks: Context.get(here, PickRequests.PickRequests),
++      threads: Context.get(here, ThreadManagement.ThreadManagementService),
 +      orchestrator: Context.get(here, Orchestrator.OrchestratorV2),
 +      sink: Context.get(here, EventSink.EventSinkV2),
 +      projections: Context.get(here, ProjectionStore.ProjectionStoreV2),
@@ -7325,7 +7278,7 @@ index 0000000000000000000000000000000000000000..af21265fa4f515d9bc60b47c69abea0d
 +      // A restart builds the service again over the same database.
 +      yield* PickRequests.layer.pipe(
 +        Layer.provide(Layer.succeed(SqlClient.SqlClient, h.sql)),
-+        Layer.provide(Layer.mock(ThreadManagement.ThreadManagementService)({})),
++        Layer.provide(Layer.succeed(ThreadManagement.ThreadManagementService, h.threads)),
 +        Layer.provide(Layer.succeed(SecureRandom.SecureRandom, SecureRandom.make(seededBytes(1)))),
 +        Layer.provide(
 +          ServerConfig.layerTest(process.cwd(), { prefix: "t3-pick-requests-restart-" }),
@@ -9275,7 +9228,7 @@ index 0000000000000000000000000000000000000000..a15c33715163a2fc2f9e3c65ce19307b
 +  };
 +}
 diff --git a/apps/server/src/provider/AgentContextBudget.test.ts b/apps/server/src/provider/AgentContextBudget.test.ts
-index e9200efb7bb9f879d40463e4441d0f6faee2b164..d09a94cbbef2ac05380700d7be488b23aea47ce3 100644
+index 019c3bf981ab918da5f36dfa5aeade10f5d9c450..2e63ff8ab4c0dcefdb69e01ea28c8cd31f0c19fc 100644
 --- a/apps/server/src/provider/AgentContextBudget.test.ts
 +++ b/apps/server/src/provider/AgentContextBudget.test.ts
 @@ -39,6 +39,7 @@ import { ThreadManagementService } from "../orchestration-v2/ThreadManagementSer
@@ -9312,21 +9265,21 @@ index e9200efb7bb9f879d40463e4441d0f6faee2b164..d09a94cbbef2ac05380700d7be488b23
      }).pipe(Effect.provide(layerAdvertisedTools)),
  );
 diff --git a/apps/server/src/provider/agentContextBudget.json b/apps/server/src/provider/agentContextBudget.json
-index 250e4a937ac701636f8d93a69aba7e9503e2719f..3afa68883deb38d9fc45c595f6377ec2017e38b8 100644
+index d8f27b5bf1e218632ab350b60b1a2db2ab3e58e5..e28261367e5c05a746dfc306338806c4e7920970 100644
 --- a/apps/server/src/provider/agentContextBudget.json
 +++ b/apps/server/src/provider/agentContextBudget.json
 @@ -1,5 +1,5 @@
  {
-   "claudeSystemAppendBytes": 6348,
-   "codexAdditionalContextBytes": 7936,
--  "mcpToolListJsonBytes": 72229
-+  "mcpToolListJsonBytes": 73889
+   "claudeSystemAppendBytes": 6272,
+   "codexAdditionalContextBytes": 8076,
+-  "mcpToolListJsonBytes": 73151
++  "mcpToolListJsonBytes": 74811
  }
 diff --git a/apps/server/src/server.ts b/apps/server/src/server.ts
-index 5d84a06ae6d09d4163b9157686d024f0d432fe17..238d6dac8cf6184f7290a6359e0f7c42bbba8bca 100644
+index 81f0b9f7fb7f7e97ed2198a249f010c29c213b9e..5fd1d694155832e433875fbbe2bc7ded201194e0 100644
 --- a/apps/server/src/server.ts
 +++ b/apps/server/src/server.ts
-@@ -111,6 +111,7 @@ import * as PeerLinkRequests from "./peer/PeerLinkRequests.ts";
+@@ -115,6 +115,7 @@ import * as PeerLinkRequests from "./peer/PeerLinkRequests.ts";
  import * as HandoffGit from "./peer/handoff/HandoffGit.ts";
  import * as HandoffImport from "./peer/handoff/HandoffImport.ts";
  import * as ThreadHandoff from "./peer/handoff/ThreadHandoff.ts";
@@ -9334,7 +9287,7 @@ index 5d84a06ae6d09d4163b9157686d024f0d432fe17..238d6dac8cf6184f7290a6359e0f7c42
  import * as PeerLinks from "./peer/PeerLinks.ts";
  import * as PeerMcpClient from "./peer/PeerMcpClient.ts";
  import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
-@@ -1003,6 +1004,8 @@ const layerMakeRoutes = Layer.mergeAll(
+@@ -1019,6 +1020,8 @@ const layerMakeRoutes = Layer.mergeAll(
        HandoffImport.layer,
      ).pipe(Layer.provideMerge(HandoffGit.layer)),
    ),
@@ -9344,10 +9297,10 @@ index 5d84a06ae6d09d4163b9157686d024f0d432fe17..238d6dac8cf6184f7290a6359e0f7c42
    Layer.provide(layerPullRequestService),
    Layer.provide(layerThreadIssueService),
 diff --git a/apps/server/src/ws.test.ts b/apps/server/src/ws.test.ts
-index b45ba445d6785ee787b5504d909f632545a4692f..4bc18dd64151195a35bcc201082d9cd645ab4930 100644
+index 59a7ce45bea35b5416504ae6fe26c162ed30bea8..327916c54841b2fab8d4f3bcbd25d16fd20818fe 100644
 --- a/apps/server/src/ws.test.ts
 +++ b/apps/server/src/ws.test.ts
-@@ -151,6 +151,7 @@ import * as PeerLinkRequests from "./peer/PeerLinkRequests.ts";
+@@ -153,6 +153,7 @@ import * as PeerLinkRequests from "./peer/PeerLinkRequests.ts";
  import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
  import * as PeerClientPairing from "./peer/PeerClientPairing.ts";
  import * as ThreadHandoff from "./peer/handoff/ThreadHandoff.ts";
@@ -9355,7 +9308,7 @@ index b45ba445d6785ee787b5504d909f632545a4692f..4bc18dd64151195a35bcc201082d9cd6
  import * as PeerLinks from "./peer/PeerLinks.ts";
  import * as PortScanner from "./preview/PortScanner.ts";
  import * as PreviewManager from "./preview/Manager.ts";
-@@ -1647,6 +1648,7 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
+@@ -1649,6 +1650,7 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
    Layer.mock(PeerThreadRelay.PeerThreadRelay)({}),
    Layer.mock(PeerClientPairing.PeerClientPairing)({}),
    Layer.mock(ThreadHandoff.ThreadHandoff)({}),
@@ -9364,7 +9317,7 @@ index b45ba445d6785ee787b5504d909f632545a4692f..4bc18dd64151195a35bcc201082d9cd6
    Layer.mock(PreviewManager.PreviewManager)({}),
    Layer.mock(ProcessDiagnostics.ProcessDiagnostics)({}),
 diff --git a/apps/server/src/ws.ts b/apps/server/src/ws.ts
-index 6dea81e12657f11e04cacadd7f091d8458196cf4..f503b14ec6656eeb9237214cccbcef046e18bd72 100644
+index 75f56d0010e1f845c60007f540b24b881308c551..6c90bd5d71bbf2b45896a547ae7f03f74a8e50da 100644
 --- a/apps/server/src/ws.ts
 +++ b/apps/server/src/ws.ts
 @@ -20,6 +20,7 @@ import { listAgentTools } from "./mcp/resolveAgentTools.ts";
@@ -9375,7 +9328,7 @@ index 6dea81e12657f11e04cacadd7f091d8458196cf4..f503b14ec6656eeb9237214cccbcef04
  import * as PeerLinks from "./peer/PeerLinks.ts";
  import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
  import * as ThreadHandoff from "./peer/handoff/ThreadHandoff.ts";
-@@ -2129,6 +2130,7 @@ export const layerWsRpc = (
+@@ -2154,6 +2155,7 @@ export const layerWsRpc = (
        const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
        const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
        const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
@@ -9383,7 +9336,7 @@ index 6dea81e12657f11e04cacadd7f091d8458196cf4..f503b14ec6656eeb9237214cccbcef04
        const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
        const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
        const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
-@@ -3654,6 +3656,11 @@ export const layerWsRpc = (
+@@ -3693,6 +3695,11 @@ export const layerWsRpc = (
              Effect.andThen(threadHandoff.cancel(input)),
              Effect.as({}),
            ),
@@ -9395,7 +9348,7 @@ index 6dea81e12657f11e04cacadd7f091d8458196cf4..f503b14ec6656eeb9237214cccbcef04
          [WS_METHODS.serverGetSettings]: (_input) =>
            Effect.map(serverSettings.getSettings, (settings) =>
              ServerSettings.redactServerSettingsForClient(settings, settingsClient),
-@@ -4712,6 +4719,7 @@ export const layer = Layer.unwrap(
+@@ -4744,6 +4751,7 @@ export const layer = Layer.unwrap(
      const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
      const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
      const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
@@ -9403,7 +9356,7 @@ index 6dea81e12657f11e04cacadd7f091d8458196cf4..f503b14ec6656eeb9237214cccbcef04
      const sql = yield* SqlClient.SqlClient;
      return HttpRouter.add(
        "GET",
-@@ -4824,6 +4832,7 @@ export const layer = Layer.unwrap(
+@@ -4863,6 +4871,7 @@ export const layer = Layer.unwrap(
                Layer.provide(Layer.succeed(PeerThreadRelay.PeerThreadRelay, peerThreadRelay)),
                Layer.provide(Layer.succeed(PeerClientPairing.PeerClientPairing, peerClientPairing)),
                Layer.provide(Layer.succeed(ThreadHandoff.ThreadHandoff, threadHandoff)),
@@ -9563,7 +9516,7 @@ index 0000000000000000000000000000000000000000..feb7f06f2002690a60dede5c109baaac
 +  );
 +}
 diff --git a/apps/web/src/components/chat/TimelineV2EventRow.tsx b/apps/web/src/components/chat/TimelineV2EventRow.tsx
-index 3679f553be8ff9bdfc3464c4cda6d722357ba255..609c329dedb60032544c2205c8805ebbb5eaa617 100644
+index 2496e6d196aff530667e9b84deb02f8689a7f694..e00a707bc8513819b88f49e275ad9432ef4ffd1d 100644
 --- a/apps/web/src/components/chat/TimelineV2EventRow.tsx
 +++ b/apps/web/src/components/chat/TimelineV2EventRow.tsx
 @@ -15,6 +15,7 @@ import { EnvironmentSubagentAvatar, SubagentElapsed, V2LifecycleRow } from "./V2
@@ -9581,7 +9534,7 @@ index 3679f553be8ff9bdfc3464c4cda6d722357ba255..609c329dedb60032544c2205c8805ebb
 +  if (item.type === "pick_request") {
 +    return <PickRequestCard environmentId={ctx.activeThreadEnvironmentId} item={item} />;
 +  }
-   return (
+   const lifecycleRow = (
      <V2LifecycleRow
        environmentId={ctx.activeThreadEnvironmentId}
 diff --git a/apps/web/src/components/picks/PickBatchGate.tsx b/apps/web/src/components/picks/PickBatchGate.tsx
@@ -18105,16 +18058,16 @@ index 9e0b755dd6fa272d4ee3dc6a566fe408f62a1af7..d2f26cdb58a2fa81d642013c30b08e0f
              <SidebarUtilityItem
                icon={<ChartNoAxesColumnIcon />}
 diff --git a/apps/web/src/components/sidebar/mainAppLocation.ts b/apps/web/src/components/sidebar/mainAppLocation.ts
-index cac47de8e9a6b2066efb3e3e6a2b470680e22434..1f4c7b2a34dd59909fc317546a34e89ad4e9b31e 100644
+index f5309e680852a5ff7b6a3198ce98896df5b1dc72..70b6dd2a1c80b0f2e1961a76816077abb37e7e40 100644
 --- a/apps/web/src/components/sidebar/mainAppLocation.ts
 +++ b/apps/web/src/components/sidebar/mainAppLocation.ts
-@@ -14,7 +14,8 @@ export function isSidebarUtilityPage(pathname: string) {
-     pathname.startsWith("/projects/") ||
-     pathname === "/pull-requests" ||
-     pathname === "/issues" ||
--    pathname === "/workflows"
-+    pathname === "/workflows" ||
-+    pathname === "/picks"
+@@ -16,7 +16,8 @@ export function isAppModalPage(pathname: string) {
+ 
+ export function isSidebarUtilityPage(pathname: string) {
+   return (
+-    pathname.startsWith("/projects/") || /^\/(pull-requests|issues|workflows)\/?$/.test(pathname)
++    pathname.startsWith("/projects/") ||
++    /^\/(pull-requests|issues|workflows|picks)\/?$/.test(pathname)
    );
  }
  
@@ -18160,7 +18113,7 @@ index 166f1b1854e5e4100b3506f2453bf0edf32880e8..e5a9f6c15258aff66a441e07244f8039
        )}
        data-slot="kbd"
 diff --git a/apps/web/src/components/ui/sidebar.tsx b/apps/web/src/components/ui/sidebar.tsx
-index bbe0212f9fc0bfa02203c4624801c1ca237a6c7a..f1690af6fd0025f472ba834de126957953f38672 100644
+index 1855905ec3e6e3325570cd16f404c6106c5d8050..77a160d4995cbac94233d4f4bf7dd6ecd5ecec62 100644
 --- a/apps/web/src/components/ui/sidebar.tsx
 +++ b/apps/web/src/components/ui/sidebar.tsx
 @@ -45,6 +45,11 @@ type SidebarContextProps = {
@@ -18255,10 +18208,10 @@ index bbe0212f9fc0bfa02203c4624801c1ca237a6c7a..f1690af6fd0025f472ba834de1269579
    };
    const mobileContextValue = { isMobile, setOpenMobile: store.setOpenMobile };
 diff --git a/apps/web/src/components/ui/tooltip.tsx b/apps/web/src/components/ui/tooltip.tsx
-index 33d68923818cee1fe56619964e29bcfa05042f35..d76cc39b26ebb82739a9a1b9c2f0ff3aaf78b090 100644
+index e518f71636bd1bb53c9e8c9a886358da549bf7f7..9e7a02e0e560a429b6f9d298cc71016e28f38d86 100644
 --- a/apps/web/src/components/ui/tooltip.tsx
 +++ b/apps/web/src/components/ui/tooltip.tsx
-@@ -212,6 +212,9 @@ const useTooltipScrollTracker = () => use(TooltipScrollContext)?.tracker ?? null
+@@ -213,6 +213,9 @@ const useTooltipScrollTracker = () => use(TooltipScrollContext)?.tracker ?? null
  /** Whether the enclosing TooltipScrollDismissArea keeps a closing tooltip where it opened. */
  const useTooltipHoldPositionOnExit = () => use(TooltipScrollContext)?.holdPositionOnExit ?? false;
  
@@ -18268,28 +18221,23 @@ index 33d68923818cee1fe56619964e29bcfa05042f35..d76cc39b26ebb82739a9a1b9c2f0ff3a
  export {
    TooltipProvider,
    Tooltip,
-@@ -221,4 +224,5 @@ export {
+@@ -222,4 +225,5 @@ export {
    TooltipScrollDismissArea,
    useTooltipHoldPositionOnExit,
    useTooltipScrollTracker,
 +  TooltipCreateHandle,
  };
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index 24acd3c8febaa9065acfeaf4d1506ae79f4a74a6..5e9ad9d59041132815034ca72a8ecae6c20938f9 100644
+index 54db8d8b7edd335946b696ee2bc5250db86d4fff..7da6ec110ca97eb277c3a6220b92a821ca175c33 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
-@@ -5674,6 +5674,7 @@
-   "40a7e6fe2f6fce24": "Feedback für das T3-Team",
-   "fd895c390f33d87d": "Diesen Thread verschieben",
-   "804788512db53b4b": [["target"], " verknüpfen"],
+@@ -23806,5 +23806,151 @@
+       "i": 1,
+       "v": "v"
+     }
+-  ]
++  ],
 +  "32c401ed8d8bc3f9": ["Picks: ", ["title"], " · ", ["answered"], "/", ["total"]],
-   "3731506899160dae": "Tool-Aufruf",
-   "16f96e4020f1904a": "Vorgeschlagener Plan",
-   "91fd96002f12aebc": "Plan aktualisiert",
-@@ -10272,6 +10273,34 @@
-   "c49793ad30124210": "Panel maximieren",
-   "624adfca6a962529": ["Panelgröße wiederherstellen (", ["shortcut"], ")"],
-   "045ede436cff0fe1": ["Panel maximieren (", ["shortcut"], ")"],
 +  "1f468beb6e701f12": ["1 Auswahl gesendet: ", ["title"]],
 +  "43e3ddff538d0cba": [["count"], " Auswahlen gesendet: ", ["title"]],
 +  "0c8dc9c6b2b4de3e": ["Auswahlen geschlossen: ", ["title"]],
@@ -18318,13 +18266,6 @@ index 24acd3c8febaa9065acfeaf4d1506ae79f4a74a6..5e9ad9d59041132815034ca72a8ecae6
 +  "816de4b259d98a0f": [["count"], " Antworten anzeigen"],
 +  "57a22d22bafcb893": "Keine Antwort",
 +  "72f0ca1328e02637": "Kein Unterschied",
-   "6235ffd3f9e6e53e": "Die Zwischenablage-API ist beim Kopieren des Plans nicht verfügbar.",
-   "b2087513c8c98673": "Der Plan konnte nicht in die Zwischenablage kopiert werden.",
-   "4ec45d8f95fdcfe2": "Plan konnte nicht kopiert werden",
-@@ -13440,6 +13469,108 @@
-   "7f5a37821edc1814": "Erlaubt",
-   "86a2917f997a6e61": "Erlauben",
-   "7293917d0331ceb3": "Berechtigungen konnten nicht geprüft werden. Wir versuchen es automatisch erneut.",
 +  "9aed241e9190dc21": "Vorherige Antworten werden noch gespeichert…",
 +  "21384fbd81e4d6aa": "Diese Option konnte nicht geladen werden",
 +  "6b9ff0ebf4b64e15": "Eine Antwort wurde nicht gespeichert. Bitte erneut auswählen.",
@@ -18427,21 +18368,7 @@ index 24acd3c8febaa9065acfeaf4d1506ae79f4a74a6..5e9ad9d59041132815034ca72a8ecae6
 +  "00da63bafc14a13d": "Gerendert / Quelltext",
 +  "7fd6a4296cfb49ee": "Wiedergabe / Pause · halbes Tempo · neu abspielen",
 +  "769c3327f2653618": "Frame zurück / vor",
-   "7bf72c5da65c0021": "Spracheingabe für Anmerkungen konnte nicht aktualisiert werden",
-   "78c2fb198de6b9b1": "Navigation",
-   "7a48cfcf7874524b": "Zurück",
-@@ -21367,6 +21498,7 @@
-   "2fbd421139ce3c29": "Zurück",
-   "c4828c33d09ed09c": "Vorwärts",
-   "18600b36873c0a35": "T3-Code-Startseite",
 +  "edc270ee4d6c35a4": ["Picks, ", ["count"], " wartend"],
-   "aba2fe3ecdb4e1ed": [
-     [
-       "count",
-@@ -22446,6 +22578,20 @@
-     ]
-   ],
-   "ca238566fb4e2e4a": "Tastenkürzel",
 +  "bad0395128f52ceb": "Keine offenen Auswahlen",
 +  "9b3a3bbad328dbde": "Von deinen Agenten angeforderte blinde Bild-, Video- und Textvergleiche erscheinen hier.",
 +  "ce635ebea831d141": "1 Stapel wartet",
@@ -18455,26 +18382,19 @@ index 24acd3c8febaa9065acfeaf4d1506ae79f4a74a6..5e9ad9d59041132815034ca72a8ecae6
 +  "d8c91b9d8fccf2d7": "Picks löschen",
 +  "01bbf965fd409b44": "Die Antwort konnte nicht gespeichert werden.",
 +  "4ffa270ae9f660d3": "Die Notizen sind zu lang zum Senden. Kürze einige und klicke erneut auf „Auswahl senden“.",
-+  "5a326344603dc2e7": "Die Auswahl konnte nicht abgeschlossen werden.",
-   "cae5c3205c01d062": [
-     {
-       "t": "span",
++  "5a326344603dc2e7": "Die Auswahl konnte nicht abgeschlossen werden."
+ }
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index 535769878dc68be16769f6e93c1edda2861f1691..ecfb11f9d70338ec3b419886201b2efa38d0f3d2 100644
+index 4480a8492fc1443ce780aa7e5c933d5885111dbc..a3e5434e2b7f1d97c0f4ae6bcbc42b3e36ae0b3f 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
-@@ -5514,6 +5514,7 @@
-   "40a7e6fe2f6fce24": "Feedback for the T3 team",
-   "fd895c390f33d87d": "Move this thread",
-   "804788512db53b4b": ["Link ", ["target"]],
+@@ -23430,5 +23430,147 @@
+       "i": 1,
+       "v": "v"
+     }
+-  ]
++  ],
 +  "32c401ed8d8bc3f9": ["Picks: ", ["title"], " · ", ["answered"], "/", ["total"]],
-   "3731506899160dae": "Tool call",
-   "16f96e4020f1904a": "Proposed plan",
-   "91fd96002f12aebc": "Plan updated",
-@@ -10021,6 +10022,34 @@
-   "c49793ad30124210": "Maximize panel",
-   "624adfca6a962529": ["Restore panel size (", ["shortcut"], ")"],
-   "045ede436cff0fe1": ["Maximize panel (", ["shortcut"], ")"],
 +  "1f468beb6e701f12": ["Sent 1 pick: ", ["title"]],
 +  "43e3ddff538d0cba": ["Sent ", ["count"], " picks: ", ["title"]],
 +  "0c8dc9c6b2b4de3e": ["Picks closed: ", ["title"]],
@@ -18503,13 +18423,6 @@ index 535769878dc68be16769f6e93c1edda2861f1691..ecfb11f9d70338ec3b419886201b2efa
 +  "816de4b259d98a0f": ["Show ", ["count"], " answers"],
 +  "57a22d22bafcb893": "No answer",
 +  "72f0ca1328e02637": "Can't tell",
-   "6235ffd3f9e6e53e": "Clipboard API is unavailable while copying plan.",
-   "b2087513c8c98673": "Failed to copy plan to the clipboard.",
-   "4ec45d8f95fdcfe2": "Could not copy plan",
-@@ -13084,6 +13113,104 @@
-   "7f5a37821edc1814": "Allowed",
-   "86a2917f997a6e61": "Allow",
-   "7293917d0331ceb3": "Could not check permissions. We'll try again automatically.",
 +  "9aed241e9190dc21": "Earlier answers are still saving…",
 +  "21384fbd81e4d6aa": "Couldn't load this option",
 +  "6b9ff0ebf4b64e15": "An answer wasn't saved. Pick it again.",
@@ -18608,21 +18521,7 @@ index 535769878dc68be16769f6e93c1edda2861f1691..ecfb11f9d70338ec3b419886201b2efa
 +  "00da63bafc14a13d": "Rendered / raw source",
 +  "7fd6a4296cfb49ee": "Play / pause · half speed · replay",
 +  "769c3327f2653618": "Step frame back / forward",
-   "7bf72c5da65c0021": "Could not update annotation voice input",
-   "78c2fb198de6b9b1": "Navigation",
-   "7a48cfcf7874524b": "Back",
-@@ -21019,6 +21146,7 @@
-   "2fbd421139ce3c29": "Go back",
-   "c4828c33d09ed09c": "Go forward",
-   "18600b36873c0a35": "T3 Code home",
 +  "edc270ee4d6c35a4": ["Picks, ", ["count"], " waiting"],
-   "aba2fe3ecdb4e1ed": [
-     [
-       "count",
-@@ -22082,6 +22210,20 @@
-     ]
-   ],
-   "ca238566fb4e2e4a": "Keyboard shortcuts",
 +  "bad0395128f52ceb": "No picks waiting",
 +  "9b3a3bbad328dbde": "Blind image, video, and text comparisons requested by your agents show up here.",
 +  "ce635ebea831d141": "1 batch waiting",
@@ -18636,26 +18535,19 @@ index 535769878dc68be16769f6e93c1edda2861f1691..ecfb11f9d70338ec3b419886201b2efa
 +  "d8c91b9d8fccf2d7": "Delete picks",
 +  "01bbf965fd409b44": "The answer could not be saved.",
 +  "4ffa270ae9f660d3": "The notes are too long to send. Shorten some and press Send picks again.",
-+  "5a326344603dc2e7": "The picks could not be finished.",
-   "cae5c3205c01d062": [
-     {
-       "t": "span",
++  "5a326344603dc2e7": "The picks could not be finished."
+ }
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index 04b99a90564aaad3fbff43147baeaa9e3bc629c4..33ce72af4d8d259fca3b552cfa7ede2b92a63c17 100644
+index c81005110a08edd7e85fac06feb3cc17b8b1eb9e..ae89c992a2fb9792b99465ab0e5c5db7a13f2dbd 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
-@@ -5613,6 +5613,7 @@
-   "40a7e6fe2f6fce24": "Comentarios para el equipo de T3",
-   "fd895c390f33d87d": "Mover este hilo",
-   "804788512db53b4b": ["Vincular ", ["target"]],
+@@ -23736,5 +23736,143 @@
+       "i": 1,
+       "v": "v"
+     }
+-  ]
++  ],
 +  "32c401ed8d8bc3f9": ["Elecciones: ", ["title"], " · ", ["answered"], "/", ["total"]],
-   "3731506899160dae": "Llamada a herramienta",
-   "16f96e4020f1904a": "Plan propuesto",
-   "91fd96002f12aebc": "Plan actualizado",
-@@ -10174,6 +10175,34 @@
-   "c49793ad30124210": "Maximizar el panel",
-   "624adfca6a962529": ["Restaurar el tamaño del panel (", ["shortcut"], ")"],
-   "045ede436cff0fe1": ["Maximizar el panel (", ["shortcut"], ")"],
 +  "1f468beb6e701f12": ["1 selección enviada: ", ["title"]],
 +  "43e3ddff538d0cba": [["count"], " selecciones enviadas: ", ["title"]],
 +  "0c8dc9c6b2b4de3e": ["Selecciones cerradas: ", ["title"]],
@@ -18684,13 +18576,6 @@ index 04b99a90564aaad3fbff43147baeaa9e3bc629c4..33ce72af4d8d259fca3b552cfa7ede2b
 +  "816de4b259d98a0f": ["Mostrar ", ["count"], " respuestas"],
 +  "57a22d22bafcb893": "Sin respuesta",
 +  "72f0ca1328e02637": "No sabría decir",
-   "6235ffd3f9e6e53e": "La API del portapapeles no está disponible al copiar el plan.",
-   "b2087513c8c98673": "No se pudo copiar el plan al portapapeles.",
-   "4ec45d8f95fdcfe2": "No se pudo copiar el plan",
-@@ -13299,6 +13328,100 @@
-   "7f5a37821edc1814": "Permitido",
-   "86a2917f997a6e61": "Permitir",
-   "7293917d0331ceb3": "No se pudieron comprobar los permisos. Lo volveremos a intentar automáticamente.",
 +  "9aed241e9190dc21": "Las respuestas anteriores aún se están guardando…",
 +  "21384fbd81e4d6aa": "No se pudo cargar esta opción",
 +  "6b9ff0ebf4b64e15": "No se guardó una respuesta. Elígela de nuevo.",
@@ -18785,21 +18670,7 @@ index 04b99a90564aaad3fbff43147baeaa9e3bc629c4..33ce72af4d8d259fca3b552cfa7ede2b
 +  "00da63bafc14a13d": "Renderizado / código fuente",
 +  "7fd6a4296cfb49ee": "Reproducir / pausar · media velocidad · repetir",
 +  "769c3327f2653618": "Fotograma atrás / adelante",
-   "7bf72c5da65c0021": "No se pudo actualizar la entrada de voz de la anotación",
-   "78c2fb198de6b9b1": "Navegación",
-   "7a48cfcf7874524b": "Atrás",
-@@ -21279,6 +21402,7 @@
-   "2fbd421139ce3c29": "Atrás",
-   "c4828c33d09ed09c": "Adelante",
-   "18600b36873c0a35": "Inicio de T3 Code",
 +  "edc270ee4d6c35a4": ["Selecciones, ", ["count"], " pendientes"],
-   "aba2fe3ecdb4e1ed": [
-     [
-       "count",
-@@ -22363,6 +22487,20 @@
-     ]
-   ],
-   "ca238566fb4e2e4a": "Atajos de teclado",
 +  "bad0395128f52ceb": "No hay selecciones pendientes",
 +  "9b3a3bbad328dbde": "Las comparaciones a ciegas de imágenes, vídeos y texto solicitadas por tus agentes aparecen aquí.",
 +  "ce635ebea831d141": "1 lote pendiente",
@@ -18813,26 +18684,19 @@ index 04b99a90564aaad3fbff43147baeaa9e3bc629c4..33ce72af4d8d259fca3b552cfa7ede2b
 +  "d8c91b9d8fccf2d7": "Eliminar picks",
 +  "01bbf965fd409b44": "No se pudo guardar la respuesta.",
 +  "4ffa270ae9f660d3": "Las notas son demasiado largas para enviarlas. Acorta algunas y vuelve a pulsar Enviar selecciones.",
-+  "5a326344603dc2e7": "No se pudieron finalizar las selecciones.",
-   "cae5c3205c01d062": [
-     {
-       "t": "span",
++  "5a326344603dc2e7": "No se pudieron finalizar las selecciones."
+ }
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index 927fd9a23398d645b3a7b1a1d9c4e4ce099d12a9..f882e9d951e08693f87c7455c7a73d55c8e04c40 100644
+index 71c6d8bb94faa67fbcbb4a9cb858464580e40980..79ce69fec65757598bd4941bbf2fe87ddaad3aac 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
-@@ -5642,6 +5642,7 @@
-   "40a7e6fe2f6fce24": "Retour pour l'équipe T3",
-   "fd895c390f33d87d": "Déplacer ce fil",
-   "804788512db53b4b": ["Associer ", ["target"]],
+@@ -23843,5 +23843,148 @@
+       "i": 1,
+       "v": "v"
+     }
+-  ]
++  ],
 +  "32c401ed8d8bc3f9": ["Choix : ", ["title"], " · ", ["answered"], "/", ["total"]],
-   "3731506899160dae": "Appel d’outil",
-   "16f96e4020f1904a": "Plan proposé",
-   "91fd96002f12aebc": "Plan mis à jour",
-@@ -10245,6 +10246,34 @@
-   "c49793ad30124210": "Agrandir le panneau",
-   "624adfca6a962529": ["Rétablir la taille du panneau (", ["shortcut"], ")"],
-   "045ede436cff0fe1": ["Agrandir le panneau (", ["shortcut"], ")"],
 +  "1f468beb6e701f12": ["1 choix envoyé : ", ["title"]],
 +  "43e3ddff538d0cba": [["count"], " choix envoyés : ", ["title"]],
 +  "0c8dc9c6b2b4de3e": ["Choix fermés : ", ["title"]],
@@ -18861,13 +18725,6 @@ index 927fd9a23398d645b3a7b1a1d9c4e4ce099d12a9..f882e9d951e08693f87c7455c7a73d55
 +  "816de4b259d98a0f": ["Afficher ", ["count"], " réponses"],
 +  "57a22d22bafcb893": "Aucune réponse",
 +  "72f0ca1328e02637": "Impossible à dire",
-   "6235ffd3f9e6e53e": "L’API Presse-papiers n’est pas disponible pour copier le plan.",
-   "b2087513c8c98673": "Impossible de copier le plan dans le presse-papiers.",
-   "4ec45d8f95fdcfe2": "Impossible de copier le plan",
-@@ -13371,6 +13400,105 @@
-   "7f5a37821edc1814": "Autorisé",
-   "86a2917f997a6e61": "Autoriser",
-   "7293917d0331ceb3": "Impossible de vérifier les autorisations. Nous réessaierons automatiquement.",
 +  "9aed241e9190dc21": "Les réponses précédentes sont encore en cours d’enregistrement…",
 +  "21384fbd81e4d6aa": "Impossible de charger cette option",
 +  "6b9ff0ebf4b64e15": "Une réponse n’a pas été enregistrée. Choisissez-la à nouveau.",
@@ -18967,21 +18824,7 @@ index 927fd9a23398d645b3a7b1a1d9c4e4ce099d12a9..f882e9d951e08693f87c7455c7a73d55
 +  "00da63bafc14a13d": "Rendu / source brute",
 +  "7fd6a4296cfb49ee": "Lecture / pause · demi-vitesse · rejouer",
 +  "769c3327f2653618": "Image précédente / suivante",
-   "7bf72c5da65c0021": "Impossible de mettre à jour la saisie vocale des annotations",
-   "78c2fb198de6b9b1": "Navigation",
-   "7a48cfcf7874524b": "Précédent",
-@@ -21399,6 +21527,7 @@
-   "2fbd421139ce3c29": "Revenir en arrière",
-   "c4828c33d09ed09c": "Avancer",
-   "18600b36873c0a35": "Accueil T3 Code",
 +  "edc270ee4d6c35a4": ["Choix, ", ["count"], " en attente"],
-   "aba2fe3ecdb4e1ed": [
-     [
-       "count",
-@@ -22480,6 +22609,20 @@
-     ]
-   ],
-   "ca238566fb4e2e4a": "Raccourcis clavier",
 +  "bad0395128f52ceb": "Aucun choix en attente",
 +  "9b3a3bbad328dbde": "Les comparaisons à l'aveugle d'images, de vidéos et de textes demandées par vos agents s'affichent ici.",
 +  "ce635ebea831d141": "1 lot en attente",
@@ -18995,26 +18838,19 @@ index 927fd9a23398d645b3a7b1a1d9c4e4ce099d12a9..f882e9d951e08693f87c7455c7a73d55
 +  "d8c91b9d8fccf2d7": "Supprimer les picks",
 +  "01bbf965fd409b44": "Impossible d’enregistrer la réponse.",
 +  "4ffa270ae9f660d3": "Les notes sont trop longues pour être envoyées. Raccourcissez-les puis cliquez à nouveau sur Envoyer les choix.",
-+  "5a326344603dc2e7": "Impossible de finaliser les choix.",
-   "cae5c3205c01d062": [
-     {
-       "t": "span",
++  "5a326344603dc2e7": "Impossible de finaliser les choix."
+ }
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index 6bcf65d32125d854e89d3b6f2db2f6285d39bfad..f2467fe600832824028775d82e94874b6ffb6f69 100644
+index a67b77de85cf90ee84310a9126457cb7a9ba0cfd..3067c3bff31505c623daccb5db35a569e125b1e8 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
-@@ -5301,6 +5301,7 @@
-   "40a7e6fe2f6fce24": "T3 チームへのフィードバック",
-   "fd895c390f33d87d": "このスレッドを移動",
-   "804788512db53b4b": [["target"], " をリンク"],
+@@ -22696,5 +22696,143 @@
+       "i": 1,
+       "v": "v"
+     }
+-  ]
++  ],
 +  "32c401ed8d8bc3f9": ["選択: ", ["title"], " · ", ["answered"], "/", ["total"]],
-   "3731506899160dae": "ツール呼び出し",
-   "16f96e4020f1904a": "提案されたプラン",
-   "91fd96002f12aebc": "プランを更新しました",
-@@ -9678,6 +9679,34 @@
-   "c49793ad30124210": "パネルを最大化",
-   "624adfca6a962529": ["パネルのサイズを戻す (", ["shortcut"], ")"],
-   "045ede436cff0fe1": ["パネルを最大化 (", ["shortcut"], ")"],
 +  "1f468beb6e701f12": ["1件の選択を送信しました: ", ["title"]],
 +  "43e3ddff538d0cba": [["count"], "件の選択を送信しました: ", ["title"]],
 +  "0c8dc9c6b2b4de3e": ["選択が終了しました: ", ["title"]],
@@ -19043,13 +18879,6 @@ index 6bcf65d32125d854e89d3b6f2db2f6285d39bfad..f2467fe600832824028775d82e94874b
 +  "816de4b259d98a0f": [["count"], "件の回答を表示"],
 +  "57a22d22bafcb893": "未回答",
 +  "72f0ca1328e02637": "判別不能",
-   "6235ffd3f9e6e53e": "プランをコピーする際にクリップボード API を利用できませんでした。",
-   "b2087513c8c98673": "プランをクリップボードにコピーできませんでした。",
-   "4ec45d8f95fdcfe2": "プランをコピーできませんでした",
-@@ -12738,6 +12767,100 @@
-   "7f5a37821edc1814": "許可済み",
-   "86a2917f997a6e61": "許可",
-   "7293917d0331ceb3": "権限を確認できませんでした。自動的に再試行します。",
 +  "9aed241e9190dc21": "前の回答を保存しています…",
 +  "21384fbd81e4d6aa": "この選択肢を読み込めませんでした",
 +  "6b9ff0ebf4b64e15": "回答が保存されませんでした。もう一度選択してください。",
@@ -19144,21 +18973,7 @@ index 6bcf65d32125d854e89d3b6f2db2f6285d39bfad..f2467fe600832824028775d82e94874b
 +  "00da63bafc14a13d": "レンダリング / ソース",
 +  "7fd6a4296cfb49ee": "再生 / 一時停止 · 0.5倍速 · 最初から再生",
 +  "769c3327f2653618": "1フレーム戻る / 進む",
-   "7bf72c5da65c0021": "注釈の音声入力を更新できませんでした",
-   "78c2fb198de6b9b1": "ナビゲーション",
-   "7a48cfcf7874524b": "戻る",
-@@ -20388,6 +20511,7 @@
-   "2fbd421139ce3c29": "戻る",
-   "c4828c33d09ed09c": "進む",
-   "18600b36873c0a35": "T3 Code ホーム",
 +  "edc270ee4d6c35a4": ["Picks（", ["count"], " 件待機中）"],
-   "aba2fe3ecdb4e1ed": [
-     [
-       "count",
-@@ -21389,6 +21513,20 @@
-     ]
-   ],
-   "ca238566fb4e2e4a": "キーボードショートカット",
 +  "bad0395128f52ceb": "待機中の選択はありません",
 +  "9b3a3bbad328dbde": "エージェントから依頼された画像・動画・テキストのブラインド比較がここに表示されます。",
 +  "ce635ebea831d141": "1 件のバッチが待機中",
@@ -19172,26 +18987,19 @@ index 6bcf65d32125d854e89d3b6f2db2f6285d39bfad..f2467fe600832824028775d82e94874b
 +  "d8c91b9d8fccf2d7": "ピックを削除",
 +  "01bbf965fd409b44": "回答を保存できませんでした。",
 +  "4ffa270ae9f660d3": "メモが長すぎるため送信できません。短くしてからもう一度「選択を送信」を押してください。",
-+  "5a326344603dc2e7": "選択の送信を完了できませんでした。",
-   "cae5c3205c01d062": [
-     {
-       "t": "span",
++  "5a326344603dc2e7": "選択の送信を完了できませんでした。"
+ }
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index c2e6625c077fb7eae1b8a057544f77184daa9a97..e9264bf8e4c697489f6850f2657ec70a6d70b8d2 100644
+index 9ecfda4b57f658f9af5dd9132b3df007550fda3e..dee9ee3e21ebe677886127bb3ce76a950c18a6ac 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
-@@ -5201,6 +5201,7 @@
-   "40a7e6fe2f6fce24": "T3 팀에 보내는 피드백",
-   "fd895c390f33d87d": "이 스레드 이동",
-   "804788512db53b4b": [["target"], " 연결"],
+@@ -22526,5 +22526,137 @@
+       "i": 1,
+       "v": "v"
+     }
+-  ]
++  ],
 +  "32c401ed8d8bc3f9": ["선택: ", ["title"], " · ", ["answered"], "/", ["total"]],
-   "3731506899160dae": "도구 호출",
-   "16f96e4020f1904a": "제안된 계획",
-   "91fd96002f12aebc": "계획 업데이트됨",
-@@ -9563,6 +9564,34 @@
-   "c49793ad30124210": "패널 최대화",
-   "624adfca6a962529": ["패널 크기 복원(", ["shortcut"], ")"],
-   "045ede436cff0fe1": ["패널 최대화(", ["shortcut"], ")"],
 +  "1f468beb6e701f12": ["선택 1개 전송됨: ", ["title"]],
 +  "43e3ddff538d0cba": ["선택 ", ["count"], "개 전송됨: ", ["title"]],
 +  "0c8dc9c6b2b4de3e": ["선택 종료됨: ", ["title"]],
@@ -19220,13 +19028,6 @@ index c2e6625c077fb7eae1b8a057544f77184daa9a97..e9264bf8e4c697489f6850f2657ec70a
 +  "816de4b259d98a0f": ["응답 ", ["count"], "개 표시"],
 +  "57a22d22bafcb893": "응답 없음",
 +  "72f0ca1328e02637": "구분 불가",
-   "6235ffd3f9e6e53e": "계획을 복사하는 중 클립보드 API를 사용할 수 없습니다.",
-   "b2087513c8c98673": "계획을 클립보드에 복사하지 못했습니다.",
-   "4ec45d8f95fdcfe2": "계획을 복사할 수 없습니다",
-@@ -12570,6 +12599,94 @@
-   "7f5a37821edc1814": "허용됨",
-   "86a2917f997a6e61": "허용",
-   "7293917d0331ceb3": "권한을 확인할 수 없습니다. 자동으로 다시 시도합니다.",
 +  "9aed241e9190dc21": "이전 응답을 저장하는 중…",
 +  "21384fbd81e4d6aa": "이 선택지를 불러올 수 없습니다",
 +  "6b9ff0ebf4b64e15": "응답이 저장되지 않았습니다. 다시 선택하세요.",
@@ -19315,21 +19116,7 @@ index c2e6625c077fb7eae1b8a057544f77184daa9a97..e9264bf8e4c697489f6850f2657ec70a
 +  "00da63bafc14a13d": "렌더링 / 원본 소스",
 +  "7fd6a4296cfb49ee": "재생 / 일시정지 · 0.5배속 · 다시 재생",
 +  "769c3327f2653618": "프레임 뒤로 / 앞으로",
-   "7bf72c5da65c0021": "주석 음성 입력을 업데이트할 수 없습니다",
-   "78c2fb198de6b9b1": "탐색",
-   "7a48cfcf7874524b": "뒤로",
-@@ -20229,6 +20346,7 @@
-   "2fbd421139ce3c29": "뒤로",
-   "c4828c33d09ed09c": "앞으로",
-   "18600b36873c0a35": "T3 Code 홈",
 +  "edc270ee4d6c35a4": ["Picks, ", ["count"], "개 대기 중"],
-   "aba2fe3ecdb4e1ed": [
-     [
-       "count",
-@@ -21228,6 +21346,20 @@
-     ]
-   ],
-   "ca238566fb4e2e4a": "키보드 단축키",
 +  "bad0395128f52ceb": "대기 중인 선택 없음",
 +  "9b3a3bbad328dbde": "에이전트가 요청한 이미지, 동영상 및 텍스트 블라인드 비교가 여기에 표시됩니다.",
 +  "ce635ebea831d141": "1개 배치 대기 중",
@@ -19343,26 +19130,19 @@ index c2e6625c077fb7eae1b8a057544f77184daa9a97..e9264bf8e4c697489f6850f2657ec70a
 +  "d8c91b9d8fccf2d7": "픽 삭제",
 +  "01bbf965fd409b44": "응답을 저장할 수 없습니다.",
 +  "4ffa270ae9f660d3": "메모가 너무 길어 전송할 수 없습니다. 일부를 줄인 뒤 선택 전송을 다시 누르세요.",
-+  "5a326344603dc2e7": "선택 제출을 완료할 수 없습니다.",
-   "cae5c3205c01d062": [
-     {
-       "t": "span",
++  "5a326344603dc2e7": "선택 제출을 완료할 수 없습니다."
+ }
 diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
-index 6b2af70b2dbcb07f230e287629f3d55d3de57919..f5e04204d6a51d2240bcf43f68c3e4a975de5756 100644
+index a2d70579d27cda6b820bd354ad72ab54ead8ede7..0667910710ddc7dc45648f3ab68f89c305518891 100644
 --- a/apps/web/src/i18n/translations/pl.json
 +++ b/apps/web/src/i18n/translations/pl.json
-@@ -6322,6 +6322,7 @@
-   "40a7e6fe2f6fce24": "Opinia dla zespołu T3",
-   "fd895c390f33d87d": "Przenieś ten wątek",
-   "804788512db53b4b": ["Podłącz ", ["target"]],
+@@ -25382,5 +25382,151 @@
+       "i": 1,
+       "v": "v"
+     }
+-  ]
++  ],
 +  "32c401ed8d8bc3f9": ["Wybory: ", ["title"], " · ", ["answered"], "/", ["total"]],
-   "3731506899160dae": "Wywołanie narzędzia",
-   "16f96e4020f1904a": "Proponowany plan",
-   "91fd96002f12aebc": "Plan zaktualizowany",
-@@ -11161,6 +11162,34 @@
-   "c49793ad30124210": "Zmaksymalizuj panel",
-   "624adfca6a962529": ["Przywróć rozmiar panelu (", ["shortcut"], ")"],
-   "045ede436cff0fe1": ["Maksymalizuj panel (", ["shortcut"], ")"],
 +  "1f468beb6e701f12": ["Wysłano 1 wybór: ", ["title"]],
 +  "43e3ddff538d0cba": ["Wysłano ", ["count"], " wyborów: ", ["title"]],
 +  "0c8dc9c6b2b4de3e": ["Wybory zamknięte: ", ["title"]],
@@ -19391,13 +19171,6 @@ index 6b2af70b2dbcb07f230e287629f3d55d3de57919..f5e04204d6a51d2240bcf43f68c3e4a9
 +  "816de4b259d98a0f": ["Pokaż ", ["count"], " odpowiedzi"],
 +  "57a22d22bafcb893": "Brak odpowiedzi",
 +  "72f0ca1328e02637": "Trudno ocenić",
-   "6235ffd3f9e6e53e": "Clipboard API jest niedostępne podczas kopiowania planu.",
-   "b2087513c8c98673": "Nie udało się skopiować planu do schowka.",
-   "4ec45d8f95fdcfe2": "Nie udało się skopiować planu",
-@@ -14414,6 +14443,108 @@
-   "7f5a37821edc1814": "Dozwolone",
-   "86a2917f997a6e61": "Zezwól",
-   "7293917d0331ceb3": "Nie udało się sprawdzić uprawnień. Spróbujemy ponownie automatycznie.",
 +  "9aed241e9190dc21": "Wcześniejsze odpowiedzi wciąż się zapisują…",
 +  "21384fbd81e4d6aa": "Nie udało się załadować tej opcji",
 +  "6b9ff0ebf4b64e15": "Odpowiedź nie została zapisana. Wybierz ponownie.",
@@ -19500,21 +19273,7 @@ index 6b2af70b2dbcb07f230e287629f3d55d3de57919..f5e04204d6a51d2240bcf43f68c3e4a9
 +  "00da63bafc14a13d": "Renderowany / surowe źródło",
 +  "7fd6a4296cfb49ee": "Odtwórz / pauza · połowa prędkości · od nowa",
 +  "769c3327f2653618": "Krok o klatkę wstecz / naprzód",
-   "7bf72c5da65c0021": "Nie udało się zaktualizować wprowadzania głosowego adnotacji",
-   "78c2fb198de6b9b1": "Nawigacja",
-   "7a48cfcf7874524b": "Wstecz",
-@@ -22807,6 +22938,7 @@
-   "2fbd421139ce3c29": "Wstecz",
-   "c4828c33d09ed09c": "Do przodu",
-   "18600b36873c0a35": "Strona główna T3 Code",
 +  "edc270ee4d6c35a4": ["Wybory, ", ["count"], " oczekujących"],
-   "aba2fe3ecdb4e1ed": [
-     [
-       "count",
-@@ -24001,6 +24133,20 @@
-     ]
-   ],
-   "ca238566fb4e2e4a": "Skróty klawiszowe",
 +  "bad0395128f52ceb": "Brak oczekujących wyborów",
 +  "9b3a3bbad328dbde": "Ślepe porównania obrazów, wideo i tekstu zlecone przez Twoich agentów pojawią się tutaj.",
 +  "ce635ebea831d141": "1 zestaw oczekuje",
@@ -19528,26 +19287,19 @@ index 6b2af70b2dbcb07f230e287629f3d55d3de57919..f5e04204d6a51d2240bcf43f68c3e4a9
 +  "d8c91b9d8fccf2d7": "Usuń wybory",
 +  "01bbf965fd409b44": "Nie udało się zapisać odpowiedzi.",
 +  "4ffa270ae9f660d3": "Notatki są zbyt długie do wysłania. Skróć część z nich i kliknij Wyślij wybory ponownie.",
-+  "5a326344603dc2e7": "Nie udało się zakończyć wyborów.",
-   "cae5c3205c01d062": [
-     {
-       "t": "span",
++  "5a326344603dc2e7": "Nie udało się zakończyć wyborów."
+ }
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index 75e6374584b13ecc019ff08acfe7b98bb7f01926..b4ffc1ff297ceaa15d5b9d15cb1916656c1cbcef 100644
+index f109f518f398772dfa50daf9f09ee91e06ee308a..71a0524b32a223c714a51c828c765ea8694d3305 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
-@@ -5619,6 +5619,7 @@
-   "40a7e6fe2f6fce24": "Feedback para a equipe do T3",
-   "fd895c390f33d87d": "Mover esta conversa",
-   "804788512db53b4b": ["Vincular ", ["target"]],
+@@ -23744,5 +23744,143 @@
+       "i": 1,
+       "v": "v"
+     }
+-  ]
++  ],
 +  "32c401ed8d8bc3f9": ["Escolhas: ", ["title"], " · ", ["answered"], "/", ["total"]],
-   "3731506899160dae": "Chamada de ferramenta",
-   "16f96e4020f1904a": "Plano proposto",
-   "91fd96002f12aebc": "Plano atualizado",
-@@ -10215,6 +10216,34 @@
-   "c49793ad30124210": "Maximizar painel",
-   "624adfca6a962529": ["Restaurar tamanho do painel (", ["shortcut"], ")"],
-   "045ede436cff0fe1": ["Maximizar painel (", ["shortcut"], ")"],
 +  "1f468beb6e701f12": ["1 escolha enviada: ", ["title"]],
 +  "43e3ddff538d0cba": [["count"], " escolhas enviadas: ", ["title"]],
 +  "0c8dc9c6b2b4de3e": ["Escolhas encerradas: ", ["title"]],
@@ -19576,13 +19328,6 @@ index 75e6374584b13ecc019ff08acfe7b98bb7f01926..b4ffc1ff297ceaa15d5b9d15cb191665
 +  "816de4b259d98a0f": ["Mostrar ", ["count"], " respostas"],
 +  "57a22d22bafcb893": "Sem resposta",
 +  "72f0ca1328e02637": "Não sei dizer",
-   "6235ffd3f9e6e53e": "A API da área de transferência não está disponível ao copiar o plano.",
-   "b2087513c8c98673": "Falha ao copiar o plano para a área de transferência.",
-   "4ec45d8f95fdcfe2": "Não foi possível copiar o plano",
-@@ -13333,6 +13362,100 @@
-   "7f5a37821edc1814": "Permitido",
-   "86a2917f997a6e61": "Permitir",
-   "7293917d0331ceb3": "Não foi possível verificar as permissões. Vamos tentar novamente automaticamente.",
 +  "9aed241e9190dc21": "As respostas anteriores ainda estão sendo salvas…",
 +  "21384fbd81e4d6aa": "Não foi possível carregar esta opção",
 +  "6b9ff0ebf4b64e15": "Uma resposta não foi salva. Escolha novamente.",
@@ -19677,21 +19422,7 @@ index 75e6374584b13ecc019ff08acfe7b98bb7f01926..b4ffc1ff297ceaa15d5b9d15cb191665
 +  "00da63bafc14a13d": "Renderizado / código-fonte",
 +  "7fd6a4296cfb49ee": "Reproduzir / pausar · meia velocidade · repetir",
 +  "769c3327f2653618": "Avançar / voltar quadro",
-   "7bf72c5da65c0021": "Não foi possível atualizar a entrada de voz da anotação",
-   "78c2fb198de6b9b1": "Navegação",
-   "7a48cfcf7874524b": "Voltar",
-@@ -21307,6 +21430,7 @@
-   "2fbd421139ce3c29": "Voltar",
-   "c4828c33d09ed09c": "Avançar",
-   "18600b36873c0a35": "Início do T3 Code",
 +  "edc270ee4d6c35a4": ["Escolhas, ", ["count"], " aguardando"],
-   "aba2fe3ecdb4e1ed": [
-     [
-       "count",
-@@ -22385,6 +22509,20 @@
-     ]
-   ],
-   "ca238566fb4e2e4a": "Atalhos de teclado",
 +  "bad0395128f52ceb": "Nenhuma escolha pendente",
 +  "9b3a3bbad328dbde": "Comparações cegas de imagens, vídeos e textos solicitadas pelos seus agentes aparecem aqui.",
 +  "ce635ebea831d141": "1 lote aguardando",
@@ -19705,26 +19436,19 @@ index 75e6374584b13ecc019ff08acfe7b98bb7f01926..b4ffc1ff297ceaa15d5b9d15cb191665
 +  "d8c91b9d8fccf2d7": "Excluir picks",
 +  "01bbf965fd409b44": "Não foi possível salvar a resposta.",
 +  "4ffa270ae9f660d3": "As notas são longas demais para enviar. Encurte algumas e pressione Enviar escolhas novamente.",
-+  "5a326344603dc2e7": "Não foi possível concluir as escolhas.",
-   "cae5c3205c01d062": [
-     {
-       "t": "span",
++  "5a326344603dc2e7": "Não foi possível concluir as escolhas."
+ }
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index 8e9ad3287e7140eaa456cc30eadf3eada6de1a4f..760a54cc758f1f15cae9e1283b901b6e5f25ea39 100644
+index dcfd9937fa278d45aaafc3a7a28c39005b793a2d..25965763f76b848d14332c4761fdbb9d3819cdb6 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
-@@ -6250,6 +6250,7 @@
-   "40a7e6fe2f6fce24": "Обратная связь для команды T3",
-   "fd895c390f33d87d": "Перенос этого треда",
-   "804788512db53b4b": ["Привязать ", ["target"]],
+@@ -25222,5 +25222,142 @@
+       "i": 1,
+       "v": "v"
+     }
+-  ]
++  ],
 +  "32c401ed8d8bc3f9": ["Выбор: ", ["title"], " · ", ["answered"], "/", ["total"]],
-   "3731506899160dae": "Вызов инструмента",
-   "16f96e4020f1904a": "Предложенный план",
-   "91fd96002f12aebc": "План обновлён",
-@@ -11089,6 +11090,33 @@
-   "c49793ad30124210": "Развернуть панель",
-   "624adfca6a962529": ["Восстановить размер панели (", ["shortcut"], ")"],
-   "045ede436cff0fe1": ["Развернуть панель (", ["shortcut"], ")"],
 +  "1f468beb6e701f12": ["Отправлен 1 выбор: ", ["title"]],
 +  "43e3ddff538d0cba": ["Отправлено выборов (", ["count"], "): ", ["title"]],
 +  "0c8dc9c6b2b4de3e": ["Выбор закрыт: ", ["title"]],
@@ -19752,13 +19476,6 @@ index 8e9ad3287e7140eaa456cc30eadf3eada6de1a4f..760a54cc758f1f15cae9e1283b901b6e
 +  "816de4b259d98a0f": ["Показать ответы (", ["count"], ")"],
 +  "57a22d22bafcb893": "Нет ответа",
 +  "72f0ca1328e02637": "Не различить",
-   "6235ffd3f9e6e53e": "API буфера обмена недоступен при копировании плана.",
-   "b2087513c8c98673": "Не удалось скопировать план в буфер обмена.",
-   "4ec45d8f95fdcfe2": "Не удалось скопировать план",
-@@ -14322,6 +14350,100 @@
-   "7f5a37821edc1814": "Разрешено",
-   "86a2917f997a6e61": "Разрешить",
-   "7293917d0331ceb3": "Не удалось проверить разрешения. Повторим автоматически.",
 +  "9aed241e9190dc21": "Предыдущие ответы ещё сохраняются…",
 +  "21384fbd81e4d6aa": "Не удалось загрузить этот вариант",
 +  "6b9ff0ebf4b64e15": "Ответ не сохранён. Выберите его снова.",
@@ -19853,21 +19570,7 @@ index 8e9ad3287e7140eaa456cc30eadf3eada6de1a4f..760a54cc758f1f15cae9e1283b901b6e
 +  "00da63bafc14a13d": "Разметка / исходный текст",
 +  "7fd6a4296cfb49ee": "Пуск / пауза · 0,5× · сначала",
 +  "769c3327f2653618": "Кадр назад / вперёд",
-   "7bf72c5da65c0021": "Не удалось обновить голосовой ввод аннотации",
-   "78c2fb198de6b9b1": "Навигация",
-   "7a48cfcf7874524b": "Назад",
-@@ -22626,6 +22748,7 @@
-   "2fbd421139ce3c29": "Назад",
-   "c4828c33d09ed09c": "Вперёд",
-   "18600b36873c0a35": "Главная T3 Code",
 +  "edc270ee4d6c35a4": ["Выборы, ожидает: ", ["count"]],
-   "aba2fe3ecdb4e1ed": [
-     [
-       "count",
-@@ -23831,6 +23954,20 @@
-     ]
-   ],
-   "ca238566fb4e2e4a": "Сочетания клавиш",
 +  "bad0395128f52ceb": "Нет ожидающих выборов",
 +  "9b3a3bbad328dbde": "Слепые сравнения изображений, видео и текста, запрошенные вашими агентами, появляются здесь.",
 +  "ce635ebea831d141": "1 пакет ожидает",
@@ -19881,26 +19584,19 @@ index 8e9ad3287e7140eaa456cc30eadf3eada6de1a4f..760a54cc758f1f15cae9e1283b901b6e
 +  "d8c91b9d8fccf2d7": "Удалить пики",
 +  "01bbf965fd409b44": "Не удалось сохранить ответ.",
 +  "4ffa270ae9f660d3": "Заметки слишком длинные для отправки. Сократите их и снова нажмите «Отправить выбор».",
-+  "5a326344603dc2e7": "Не удалось завершить отправку выборов.",
-   "cae5c3205c01d062": [
-     {
-       "t": "span",
++  "5a326344603dc2e7": "Не удалось завершить отправку выборов."
+ }
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index fef8e888a91be87bdbe08b8a71a8e95a9e82a531..c71eacefe13b599ca8e85c2e99d11ee12fdd6753 100644
+index ffce3aea526d7f59aa9355b2076f09cde1295879..5aaee39ff66415182c3acc9d6706a7b267e4d59e 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
-@@ -5584,6 +5584,7 @@
-   "40a7e6fe2f6fce24": "Återkoppling till T3-teamet",
-   "fd895c390f33d87d": "Flytta den här tråden",
-   "804788512db53b4b": ["Länka ", ["target"]],
+@@ -23577,5 +23577,137 @@
+       "i": 1,
+       "v": "v"
+     }
+-  ]
++  ],
 +  "32c401ed8d8bc3f9": ["Val: ", ["title"], " · ", ["answered"], "/", ["total"]],
-   "3731506899160dae": "Verktygsanrop",
-   "16f96e4020f1904a": "Föreslagen plan",
-   "91fd96002f12aebc": "Planen uppdaterades",
-@@ -10135,6 +10136,34 @@
-   "c49793ad30124210": "Maximera panelen",
-   "624adfca6a962529": ["Återställ panelens storlek (", ["shortcut"], ")"],
-   "045ede436cff0fe1": ["Maximera panelen (", ["shortcut"], ")"],
 +  "1f468beb6e701f12": ["Skickade 1 val: ", ["title"]],
 +  "43e3ddff538d0cba": ["Skickade ", ["count"], " val: ", ["title"]],
 +  "0c8dc9c6b2b4de3e": ["Val stängda: ", ["title"]],
@@ -19929,13 +19625,6 @@ index fef8e888a91be87bdbe08b8a71a8e95a9e82a531..c71eacefe13b599ca8e85c2e99d11ee1
 +  "816de4b259d98a0f": ["Visa ", ["count"], " svar"],
 +  "57a22d22bafcb893": "Inget svar",
 +  "72f0ca1328e02637": "Kan inte avgöra",
-   "6235ffd3f9e6e53e": "Urklipps-API:t är inte tillgängligt vid kopiering av planen.",
-   "b2087513c8c98673": "Kunde inte kopiera planen till urklipp.",
-   "4ec45d8f95fdcfe2": "Kunde inte kopiera planen",
-@@ -13235,6 +13264,94 @@
-   "7f5a37821edc1814": "Tillåten",
-   "86a2917f997a6e61": "Tillåt",
-   "7293917d0331ceb3": "Kunde inte kontrollera behörigheter. Vi försöker igen automatiskt.",
 +  "9aed241e9190dc21": "Tidigare svar sparas fortfarande…",
 +  "21384fbd81e4d6aa": "Det gick inte att läsa in det här alternativet",
 +  "6b9ff0ebf4b64e15": "Ett svar sparades inte. Välj det igen.",
@@ -20024,21 +19713,7 @@ index fef8e888a91be87bdbe08b8a71a8e95a9e82a531..c71eacefe13b599ca8e85c2e99d11ee1
 +  "00da63bafc14a13d": "Renderad / rå källtext",
 +  "7fd6a4296cfb49ee": "Spela / pausa · halv fart · spela om",
 +  "769c3327f2653618": "Stega bildruta bakåt / framåt",
-   "7bf72c5da65c0021": "Kunde inte uppdatera röstinmatning för anteckningar",
-   "78c2fb198de6b9b1": "Navigering",
-   "7a48cfcf7874524b": "Bakåt",
-@@ -21176,6 +21293,7 @@
-   "2fbd421139ce3c29": "Gå tillbaka",
-   "c4828c33d09ed09c": "Gå framåt",
-   "18600b36873c0a35": "T3 Code start",
 +  "edc270ee4d6c35a4": ["Picks, ", ["count"], " väntar"],
-   "aba2fe3ecdb4e1ed": [
-     [
-       "count",
-@@ -22219,6 +22337,20 @@
-     ]
-   ],
-   "ca238566fb4e2e4a": "Kortkommandon",
 +  "bad0395128f52ceb": "Inga väntande val",
 +  "9b3a3bbad328dbde": "Blinda bild-, video- och textjämförelser som dina agenter begär visas här.",
 +  "ce635ebea831d141": "1 omgång väntar",
@@ -20052,26 +19727,19 @@ index fef8e888a91be87bdbe08b8a71a8e95a9e82a531..c71eacefe13b599ca8e85c2e99d11ee1
 +  "d8c91b9d8fccf2d7": "Ta bort picks",
 +  "01bbf965fd409b44": "Svaret kunde inte sparas.",
 +  "4ffa270ae9f660d3": "Anteckningarna är för långa för att skickas. Korta ner dem och tryck på Skicka val igen.",
-+  "5a326344603dc2e7": "Valen kunde inte slutföras.",
-   "cae5c3205c01d062": [
-     {
-       "t": "span",
++  "5a326344603dc2e7": "Valen kunde inte slutföras."
+ }
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index b0509361c8e5c3da21092267a0ca7f9fe5fe37fd..bee0101f042e2af7107804161852a5a707873347 100644
+index 6c417923de3824d223633a0a40e36117d34b9c3d..c1f4a96a3b055530cfaf77d758f4e58d33c6e9f0 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
-@@ -5070,6 +5070,7 @@
-   "40a7e6fe2f6fce24": "给 T3 团队的反馈",
-   "fd895c390f33d87d": "移动此会话",
-   "804788512db53b4b": ["关联 ", ["target"]],
+@@ -22138,5 +22138,129 @@
+       "i": 1,
+       "v": "v"
+     }
+-  ]
++  ],
 +  "32c401ed8d8bc3f9": ["选择：", ["title"], " · ", ["answered"], "/", ["total"]],
-   "3731506899160dae": "工具调用",
-   "16f96e4020f1904a": "拟定计划",
-   "91fd96002f12aebc": "计划已更新",
-@@ -9344,6 +9345,26 @@
-   "c49793ad30124210": "最大化面板",
-   "624adfca6a962529": ["恢复面板大小 (", ["shortcut"], ")"],
-   "045ede436cff0fe1": ["最大化面板 (", ["shortcut"], ")"],
 +  "1f468beb6e701f12": ["已发送 1 项选择：", ["title"]],
 +  "43e3ddff538d0cba": ["已发送 ", ["count"], " 项选择：", ["title"]],
 +  "0c8dc9c6b2b4de3e": ["选择已关闭：", ["title"]],
@@ -20092,13 +19760,6 @@ index b0509361c8e5c3da21092267a0ca7f9fe5fe37fd..bee0101f042e2af7107804161852a5a7
 +  "816de4b259d98a0f": ["显示 ", ["count"], " 个回答"],
 +  "57a22d22bafcb893": "未作答",
 +  "72f0ca1328e02637": "无法分辨",
-   "6235ffd3f9e6e53e": "复制计划时剪贴板 API 不可用。",
-   "b2087513c8c98673": "无法将计划复制到剪贴板。",
-   "4ec45d8f95fdcfe2": "无法复制计划",
-@@ -12301,6 +12322,94 @@
-   "7f5a37821edc1814": "已允许",
-   "86a2917f997a6e61": "允许",
-   "7293917d0331ceb3": "无法检查权限，稍后会自动重试。",
 +  "9aed241e9190dc21": "先前的回答仍在保存中…",
 +  "21384fbd81e4d6aa": "无法加载此选项",
 +  "6b9ff0ebf4b64e15": "有一项回答未保存，请重新选择。",
@@ -20187,21 +19848,7 @@ index b0509361c8e5c3da21092267a0ca7f9fe5fe37fd..bee0101f042e2af7107804161852a5a7
 +  "00da63bafc14a13d": "渲染 / 原始源码",
 +  "7fd6a4296cfb49ee": "播放 / 暂停 · 半速 · 重播",
 +  "769c3327f2653618": "逐帧后退 / 前进",
-   "7bf72c5da65c0021": "无法更新标注语音输入",
-   "78c2fb198de6b9b1": "导航",
-   "7a48cfcf7874524b": "返回",
-@@ -19880,6 +19989,7 @@
-   "2fbd421139ce3c29": "后退",
-   "c4828c33d09ed09c": "前进",
-   "18600b36873c0a35": "T3 Code 首页",
 +  "edc270ee4d6c35a4": ["选择（", ["count"], " 组待处理）"],
-   "aba2fe3ecdb4e1ed": [
-     [
-       "count",
-@@ -20851,6 +20961,20 @@
-     ]
-   ],
-   "ca238566fb4e2e4a": "键盘快捷键",
 +  "bad0395128f52ceb": "暂无待处理的选择",
 +  "9b3a3bbad328dbde": "代理请求的图像、视频和文本盲测对比会显示在这里。",
 +  "ce635ebea831d141": "1 组待处理",
@@ -20215,15 +19862,13 @@ index b0509361c8e5c3da21092267a0ca7f9fe5fe37fd..bee0101f042e2af7107804161852a5a7
 +  "d8c91b9d8fccf2d7": "删除 picks",
 +  "01bbf965fd409b44": "无法保存回答。",
 +  "4ffa270ae9f660d3": "备注过长无法发送，请精简后再点击“发送选择”。",
-+  "5a326344603dc2e7": "无法完成选择提交。",
-   "cae5c3205c01d062": [
-     {
-       "t": "span",
++  "5a326344603dc2e7": "无法完成选择提交。"
+ }
 diff --git a/apps/web/src/index.css b/apps/web/src/index.css
-index e2021e26eddcf67b518185ca1edc28e98438cb65..c893cf84e1cf0df0d5c7f2ccc88403152a6d5052 100644
+index 718164bcafb262454d067f47d7d6b461c5f38489..4014b08a3a6b38ce8927e19f2b9eea467bdd37ae 100644
 --- a/apps/web/src/index.css
 +++ b/apps/web/src/index.css
-@@ -2844,3 +2844,54 @@ code {
+@@ -2868,3 +2868,54 @@ code {
  .messages-timeline-scroll:focus-visible {
    outline: none;
  }
@@ -20411,7 +20056,7 @@ index 0000000000000000000000000000000000000000..6f363a4575d7397c81dec58325f2aab2
 +  component: PicksPage,
 +});
 diff --git a/apps/web/src/session-logic.ts b/apps/web/src/session-logic.ts
-index 0520f78b3cef55854e8000c33a705bc8c8aaf439..8f9e5a3ead35353c488959b5de33a8fd60cfc9b4 100644
+index fc7448334c6de61ed8e8023a9a10dbc50e75a9ad..b754f93549ef13ddee2210d297d55b86de3e8a96 100644
 --- a/apps/web/src/session-logic.ts
 +++ b/apps/web/src/session-logic.ts
 @@ -269,6 +269,7 @@ const STANDALONE_V2_ITEM_TYPES = new Set<OrchestrationV2ProjectedTurnItem["item"
@@ -20650,10 +20295,10 @@ literal 0
 HcmV?d00001
 
 diff --git a/packages/client-runtime/package.json b/packages/client-runtime/package.json
-index 724f84ab10be4933825fd5e478d963c148a9c6d1..999f04bf2601e3434155520e4bd7a303b2b50e97 100644
+index ac26e1768c6ac8b6f47b832b3e11b74702b9360e..1518867c2410ad2ae1992717e7604d43d5438e12 100644
 --- a/packages/client-runtime/package.json
 +++ b/packages/client-runtime/package.json
-@@ -160,6 +160,10 @@
+@@ -165,6 +165,10 @@
        "types": "./src/unconfirmedSideChatFork.ts",
        "default": "./src/unconfirmedSideChatFork.ts"
      },
@@ -20664,7 +20309,7 @@ index 724f84ab10be4933825fd5e478d963c148a9c6d1..999f04bf2601e3434155520e4bd7a303
      "./scheduled-task-webhook": {
        "types": "./src/scheduledTaskWebhook.ts",
        "default": "./src/scheduledTaskWebhook.ts"
-@@ -364,6 +368,10 @@
+@@ -369,6 +373,10 @@
        "types": "./src/state/peerLinks.ts",
        "default": "./src/state/peerLinks.ts"
      },
@@ -23504,10 +23149,10 @@ index 0000000000000000000000000000000000000000..fe28c419bfe61a3f9b920e35cdfaea1a
 +  };
 +}
 diff --git a/packages/client-runtime/src/work-log/threadFeed.ts b/packages/client-runtime/src/work-log/threadFeed.ts
-index 0bea7346f4c126f2103d88d0ef32bcc774cf908a..f59d77f7e189ae06b6fa1412de2fa9cd26952926 100644
+index c6979d24fc6c7a53f0f70904e0da8a57c8d922cc..46df6faadd6baaae6c699431a902b5251ae68bb0 100644
 --- a/packages/client-runtime/src/work-log/threadFeed.ts
 +++ b/packages/client-runtime/src/work-log/threadFeed.ts
-@@ -476,6 +476,12 @@ export function isLinkRequestActivityGroup(entry: ThreadFeedActivityGroup): bool
+@@ -480,6 +480,12 @@ export function isLinkRequestActivityGroup(entry: ThreadFeedActivityGroup): bool
    );
  }
  
@@ -23520,7 +23165,7 @@ index 0bea7346f4c126f2103d88d0ef32bcc774cf908a..f59d77f7e189ae06b6fa1412de2fa9cd
  function isUserInputActivityGroup(entry: ThreadFeedActivityGroup): boolean {
    return entry.activities.some((activity) => activity.workEntry.questionAnswer !== undefined);
  }
-@@ -520,7 +526,8 @@ function itemIsProminent(item: OrchestrationV2TurnItem): boolean {
+@@ -524,7 +530,8 @@ function itemIsProminent(item: OrchestrationV2TurnItem): boolean {
      item.type === "secret_request" ||
      item.type === "feedback_request" ||
      item.type === "handoff_request" ||
@@ -23530,7 +23175,7 @@ index 0bea7346f4c126f2103d88d0ef32bcc774cf908a..f59d77f7e189ae06b6fa1412de2fa9cd
    );
  }
  
-@@ -648,6 +655,8 @@ function itemIcon(item: OrchestrationV2TurnItem): ThreadFeedActivity["icon"] {
+@@ -652,6 +659,8 @@ function itemIcon(item: OrchestrationV2TurnItem): ThreadFeedActivity["icon"] {
        return "computer";
      case "link_request":
        return "globe";
@@ -23539,7 +23184,7 @@ index 0bea7346f4c126f2103d88d0ef32bcc774cf908a..f59d77f7e189ae06b6fa1412de2fa9cd
    }
  }
  
-@@ -730,6 +739,10 @@ function itemSummary(
+@@ -734,6 +743,10 @@ function itemSummary(
        return resolve(msg("Move this thread"));
      case "link_request":
        return resolve(msg`Link ${{ target: linkRequestTargetName(item, resolve) }}`);
@@ -23550,7 +23195,7 @@ index 0bea7346f4c126f2103d88d0ef32bcc774cf908a..f59d77f7e189ae06b6fa1412de2fa9cd
      case "dynamic_tool": {
        const classified = classifyToolActivity({
          itemType: "dynamic_tool_call",
-@@ -809,6 +822,8 @@ function itemPreview(item: OrchestrationV2TurnItem, resolve: M): string | null {
+@@ -813,6 +826,8 @@ function itemPreview(item: OrchestrationV2TurnItem, resolve: M): string | null {
        return item.preview.subject;
      case "handoff_request":
        return item.acceptedLabel ?? item.label ?? null;
@@ -23587,7 +23232,7 @@ index 2b811788a3d53c76833327b697ebc2ee57bf9ccf..258573c37644680801fa2bf33bb3d45b
  export * from "./threadPullRequest.ts";
  export * from "./threadSearch.ts";
 diff --git a/packages/contracts/src/orchestrationV2.ts b/packages/contracts/src/orchestrationV2.ts
-index 4eeea76fb3af41e369150552302d1058739438ae..f85a16d74eb367a99a611148b65a6f60fc4bbd81 100644
+index 0432e4c368ecfbb934843f30b016e72b610f68e5..f678fd6a3937d3b9d13ad5498a5f5d6becbe6b47 100644
 --- a/packages/contracts/src/orchestrationV2.ts
 +++ b/packages/contracts/src/orchestrationV2.ts
 @@ -54,6 +54,7 @@ import { ThreadGuestShare } from "./guestShare.ts";
@@ -23598,7 +23243,7 @@ index 4eeea76fb3af41e369150552302d1058739438ae..f85a16d74eb367a99a611148b65a6f60
  import {
    OrchestrationSearchThreadsInput,
    OrchestrationSearchThreadsResult,
-@@ -2061,6 +2062,22 @@ const OrchestrationV2FeedbackRequestFields = {
+@@ -2115,6 +2116,22 @@ const OrchestrationV2FeedbackRequestFields = {
    feedbackStatus: AgentFeedbackRequestStatus,
  } as const;
  
@@ -23621,7 +23266,7 @@ index 4eeea76fb3af41e369150552302d1058739438ae..f85a16d74eb367a99a611148b65a6f60
  export const OrchestrationV2TurnItem = Schema.Union([
    Schema.Struct({
      ...OrchestrationV2TurnItemBaseFields,
-@@ -2279,6 +2296,10 @@ export const OrchestrationV2TurnItem = Schema.Union([
+@@ -2333,6 +2350,10 @@ export const OrchestrationV2TurnItem = Schema.Union([
      ...OrchestrationV2TurnItemBaseFields,
      ...OrchestrationV2HandoffRequestFields,
    }),
@@ -23632,7 +23277,7 @@ index 4eeea76fb3af41e369150552302d1058739438ae..f85a16d74eb367a99a611148b65a6f60
    Schema.Struct({
      ...OrchestrationV2TurnItemBaseFields,
      type: Schema.Literal("subagent"),
-@@ -3330,6 +3351,10 @@ export const OrchestrationV2TurnItemJson = Schema.Union([
+@@ -3389,6 +3410,10 @@ export const OrchestrationV2TurnItemJson = Schema.Union([
      ...OrchestrationV2TurnItemJsonBaseFields,
      ...OrchestrationV2HandoffRequestFields,
    }),
@@ -23643,7 +23288,7 @@ index 4eeea76fb3af41e369150552302d1058739438ae..f85a16d74eb367a99a611148b65a6f60
    Schema.Struct({
      ...OrchestrationV2TurnItemJsonBaseFields,
      type: Schema.Literal("subagent"),
-@@ -4487,6 +4512,44 @@ const OrchestrationV2InternalCommand = Schema.Union([
+@@ -4559,6 +4584,44 @@ const OrchestrationV2InternalCommand = Schema.Union([
        }),
      ),
    }),
@@ -23932,7 +23577,7 @@ index 0000000000000000000000000000000000000000..10529a873ac8ec37125418b3c1e58dbd
 +  }
 +}
 diff --git a/packages/contracts/src/rpc.ts b/packages/contracts/src/rpc.ts
-index 7c623ba9ff4b46651c003f1ac462795a5e3c7cb0..a709a122a563799c8ba4cdcd068b7ba4648c157b 100644
+index b8786c6630d0d58ff5f3298cf6b353f3cb69b287..44f1921dcf2572dd6daa97cf13fdb5b1241dc70d 100644
 --- a/packages/contracts/src/rpc.ts
 +++ b/packages/contracts/src/rpc.ts
 @@ -48,6 +48,13 @@ import {
@@ -23961,7 +23606,7 @@ index 7c623ba9ff4b46651c003f1ac462795a5e3c7cb0..a709a122a563799c8ba4cdcd068b7ba4
    serverGetSettings: "server.getSettings",
    serverUpdateSettings: "server.updateSettings",
    serverDiscoverSourceControl: "server.discoverSourceControl",
-@@ -1142,6 +1154,33 @@ const WsPeerLinksAnswerRequestRpc = Rpc.make(WS_METHODS.peerLinksAnswerRequest,
+@@ -1150,6 +1162,33 @@ const WsPeerLinksAnswerRequestRpc = Rpc.make(WS_METHODS.peerLinksAnswerRequest,
    error: Schema.Union([PeerLinkRequestError, EnvironmentAuthorizationError]),
  });
  
@@ -23995,7 +23640,7 @@ index 7c623ba9ff4b46651c003f1ac462795a5e3c7cb0..a709a122a563799c8ba4cdcd068b7ba4
  // No in-tree caller; installed Swift TestFlight builds still request it.
  const WsServerGetSettingsRpc = Rpc.make(WS_METHODS.serverGetSettings, {
    payload: Schema.Struct({}),
-@@ -2750,6 +2789,11 @@ export const WsRpcGroup = RpcGroup.make(
+@@ -2758,6 +2797,11 @@ export const WsRpcGroup = RpcGroup.make(
    WsPeerLinksThreadItemRpc,
    WsPeerLinksPairClientRpc,
    WsPeerLinksPairLinkRpc,
