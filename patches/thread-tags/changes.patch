@@ -707,30 +707,30 @@ index 0000000000000000000000000000000000000000..94cdb0bf97919b92ed4f16be1e3da9dc
 +  );
 +}
 diff --git a/apps/web/src/components/chat/ChatHeader.tsx b/apps/web/src/components/chat/ChatHeader.tsx
-index f777309c4c165902393c80837de14212024950cc..b3725a28c83ec4875f96c5f635f75d6cb2919749 100644
+index f777309c4c165902393c80837de14212024950cc..d830d022332e0c39f76d592a2d1e3491a2154faf 100644
 --- a/apps/web/src/components/chat/ChatHeader.tsx
 +++ b/apps/web/src/components/chat/ChatHeader.tsx
-@@ -51,6 +51,7 @@ import { textDirection } from "~/textDirection";
- import { useClientSettings } from "../../hooks/useSettings";
- import { GuestShareIndicator } from "./GuestShareControls";
- import { ThreadBookmarksControl } from "./ThreadBookmarksControl";
+@@ -35,6 +35,7 @@ import { readLocalApi } from "~/localApi";
+ import { useProjects } from "../../state/entities";
+ import { threadEnvironment } from "../../state/threads";
+ import { canShareWithGuestAtom } from "./guestShareAvailability";
 +import { ThreadTagsControl } from "./ThreadTagsControl";
- import { SharedTooltipTrigger } from "../ui/shared-tooltip";
- 
- interface ChatHeaderProps {
-@@ -428,6 +429,12 @@ export const ChatHeader = memo(function ChatHeader({
-           ) : null}
-         </WorkspaceBreadcrumbItem>
-       </WorkspaceBreadcrumb>
-+      {isServerThread ? (
-+        <ThreadTagsControl
-+          key={`tags:${scopedThreadKey(activeThreadRef)}`}
-+          threadRef={activeThreadRef}
-+        />
-+      ) : null}
-       {isServerThread ? (
-         <ThreadBookmarksControl
-           key={scopedThreadKey(activeThreadRef)}
+ import { useAtomValue } from "@effect/atom-react";
+ import { useOrchestrationCommand } from "../../state/use-orchestration-command";
+ import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
+@@ -409,6 +410,12 @@ export const ChatHeader = memo(function ChatHeader({
+               <WorkspaceBreadcrumbText>{activeThreadTitle}</WorkspaceBreadcrumbText>
+             </SharedTooltipTrigger>
+           )}
++          {renamingTitle === null && isServerThread ? (
++            <ThreadTagsControl
++              key={`${activeThreadEnvironmentId}:${activeThreadId}`}
++              threadRef={activeThreadRef}
++            />
++          ) : null}
+           {renamingTitle === null && activeThreadLinkOrigin ? (
+             <SharedTooltipTrigger
+               render={<Badge variant="info" size="sm" />}
 diff --git a/apps/web/src/components/chat/ThreadTagsControl.tsx b/apps/web/src/components/chat/ThreadTagsControl.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..9f7ff25117c18f2f16d6a9efc4f5f662fddb3764
