@@ -67,6 +67,19 @@ index a60c1224b67c73a41f888feb3dac514bab180b6e..f055c350dc20117dceac52f4f3be0279
    );
    const threadPanelHeaderControl = <ThreadPanelHeaderControl {...panelToggleControlProps} />;
    const panelLayoutControls = (
+diff --git a/apps/web/src/components/chat/ChatHeader.tsx b/apps/web/src/components/chat/ChatHeader.tsx
+index 12678d47..066c684e 100644
+--- a/apps/web/src/components/chat/ChatHeader.tsx
++++ b/apps/web/src/components/chat/ChatHeader.tsx
+@@ -274,7 +274,7 @@ export const ChatHeader = memo(function ChatHeader({
+       ref={breadcrumbContainerRef}
+       className={cn(
+         "flex min-w-0 flex-1 items-center gap-2 sm:gap-3",
+-        rightPanelOpen ? "pr-10" : "pr-24",
++        rightPanelOpen ? "pr-10" : "pr-[14.5rem]",
+       )}
+       onContextMenu={handleHeaderContextMenu}
+     >
 diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
 index 4462cf5c8801d68ecbd51162e2c8ad52d0f6f2dd..f28c9e3efd5f3a428a82c858395640ea9c32670a 100644
 --- a/apps/web/src/components/Sidebar.tsx
