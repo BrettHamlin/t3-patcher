@@ -2519,7 +2519,7 @@ index 1573559daade270fa31ad2b87bf0e8475507e320..9657e498e7ef27dd5111cacf2c2c41ce
 +  expect(computePatcherVerificationDigest(project.root, env)).not.toBe(lockDigest);
 +});
 diff --git a/scripts/check-changed.ts b/scripts/check-changed.ts
-index 7ff958ef170ccf8d3d9fa84fb325711a32a3607d..d7a99f89cddc4ed59fb2a1a056e13f791ee30ca5 100644
+index 7ff958ef170ccf8d3d9fa84fb325711a32a3607d..30d8f116b9dff9ff3ac7604dcdeae9eb812b41bd 100644
 --- a/scripts/check-changed.ts
 +++ b/scripts/check-changed.ts
 @@ -41,7 +41,11 @@ import { Argument, Command, Flag } from "effect/cli";
@@ -2650,7 +2650,24 @@ index 7ff958ef170ccf8d3d9fa84fb325711a32a3607d..d7a99f89cddc4ed59fb2a1a056e13f79
    const { vitestTests, nodeTests } = splitTests(tests);
  
    // React Compiler coverage compiles every client source file, so run only the
-@@ -616,12 +687,11 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
+@@ -592,7 +663,15 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
+           if (yield* fs.exists(inRoot(manifest))) yield* copy(manifest);
+         }
+       }
+-      for (const extra of ["apps/mobile/deps", "apps/web/deps", "patches", ".pnpmfile.cjs"]) {
++      // Without the lockfile pnpm re-resolves every range to its newest release, so a package
++      // published since the last lockfile change can fail strictPeerDependencies here alone.
++      for (const extra of [
++        "pnpm-lock.yaml",
++        "apps/mobile/deps",
++        "apps/web/deps",
++        "patches",
++        ".pnpmfile.cjs",
++      ]) {
+         if (yield* fs.exists(inRoot(extra))) yield* copy(extra);
+       }
+       const result = yield* vp(["install", "--lockfile-only", "--ignore-scripts"], temp);
+@@ -616,12 +695,11 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
    ].filter((dir) => files.some((file) => file.startsWith(`${dir}/`)));
    // CI's Lint job checks the GT catalogs, which gt generates from these apps and the
    // packages they depend on.
@@ -2665,7 +2682,7 @@ index 7ff958ef170ccf8d3d9fa84fb325711a32a3607d..d7a99f89cddc4ed59fb2a1a056e13f79
  
    const steps: Array<Step<never>> = [
      ...(runPatchCheck ? [{ name: "unused patches", run: checkPatches }] : []),
-@@ -654,16 +724,48 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
+@@ -654,16 +732,48 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
            },
          ]
        : []),
@@ -2720,7 +2737,7 @@ index 7ff958ef170ccf8d3d9fa84fb325711a32a3607d..d7a99f89cddc4ed59fb2a1a056e13f79
              serial: true,
            },
          ]
-@@ -678,20 +780,6 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
+@@ -678,20 +788,6 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
            ]),
          ]
        : []),
@@ -2741,7 +2758,7 @@ index 7ff958ef170ccf8d3d9fa84fb325711a32a3607d..d7a99f89cddc4ed59fb2a1a056e13f79
    ];
  
    const results = [
-@@ -722,6 +810,16 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
+@@ -722,6 +818,16 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
    yield* Console.log(`\n${summary.join("\n")}`);
  
    if (results.some((result) => result.outcome !== "pass")) return false;
@@ -2758,7 +2775,7 @@ index 7ff958ef170ccf8d3d9fa84fb325711a32a3607d..d7a99f89cddc4ed59fb2a1a056e13f79
    // Recompute after a passing run so edits made during it are never cached as passing.
    const after = yield* inputSnapshot;
    if (after.key !== snapshot.key) {
-@@ -733,7 +831,15 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
+@@ -733,7 +839,15 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
    const temp = `${cachePath}.${process.pid}`;
    const cachedOk = yield* Effect.gen(function* () {
      yield* fs.makeDirectory(path.dirname(cachePath), { recursive: true });
