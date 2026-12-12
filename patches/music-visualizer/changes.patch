@@ -1031,14 +1031,14 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..74451d093542ac95524127f81e7a8046
                    data-chat-composer-actions="right"
                    data-chat-composer-transition-actions="true"
 diff --git a/apps/web/src/components/chat/ComposerControl.tsx b/apps/web/src/components/chat/ComposerControl.tsx
-index 9c1e92d93641fe72f955127a8059c65161a55060..ec672a6e54e68008d1863e58a20160816d650495 100644
+index 9c1e92d93641fe72f955127a8059c65161a55060..5f7eec9adbe8091f259f04136de61e2537772324 100644
 --- a/apps/web/src/components/chat/ComposerControl.tsx
 +++ b/apps/web/src/components/chat/ComposerControl.tsx
 @@ -15,6 +15,7 @@ function composerControlClassName(size: ComposerControlSize, className?: string)
        ? "h-7 gap-1 has-[[data-composer-label]]:gap-1.5 px-1.75 font-normal text-foreground/70 text-sm hover:text-foreground dark:text-muted-foreground sm:h-6 sm:text-xs [&_svg:not([class*='size-'])]:size-4 sm:[&_svg:not([class*='size-'])]:size-3.5 [&_svg]:mx-0 [&_svg[data-composer-control-chevron]]:ms-0 [&_svg[data-composer-control-chevron]]:-me-1"
        : "h-7 gap-1.5 px-2 font-medium text-foreground/80 [&_svg:not([class*='text-'])]:text-muted-foreground hover:text-foreground sm:text-sm [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4",
      "aria-pressed:bg-accent aria-pressed:text-accent-foreground aria-pressed:hover:bg-accent/80",
-+    "in-data-[music-visualizer-active=true]:rounded-full in-data-[music-visualizer-active=true]:border-border/45 in-data-[music-visualizer-active=true]:bg-background/55 in-data-[music-visualizer-active=true]:[backdrop-filter:var(--viz-glass,blur(8px))] in-data-[music-visualizer-active=true]:[box-shadow:var(--viz-rim)] in-data-[music-visualizer-active=true]:hover:bg-background/75",
++    "in-data-[music-visualizer-active=true]:rounded-full in-data-[music-visualizer-active=true]:border-border/45 in-data-[music-visualizer-active=true]:bg-background/55 in-data-[music-visualizer-active=true]:backdrop-filter-(--viz-glass) in-data-[music-visualizer-active=true]:shadow-(--viz-rim) in-data-[music-visualizer-active=true]:hover:bg-background/75",
      className,
    );
  }
@@ -3332,7 +3332,7 @@ index 0000000000000000000000000000000000000000..39b0a5c311edd7c79fc20fd0fd48447d
 +  return enabled ? snapshot : DEFAULT_NOW_PLAYING;
 +}
 diff --git a/apps/web/src/components/ui/button.tsx b/apps/web/src/components/ui/button.tsx
-index d3b0c79bab55edb9bac59bb324683fd2d541f0d2..d17f2a1d78889066f74a6d8ee536fca72d0085e0 100644
+index d3b0c79bab55edb9bac59bb324683fd2d541f0d2..afae09336c6d7ce1a1e84bdf226eb936645cffb2 100644
 --- a/apps/web/src/components/ui/button.tsx
 +++ b/apps/web/src/components/ui/button.tsx
 @@ -53,7 +53,7 @@ const buttonVariants = cva(
@@ -3340,7 +3340,7 @@ index d3b0c79bab55edb9bac59bb324683fd2d541f0d2..d17f2a1d78889066f74a6d8ee536fca7
            "border-input bg-popover not-dark:bg-clip-padding text-destructive-foreground shadow-xs/5 not-disabled:not-active:not-data-pressed:before:shadow-[0_1px_--theme(--color-black/4%)] dark:bg-input/32 dark:not-disabled:before:shadow-[0_-1px_--theme(--color-white/2%)] dark:not-disabled:not-active:not-data-pressed:before:shadow-[0_-1px_--theme(--color-white/6%)] [:disabled,:active,[data-pressed]]:shadow-none [:hover,[data-pressed]]:border-destructive/32 [:hover,[data-pressed]]:bg-destructive/4",
          ghost:
 -          "[--control-icon-color:var(--contrast-muted-foreground)] border-transparent text-foreground data-pressed:bg-accent [:hover,[data-pressed]]:bg-accent",
-+          "[--control-icon-color:var(--contrast-muted-foreground)] border-transparent text-foreground data-pressed:bg-accent [:hover,[data-pressed]]:bg-accent in-data-[music-visualizer-active=true]:rounded-full in-data-[music-visualizer-active=true]:before:rounded-full in-data-[music-visualizer-active=true]:border-border/45 in-data-[music-visualizer-active=true]:bg-background/55 in-data-[music-visualizer-active=true]:[backdrop-filter:var(--viz-glass,blur(8px))] in-data-[music-visualizer-active=true]:[box-shadow:var(--viz-rim)] in-data-[music-visualizer-active=true]:hover:bg-background/75",
++          "[--control-icon-color:var(--contrast-muted-foreground)] border-transparent text-foreground data-pressed:bg-accent [:hover,[data-pressed]]:bg-accent in-data-[music-visualizer-active=true]:rounded-full in-data-[music-visualizer-active=true]:before:rounded-full in-data-[music-visualizer-active=true]:border-border/45 in-data-[music-visualizer-active=true]:bg-background/55 in-data-[music-visualizer-active=true]:backdrop-filter-(--viz-glass) in-data-[music-visualizer-active=true]:shadow-(--viz-rim) in-data-[music-visualizer-active=true]:hover:bg-background/75",
          "ghost-muted":
            "[--control-icon-color:currentColor] border-transparent text-muted-foreground data-pressed:bg-accent [:hover,[data-pressed]]:bg-accent [:hover,[data-pressed]]:text-foreground",
          "ghost-destructive":
