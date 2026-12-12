@@ -1,0 +1,2254 @@
+diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
+index a60c1224b67c73a41f888feb3dac514bab180b6e..f055c350dc20117dceac52f4f3be027951b8d780 100644
+--- a/apps/web/src/components/ChatView.tsx
++++ b/apps/web/src/components/ChatView.tsx
+@@ -369,6 +369,9 @@ import {
+   ThreadPanelHeaderControl,
+   WorkspaceTitlebarControls,
+ } from "./chat/PanelLayoutControls";
++import { NextNeedsYouLink } from "../supernova/NextNeedsYouLink";
++import { useThreadFilter } from "../supernova/workspaceState";
++import { WorkspaceModeToggle } from "../supernova/WorkspaceModeToggle";
+ import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
+ import { ThreadDetailsPanel } from "./chat/ThreadDetailsPanel";
+ import { NoActiveThreadState } from "./NoActiveThreadState";
+@@ -1227,6 +1230,8 @@ export default function ChatView(props: ChatViewProps) {
+   })();
+   const activeThreadRef = useActiveThreadRef(activeThread);
+   const activeThreadKey = activeThreadRef ? scopedThreadKey(activeThreadRef) : null;
++  const [threadFilter] = useThreadFilter();
++  const showNextNeedsYou = !embedded && threadFilter === "needs";
+   const activeEnvironmentServerBrowser = useEnvironmentSupportsServerBrowser(
+     activeThreadRef?.environmentId ?? null,
+   );
+@@ -3693,6 +3698,7 @@ export default function ChatView(props: ChatViewProps) {
+   // The end of the timeline holds the thread's present and next turns: what it is doing now,
+   // its lifecycle status, guest messages awaiting you, then your queued messages.
+   const timelineFooter =
++    !showNextNeedsYou &&
+     pendingHandoff === null &&
+     !hasThreadNow &&
+     threadStatusLine === null &&
+@@ -3700,6 +3706,7 @@ export default function ChatView(props: ChatViewProps) {
+     !hasQueuedTurns &&
+     missingWorkspace === null ? null : (
+       <>
++        {showNextNeedsYou ? <NextNeedsYouLink threadKey={activeThreadKey} /> : null}
+         {pendingHandoff === null ? null : (
+           <div className="chat-content-lane">
+             <HandoffRow
+@@ -3859,10 +3866,25 @@ export default function ChatView(props: ChatViewProps) {
+     "rightPanel.toggleMaximized",
+   );
+   const panelToggleControls = (
+-    <PanelLayoutControls
+-      {...panelToggleControlProps}
+-      showThreadPanelControl={!inlineRightPanelOwnsTitleBar}
+-    />
++    <>
++      {embedded ? null : (
++        <WorkspaceModeToggle
++          onEnterFocus={() => {
++            // The details card opens inline once the sidebar frees the room, so close it there too.
++            if (activeThreadRef) {
++              const panels = useRightPanelStore.getState();
++              panels.setThreadPanelOpen(activeThreadRef, "inline", false);
++              panels.setThreadPanelOpen(activeThreadRef, "popover", false);
++            }
++            if (rightPanelOpen) toggleRightPanelStable();
++          }}
++        />
++      )}
++      <PanelLayoutControls
++        {...panelToggleControlProps}
++        showThreadPanelControl={!inlineRightPanelOwnsTitleBar}
++      />
++    </>
+   );
+   const threadPanelHeaderControl = <ThreadPanelHeaderControl {...panelToggleControlProps} />;
+   const panelLayoutControls = (
+diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
+index 4462cf5c8801d68ecbd51162e2c8ad52d0f6f2dd..f28c9e3efd5f3a428a82c858395640ea9c32670a 100644
+--- a/apps/web/src/components/Sidebar.tsx
++++ b/apps/web/src/components/Sidebar.tsx
+@@ -273,6 +273,9 @@ import {
+   useComboboxFilter,
+ } from "./ui/combobox";
+ import { SidebarContent, SidebarGroup, useSidebarMobile } from "./ui/sidebar";
++import { SidebarThreadFilters } from "../supernova/SidebarThreadFilters";
++import { countThreadFilters, filterSidebarPartition } from "../supernova/workspace.logic";
++import { useThreadFilter } from "../supernova/workspaceState";
+ import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
+ import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
+ import { onNavigationBlocked } from "../lib/navigationBlockers";
+@@ -506,7 +509,7 @@ function useSidebarThreads(input: {
+       ? settledTail.count
+       : THREAD_LIST_SETTLED_INITIAL_COUNT;
+ 
+-  const partition = partitionSidebarThreads({
++  const fullPartition = partitionSidebarThreads({
+     threads,
+     scopedProjectKeys,
+     delegatedUnderParent,
+@@ -517,6 +520,14 @@ function useSidebarThreads(input: {
+     sortActiveBySend: folderGroups !== null,
+     clockKey: `${nowMinute}:${snoozeWakeClock}:${inboxReturnsVersion}`,
+   });
++  const [threadFilter] = useThreadFilter();
++  const openThreads = [
++    ...fullPartition.pinnedThreads,
++    ...fullPartition.activeThreads,
++    ...fullPartition.workingThreads,
++  ];
++  const filterCounts = countThreadFilters(openThreads);
++  const partition = filterSidebarPartition(fullPartition, threadFilter);
+ 
+   const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
+     partition;
+@@ -597,14 +608,16 @@ function useSidebarThreads(input: {
+     for (const thread of list) sectionByThreadKey.set(threadShellKey(thread), section);
+   }
+   return {
++    filterCounts,
+     ...partition,
+     threads,
++    // Search reaches every thread, whatever the filter shows.
+     searchableThreads: [
+-      ...pinnedThreads,
+-      ...activeThreads,
+-      ...workingThreads,
+-      ...snoozedThreads,
+-      ...settledThreads,
++      ...fullPartition.pinnedThreads,
++      ...fullPartition.activeThreads,
++      ...fullPartition.workingThreads,
++      ...fullPartition.snoozedThreads,
++      ...fullPartition.settledThreads,
+     ],
+     settledVisibleCount,
+     settledCount,
+@@ -1363,6 +1376,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+   );
+ 
+   const {
++    filterCounts,
+     pinnedThreads,
+     draggableThreadKeys,
+     activeThreads,
+@@ -3555,6 +3569,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+               activeSearchResultIndex={activeSearchResultIndex}
+               onClearSearch={clearThreadSearch}
+             />
++            {isSearchingThreads ? null : <SidebarThreadFilters counts={filterCounts} />}
+           </SidebarGroup>
+         }
+       >
+diff --git a/apps/web/src/components/chat/TimelineAssistantRows.tsx b/apps/web/src/components/chat/TimelineAssistantRows.tsx
+index 1dd6262914b658fa8a5124bfb3eb54faabf1cfb9..b29cc583ce2e7977f400108abb5293322d3a0f63 100644
+--- a/apps/web/src/components/chat/TimelineAssistantRows.tsx
++++ b/apps/web/src/components/chat/TimelineAssistantRows.tsx
+@@ -20,6 +20,7 @@ import { Button } from "../ui/button";
+ import { ProposedPlanCard } from "./ProposedPlanCard";
+ import { HtmlRenderFrame } from "./HtmlRenderFrame";
+ import { McpAppFrame } from "./McpAppFrame";
++import { TurnReview } from "../../supernova/TurnReview";
+ import { readResponseSubagents, useAssistantMessageText } from "../../state/entities";
+ import { MessageCopyButton } from "./MessageCopyButton";
+ import { AssistantCitationSource } from "./AssistantCitationSource";
+@@ -109,6 +110,9 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
+             />
+           </AssistantCitationSource>
+         </div>
++        {row.showAssistantMeta && !row.message.streaming && row.projectedItem?.item.runId ? (
++          <TurnReview runId={row.projectedItem.item.runId} />
++        ) : null}
+         {!row.showAssistantMeta && row.projectedItem?.item.status === "interrupted" ? (
+           <div className="mt-1.5 flex">
+             <AssistantStatusBadge status="interrupted" />
+diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
+index f31f753cc27c23814a7407e9f955171dd821bf1a..91d85895c8bf8ad99baaf910f7f335a0df82dde6 100644
+--- a/apps/web/src/i18n/translations/de.json
++++ b/apps/web/src/i18n/translations/de.json
+@@ -23570,5 +23570,28 @@
+   "899a4dbb52954737": "Verfügbar, sobald ein Thread gestartet wurde.",
+   "c25e644c093ccb92": "Ansicht duplizieren",
+   "dec7b44c127cddeb": "Ansicht duplizieren ist nur für Server-Threads verfügbar.",
+-  "fdbc88f1b518bd83": "Rechtes Panel: Ansicht duplizieren"
++  "fdbc88f1b518bd83": "Rechtes Panel: Ansicht duplizieren",
++  "7f021726efde5ab1": ["Weiter · ", { "i": 1, "v": "v" }],
++  "e0843c4aaaf429aa": "Threads anzeigen",
++  "a65ad03dda72be9a": "Alle",
++  "1b7c524fccf06537": "Wartet auf dich",
++  "4471685e1ac421e2": ["Änderungen an ", ["_gt_1"]],
++  "efcd54fcb1555ad6": "Ergebnis-Code anzeigen",
++  "86080e12f73f5646": "Ergebnis-Code anzeigen",
++  "a9d3e5f88063c2f4": "Änderungen anzeigen",
++  "41905c776784a67e": "Änderungen anzeigen",
++  "f7bdba1bd073d259": "Ergebnis-Code kopieren",
++  "fcd050d6caff1976": "bestanden",
++  "c26cc4f576ea4c63": "fehlgeschlagen",
++  "ed072549762a3d78": "übersprungen",
++  "a2dc0d0ea7c0511a": "Arbeitslayout",
++  "d8ca360cfa5e87ad": "Studio",
++  "43c3384a20089409": "Fokus",
++  "fe47bae3bd937794": [
++    { "i": 1, "v": "v" },
++    " fehlgeschlagen, ",
++    { "i": 2, "v": "v" },
++    " bestanden"
++  ],
++  "9dac74931735e977": [{ "i": 1, "v": "v" }, " Tests bestanden"]
+ }
+diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
+index ee84d2ca3926854e07fe30acebffbe918cbf1e83..c32fae373a2229548c9843bccada3eb23497ec46 100644
+--- a/apps/web/src/i18n/translations/en.json
++++ b/apps/web/src/i18n/translations/en.json
+@@ -23199,5 +23199,23 @@
+   "899a4dbb52954737": "Available once a thread has started.",
+   "c25e644c093ccb92": "Duplicate view",
+   "dec7b44c127cddeb": "Duplicate view is only available for server threads.",
+-  "fdbc88f1b518bd83": "Right Panel: Duplicate View"
++  "fdbc88f1b518bd83": "Right Panel: Duplicate View",
++  "7f021726efde5ab1": ["Next · ", { "i": 1, "v": "v" }],
++  "e0843c4aaaf429aa": "Show threads",
++  "a65ad03dda72be9a": "All",
++  "1b7c524fccf06537": "Needs you",
++  "4471685e1ac421e2": ["Changes to ", ["_gt_1"]],
++  "efcd54fcb1555ad6": "View resulting code",
++  "86080e12f73f5646": "View resulting code",
++  "a9d3e5f88063c2f4": "Show changes",
++  "41905c776784a67e": "Show changes",
++  "f7bdba1bd073d259": "Copy resulting code",
++  "fcd050d6caff1976": "passed",
++  "c26cc4f576ea4c63": "failed",
++  "ed072549762a3d78": "skipped",
++  "a2dc0d0ea7c0511a": "Working layout",
++  "d8ca360cfa5e87ad": "Studio",
++  "43c3384a20089409": "Focus",
++  "fe47bae3bd937794": [{ "i": 1, "v": "v" }, " failed, ", { "i": 2, "v": "v" }, " passed"],
++  "9dac74931735e977": [{ "i": 1, "v": "v" }, " tests passed"]
+ }
+diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
+index e194244d07651b60e74b4083031a625887ca43c6..f5a2511705e782dd512bb1039403d33be7f46c17 100644
+--- a/apps/web/src/i18n/translations/es.json
++++ b/apps/web/src/i18n/translations/es.json
+@@ -23487,5 +23487,23 @@
+   "899a4dbb52954737": "Disponible cuando el hilo haya comenzado.",
+   "c25e644c093ccb92": "Duplicar vista",
+   "dec7b44c127cddeb": "Duplicar vista solo está disponible para hilos del servidor.",
+-  "fdbc88f1b518bd83": "Panel derecho: Duplicar vista"
++  "fdbc88f1b518bd83": "Panel derecho: Duplicar vista",
++  "7f021726efde5ab1": ["Siguiente · ", { "i": 1, "v": "v" }],
++  "e0843c4aaaf429aa": "Mostrar hilos",
++  "a65ad03dda72be9a": "Todos",
++  "1b7c524fccf06537": "Te necesita",
++  "4471685e1ac421e2": ["Cambios en ", ["_gt_1"]],
++  "efcd54fcb1555ad6": "Ver el código resultante",
++  "86080e12f73f5646": "Ver el código resultante",
++  "a9d3e5f88063c2f4": "Mostrar cambios",
++  "41905c776784a67e": "Mostrar cambios",
++  "f7bdba1bd073d259": "Copiar el código resultante",
++  "fcd050d6caff1976": "superada",
++  "c26cc4f576ea4c63": "fallida",
++  "ed072549762a3d78": "omitida",
++  "a2dc0d0ea7c0511a": "Diseño de trabajo",
++  "d8ca360cfa5e87ad": "Estudio",
++  "43c3384a20089409": "Enfoque",
++  "fe47bae3bd937794": [{ "i": 1, "v": "v" }, " fallidas, ", { "i": 2, "v": "v" }, " superadas"],
++  "9dac74931735e977": [{ "i": 1, "v": "v" }, " pruebas superadas"]
+ }
+diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
+index a79e2ec808ea8b231b00b81ca6795cc8efc730fc..a9a7e994b83ba909ad2b9ffb4fc210aec0a9ba20 100644
+--- a/apps/web/src/i18n/translations/fr.json
++++ b/apps/web/src/i18n/translations/fr.json
+@@ -23603,5 +23603,23 @@
+   "899a4dbb52954737": "Disponible une fois le fil démarré.",
+   "c25e644c093ccb92": "Dupliquer la vue",
+   "dec7b44c127cddeb": "Dupliquer la vue est uniquement disponible pour les fils serveur.",
+-  "fdbc88f1b518bd83": "Panneau droit : Dupliquer la vue"
++  "fdbc88f1b518bd83": "Panneau droit : Dupliquer la vue",
++  "7f021726efde5ab1": ["Suivant · ", { "i": 1, "v": "v" }],
++  "e0843c4aaaf429aa": "Afficher les fils",
++  "a65ad03dda72be9a": "Tous",
++  "1b7c524fccf06537": "Vous attend",
++  "4471685e1ac421e2": ["Modifications de ", ["_gt_1"]],
++  "efcd54fcb1555ad6": "Voir le code obtenu",
++  "86080e12f73f5646": "Voir le code obtenu",
++  "a9d3e5f88063c2f4": "Afficher les modifications",
++  "41905c776784a67e": "Afficher les modifications",
++  "f7bdba1bd073d259": "Copier le code obtenu",
++  "fcd050d6caff1976": "réussi",
++  "c26cc4f576ea4c63": "échoué",
++  "ed072549762a3d78": "ignoré",
++  "a2dc0d0ea7c0511a": "Disposition de travail",
++  "d8ca360cfa5e87ad": "Studio",
++  "43c3384a20089409": "Concentration",
++  "fe47bae3bd937794": [{ "i": 1, "v": "v" }, " échoués, ", { "i": 2, "v": "v" }, " réussis"],
++  "9dac74931735e977": [{ "i": 1, "v": "v" }, " tests réussis"]
+ }
+diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
+index 10ae060f0a05772d4a0fdb13be114e1e25d12c6d..08d6a985f2c772392c82442f043a34946b145f72 100644
+--- a/apps/web/src/i18n/translations/ja.json
++++ b/apps/web/src/i18n/translations/ja.json
+@@ -22471,5 +22471,23 @@
+   "899a4dbb52954737": "スレッド開始後に利用できます。",
+   "c25e644c093ccb92": "ビューを複製",
+   "dec7b44c127cddeb": "ビューの複製はサーバースレッドでのみ利用できます。",
+-  "fdbc88f1b518bd83": "右パネル: ビューを複製"
++  "fdbc88f1b518bd83": "右パネル: ビューを複製",
++  "7f021726efde5ab1": ["次へ · ", { "i": 1, "v": "v" }],
++  "e0843c4aaaf429aa": "表示するスレッド",
++  "a65ad03dda72be9a": "すべて",
++  "1b7c524fccf06537": "要対応",
++  "4471685e1ac421e2": ["変更: ", ["_gt_1"]],
++  "efcd54fcb1555ad6": "変更後のコードを表示",
++  "86080e12f73f5646": "変更後のコードを表示",
++  "a9d3e5f88063c2f4": "変更を表示",
++  "41905c776784a67e": "変更を表示",
++  "f7bdba1bd073d259": "変更後のコードをコピー",
++  "fcd050d6caff1976": "成功",
++  "c26cc4f576ea4c63": "失敗",
++  "ed072549762a3d78": "スキップ",
++  "a2dc0d0ea7c0511a": "作業レイアウト",
++  "d8ca360cfa5e87ad": "スタジオ",
++  "43c3384a20089409": "集中",
++  "fe47bae3bd937794": [{ "i": 1, "v": "v" }, " 件失敗、", { "i": 2, "v": "v" }, " 件成功"],
++  "9dac74931735e977": [{ "i": 1, "v": "v" }, " 件のテストに成功"]
+ }
+diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
+index 4682e8c60dd10a8bef170159e05a4d55cd3c4c47..deb2307bf14e1786fd2f662fbb2a391d0b2351fd 100644
+--- a/apps/web/src/i18n/translations/ko.json
++++ b/apps/web/src/i18n/translations/ko.json
+@@ -22295,5 +22295,23 @@
+   "899a4dbb52954737": "스레드가 시작된 후 사용할 수 있습니다.",
+   "c25e644c093ccb92": "보기 복제",
+   "dec7b44c127cddeb": "보기 복제는 서버 스레드에서만 사용할 수 있습니다.",
+-  "fdbc88f1b518bd83": "오른쪽 패널: 보기 복제"
++  "fdbc88f1b518bd83": "오른쪽 패널: 보기 복제",
++  "7f021726efde5ab1": ["다음 · ", { "i": 1, "v": "v" }],
++  "e0843c4aaaf429aa": "스레드 표시",
++  "a65ad03dda72be9a": "전체",
++  "1b7c524fccf06537": "확인 필요",
++  "4471685e1ac421e2": ["변경 사항: ", ["_gt_1"]],
++  "efcd54fcb1555ad6": "결과 코드 보기",
++  "86080e12f73f5646": "결과 코드 보기",
++  "a9d3e5f88063c2f4": "변경 사항 보기",
++  "41905c776784a67e": "변경 사항 보기",
++  "f7bdba1bd073d259": "결과 코드 복사",
++  "fcd050d6caff1976": "통과",
++  "c26cc4f576ea4c63": "실패",
++  "ed072549762a3d78": "건너뜀",
++  "a2dc0d0ea7c0511a": "작업 레이아웃",
++  "d8ca360cfa5e87ad": "스튜디오",
++  "43c3384a20089409": "집중",
++  "fe47bae3bd937794": [{ "i": 1, "v": "v" }, "개 실패, ", { "i": 2, "v": "v" }, "개 통과"],
++  "9dac74931735e977": [{ "i": 1, "v": "v" }, "개 테스트 통과"]
+ }
+diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
+index 9774a9fedc03c94cc448d27acdaed32d4e87d7ce..e7588f3de4b37ad39a61f46557937aed37b45635 100644
+--- a/apps/web/src/i18n/translations/pl.json
++++ b/apps/web/src/i18n/translations/pl.json
+@@ -25140,5 +25140,28 @@
+   "899a4dbb52954737": "Dostępne po rozpoczęciu wątku.",
+   "c25e644c093ccb92": "Duplikuj widok",
+   "dec7b44c127cddeb": "Duplikowanie widoku jest dostępne tylko dla wątków serwera.",
+-  "fdbc88f1b518bd83": "Prawy panel: Duplikuj widok"
++  "fdbc88f1b518bd83": "Prawy panel: Duplikuj widok",
++  "7f021726efde5ab1": ["Dalej · ", { "i": 1, "v": "v" }],
++  "e0843c4aaaf429aa": "Pokaż wątki",
++  "a65ad03dda72be9a": "Wszystkie",
++  "1b7c524fccf06537": "Czeka na ciebie",
++  "4471685e1ac421e2": ["Zmiany w ", ["_gt_1"]],
++  "efcd54fcb1555ad6": "Pokaż wynikowy kod",
++  "86080e12f73f5646": "Pokaż wynikowy kod",
++  "a9d3e5f88063c2f4": "Pokaż zmiany",
++  "41905c776784a67e": "Pokaż zmiany",
++  "f7bdba1bd073d259": "Kopiuj wynikowy kod",
++  "fcd050d6caff1976": "zaliczony",
++  "c26cc4f576ea4c63": "niezaliczony",
++  "ed072549762a3d78": "pominięty",
++  "a2dc0d0ea7c0511a": "Układ pracy",
++  "d8ca360cfa5e87ad": "Studio",
++  "43c3384a20089409": "Skupienie",
++  "fe47bae3bd937794": [
++    { "i": 1, "v": "v" },
++    " niezaliczonych, ",
++    { "i": 2, "v": "v" },
++    " zaliczonych"
++  ],
++  "9dac74931735e977": [{ "i": 1, "v": "v" }, " testów zaliczonych"]
+ }
+diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
+index 2a0716931c1141c28879f7500afd847e7a29c0ff..0185b29e0b73012ac09ade2b62ee7eba09cb5562 100644
+--- a/apps/web/src/i18n/translations/pt-BR.json
++++ b/apps/web/src/i18n/translations/pt-BR.json
+@@ -23503,5 +23503,23 @@
+   "899a4dbb52954737": "Disponível após o início da conversa.",
+   "c25e644c093ccb92": "Duplicar visualização",
+   "dec7b44c127cddeb": "Duplicar visualização está disponível apenas para conversas do servidor.",
+-  "fdbc88f1b518bd83": "Painel direito: Duplicar visualização"
++  "fdbc88f1b518bd83": "Painel direito: Duplicar visualização",
++  "7f021726efde5ab1": ["Próximo · ", { "i": 1, "v": "v" }],
++  "e0843c4aaaf429aa": "Mostrar threads",
++  "a65ad03dda72be9a": "Todos",
++  "1b7c524fccf06537": "Precisa de você",
++  "4471685e1ac421e2": ["Alterações em ", ["_gt_1"]],
++  "efcd54fcb1555ad6": "Ver o código resultante",
++  "86080e12f73f5646": "Ver o código resultante",
++  "a9d3e5f88063c2f4": "Mostrar alterações",
++  "41905c776784a67e": "Mostrar alterações",
++  "f7bdba1bd073d259": "Copiar o código resultante",
++  "fcd050d6caff1976": "aprovado",
++  "c26cc4f576ea4c63": "falhou",
++  "ed072549762a3d78": "ignorado",
++  "a2dc0d0ea7c0511a": "Layout de trabalho",
++  "d8ca360cfa5e87ad": "Estúdio",
++  "43c3384a20089409": "Foco",
++  "fe47bae3bd937794": [{ "i": 1, "v": "v" }, " falharam, ", { "i": 2, "v": "v" }, " aprovados"],
++  "9dac74931735e977": [{ "i": 1, "v": "v" }, " testes aprovados"]
+ }
+diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
+index 64821fc15da2a3c1571d4c220c804346a0d183d7..eb6a1a3eff0963f7a4a03a6eccc495976649de80 100644
+--- a/apps/web/src/i18n/translations/ru.json
++++ b/apps/web/src/i18n/translations/ru.json
+@@ -24963,5 +24963,23 @@
+   "899a4dbb52954737": "Доступно после начала ветки.",
+   "c25e644c093ccb92": "Дублировать вид",
+   "dec7b44c127cddeb": "Дублирование вида доступно только для серверных веток.",
+-  "fdbc88f1b518bd83": "Правая панель: Дублировать вид"
++  "fdbc88f1b518bd83": "Правая панель: Дублировать вид",
++  "7f021726efde5ab1": ["Далее · ", { "i": 1, "v": "v" }],
++  "e0843c4aaaf429aa": "Показать треды",
++  "a65ad03dda72be9a": "Все",
++  "1b7c524fccf06537": "Ждёт вас",
++  "4471685e1ac421e2": ["Изменения в ", ["_gt_1"]],
++  "efcd54fcb1555ad6": "Показать итоговый код",
++  "86080e12f73f5646": "Показать итоговый код",
++  "a9d3e5f88063c2f4": "Показать изменения",
++  "41905c776784a67e": "Показать изменения",
++  "f7bdba1bd073d259": "Скопировать итоговый код",
++  "fcd050d6caff1976": "пройден",
++  "c26cc4f576ea4c63": "не пройден",
++  "ed072549762a3d78": "пропущен",
++  "a2dc0d0ea7c0511a": "Рабочая раскладка",
++  "d8ca360cfa5e87ad": "Студия",
++  "43c3384a20089409": "Фокус",
++  "fe47bae3bd937794": [{ "i": 1, "v": "v" }, " не пройдено, ", { "i": 2, "v": "v" }, " пройдено"],
++  "9dac74931735e977": [{ "i": 1, "v": "v" }, " тестов пройдено"]
+ }
+diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
+index 85b98e45a77cf7dd87462466a4f8c2ddefcfab43..8f42b22402978aa72cb8c81f8d43f06f14690a8c 100644
+--- a/apps/web/src/i18n/translations/sv.json
++++ b/apps/web/src/i18n/translations/sv.json
+@@ -23330,5 +23330,23 @@
+   "899a4dbb52954737": "Tillgängligt när en tråd har startat.",
+   "c25e644c093ccb92": "Duplicera vy",
+   "dec7b44c127cddeb": "Duplicera vy är endast tillgängligt för servertrådar.",
+-  "fdbc88f1b518bd83": "Högerpanel: Duplicera vy"
++  "fdbc88f1b518bd83": "Högerpanel: Duplicera vy",
++  "7f021726efde5ab1": ["Nästa · ", { "i": 1, "v": "v" }],
++  "e0843c4aaaf429aa": "Visa trådar",
++  "a65ad03dda72be9a": "Alla",
++  "1b7c524fccf06537": "Väntar på dig",
++  "4471685e1ac421e2": ["Ändringar i ", ["_gt_1"]],
++  "efcd54fcb1555ad6": "Visa resulterande kod",
++  "86080e12f73f5646": "Visa resulterande kod",
++  "a9d3e5f88063c2f4": "Visa ändringar",
++  "41905c776784a67e": "Visa ändringar",
++  "f7bdba1bd073d259": "Kopiera resulterande kod",
++  "fcd050d6caff1976": "godkänd",
++  "c26cc4f576ea4c63": "misslyckad",
++  "ed072549762a3d78": "överhoppad",
++  "a2dc0d0ea7c0511a": "Arbetslayout",
++  "d8ca360cfa5e87ad": "Studio",
++  "43c3384a20089409": "Fokus",
++  "fe47bae3bd937794": [{ "i": 1, "v": "v" }, " misslyckade, ", { "i": 2, "v": "v" }, " godkända"],
++  "9dac74931735e977": [{ "i": 1, "v": "v" }, " tester godkända"]
+ }
+diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
+index 8b14c0e370d3f97cba37fc2d38871f94e8e875ea..6301c12a376ea0f8bd66beb675e3c84742db875c 100644
+--- a/apps/web/src/i18n/translations/zh.json
++++ b/apps/web/src/i18n/translations/zh.json
+@@ -21893,5 +21893,23 @@
+   "899a4dbb52954737": "对话开始后可用。",
+   "c25e644c093ccb92": "复制视图",
+   "dec7b44c127cddeb": "复制视图仅适用于服务器对话。",
+-  "fdbc88f1b518bd83": "右侧面板：复制视图"
++  "fdbc88f1b518bd83": "右侧面板：复制视图",
++  "7f021726efde5ab1": ["下一个 · ", { "i": 1, "v": "v" }],
++  "e0843c4aaaf429aa": "显示会话",
++  "a65ad03dda72be9a": "全部",
++  "1b7c524fccf06537": "待你处理",
++  "4471685e1ac421e2": ["更改：", ["_gt_1"]],
++  "efcd54fcb1555ad6": "查看最终代码",
++  "86080e12f73f5646": "查看最终代码",
++  "a9d3e5f88063c2f4": "显示更改",
++  "41905c776784a67e": "显示更改",
++  "f7bdba1bd073d259": "复制最终代码",
++  "fcd050d6caff1976": "通过",
++  "c26cc4f576ea4c63": "失败",
++  "ed072549762a3d78": "已跳过",
++  "a2dc0d0ea7c0511a": "工作布局",
++  "d8ca360cfa5e87ad": "工作室",
++  "43c3384a20089409": "专注",
++  "fe47bae3bd937794": [{ "i": 1, "v": "v" }, " 个失败，", { "i": 2, "v": "v" }, " 个通过"],
++  "9dac74931735e977": [{ "i": 1, "v": "v" }, " 个测试通过"]
+ }
+diff --git a/apps/web/src/supernova/NextNeedsYouLink.tsx b/apps/web/src/supernova/NextNeedsYouLink.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..84a8cc70547cc47403a8b662c2bf71fbcedd0d73
+--- /dev/null
++++ b/apps/web/src/supernova/NextNeedsYouLink.tsx
+@@ -0,0 +1,45 @@
++import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
++import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
++import { useRouter } from "@tanstack/react-router";
++import { ChevronRightIcon } from "lucide-react";
++import { T, Var } from "gt-react";
++
++import { useNowMinute } from "../hooks/useNowMinute";
++import { useQuietThreadShells } from "../state/entities";
++import { buildThreadRouteParams } from "../threadRoutes";
++import { nextThreadNeedingYou } from "./workspace.logic";
++
++const keyOf = (thread: Pick<EnvironmentThreadShell, "environmentId" | "id">) =>
++  scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
++
++/**
++ * In the Needs you view, a thread that waits on you links to the next one that does, so the owner
++ * can work through approvals and failures without going back to the sidebar.
++ */
++export function NextNeedsYouLink({ threadKey }: { threadKey: string | null }) {
++  const router = useRouter();
++  const threads = useQuietThreadShells();
++  const nowMinute = useNowMinute();
++  const next = nextThreadNeedingYou(threads, threadKey, keyOf, `${nowMinute}:00.000Z`);
++  if (next === null) return null;
++  return (
++    <div className="chat-content-lane flex justify-end pb-1">
++      <button
++        type="button"
++        className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-primary hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
++        data-testid="supernova-next-needs-you"
++        onClick={() =>
++          void router.navigate({
++            to: "/$environmentId/$threadId",
++            params: buildThreadRouteParams(scopeThreadRef(next.environmentId, next.id)),
++          })
++        }
++      >
++        <T>
++          Next · <Var>{next.title}</Var>
++        </T>
++        <ChevronRightIcon aria-hidden="true" className="size-3.5" />
++      </button>
++    </div>
++  );
++}
+diff --git a/apps/web/src/supernova/SidebarThreadFilters.tsx b/apps/web/src/supernova/SidebarThreadFilters.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..0ddbeae20c1cc91e8d56376ece5ab64342c0969c
+--- /dev/null
++++ b/apps/web/src/supernova/SidebarThreadFilters.tsx
+@@ -0,0 +1,51 @@
++import { T, useGT } from "gt-react";
++
++import { cn } from "../lib/utils";
++import type { ThreadFilter, ThreadFilterCounts } from "./workspace.logic";
++import { useThreadFilter } from "./workspaceState";
++
++/** All, Needs you and Running views of the open threads, each with its count. */
++export function SidebarThreadFilters({ counts }: { counts: ThreadFilterCounts }) {
++  const gt = useGT();
++  const [filter, setFilter] = useThreadFilter();
++  const options: ReadonlyArray<{ value: ThreadFilter; label: React.ReactNode; count: number }> = [
++    { value: "all", label: <T>All</T>, count: counts.all },
++    { value: "needs", label: <T>Needs you</T>, count: counts.needs },
++    { value: "running", label: <T>Running</T>, count: counts.running },
++  ];
++  return (
++    <div
++      role="group"
++      aria-label={gt`Show threads`}
++      className="mx-1 mt-1 flex items-center justify-between gap-px border-b border-sidebar-border"
++      data-testid="supernova-thread-filters"
++    >
++      {options.map((option) => (
++        <button
++          key={option.value}
++          type="button"
++          aria-pressed={filter === option.value}
++          data-testid={`supernova-thread-filter-${option.value}`}
++          data-filter={option.value}
++          onClick={() => setFilter(option.value)}
++          className={cn(
++            "relative inline-flex h-8 items-center gap-1 rounded-sm px-1.5 text-xs text-sidebar-muted-foreground hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
++            filter === option.value &&
++              "font-semibold text-sidebar-foreground after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-full after:bg-primary",
++          )}
++        >
++          {option.label}
++          <b
++            className={cn(
++              "font-mono text-3xs font-medium tabular-nums",
++              option.value === "needs" && option.count > 0 && "text-warning",
++              option.value === "running" && option.count > 0 && "text-info",
++            )}
++          >
++            {option.count}
++          </b>
++        </button>
++      ))}
++    </div>
++  );
++}
+diff --git a/apps/web/src/supernova/TurnReview.tsx b/apps/web/src/supernova/TurnReview.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..ad476b2827ee1b83d1c029ed37c9fa1cb571fdc6
+--- /dev/null
++++ b/apps/web/src/supernova/TurnReview.tsx
+@@ -0,0 +1,284 @@
++import type { OrchestrationV2TurnItem, RunId } from "@t3tools/contracts";
++import {
++  turnItemDetailRevision,
++  turnItemNeedsDetailFetch,
++} from "@t3tools/client-runtime/work-log/item-detail";
++import {
++  CheckIcon,
++  ChevronDownIcon,
++  CircleAlertIcon,
++  CircleCheckIcon,
++  CopyIcon,
++  FileDiffIcon,
++} from "lucide-react";
++import { T, useGT, Var } from "gt-react";
++import { use, useState } from "react";
++
++import { TimelineRowCtx } from "../components/chat/timelineRowContext";
++import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
++import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
++import { toolCallDiff } from "../lib/toolCallDiff";
++import { cn } from "../lib/utils";
++import { readThreadTurnItems } from "../state/entities";
++import { useTurnItemDetail } from "../state/queries";
++import {
++  parseReviewPatch,
++  parseTestSummary,
++  resultingHunks,
++  resultingText,
++  type ReviewHunk,
++  type ReviewLine,
++  type TestSummary,
++} from "./turnReview.logic";
++
++type FileChangeItem = Extract<OrchestrationV2TurnItem, { readonly type: "file_change" }>;
++type CommandItem = Extract<OrchestrationV2TurnItem, { readonly type: "command_execution" }>;
++
++const MAX_REVIEWED_FILES = 4;
++
++function useItemDetail<I extends OrchestrationV2TurnItem>(item: I, needsFetch: boolean): I {
++  const ctx = use(TimelineRowCtx);
++  const detail = useTurnItemDetail(
++    needsFetch
++      ? {
++          environmentId: ctx.activeThreadEnvironmentId,
++          threadId: item.threadId,
++          itemId: item.id,
++          revision: turnItemDetailRevision(item),
++        }
++      : null,
++    ctx.turnItemSource?.detail,
++  );
++  const fetched = detail.data?.item;
++  return fetched?.type === item.type ? (fetched as I) : item;
++}
++
++// Removed lines count on the old side, the rest on the new side, so each key is unique in a patch.
++const lineKey = (line: ReviewLine | undefined) =>
++  line === undefined ? "empty" : `${line.kind === "removed" ? "old" : "new"}:${line.number}`;
++
++function CodeLines({
++  hunks,
++  showChanges,
++}: {
++  hunks: ReadonlyArray<ReviewHunk>;
++  showChanges: boolean;
++}) {
++  return (
++    <pre
++      className="overflow-x-auto py-2 font-mono text-xs leading-6"
++      data-supernova-code={showChanges ? "diff" : "result"}
++      tabIndex={0}
++    >
++      {hunks.map((hunk) => (
++        <code key={lineKey(hunk.lines[0])} className="block min-w-max" data-supernova-hunk="">
++          {hunk.lines.map((line) => (
++            <span
++              key={lineKey(line)}
++              className={cn(
++                "block border-l-2 border-transparent pr-3",
++                line.kind === "added" && "border-success bg-success/10",
++                line.kind === "removed" && "border-destructive bg-destructive/10",
++              )}
++              data-supernova-line={line.kind}
++            >
++              <span
++                aria-hidden="true"
++                className={cn(
++                  "inline-block w-16 select-none pr-3 text-right text-muted-foreground",
++                  line.kind === "added" && "text-success",
++                  line.kind === "removed" && "text-destructive",
++                )}
++              >
++                {line.number}
++                {showChanges
++                  ? line.kind === "added"
++                    ? "  +"
++                    : line.kind === "removed"
++                      ? "  −"
++                      : "   "
++                  : ""}
++              </span>
++              {line.text}
++            </span>
++          ))}
++        </code>
++      ))}
++    </pre>
++  );
++}
++
++function FileReview({ item }: { item: FileChangeItem }) {
++  const gt = useGT();
++  const ctx = use(TimelineRowCtx);
++  const full = useItemDetail(item, item.diffStr === undefined && item.oldStr === undefined);
++  const [showChanges, setShowChanges] = useState(true);
++  const { copyToClipboard, isCopied } = useCopyToClipboard();
++  const { patch } = toolCallDiff({ ...full, status: full.status }, ctx.workspaceRoot);
++  const parsed = parseReviewPatch(patch ?? "");
++  if (parsed.hunks.length === 0) return null;
++  const name = (full.changes?.[0]?.path ?? full.fileName).split("/").at(-1) ?? full.fileName;
++  return (
++    <section
++      className="my-3 overflow-hidden rounded-lg border bg-card"
++      data-testid="supernova-file-review"
++      data-supernova-review="file"
++      aria-label={gt`Changes to ${name}`}
++    >
++      <header
++        className="flex items-center gap-2 border-b px-3 py-1 font-mono text-xs"
++        data-supernova-review-head=""
++      >
++        <FileDiffIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
++        <span className="min-w-0 flex-1 truncate">{name}</span>
++        <SharedTooltipTrigger
++          label={showChanges ? gt`View resulting code` : gt`Show changes`}
++          render={
++            <button
++              type="button"
++              className="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-2xs text-muted-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
++              aria-pressed={showChanges}
++              data-testid="supernova-diff-toggle"
++              onClick={() => setShowChanges((value) => !value)}
++            />
++          }
++        >
++          {showChanges ? (
++            <>
++              <span className="text-success">+{parsed.additions}</span>
++              <span className="text-destructive">−{parsed.deletions}</span>
++              <span className="sr-only">
++                <T>View resulting code</T>
++              </span>
++            </>
++          ) : (
++            <T>Show changes</T>
++          )}
++        </SharedTooltipTrigger>
++        <SharedTooltipTrigger
++          label={gt`Copy resulting code`}
++          render={
++            <button
++              type="button"
++              className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
++              aria-label={gt`Copy resulting code`}
++              onClick={() => copyToClipboard(resultingText(parsed), undefined)}
++            />
++          }
++        >
++          {isCopied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
++        </SharedTooltipTrigger>
++      </header>
++      <CodeLines
++        hunks={showChanges ? parsed.hunks : resultingHunks(parsed)}
++        showChanges={showChanges}
++      />
++    </section>
++  );
++}
++
++function TestsReview({ item }: { item: CommandItem }) {
++  const full = useItemDetail(item, turnItemNeedsDetailFetch(item));
++  const summary: TestSummary | null = full.output
++    ? parseTestSummary(full.output, full.input)
++    : null;
++  if (summary === null) return null;
++  const failing = summary.failed > 0;
++  const Icon = failing ? CircleAlertIcon : CircleCheckIcon;
++  return (
++    <details
++      className="group/tests my-2 text-xs text-muted-foreground"
++      data-testid="supernova-tests"
++      data-supernova-review="tests"
++      data-failing={failing ? "true" : undefined}
++    >
++      <summary className="flex cursor-pointer list-none items-center gap-2 py-1 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
++        <Icon
++          aria-hidden="true"
++          className={cn("size-3.5", failing ? "text-destructive" : "text-success")}
++        />
++        <strong className={cn("font-medium", failing ? "text-destructive" : "text-success")}>
++          {failing ? (
++            <T>
++              <Var>{summary.failed}</Var> failed, <Var>{summary.passed}</Var> passed
++            </T>
++          ) : (
++            <T>
++              <Var>{summary.passed}</Var> tests passed
++            </T>
++          )}
++        </strong>
++        {summary.suite ? <span className="min-w-0 truncate">{summary.suite}</span> : null}
++        <ChevronDownIcon
++          aria-hidden="true"
++          className="ml-auto size-3.5 transition-transform group-open/tests:rotate-180 motion-reduce:transition-none"
++        />
++      </summary>
++      <div className="ml-1.5 border-l py-1 pl-3.5">
++        <p className="m-0 mb-1 font-mono text-2xs break-all">{full.input}</p>
++        {summary.cases.length > 0 ? (
++          <ul className="m-0 list-none p-0">
++            {summary.cases.map((test) => (
++              <li
++                key={`${test.status}:${test.name}`}
++                className="flex items-center justify-between gap-3 py-0.5"
++                data-supernova-test={test.status}
++              >
++                <span className="min-w-0 truncate">{test.name}</span>
++                <span
++                  className={cn(
++                    "shrink-0 font-medium",
++                    test.status === "passed"
++                      ? "text-success"
++                      : test.status === "failed"
++                        ? "text-destructive"
++                        : "",
++                  )}
++                >
++                  {test.status === "passed" ? (
++                    <T>passed</T>
++                  ) : test.status === "failed" ? (
++                    <T>failed</T>
++                  ) : (
++                    <T>skipped</T>
++                  )}
++                </span>
++              </li>
++            ))}
++          </ul>
++        ) : null}
++      </div>
++    </details>
++  );
++}
++
++/**
++ * The run's edits and test runs under its answer: each changed file inline, switchable between
++ * the change and the code it leaves, and each test command's result with its cases.
++ */
++export function TurnReview({ runId }: { runId: RunId }) {
++  const ctx = use(TimelineRowCtx);
++  if (ctx.threadRef === null) return null;
++  const items = readThreadTurnItems(ctx.threadRef)
++    .map((projected) => projected.item)
++    .filter((item) => item.runId === runId);
++  const files = items
++    .filter(
++      (item): item is FileChangeItem => item.type === "file_change" && item.status === "completed",
++    )
++    .slice(-MAX_REVIEWED_FILES);
++  const commands = items.filter(
++    (item): item is CommandItem => item.type === "command_execution" && item.monitor !== true,
++  );
++  if (files.length === 0 && commands.length === 0) return null;
++  return (
++    <div data-supernova-turn-review="">
++      {files.map((item) => (
++        <FileReview key={item.id} item={item} />
++      ))}
++      {commands.map((item) => (
++        <TestsReview key={item.id} item={item} />
++      ))}
++    </div>
++  );
++}
+diff --git a/apps/web/src/supernova/WorkspaceModeToggle.tsx b/apps/web/src/supernova/WorkspaceModeToggle.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..f819def763628befbe9abdf2dcb0e80deab4c043
+--- /dev/null
++++ b/apps/web/src/supernova/WorkspaceModeToggle.tsx
+@@ -0,0 +1,68 @@
++import { T, useGT } from "gt-react";
++import { useEffect, useRef } from "react";
++
++import { useSidebar } from "../components/ui/sidebar";
++import { cn } from "../lib/utils";
++import "./workspace.css";
++import { useWorkspaceMode } from "./workspaceState";
++
++/**
++ * Studio keeps the sidebar; Focus hides it and the side panels, and sets reading type. Focus holds only while the
++ * sidebar stays hidden, so opening it any other way reads as Studio. Switching never remounts the
++ * conversation, so the draft and scroll position stay where they were.
++ */
++export function WorkspaceModeToggle({ onEnterFocus }: { onEnterFocus: () => void }) {
++  const gt = useGT();
++  const [chosen, setChosen] = useWorkspaceMode();
++  const { open, setOpen, isMobile } = useSidebar();
++  const sidebarBeforeFocus = useRef(true);
++  const mode = chosen === "focus" && !open && !isMobile ? "focus" : "studio";
++
++  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the document's reading-type attribute in step with the layout while the conversation is mounted
++  useEffect(() => {
++    document.documentElement.dataset.workspaceMode = mode;
++    return () => {
++      delete document.documentElement.dataset.workspaceMode;
++    };
++  }, [mode]);
++
++  const choose = (next: "studio" | "focus") => {
++    if (next === mode) return;
++    setChosen(next);
++    if (next === "focus") {
++      sidebarBeforeFocus.current = open;
++      setOpen(false);
++      onEnterFocus();
++    } else if (sidebarBeforeFocus.current) {
++      setOpen(true);
++    }
++  };
++
++  // A phone-width sidebar is a sheet over the conversation, so there is no layout to switch.
++  if (isMobile) return null;
++
++  return (
++    <div
++      role="group"
++      aria-label={gt`Working layout`}
++      className="flex shrink-0 items-center gap-0.5 rounded-lg bg-muted p-0.5 [-webkit-app-region:no-drag]"
++      data-testid="supernova-workspace-mode"
++    >
++      {(["studio", "focus"] as const).map((value) => (
++        <button
++          key={value}
++          type="button"
++          aria-pressed={mode === value}
++          data-testid={`supernova-workspace-mode-${value}`}
++          onClick={() => choose(value)}
++          className={cn(
++            "rounded-md px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none",
++            mode === value && "bg-background text-foreground shadow-xs",
++          )}
++        >
++          {value === "studio" ? <T>Studio</T> : <T>Focus</T>}
++        </button>
++      ))}
++    </div>
++  );
++}
+diff --git a/apps/web/src/supernova/turnReview.logic.test.ts b/apps/web/src/supernova/turnReview.logic.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..93a7c88c2968284b5477b1530a983a8d8806776d
+--- /dev/null
++++ b/apps/web/src/supernova/turnReview.logic.test.ts
+@@ -0,0 +1,152 @@
++import { describe, expect, it } from "vite-plus/test";
++
++import {
++  parseReviewPatch,
++  parseTestSummary,
++  resultingHunks,
++  resultingText,
++} from "./turnReview.logic";
++
++const PATCH = [
++  "--- a/Sources/RadarPlayer.swift",
++  "+++ b/Sources/RadarPlayer.swift",
++  "@@ -41,3 +41,5 @@",
++  " func advance(to index: Int) async {",
++  "-  currentFrame = await cache[index]",
++  "+  guard let next = await cache[index]",
++  "+    else { return }",
++  "+  currentFrame = next",
++  " }",
++  "\\ No newline at end of file",
++  "",
++].join("\n");
++
++describe("parseReviewPatch", () => {
++  it("numbers removed lines on the old side and the rest on the new side", () => {
++    expect(parseReviewPatch(PATCH)).toEqual({
++      additions: 3,
++      deletions: 1,
++      hunks: [
++        {
++          lines: [
++            { kind: "context", number: 41, text: "func advance(to index: Int) async {" },
++            { kind: "removed", number: 42, text: "  currentFrame = await cache[index]" },
++            { kind: "added", number: 42, text: "  guard let next = await cache[index]" },
++            { kind: "added", number: 43, text: "    else { return }" },
++            { kind: "added", number: 44, text: "  currentFrame = next" },
++            { kind: "context", number: 45, text: "}" },
++          ],
++        },
++      ],
++    });
++  });
++
++  it("reads the resulting code without the removed lines", () => {
++    const patch = parseReviewPatch(PATCH);
++    expect(resultingHunks(patch)).toEqual([
++      {
++        lines: [
++          { kind: "context", number: 41, text: "func advance(to index: Int) async {" },
++          { kind: "context", number: 42, text: "  guard let next = await cache[index]" },
++          { kind: "context", number: 43, text: "    else { return }" },
++          { kind: "context", number: 44, text: "  currentFrame = next" },
++          { kind: "context", number: 45, text: "}" },
++        ],
++      },
++    ]);
++    expect(resultingText(patch)).toEqual(
++      "func advance(to index: Int) async {\n  guard let next = await cache[index]\n    else { return }\n  currentFrame = next\n}",
++    );
++  });
++
++  it("finds nothing in text that is not a diff", () => {
++    expect(parseReviewPatch("permission denied")).toEqual({
++      hunks: [],
++      additions: 0,
++      deletions: 0,
++    });
++  });
++});
++
++describe("parseTestSummary", () => {
++  it("reads XCTest totals, suite and cases", () => {
++    const output = [
++      "Test Suite 'RadarPlayerTests' started.",
++      "Test Case '-[RadarPlayerTests testPlaybackLoops]' passed (0.012 seconds).",
++      "Test Case 'testSlowTileKeepsLastFrame' failed (0.031 seconds).",
++      "Executed 2 tests, with 1 failure (0 unexpected) in 0.051 seconds",
++    ].join("\n");
++    expect(parseTestSummary(output, "swift test")).toEqual({
++      suite: "RadarPlayerTests",
++      passed: 1,
++      failed: 1,
++      skipped: 0,
++      cases: [
++        { name: "testPlaybackLoops", status: "passed" },
++        { name: "testSlowTileKeepsLastFrame", status: "failed" },
++      ],
++    });
++  });
++
++  it("reads Vitest totals and takes the suite from the command", () => {
++    const output = [
++      " ✓ keeps the frame (3 ms)",
++      " × drops stale tiles",
++      " Test Files  1 failed (1)",
++      "      Tests  1 failed | 11 passed (12)",
++    ].join("\n");
++    expect(parseTestSummary(output, "vp test run src/player.test.ts")).toEqual({
++      suite: "src/player.test.ts",
++      passed: 11,
++      failed: 1,
++      skipped: 0,
++      cases: [
++        { name: "keeps the frame", status: "passed" },
++        { name: "drops stale tiles", status: "failed" },
++      ],
++    });
++  });
++
++  it("reads cargo, go and pytest runs", () => {
++    expect(
++      parseTestSummary(
++        "test cache::expires ... ok\ntest cache::refills ... FAILED\ntest result: FAILED. 1 passed; 1 failed; 0 ignored",
++        "cargo test",
++      ),
++    ).toEqual({
++      suite: null,
++      passed: 1,
++      failed: 1,
++      skipped: 0,
++      cases: [
++        { name: "cache::expires", status: "passed" },
++        { name: "cache::refills", status: "failed" },
++      ],
++    });
++    expect(
++      parseTestSummary("--- PASS: TestCache (0.00s)\nok  example/cache 0.01s", "go test ./..."),
++    ).toEqual({
++      suite: null,
++      passed: 1,
++      failed: 0,
++      skipped: 0,
++      cases: [{ name: "TestCache", status: "passed" }],
++    });
++    expect(
++      parseTestSummary(
++        "tests/test_notes.py::test_sort PASSED\n===== 1 passed, 2 skipped in 0.12s =====",
++        "pytest -v",
++      ),
++    ).toEqual({
++      suite: null,
++      passed: 1,
++      failed: 0,
++      skipped: 2,
++      cases: [{ name: "tests/test_notes.py::test_sort", status: "passed" }],
++    });
++  });
++
++  it("does not read ordinary command output as a test run", () => {
++    expect(parseTestSummary("On branch main\nnothing to commit", "git status")).toEqual(null);
++  });
++});
+diff --git a/apps/web/src/supernova/turnReview.logic.ts b/apps/web/src/supernova/turnReview.logic.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..8fd573e6c56fb12efb60d1faa1cfb122f117167b
+--- /dev/null
++++ b/apps/web/src/supernova/turnReview.logic.ts
+@@ -0,0 +1,201 @@
++export type ReviewLineKind = "context" | "added" | "removed";
++
++export interface ReviewLine {
++  readonly kind: ReviewLineKind;
++  /** The line's number on the side it belongs to: old for removed lines, new otherwise. */
++  readonly number: number;
++  readonly text: string;
++}
++
++export interface ReviewHunk {
++  readonly lines: ReadonlyArray<ReviewLine>;
++}
++
++export interface ReviewPatch {
++  readonly hunks: ReadonlyArray<ReviewHunk>;
++  readonly additions: number;
++  readonly deletions: number;
++}
++
++const HUNK_HEADER = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
++
++/** Reads the hunks of a single-file unified diff; headers and "\ No newline" markers are skipped. */
++export function parseReviewPatch(patch: string): ReviewPatch {
++  const hunks: ReviewLine[][] = [];
++  let lines: ReviewLine[] | null = null;
++  let oldLine = 0;
++  let newLine = 0;
++  let additions = 0;
++  let deletions = 0;
++  for (const raw of patch.split("\n")) {
++    const header = HUNK_HEADER.exec(raw);
++    if (header) {
++      lines = [];
++      hunks.push(lines);
++      oldLine = Number(header[1]);
++      newLine = Number(header[2]);
++      continue;
++    }
++    if (lines === null || raw.startsWith("\\")) continue;
++    const sign = raw[0];
++    const text = raw.slice(1);
++    if (sign === "+") {
++      lines.push({ kind: "added", number: newLine, text });
++      newLine += 1;
++      additions += 1;
++    } else if (sign === "-") {
++      lines.push({ kind: "removed", number: oldLine, text });
++      oldLine += 1;
++      deletions += 1;
++    } else if (sign === " " || raw === "") {
++      // An empty raw line is a blank context line whose leading space was trimmed in transit.
++      if (raw === "" && lines.length === 0) continue;
++      lines.push({ kind: "context", number: newLine, text });
++      oldLine += 1;
++      newLine += 1;
++    }
++  }
++  for (const hunk of hunks) {
++    while (hunk.at(-1)?.kind === "context" && hunk.at(-1)?.text === "") hunk.pop();
++  }
++  return { hunks: hunks.map((hunkLines) => ({ lines: hunkLines })), additions, deletions };
++}
++
++/** The same hunks as they read after the change: removed lines dropped, the rest unmarked. */
++export function resultingHunks(patch: ReviewPatch): ReadonlyArray<ReviewHunk> {
++  return patch.hunks.map((hunk) => ({
++    lines: hunk.lines
++      .filter((line) => line.kind !== "removed")
++      .map((line) => ({ ...line, kind: "context" as const })),
++  }));
++}
++
++export function resultingText(patch: ReviewPatch): string {
++  return resultingHunks(patch)
++    .map((hunk) => hunk.lines.map((line) => line.text).join("\n"))
++    .join("\n\n");
++}
++
++export type TestCaseStatus = "passed" | "failed" | "skipped";
++
++export interface TestCase {
++  readonly name: string;
++  readonly status: TestCaseStatus;
++}
++
++export interface TestSummary {
++  readonly suite: string | null;
++  readonly passed: number;
++  readonly failed: number;
++  readonly skipped: number;
++  readonly cases: ReadonlyArray<TestCase>;
++}
++
++const CASE_PATTERNS: ReadonlyArray<{
++  readonly pattern: RegExp;
++  readonly name: number;
++  readonly status: (match: RegExpExecArray) => TestCaseStatus;
++}> = [
++  // XCTest: Test Case '-[Suite testName]' passed (0.01 seconds).
++  {
++    pattern: /^Test Case '(?:-\[\S+ )?([^'\]]+)\]?' (passed|failed|skipped)/,
++    name: 1,
++    status: (m) => (m[2] === "passed" ? "passed" : m[2] === "failed" ? "failed" : "skipped"),
++  },
++  // Swift Testing: ✔ Test name() passed after 0.01 seconds.
++  {
++    pattern: /^[✔✘] Test (.+?) (passed|failed)\b/,
++    name: 1,
++    status: (m) => (m[2] === "passed" ? "passed" : "failed"),
++  },
++  // cargo: test module::name ... ok
++  {
++    pattern: /^test (\S+) \.\.\. (ok|FAILED|ignored)$/,
++    name: 1,
++    status: (m) => (m[2] === "ok" ? "passed" : m[2] === "FAILED" ? "failed" : "skipped"),
++  },
++  // go: --- PASS: TestName (0.00s)
++  {
++    pattern: /^\s*--- (PASS|FAIL|SKIP): (\S+)/,
++    name: 2,
++    status: (m) => (m[1] === "PASS" ? "passed" : m[1] === "FAIL" ? "failed" : "skipped"),
++  },
++  // pytest -v: tests/test_x.py::test_name PASSED
++  {
++    pattern: /^(\S+::\S+) (PASSED|FAILED|SKIPPED)/,
++    name: 1,
++    status: (m) => (m[2] === "PASSED" ? "passed" : m[2] === "FAILED" ? "failed" : "skipped"),
++  },
++  // Vitest/Jest verbose: ✓ name (3 ms) / × name
++  {
++    pattern: /^\s*([✓√✗×✕])\s+(.+?)(?:\s+\(\d+(?:\.\d+)?\s*m?s\))?$/,
++    name: 2,
++    status: (m) => (m[1] === "✓" || m[1] === "√" ? "passed" : "failed"),
++  },
++];
++
++interface Totals {
++  passed: number;
++  failed: number;
++  skipped: number;
++}
++
++function totalsFrom(output: string): Totals | null {
++  const xctest = /Executed (\d+) tests?, with (\d+) failures?/.exec(output);
++  if (xctest) {
++    const total = Number(xctest[1]);
++    const failed = Number(xctest[2]);
++    return { passed: total - failed, failed, skipped: 0 };
++  }
++  const cargo = /test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignored/.exec(output);
++  if (cargo)
++    return { passed: Number(cargo[1]), failed: Number(cargo[2]), skipped: Number(cargo[3]) };
++  const vitest = /^\s*Tests\s+(.+)$/m.exec(output);
++  const jest = /^Tests:\s+(.+)$/m.exec(output);
++  const pytest = /^=+ (.*\b(?:passed|failed)\b.*) in [\d.]+s/m.exec(output);
++  const line = vitest?.[1] ?? jest?.[1] ?? pytest?.[1];
++  if (line) {
++    const count = (word: string) => Number(new RegExp(`(\\d+) ${word}`).exec(line)?.[1] ?? 0);
++    const totals = { passed: count("passed"), failed: count("failed"), skipped: count("skipped") };
++    if (totals.passed + totals.failed + totals.skipped > 0) return totals;
++  }
++  return null;
++}
++
++function suiteFrom(output: string, command: string): string | null {
++  const xctest = /Test Suite '([^']+)' started/.exec(output);
++  if (xctest && !/^(All tests|Selected tests|.*\.xctest)$/.test(xctest[1] ?? "")) {
++    return xctest[1] ?? null;
++  }
++  const filter = /--filter[= ](\S+)/.exec(command);
++  if (filter) return filter[1] ?? null;
++  const file = /(\S+\.(?:test|spec)\.[cm]?[jt]sx?|\S*test_\w+\.py|\S+Tests?\.swift)\b/.exec(
++    command,
++  );
++  return file?.[1] ?? null;
++}
++
++/**
++ * Reads a test run's summary from a command's output. Null when the output shows no test
++ * totals or cases, so ordinary commands never read as test runs.
++ */
++export function parseTestSummary(output: string, command: string): TestSummary | null {
++  const cases: TestCase[] = [];
++  for (const line of output.split("\n")) {
++    for (const { pattern, name, status } of CASE_PATTERNS) {
++      const match = pattern.exec(line);
++      if (match) {
++        cases.push({ name: (match[name] ?? "").trim(), status: status(match) });
++        break;
++      }
++    }
++  }
++  const totals = totalsFrom(output);
++  if (totals === null && cases.length === 0) return null;
++  const counted = totals ?? {
++    passed: cases.filter((test) => test.status === "passed").length,
++    failed: cases.filter((test) => test.status === "failed").length,
++    skipped: cases.filter((test) => test.status === "skipped").length,
++  };
++  return { suite: suiteFrom(output, command), ...counted, cases };
++}
+diff --git a/apps/web/src/supernova/workspace.css b/apps/web/src/supernova/workspace.css
+new file mode 100644
+index 0000000000000000000000000000000000000000..d1d45f75fb0a201305beb3c8c0bb51b4ce43de38
+--- /dev/null
++++ b/apps/web/src/supernova/workspace.css
+@@ -0,0 +1,9 @@
++/* Focus: the conversation reads at a larger size. */
++html[data-workspace-mode="focus"] [data-timeline-root] .chat-markdown {
++  font-size: 1rem;
++  line-height: 1.7;
++}
++html[data-workspace-mode="focus"] [data-timeline-root] pre {
++  font-size: 0.875rem;
++  line-height: 1.75;
++}
+diff --git a/apps/web/src/supernova/workspace.logic.test.ts b/apps/web/src/supernova/workspace.logic.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..845085a9c71f302fa3eef9667e57dc4070de136d
+--- /dev/null
++++ b/apps/web/src/supernova/workspace.logic.test.ts
+@@ -0,0 +1,150 @@
++import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
++import { MessageId, RunId } from "@t3tools/contracts";
++import { describe, expect, it } from "vite-plus/test";
++
++import {
++  countThreadFilters,
++  filterSidebarPartition,
++  nextThreadNeedingYou,
++  threadNeedsYou,
++} from "./workspace.logic";
++
++type Thread = Pick<
++  EnvironmentThreadShell,
++  | "hasActionableProposedPlan"
++  | "hasPendingApprovals"
++  | "hasPendingUserInput"
++  | "pendingSubagentRequest"
++  | "interactionMode"
++  | "latestRun"
++  | "runtime"
++  | "remoteWorking"
++> & { readonly id: string };
++
++const idle: Omit<Thread, "id"> = {
++  hasActionableProposedPlan: false,
++  hasPendingApprovals: false,
++  hasPendingUserInput: false,
++  pendingSubagentRequest: null,
++  interactionMode: "default",
++  latestRun: null,
++  runtime: null,
++  remoteWorking: false,
++};
++const approval: Thread = { ...idle, id: "approval", hasPendingApprovals: true };
++const question: Thread = { ...idle, id: "question", hasPendingUserInput: true };
++const failed: Thread = {
++  ...idle,
++  id: "failed",
++  latestRun: {
++    runId: RunId.make("run-1"),
++    status: "failed",
++    requestedAt: null,
++    startedAt: null,
++    completedAt: null,
++    assistantMessageId: MessageId.make("message-1"),
++  },
++};
++const running: Thread = { ...idle, id: "running", remoteWorking: true };
++const done: Thread = { ...idle, id: "done" };
++
++describe("threadNeedsYou", () => {
++  it("counts approvals, questions and failed runs, not running or finished threads", () => {
++    expect([approval, question, failed, running, done].map(threadNeedsYou)).toEqual([
++      true,
++      true,
++      true,
++      false,
++      false,
++    ]);
++  });
++});
++
++describe("countThreadFilters", () => {
++  it("counts every open thread, those needing you, and those running", () => {
++    expect(countThreadFilters([approval, failed, running, done])).toEqual({
++      all: 4,
++      needs: 2,
++      running: 1,
++    });
++  });
++});
++
++describe("filterSidebarPartition", () => {
++  const partition = {
++    pinnedThreads: [approval],
++    activeThreads: [failed, done],
++    workingThreads: [running],
++    snoozedThreads: [question],
++    settledThreads: [done],
++    visibleThreads: [approval, failed, done, running, question, done],
++    extra: "kept",
++  };
++
++  it("keeps the partition whole for All", () => {
++    expect(filterSidebarPartition(partition, "all")).toEqual(partition);
++  });
++
++  it("keeps only open threads that need you, and parks nothing", () => {
++    expect(filterSidebarPartition(partition, "needs")).toEqual({
++      pinnedThreads: [approval],
++      activeThreads: [failed],
++      workingThreads: [],
++      snoozedThreads: [],
++      settledThreads: [],
++      visibleThreads: [approval, failed],
++      extra: "kept",
++    });
++  });
++
++  it("keeps only running threads for Running", () => {
++    expect(filterSidebarPartition(partition, "running")).toEqual({
++      pinnedThreads: [],
++      activeThreads: [],
++      workingThreads: [running],
++      snoozedThreads: [],
++      settledThreads: [],
++      visibleThreads: [running],
++      extra: "kept",
++    });
++  });
++});
++
++describe("nextThreadNeedingYou", () => {
++  const open = {
++    archivedAt: null,
++    deletedAt: null,
++    delegatedFrom: null,
++    settledOverride: null,
++    snoozedUntil: null,
++    latestUserMessageAt: null,
++  };
++  const at = (thread: Thread, updatedAt: string) => ({ ...thread, ...open, updatedAt });
++  const now = "2026-12-11T12:00:00.000Z";
++  const keyOf = (thread: { readonly id: string }) => thread.id;
++  const list = [
++    at(done, "2026-12-11T11:59:00.000Z"),
++    at(approval, "2026-12-11T11:58:00.000Z"),
++    at(running, "2026-12-11T11:57:00.000Z"),
++    at(failed, "2026-12-11T11:56:00.000Z"),
++    { ...at(question, "2026-12-11T11:55:00.000Z"), snoozedUntil: "2026-12-12T00:00:00.000Z" },
++    {
++      ...at({ ...approval, id: "settled" }, "2026-12-11T11:54:00.000Z"),
++      settledOverride: "settled" as const,
++    },
++  ];
++
++  it("moves to the next open thread that needs you, latest first, wrapping around", () => {
++    expect([
++      nextThreadNeedingYou(list, "approval", keyOf, now)?.id,
++      nextThreadNeedingYou(list, "failed", keyOf, now)?.id,
++    ]).toEqual(["failed", "approval"]);
++  });
++
++  it("finds nothing for a thread that does not need you or when no other does", () => {
++    expect([
++      nextThreadNeedingYou(list, "done", keyOf, now),
++      nextThreadNeedingYou(list.slice(0, 3), "approval", keyOf, now),
++    ]).toEqual([null, null]);
++  });
++});
+diff --git a/apps/web/src/supernova/workspace.logic.ts b/apps/web/src/supernova/workspace.logic.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0702753b5d810c7b04508468657374c1486f2111
+--- /dev/null
++++ b/apps/web/src/supernova/workspace.logic.ts
+@@ -0,0 +1,128 @@
++import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
++import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
++import * as Schema from "effect/Schema";
++
++export const WorkspaceMode = Schema.Literals(["studio", "focus"]);
++export type WorkspaceMode = typeof WorkspaceMode.Type;
++
++export const ThreadFilter = Schema.Literals(["all", "needs", "running"]);
++export type ThreadFilter = typeof ThreadFilter.Type;
++
++type FilterInput = Pick<
++  EnvironmentThreadShell,
++  | "hasActionableProposedPlan"
++  | "hasPendingApprovals"
++  | "hasPendingUserInput"
++  | "pendingSubagentRequest"
++  | "interactionMode"
++  | "latestRun"
++  | "runtime"
++  | "remoteWorking"
++>;
++
++/** Waits on the owner: an approval or question, or a run that failed and has not been retried. */
++export function threadNeedsYou(thread: FilterInput): boolean {
++  return (
++    thread.hasPendingApprovals ||
++    thread.hasPendingUserInput ||
++    thread.pendingSubagentRequest != null ||
++    (thread.latestRun?.status === "failed" && !isThreadWorking(thread))
++  );
++}
++
++function matchesThreadFilter(filter: ThreadFilter, thread: FilterInput): boolean {
++  if (filter === "needs") return threadNeedsYou(thread);
++  if (filter === "running") return isThreadWorking(thread);
++  return true;
++}
++
++export interface ThreadFilterCounts {
++  readonly all: number;
++  readonly needs: number;
++  readonly running: number;
++}
++
++export function countThreadFilters(threads: ReadonlyArray<FilterInput>): ThreadFilterCounts {
++  let needs = 0;
++  let running = 0;
++  for (const thread of threads) {
++    if (threadNeedsYou(thread)) needs += 1;
++    if (isThreadWorking(thread)) running += 1;
++  }
++  return { all: threads.length, needs, running };
++}
++
++interface SidebarPartition<T> {
++  readonly pinnedThreads: ReadonlyArray<T>;
++  readonly activeThreads: ReadonlyArray<T>;
++  readonly workingThreads: ReadonlyArray<T>;
++  readonly snoozedThreads: ReadonlyArray<T>;
++  readonly settledThreads: ReadonlyArray<T>;
++  readonly visibleThreads: ReadonlyArray<T>;
++}
++
++/**
++ * Narrows the open sections to the filter. Snoozed and settled threads are parked, so a
++ * narrowed view leaves them out, as it leaves out threads that neither need you nor run.
++ */
++export function filterSidebarPartition<T extends FilterInput, P extends SidebarPartition<T>>(
++  partition: P,
++  filter: ThreadFilter,
++): P {
++  if (filter === "all") return partition;
++  const keep = (thread: T) => matchesThreadFilter(filter, thread);
++  const pinnedThreads = partition.pinnedThreads.filter(keep);
++  const activeThreads = partition.activeThreads.filter(keep);
++  const workingThreads = partition.workingThreads.filter(keep);
++  return {
++    ...partition,
++    pinnedThreads,
++    activeThreads,
++    workingThreads,
++    snoozedThreads: [],
++    settledThreads: [],
++    visibleThreads: [...pinnedThreads, ...activeThreads, ...workingThreads],
++  };
++}
++
++type QueueInput = FilterInput &
++  Pick<
++    EnvironmentThreadShell,
++    | "archivedAt"
++    | "deletedAt"
++    | "delegatedFrom"
++    | "settledOverride"
++    | "snoozedUntil"
++    | "updatedAt"
++    | "latestUserMessageAt"
++  >;
++
++/**
++ * The open thread after `currentKey` that needs you, latest first and wrapping around; null when no
++ * other thread does. Archived, settled, snoozed and delegated threads are not in the queue.
++ */
++export function nextThreadNeedingYou<T extends QueueInput>(
++  threads: ReadonlyArray<T>,
++  currentKey: string | null,
++  keyOf: (thread: T) => string,
++  nowIso: string,
++): T | null {
++  const queue = threads
++    .filter(
++      (thread) =>
++        thread.archivedAt === null &&
++        thread.deletedAt === null &&
++        thread.delegatedFrom === null &&
++        thread.settledOverride !== "settled" &&
++        (thread.snoozedUntil === null || thread.snoozedUntil <= nowIso) &&
++        threadNeedsYou(thread),
++    )
++    .toSorted((left, right) =>
++      (right.latestUserMessageAt ?? right.updatedAt).localeCompare(
++        left.latestUserMessageAt ?? left.updatedAt,
++      ),
++    );
++  const index = queue.findIndex((thread) => keyOf(thread) === currentKey);
++  if (index < 0 || queue.length < 2) return null;
++  return queue[(index + 1) % queue.length] ?? null;
++}
+diff --git a/apps/web/src/supernova/workspaceState.ts b/apps/web/src/supernova/workspaceState.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6b5633fc8d183d1f2391b95994376674566c19c1
+--- /dev/null
++++ b/apps/web/src/supernova/workspaceState.ts
+@@ -0,0 +1,13 @@
++import { useLocalStorage } from "../hooks/useLocalStorage";
++import { ThreadFilter, WorkspaceMode } from "./workspace.logic";
++
++const MODE_KEY = "t3code:supernova:workspace-mode:v1";
++const FILTER_KEY = "t3code:supernova:thread-filter:v1";
++
++export function useWorkspaceMode() {
++  return useLocalStorage<WorkspaceMode, WorkspaceMode>(MODE_KEY, "studio", WorkspaceMode);
++}
++
++export function useThreadFilter() {
++  return useLocalStorage<ThreadFilter, ThreadFilter>(FILTER_KEY, "all", ThreadFilter);
++}
+diff --git a/patcher/journeys/fixtures/supernova-agent.mjs b/patcher/journeys/fixtures/supernova-agent.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..b5735e7e3cfed3bbdd423d9ab221ca2a94a8388f
+--- /dev/null
++++ b/patcher/journeys/fixtures/supernova-agent.mjs
+@@ -0,0 +1,261 @@
++// ACP agent for the supernova-workspace journey. Prompt markers pick the turn: [review] edits a file
++// and runs tests, [approval] asks permission and waits, [fail] fails, [working] runs until
++// cancelled, [long] replies with enough sections to scroll; anything else replies once.
++import * as NodeCrypto from "node:crypto";
++import * as NodeReadline from "node:readline";
++
++const send = (message) =>
++  process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
++
++const pending = new Map();
++let nextRequestId = 1;
++const request = (method, params) =>
++  new Promise((resolve, reject) => {
++    const id = `agent-${nextRequestId++}`;
++    pending.set(id, { resolve, reject });
++    send({ id, method, params });
++  });
++
++const cancelled = new Set();
++
++const OLD_SOURCE = [
++  "func advance(to index: Int) async {",
++  "  currentFrame = await cache[index]",
++  "}",
++  "",
++].join("\n");
++const NEW_SOURCE = [
++  "func advance(to index: Int) async {",
++  "  guard let next = await cache[index]",
++  "    else { return }",
++  "  currentFrame = next",
++  "}",
++  "",
++].join("\n");
++const TEST_OUTPUT = [
++  "Test Suite 'RadarPlayerTests' started.",
++  "Test Case 'testPlaybackLoops' passed (0.012 seconds).",
++  "Test Case 'testSlowTileKeepsLastFrame' passed (0.031 seconds).",
++  "Test Case 'testMissingTileKeepsFrame' passed (0.008 seconds).",
++  "Executed 3 tests, with 0 failures (0 unexpected) in 0.051 seconds",
++  "",
++].join("\n");
++
++const textOf = (params) =>
++  (Array.isArray(params.prompt) ? params.prompt : [])
++    .map((block) => (typeof block?.text === "string" ? block.text : ""))
++    .join("\n");
++
++async function prompt(params) {
++  const sessionId = params.sessionId;
++  const text = textOf(params);
++  const update = (body) => send({ method: "session/update", params: { sessionId, update: body } });
++  const say = (chunk) =>
++    update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: chunk } });
++
++  if (text.includes("[fail]")) {
++    const id = NodeCrypto.randomUUID();
++    update({
++      sessionUpdate: "tool_call",
++      toolCallId: id,
++      title: "swift test --filter TileCacheTests",
++      kind: "execute",
++      status: "in_progress",
++    });
++    update({
++      sessionUpdate: "tool_call_update",
++      toolCallId: id,
++      status: "failed",
++      content: [
++        {
++          type: "content",
++          content: {
++            type: "text",
++            text: "testOfflineFallback: Expected cached tile, received nil",
++          },
++        },
++      ],
++    });
++    throw Object.assign(
++      new Error("The cache test failed. One tile expired while the device was offline."),
++      { code: -32000 },
++    );
++  }
++
++  if (text.includes("[working]")) {
++    const id = NodeCrypto.randomUUID();
++    update({
++      sessionUpdate: "tool_call",
++      toolCallId: id,
++      title: "Matching alert polygons",
++      kind: "read",
++      status: "in_progress",
++    });
++    while (!cancelled.has(sessionId)) await new Promise((resolve) => setTimeout(resolve, 200));
++    cancelled.delete(sessionId);
++    return { stopReason: "cancelled" };
++  }
++
++  if (text.includes("[approval]")) {
++    const id = NodeCrypto.randomUUID();
++    update({
++      sessionUpdate: "tool_call",
++      toolCallId: id,
++      title: "Replace forecast snapshots",
++      kind: "edit",
++      status: "pending",
++      locations: [
++        { path: "ForecastTests/Snapshots/HourlyForecast.png" },
++        { path: "ForecastTests/Snapshots/RainAdvisory.png" },
++        { path: "ForecastTests/Snapshots/WeekendOutlook.png" },
++      ],
++    });
++    const decision = await request("session/request_permission", {
++      sessionId,
++      toolCall: { toolCallId: id, title: "Replace forecast snapshots", kind: "edit" },
++      options: [
++        { optionId: "allow", name: "Allow once", kind: "allow_once" },
++        { optionId: "reject", name: "Decline", kind: "reject_once" },
++      ],
++    });
++    const allowed =
++      decision?.outcome?.outcome === "selected" && decision.outcome.optionId === "allow";
++    update({
++      sessionUpdate: "tool_call_update",
++      toolCallId: id,
++      status: allowed ? "completed" : "failed",
++    });
++    say(
++      allowed
++        ? "Replaced the three forecast snapshots."
++        : "Declined. The existing snapshots are intact.",
++    );
++    return { stopReason: "end_turn" };
++  }
++
++  if (text.includes("[review]")) {
++    const read = NodeCrypto.randomUUID();
++    update({
++      sessionUpdate: "tool_call",
++      toolCallId: read,
++      title: "Read FrameStore.swift",
++      kind: "read",
++      status: "completed",
++      locations: [{ path: "Sources/FrameStore.swift" }],
++    });
++    const edit = NodeCrypto.randomUUID();
++    update({
++      sessionUpdate: "tool_call",
++      toolCallId: edit,
++      title: "Edit RadarPlayer.swift",
++      kind: "edit",
++      status: "in_progress",
++      locations: [{ path: "Sources/RadarPlayer.swift" }],
++    });
++    update({
++      sessionUpdate: "tool_call_update",
++      toolCallId: edit,
++      status: "completed",
++      content: [
++        {
++          type: "diff",
++          path: "Sources/RadarPlayer.swift",
++          oldText: OLD_SOURCE,
++          newText: NEW_SOURCE,
++        },
++      ],
++    });
++    const run = NodeCrypto.randomUUID();
++    update({
++      sessionUpdate: "tool_call",
++      toolCallId: run,
++      title: "swift test --filter RadarPlayerTests",
++      kind: "execute",
++      status: "in_progress",
++      rawInput: { command: "swift test --filter RadarPlayerTests" },
++    });
++    update({
++      sessionUpdate: "tool_call_update",
++      toolCallId: run,
++      status: "completed",
++      content: [{ type: "content", content: { type: "text", text: TEST_OUTPUT } }],
++      rawOutput: { stdout: TEST_OUTPUT, exitCode: 0 },
++    });
++    say(
++      "## Seamless frame transitions\n\nThe last frame stays visible until the next tile loads. If the request fails, `currentFrame` keeps its value.\n\n```swift\nfunc advance(to index: Int) async {\n  guard let next = await cache[index]\n    else { return }\n  currentFrame = next\n}\n```\n",
++    );
++    return { stopReason: "end_turn" };
++  }
++
++  if (text.includes("[long]")) {
++    say(
++      Array.from(
++        { length: 24 },
++        (_, index) =>
++          `### Step ${index + 1}\nChecked frame ${index + 1} against the cached tile and kept it on screen until the next one loaded.`,
++      ).join("\n\n"),
++    );
++    return { stopReason: "end_turn" };
++  }
++
++  say("Done.");
++  return { stopReason: "end_turn" };
++}
++
++async function handle(message) {
++  const params = message.params ?? {};
++  switch (message.method) {
++    case "initialize":
++      return {
++        protocolVersion: 1,
++        agentCapabilities: {
++          loadSession: true,
++          promptCapabilities: { image: false, audio: false, embeddedContext: true },
++          mcpCapabilities: { http: true, sse: false },
++        },
++        authMethods: [],
++        agentInfo: { name: "supernova-journey-agent", version: "1" },
++      };
++    case "session/new":
++    case "session/load":
++      return {
++        ...(message.method === "session/new" ? { sessionId: NodeCrypto.randomUUID() } : {}),
++        models: {
++          currentModelId: "default",
++          availableModels: [{ modelId: "default", name: "Default" }],
++        },
++      };
++    case "session/set_model":
++    case "session/set_mode":
++      return {};
++    case "session/prompt":
++      return prompt(params);
++    default:
++      throw Object.assign(new Error(`Method not found: ${message.method}`), { code: -32601 });
++  }
++}
++
++NodeReadline.createInterface({ input: process.stdin }).on("line", (line) => {
++  if (line.trim() === "") return;
++  const message = JSON.parse(line);
++  if (message.method === undefined && message.id !== undefined && pending.has(message.id)) {
++    const waiter = pending.get(message.id);
++    pending.delete(message.id);
++    if (message.error) waiter.reject(new Error(message.error.message));
++    else waiter.resolve(message.result);
++    return;
++  }
++  if (message.method === "session/cancel") {
++    cancelled.add(String(message.params?.sessionId));
++    return;
++  }
++  if (message.method === undefined || message.id === undefined) return;
++  handle(message).then(
++    (result) => send({ id: message.id, result }),
++    (error) =>
++      send({
++        id: message.id,
++        error: { code: error.code ?? -32603, message: String(error.message) },
++      }),
++  );
++});
+diff --git a/patcher/journeys/supernova-workspace.mjs b/patcher/journeys/supernova-workspace.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..a152eb1a83649e73cce7c6de3f83cd60914ea659
+--- /dev/null
++++ b/patcher/journeys/supernova-workspace.mjs
+@@ -0,0 +1,324 @@
++// Journey: a fixture agent leaves a reviewed edit, an approval, a failure, a running and a long turn;
++// the owner reviews diff vs resulting code and tests, works Needs you with Next, filters Running,
++// and switches Studio/Focus keeping draft and scroll, in dark and light.
++//   T3_PATCHER_APP=<built .app> T3_PATCHER_EVIDENCE=<dir> node patcher/journeys/supernova-workspace.mjs
++import * as NodeChildProcess from "node:child_process";
++import * as NodeFS from "node:fs";
++import * as NodeOS from "node:os";
++import * as NodePath from "node:path";
++
++import { FIXTURE_DB, STEP_TIMEOUT_MS, journey, journeyCliEnv, serverBinPath } from "./support.mjs";
++
++const repoRoot = NodePath.resolve(import.meta.dirname, "../..");
++const agent = NodePath.join(import.meta.dirname, "fixtures/supernova-agent.mjs");
++
++const parent = process.env.T3_PATCHER_TMP || process.env.TMPDIR || NodeOS.tmpdir();
++NodeFS.mkdirSync(parent, { recursive: true });
++const base = NodeFS.mkdtempSync(NodePath.join(parent, "t3-supernova-workspace-"));
++const t3Home = NodePath.join(base, "t3");
++NodeFS.mkdirSync(NodePath.join(t3Home, "userdata"), { recursive: true });
++NodeFS.copyFileSync(FIXTURE_DB, NodePath.join(t3Home, "userdata/statev2.sqlite"));
++NodeFS.writeFileSync(
++  NodePath.join(t3Home, "userdata/settings.json"),
++  JSON.stringify({
++    sidebarAutoSettleAfterDays: null,
++    defaultRuntimeMode: "approval-required",
++    providerInstances: {
++      astra: {
++        displayName: "Astra",
++        driver: "acpRegistry",
++        config: { source: "local", commandPath: process.execPath, commandArgs: [agent] },
++      },
++    },
++  }),
++);
++// The folder sidebar: project headers with one-line threads.
++NodeFS.writeFileSync(
++  NodePath.join(t3Home, "userdata/client-settings.json"),
++  JSON.stringify({ boringSidebarEnabled: true, boringSidebarMultilineRows: false }),
++);
++const projects = {};
++for (const title of ["SkyBlend", "Atlas Notes"]) {
++  const dir = NodePath.join(base, title.replace(/\s/g, ""));
++  NodeFS.mkdirSync(dir);
++  NodeFS.writeFileSync(NodePath.join(dir, "README.md"), `${title}\n`);
++  const git = (...args) =>
++    NodeChildProcess.execFileSync("git", args, { cwd: dir, stdio: "ignore" });
++  git("init", "--quiet", "--initial-branch=main");
++  git("add", "--all");
++  git(
++    "-c",
++    "user.name=Journey",
++    "-c",
++    "user.email=journey@example.invalid",
++    "commit",
++    "-qm",
++    "init",
++  );
++  projects[title] = dir;
++}
++
++function cli(...args) {
++  return NodeChildProcess.execFileSync(
++    process.execPath,
++    [serverBinPath(), ...args, "--base-dir", t3Home],
++    { cwd: repoRoot, env: journeyCliEnv(), encoding: "utf8", timeout: STEP_TIMEOUT_MS * 2 },
++  );
++}
++const start = (project, prompt, title, wait) =>
++  cli(
++    "thread",
++    "start",
++    projects[project],
++    prompt,
++    "--title",
++    title,
++    "--provider",
++    "astra",
++    "--model",
++    "default",
++    ...(wait ? ["--wait"] : []),
++    "--json",
++  );
++
++async function untilServerListens() {
++  const runtime = NodePath.join(t3Home, "userdata/server-runtime.json");
++  const deadline = Date.now() + STEP_TIMEOUT_MS;
++  while (!NodeFS.existsSync(runtime)) {
++    if (Date.now() > deadline) throw new Error("the app's server never wrote server-runtime.json");
++    await new Promise((resolve) => setTimeout(resolve, 50));
++  }
++}
++
++function expectEqual(actual, expected, what) {
++  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
++    throw new Error(`${what}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
++  }
++}
++
++const sidebarRows = (page) =>
++  page.evaluate(() =>
++    [...document.querySelectorAll('[data-testid="sidebar-row-folder"]')]
++      .map((row) => row.getAttribute("aria-label")?.split(",")[0] ?? "")
++      .filter((title) => title !== "Second thread" && title !== "Release launch check"),
++  );
++
++async function openThread(page, title) {
++  await page.locator('[data-testid="sidebar-row-folder"]', { hasText: title }).press("Enter");
++  await page.waitForFunction(
++    (wanted) =>
++      document
++        .querySelector('[data-testid="sidebar-row-folder"][aria-current="page"]')
++        ?.getAttribute("aria-label")
++        ?.startsWith(wanted),
++    title,
++    { timeout: STEP_TIMEOUT_MS },
++  );
++}
++
++const timelineScrollTop = (page) =>
++  page.evaluate(() => {
++    let element = document.querySelector("[data-timeline-root]");
++    while (element && element.scrollHeight <= element.clientHeight) element = element.parentElement;
++    return element ? Math.round(element.scrollTop) : -1;
++  });
++
++try {
++  await journey(
++    "supernova-workspace",
++    async ({ page, screenshot }, step) => {
++      await page.setViewportSize({ width: 1280, height: 860 });
++      step("waiting for the app's server");
++      await untilServerListens();
++
++      step("seeding projects and threads through the fixture agent");
++      for (const title of Object.keys(projects))
++        cli("project", "add", projects[title], "--title", title);
++      start("Atlas Notes", "Summarize the frame cache. [long]", "Frame cache notes", true);
++      try {
++        start("SkyBlend", "Check the offline map cache. [fail]", "Map tile cache", true);
++      } catch {}
++      start("SkyBlend", "Group overlapping alerts by county. [working]", "Weather alerts", false);
++      start("SkyBlend", "Update the forecast snapshots. [approval]", "Refresh fixtures", false);
++      start(
++        "SkyBlend",
++        "Keep the last radar frame visible while the next one loads. [review]",
++        "Radar playback",
++        true,
++      );
++
++      step("opening the reviewed turn: inline diff, resulting code and test cases");
++      await openThread(page, "Radar playback");
++      const review = page.getByTestId("supernova-file-review");
++      await review.waitFor({ timeout: STEP_TIMEOUT_MS });
++      const lines = () =>
++        review.evaluate((node) =>
++          [...node.querySelectorAll("[data-supernova-line]")].map(
++            (line) =>
++              `${line.getAttribute("data-supernova-line")}:${line.lastChild?.textContent ?? ""}`,
++          ),
++        );
++      expectEqual(
++        await lines(),
++        [
++          "context:func advance(to index: Int) async {",
++          "removed:  currentFrame = await cache[index]",
++          "added:  guard let next = await cache[index]",
++          "added:    else { return }",
++          "added:  currentFrame = next",
++          "context:}",
++        ],
++        "inline diff lines",
++      );
++      const toggle = page.getByTestId("supernova-diff-toggle");
++      expectEqual(await toggle.getAttribute("aria-pressed"), "true", "diff shown first");
++      await toggle.click();
++      expectEqual(
++        await lines(),
++        [
++          "context:func advance(to index: Int) async {",
++          "context:  guard let next = await cache[index]",
++          "context:    else { return }",
++          "context:  currentFrame = next",
++          "context:}",
++        ],
++        "resulting code lines",
++      );
++      const tests = page.getByTestId("supernova-tests");
++      expectEqual(
++        (await tests.locator("summary").innerText()).replace(/\s+/g, " ").trim(),
++        "3 tests passed RadarPlayerTests",
++        "test summary",
++      );
++      await tests.locator("summary").click();
++      expectEqual(
++        await tests
++          .locator("li")
++          .evaluateAll((items) => items.map((item) => item.innerText.replace(/\s+/g, " ").trim())),
++        [
++          "testPlaybackLoops passed",
++          "testSlowTileKeepsLastFrame passed",
++          "testMissingTileKeepsFrame passed",
++        ],
++        "test cases",
++      );
++      await screenshot("01-review-resulting-code-and-tests");
++      await toggle.click();
++
++      step("counting and filtering threads that need you or are running");
++      const filterText = async (id) =>
++        (await page.getByTestId(`supernova-thread-filter-${id}`).innerText())
++          .replace(/\s+/g, " ")
++          .trim();
++      await page.waitForFunction(
++        () =>
++          document.querySelector('[data-testid="supernova-thread-filter-needs"] b')?.textContent ===
++          "2",
++        undefined,
++        { timeout: STEP_TIMEOUT_MS },
++      );
++      expectEqual(
++        [await filterText("needs"), await filterText("running")],
++        ["Needs you 2", "Running 1"],
++        "filter counts",
++      );
++      await page.getByTestId("supernova-thread-filter-needs").click();
++      expectEqual(
++        (await sidebarRows(page)).toSorted(),
++        ["Map tile cache", "Refresh fixtures"],
++        "Needs you rows",
++      );
++
++      step("working the queue with Next from the pending approval");
++      await openThread(page, "Refresh fixtures");
++      await page
++        .locator('[data-v2-item-type="approval_request"]')
++        .waitFor({ timeout: STEP_TIMEOUT_MS });
++      const next = page.getByTestId("supernova-next-needs-you");
++      expectEqual((await next.innerText()).trim(), "Next · Map tile cache", "Next link");
++      await screenshot("02-needs-you-approval-next");
++      await next.click();
++      await page.waitForFunction(
++        () =>
++          document
++            .querySelector('[data-testid="sidebar-row-folder"][aria-current="page"]')
++            ?.getAttribute("aria-label")
++            ?.startsWith("Map tile cache"),
++        undefined,
++        { timeout: STEP_TIMEOUT_MS },
++      );
++      expectEqual(
++        (await page.getByTestId("supernova-next-needs-you").innerText()).trim(),
++        "Next · Refresh fixtures",
++        "Next wraps around",
++      );
++      await screenshot("03-needs-you-failure-next");
++      await page.getByTestId("supernova-thread-filter-running").click();
++      expectEqual(await sidebarRows(page), ["Weather alerts"], "Running rows");
++
++      step("switching Studio and Focus keeps the draft and the scroll position");
++      await page.getByTestId("supernova-thread-filter-all").click();
++      await openThread(page, "Frame cache notes");
++      await page.getByText("Step 24").first().waitFor({ timeout: STEP_TIMEOUT_MS });
++      const composer = page.getByTestId("composer-editor");
++      await composer.click();
++      await composer.pressSequentially("Keep this draft");
++      await page.getByText("Step 9", { exact: false }).first().scrollIntoViewIfNeeded();
++      const scrollBefore = await timelineScrollTop(page);
++      await page.getByTestId("supernova-workspace-mode-focus").click();
++      await page.waitForFunction(
++        () => document.documentElement.dataset.workspaceMode === "focus",
++        undefined,
++        { timeout: STEP_TIMEOUT_MS },
++      );
++      expectEqual(
++        await page.locator('[data-slot="sidebar"]').first().getAttribute("data-state"),
++        "collapsed",
++        "Focus hides the sidebar",
++      );
++      expectEqual((await composer.innerText()).trim(), "Keep this draft", "draft kept in Focus");
++      const scrollInFocus = await timelineScrollTop(page);
++      if (scrollBefore <= 0 || Math.abs(scrollInFocus - scrollBefore) > 48) {
++        throw new Error(`scroll moved entering Focus: ${scrollBefore} -> ${scrollInFocus}`);
++      }
++      await screenshot("04-focus-dark");
++      await page.emulateMedia({ colorScheme: "light" });
++      await screenshot("05-focus-light");
++      await page.getByTestId("supernova-workspace-mode-studio").click();
++      await page.waitForFunction(
++        () => document.documentElement.dataset.workspaceMode === "studio",
++        undefined,
++        { timeout: STEP_TIMEOUT_MS },
++      );
++      expectEqual(
++        await page.locator('[data-slot="sidebar"]').first().getAttribute("data-state"),
++        "expanded",
++        "Studio restores the sidebar",
++      );
++      expectEqual(
++        (await composer.innerText()).trim(),
++        "Keep this draft",
++        "draft kept back in Studio",
++      );
++      const scrollAfter = await timelineScrollTop(page);
++      if (Math.abs(scrollAfter - scrollBefore) > 48) {
++        throw new Error(`scroll moved returning to Studio: ${scrollBefore} -> ${scrollAfter}`);
++      }
++      await screenshot("06-studio-light");
++
++      step("the chosen filter survives a reload");
++      await page.getByTestId("supernova-thread-filter-needs").click();
++      await page.reload();
++      await page.getByTestId("supernova-thread-filters").waitFor({ timeout: STEP_TIMEOUT_MS });
++      expectEqual(
++        await page.getByTestId("supernova-thread-filter-needs").getAttribute("aria-pressed"),
++        "true",
++        "filter after reload",
++      );
++      await page.getByTestId("supernova-thread-filter-all").click();
++    },
++    { seed: false, env: { T3CODE_HOME: t3Home } },
++  );
++} finally {
++  NodeFS.rmSync(base, { recursive: true, force: true, maxRetries: 5 });
++}
