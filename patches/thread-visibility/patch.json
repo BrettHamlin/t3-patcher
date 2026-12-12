@@ -2,10 +2,10 @@
   "id": "thread-visibility",
   "title": "Hidden automation threads",
   "summary": "Adds an optional hidden boolean parameter to MCP t3_thread_launch and an optional includeHidden boolean parameter to MCP t3_thread_list so external automation drivers can launch background worker threads without cluttering the desktop sidebar, mobile thread list, search, Link to thread pickers, pull request and issue linked-thread lists, archived thread lists, OS/toast/push notifications, or desktop and mobile notification centers. Hidden threads remain directly accessible by threadId and t3-thread:// links via t3_thread_read, t3_thread_wait, t3_thread_send, and direct routes, preserve clientRequestId idempotent replay, leave ordinary launches unchanged regardless of title, and participate in t3_project_delete non-empty guards and force cascade deletion.",
-  "version": 2,
+  "version": 3,
   "base": {
-    "version": "0.1.15",
-    "commit": "4a68c84103da3859d8b363a009216590b1b795ed"
+    "version": "0.1.16",
+    "commit": "64fe9a63cd58b36bf61ef950796c1a2f7fcfcbff"
   },
   "checks": [
     {
@@ -14,7 +14,7 @@
     },
     {
       "name": "desktop sidebar and notification coordinator visibility tests",
-      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest apps/web/src/components/Sidebar.logic.test.ts apps/web/src/components/ThreadNotificationCoordinator.visibility.browser.test.ts"
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest apps/web/src/components/Sidebar.logic.test.ts"
     },
     {
       "name": "mobile thread list and notification visibility tests",

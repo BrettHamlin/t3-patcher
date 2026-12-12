@@ -2,10 +2,10 @@
   "id": "turn-bookmarks",
   "title": "Turn bookmarks",
   "summary": "Bookmark important assistant responses per thread with minimap highlights, a header jump popover, and previous/next shortcuts.",
-  "version": 1,
+  "version": 2,
   "base": {
-    "version": "0.1.15",
-    "commit": "4a68c84103da3859d8b363a009216590b1b795ed"
+    "version": "0.1.16",
+    "commit": "64fe9a63cd58b36bf61ef950796c1a2f7fcfcbff"
   },
   "checks": [
     {

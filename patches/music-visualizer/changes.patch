@@ -86,10 +86,10 @@ index 0000000000000000000000000000000000000000..6a49a51f6e5baef0c1e8c9af5e8592be
 +  }
 +}
 diff --git a/apps/desktop/vite.config.ts b/apps/desktop/vite.config.ts
-index ef49993109c751324ec4ef9db8f020bcbc85e056..41977f38d1ddb8a33b5264f45c749393c166e8d5 100644
+index b53e88bb7415d3d0abdd06b5e570d59960f31037..d995b316dd0bf8cc41ccc0149e66d778708dc2b8 100644
 --- a/apps/desktop/vite.config.ts
 +++ b/apps/desktop/vite.config.ts
-@@ -59,7 +59,7 @@ export default defineConfig({
+@@ -66,7 +66,7 @@ export default defineConfig({
      tasks: {
        "build:main": {
          command:
@@ -98,7 +98,7 @@ index ef49993109c751324ec4ef9db8f020bcbc85e056..41977f38d1ddb8a33b5264f45c749393
          cache: false,
        },
        build: {
-@@ -79,13 +79,13 @@ export default defineConfig({
+@@ -86,13 +86,13 @@ export default defineConfig({
        },
        dev: {
          command:
@@ -767,10 +767,10 @@ index 0000000000000000000000000000000000000000..f1d60afdfcc07a4d8ea62b78692a63b6
 +  return next;
 +});
 diff --git a/apps/server/src/server.ts b/apps/server/src/server.ts
-index bc2f13626147f88dedd13ff8307b7727902224ab..5d84a06ae6d09d4163b9157686d024f0d432fe17 100644
+index 165667b583d621e44f679ad8778c6f0eb98811cf..81f0b9f7fb7f7e97ed2198a249f010c29c213b9e 100644
 --- a/apps/server/src/server.ts
 +++ b/apps/server/src/server.ts
-@@ -145,6 +145,7 @@ import * as ManagedLimits from "./policy/managedLimits.ts";
+@@ -149,6 +149,7 @@ import * as ManagedLimits from "./policy/managedLimits.ts";
  import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
  import * as ModelRoutingLedger from "./modelRouting/ledgerService.ts";
  import * as ModelRoutingHttp from "./modelRouting/http.ts";
@@ -778,7 +778,7 @@ index bc2f13626147f88dedd13ff8307b7727902224ab..5d84a06ae6d09d4163b9157686d024f0
  import * as ModelRoutingService from "./modelRouting/service.ts";
  import * as ProjectEnrichmentService from "./project/ProjectEnrichmentService.ts";
  import * as NativeAppIconResolver from "./assets/NativeAppIconResolver.ts";
-@@ -950,6 +951,7 @@ const layerMakeRoutes = Layer.mergeAll(
+@@ -966,6 +967,7 @@ const layerMakeRoutes = Layer.mergeAll(
      ServerHttp.layerAssetRoute,
      ServerHttp.layerAttachmentUploadRoute,
      ModelRoutingHttp.layer,
@@ -787,10 +787,10 @@ index bc2f13626147f88dedd13ff8307b7727902224ab..5d84a06ae6d09d4163b9157686d024f0
      LinkThreadHttp.layer,
      DeviceHubProxy.layer,
 diff --git a/apps/web/src/components/ComposerPromptEditorTiptap.tsx b/apps/web/src/components/ComposerPromptEditorTiptap.tsx
-index dc3f0ec9e6d0f3a5263b50e42be949ae4c15c7bb..1fb0e4a4d0b6d46d4af01da03822ecf91a173978 100644
+index 0d9f3d6e52a3b86013a40c379a280583773f8a93..aa06e5af742e457fef0c91f1fb69082c5a4aa98f 100644
 --- a/apps/web/src/components/ComposerPromptEditorTiptap.tsx
 +++ b/apps/web/src/components/ComposerPromptEditorTiptap.tsx
-@@ -200,6 +200,7 @@ export interface ComposerPromptEditorProps {
+@@ -211,6 +211,7 @@ export interface ComposerPromptEditorProps {
    workspaceUnavailable?: boolean;
    placeholder: string;
    /** Rendered after the placeholder text, such as a key hint. */
@@ -798,7 +798,7 @@ index dc3f0ec9e6d0f3a5263b50e42be949ae4c15c7bb..1fb0e4a4d0b6d46d4af01da03822ecf9
    placeholderSuffix?: ReactNode;
    ariaLabel?: string | undefined;
    suggestionListId?: string | undefined;
-@@ -1141,6 +1142,7 @@ function ComposerPromptEditorTiptapInner(
+@@ -1254,6 +1255,7 @@ function ComposerPromptEditorTiptapInner(
      containerClassName,
      className,
      placeholderClassName,
@@ -806,7 +806,7 @@ index dc3f0ec9e6d0f3a5263b50e42be949ae4c15c7bb..1fb0e4a4d0b6d46d4af01da03822ecf9
      placeholderSuffix,
      onChange,
      onVisibleSelectionChange,
-@@ -2316,10 +2318,11 @@ function ComposerPromptEditorTiptapInner(
+@@ -2457,10 +2459,11 @@ function ComposerPromptEditorTiptapInner(
                <div
                  dir="auto"
                  className={cn(
@@ -820,10 +820,10 @@ index dc3f0ec9e6d0f3a5263b50e42be949ae4c15c7bb..1fb0e4a4d0b6d46d4af01da03822ecf9
                  {placeholderSuffix}
                </div>
 diff --git a/apps/web/src/components/chat/ChatComposer.tsx b/apps/web/src/components/chat/ChatComposer.tsx
-index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..dfd47499e40d4edc9931d0ca44bc37ff5d5a9511 100644
+index 40a4e2526ca7a5c960740de87aef43942b55dff5..1618be99e895c57942c4e52f4e402e296306481e 100644
 --- a/apps/web/src/components/chat/ChatComposer.tsx
 +++ b/apps/web/src/components/chat/ChatComposer.tsx
-@@ -343,6 +343,21 @@ import { ComposerControlsBar } from "./ComposerControlsBar";
+@@ -362,6 +362,21 @@ import { ComposerControlsBar } from "./ComposerControlsBar";
  import { composerCommandKeyHandler } from "./composerCommandKey";
  import { promptSuggestionToAccept, usePromptSuggestion } from "./usePromptSuggestion";
  import { useFreshSessionArmed } from "./freshSessionArms";
@@ -845,7 +845,7 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..dfd47499e40d4edc9931d0ca44bc37ff
  
  function consumePasteAsTextShortcut(deadline: { current: number }): boolean {
    const armed = Date.now() <= deadline.current;
-@@ -1234,6 +1249,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -1333,6 +1348,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
    const composerFormRef = useRef<HTMLFormElement>(null);
    const composerAttachInputRef = useRef<HTMLInputElement>(null);
    const composerSurfaceRef = useRef<HTMLDivElement>(null);
@@ -864,7 +864,7 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..dfd47499e40d4edc9931d0ca44bc37ff
    const providerInputRejectedRef = useRef(false);
    const composerSelectLockRef = useRef(false);
    const composerMenuItemsRef = useRef<ComposerCommandItem[]>([]);
-@@ -4284,15 +4311,22 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4564,15 +4591,22 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
            <div
              ref={composerSurfaceRef}
              data-chat-composer-surface="true"
@@ -888,7 +888,7 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..dfd47499e40d4edc9931d0ca44bc37ff
              {showCollapsedMobilePromptRow ? (
                <div className="flex items-center justify-between gap-2 px-3 py-2">
                  <button
-@@ -4385,9 +4419,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4666,9 +4700,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                  };
                }}
                data-chat-composer-body="true"
@@ -905,34 +905,34 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..dfd47499e40d4edc9931d0ca44bc37ff
                  isComposerCollapsedMobile && "hidden",
                )}
              >
-@@ -4517,7 +4557,25 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
-                             ? gt`Choose a project above to start a thread`
-                             : showProviderUnavailable
-                               ? gt`Enable a provider in Settings to send a message`
--                              : (offeredPromptSuggestion ?? m(DEFAULT_COMPOSER_PLACEHOLDER))
-+                              : (offeredPromptSuggestion ??
-+                                (musicVisualizerMode !== "off" && musicVisualizerMode !== "mic"
-+                                  ? formatMusicNowPlayingPlaceholder(musicNowPlaying)
-+                                  : null) ??
-+                                m(DEFAULT_COMPOSER_PLACEHOLDER))
-+                    }
-+                    placeholderPrefix={
-+                      !isComposerApprovalState &&
-+                      !activePendingProgress &&
-+                      !projectSelectionRequired &&
-+                      !showProviderUnavailable &&
-+                      offeredPromptSuggestion === null ? (
-+                        musicVisualizerMode === "mic" ? (
-+                          <ComposerMusicMicPlaceholderIcon />
-+                        ) : musicVisualizerMode !== "off" &&
-+                          formatMusicNowPlayingPlaceholder(musicNowPlaying) !== null ? (
-+                          <ComposerMusicNowPlayingIcon source={musicNowPlaying.source} />
+@@ -4814,7 +4854,25 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+                               ? gt`Choose a project above to start a thread`
+                               : showProviderUnavailable
+                                 ? gt`Enable a provider in Settings to send a message`
+-                                : (offeredPromptSuggestion ?? m(DEFAULT_COMPOSER_PLACEHOLDER))
++                                : (offeredPromptSuggestion ??
++                                  (musicVisualizerMode !== "off" && musicVisualizerMode !== "mic"
++                                    ? formatMusicNowPlayingPlaceholder(musicNowPlaying)
++                                    : null) ??
++                                  m(DEFAULT_COMPOSER_PLACEHOLDER))
++                      }
++                      placeholderPrefix={
++                        !isComposerApprovalState &&
++                        !activePendingProgress &&
++                        !projectSelectionRequired &&
++                        !showProviderUnavailable &&
++                        offeredPromptSuggestion === null ? (
++                          musicVisualizerMode === "mic" ? (
++                            <ComposerMusicMicPlaceholderIcon />
++                          ) : musicVisualizerMode !== "off" &&
++                            formatMusicNowPlayingPlaceholder(musicNowPlaying) !== null ? (
++                            <ComposerMusicNowPlayingIcon source={musicNowPlaying.source} />
++                          ) : undefined
 +                        ) : undefined
-+                      ) : undefined
-                     }
-                     placeholderSuffix={
-                       offeredPromptSuggestion !== null ? (
-@@ -4605,7 +4663,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+                       }
+                       placeholderSuffix={
+                         offeredPromptSuggestion !== null ? (
+@@ -4894,7 +4952,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                <div
                  data-chat-composer-footer="true"
                  className={cn(
@@ -941,19 +941,17 @@ index 99b5a69d1b2ba5fbc5225c2d84ac76c1587590e0..dfd47499e40d4edc9931d0ca44bc37ff
                    pendingUserInputs.length > 0 && "pt-2",
                    showMobilePendingAnswerActions &&
                      speechInput.state.phase === "idle" &&
-@@ -4615,6 +4673,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
-                 {composerAttachButton && !dictationTakesFooter ? (
-                   <div className="me-2">{composerAttachButton}</div>
-                 ) : null}
-+                {!dictationTakesFooter ? (
-+                  <div className="me-1.5">
-+                    <ComposerMusicVisualizerButton
-+                      mode={musicVisualizerMode}
-+                      nowPlaying={musicNowPlaying}
-+                      onCycle={handleCycleMusicVisualizer}
-+                    />
-+                  </div>
-+                ) : null}
+@@ -4902,6 +4960,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+                 )}
+               >
+                 {composerAttachButton ? <div className="me-2">{composerAttachButton}</div> : null}
++                <div className="me-1.5">
++                  <ComposerMusicVisualizerButton
++                    mode={musicVisualizerMode}
++                    nowPlaying={musicNowPlaying}
++                    onCycle={handleCycleMusicVisualizer}
++                  />
++                </div>
                  <div
                    data-chat-composer-actions="right"
                    data-chat-composer-transition-actions="true"
@@ -3255,10 +3253,10 @@ index 0000000000000000000000000000000000000000..0abf57bd9f639846322bf4d299d54090
 +  return enabled ? snapshot : DEFAULT_NOW_PLAYING;
 +}
 diff --git a/apps/web/src/components/ui/button.tsx b/apps/web/src/components/ui/button.tsx
-index d3b0c79bab55edb9bac59bb324683fd2d541f0d2..0743b72991feb36d7219d4ee17432890f371309c 100644
+index 437da4c3289840d9b9e1f0dd5c14068ee27779e6..f9255fc21b27940f394559335e4b9bf8e319289c 100644
 --- a/apps/web/src/components/ui/button.tsx
 +++ b/apps/web/src/components/ui/button.tsx
-@@ -53,7 +53,7 @@ const buttonVariants = cva(
+@@ -55,7 +55,7 @@ const buttonVariants = cva(
          "destructive-outline":
            "border-input bg-popover not-dark:bg-clip-padding text-destructive-foreground shadow-xs/5 not-disabled:not-active:not-data-pressed:before:shadow-[0_1px_--theme(--color-black/4%)] dark:bg-input/32 dark:not-disabled:before:shadow-[0_-1px_--theme(--color-white/2%)] dark:not-disabled:not-active:not-data-pressed:before:shadow-[0_-1px_--theme(--color-white/6%)] [:disabled,:active,[data-pressed]]:shadow-none [:hover,[data-pressed]]:border-destructive/32 [:hover,[data-pressed]]:bg-destructive/4",
          ghost:
@@ -3559,7 +3557,7 @@ index 0000000000000000000000000000000000000000..bc35a600b315c406b467c8ddfa0de097
 +}
 diff --git a/patcher/journeys/music-visualizer.mjs b/patcher/journeys/music-visualizer.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..ef9557751cff5e52be44039b7cba2c55da0ea82f
+index 0000000000000000000000000000000000000000..4d083736f25bf33dea8e3ced2891bf1435c11929
 --- /dev/null
 +++ b/patcher/journeys/music-visualizer.mjs
 @@ -0,0 +1,160 @@
@@ -3724,7 +3722,7 @@ index 0000000000000000000000000000000000000000..ef9557751cff5e52be44039b7cba2c55
 +  },
 +);
 diff --git a/scripts/build-desktop-artifact.ts b/scripts/build-desktop-artifact.ts
-index 4bde933ec979229b11a996497811c4f3b59c7385..0cba04f1626ebec135fea17a66b8c8e4026cb65e 100644
+index 483336247346f6c1e6e29c9b30530beca3384fe3..0a9f11a1e3b0e5221b1fe76c5df9217f4c9ef753 100644
 --- a/scripts/build-desktop-artifact.ts
 +++ b/scripts/build-desktop-artifact.ts
 @@ -1001,6 +1001,8 @@ export const DESKTOP_FILE_EXCLUSIONS = [
@@ -3746,7 +3744,7 @@ index 4bde933ec979229b11a996497811c4f3b59c7385..0cba04f1626ebec135fea17a66b8c8e4
  
  export interface MacPasskeySigningConfiguration {
    readonly appId: string;
-@@ -2568,6 +2573,36 @@ export const stageAppleSpeech = Effect.fn("stageAppleSpeech")(function* (input:
+@@ -2591,6 +2596,36 @@ export const stageAppleSpeech = Effect.fn("stageAppleSpeech")(function* (input:
    yield* fs.chmod(destination, 0o755);
  });
  
@@ -3783,7 +3781,7 @@ index 4bde933ec979229b11a996497811c4f3b59c7385..0cba04f1626ebec135fea17a66b8c8e4
  const generateMacIconSet = Effect.fn("build-desktop-artifact.generateMacIconSet")(function* (
    sourcePng: string,
    targetIcns: string,
-@@ -2953,6 +2988,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
+@@ -2976,6 +3011,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
        ...(platform === "linux" ? LINUX_CAPTURE_EXTRA_RESOURCES : []),
        ...(platform === "linux" ? LINUX_BROWSER_SECRET_EXTRA_RESOURCES : []),
        ...(platform === "mac" ? MAC_APPLE_SPEECH_EXTRA_RESOURCES : []),
@@ -3791,7 +3789,7 @@ index 4bde933ec979229b11a996497811c4f3b59c7385..0cba04f1626ebec135fea17a66b8c8e4
        ...(platform === "win" ? WINDOWS_SERVER_EXTRA_RESOURCES : []),
        ...(platform === "win" && wslRuntimeBundled ? WSL_RUNTIME_EXTRA_RESOURCES : []),
      ],
-@@ -4283,6 +4319,13 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
+@@ -4307,6 +4343,13 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
          arch: options.arch,
          verbose: options.verbose,
        }),

@@ -1,8 +1,8 @@
 diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
-index a60c1224b67c73a41f888feb3dac514bab180b6e..f055c350dc20117dceac52f4f3be027951b8d780 100644
+index 54b496891029dc319ee3b092f2eb4b0740ccb973..ba0673167847a9895b98fe84d14edc91c7cd74d4 100644
 --- a/apps/web/src/components/ChatView.tsx
 +++ b/apps/web/src/components/ChatView.tsx
-@@ -369,6 +369,9 @@ import {
+@@ -377,6 +377,9 @@ import {
    ThreadPanelHeaderControl,
    WorkspaceTitlebarControls,
  } from "./chat/PanelLayoutControls";
@@ -12,7 +12,7 @@ index a60c1224b67c73a41f888feb3dac514bab180b6e..f055c350dc20117dceac52f4f3be0279
  import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
  import { ThreadDetailsPanel } from "./chat/ThreadDetailsPanel";
  import { NoActiveThreadState } from "./NoActiveThreadState";
-@@ -1227,6 +1230,8 @@ export default function ChatView(props: ChatViewProps) {
+@@ -1276,6 +1279,8 @@ export default function ChatView(props: ChatViewProps) {
    })();
    const activeThreadRef = useActiveThreadRef(activeThread);
    const activeThreadKey = activeThreadRef ? scopedThreadKey(activeThreadRef) : null;
@@ -21,7 +21,7 @@ index a60c1224b67c73a41f888feb3dac514bab180b6e..f055c350dc20117dceac52f4f3be0279
    const activeEnvironmentServerBrowser = useEnvironmentSupportsServerBrowser(
      activeThreadRef?.environmentId ?? null,
    );
-@@ -3693,6 +3698,7 @@ export default function ChatView(props: ChatViewProps) {
+@@ -3789,6 +3794,7 @@ export default function ChatView(props: ChatViewProps) {
    // The end of the timeline holds the thread's present and next turns: what it is doing now,
    // its lifecycle status, guest messages awaiting you, then your queued messages.
    const timelineFooter =
@@ -29,7 +29,7 @@ index a60c1224b67c73a41f888feb3dac514bab180b6e..f055c350dc20117dceac52f4f3be0279
      pendingHandoff === null &&
      !hasThreadNow &&
      threadStatusLine === null &&
-@@ -3700,6 +3706,7 @@ export default function ChatView(props: ChatViewProps) {
+@@ -3796,6 +3802,7 @@ export default function ChatView(props: ChatViewProps) {
      !hasQueuedTurns &&
      missingWorkspace === null ? null : (
        <>
@@ -37,7 +37,7 @@ index a60c1224b67c73a41f888feb3dac514bab180b6e..f055c350dc20117dceac52f4f3be0279
          {pendingHandoff === null ? null : (
            <div className="chat-content-lane">
              <HandoffRow
-@@ -3859,10 +3866,25 @@ export default function ChatView(props: ChatViewProps) {
+@@ -3958,10 +3965,26 @@ export default function ChatView(props: ChatViewProps) {
      "rightPanel.toggleMaximized",
    );
    const panelToggleControls = (
@@ -46,7 +46,8 @@ index a60c1224b67c73a41f888feb3dac514bab180b6e..f055c350dc20117dceac52f4f3be0279
 -      showThreadPanelControl={!inlineRightPanelOwnsTitleBar}
 -    />
 +    <>
-+      {embedded ? null : (
++      {/* The layout toggle shows or hides the main window's sidebar, which a pop-out lacks. */}
++      {embedded || poppedOut ? null : (
 +        <WorkspaceModeToggle
 +          onEnterFocus={() => {
 +            // The details card opens inline once the sidebar frees the room, so close it there too.
@@ -67,34 +68,21 @@ index a60c1224b67c73a41f888feb3dac514bab180b6e..f055c350dc20117dceac52f4f3be0279
    );
    const threadPanelHeaderControl = <ThreadPanelHeaderControl {...panelToggleControlProps} />;
    const panelLayoutControls = (
-diff --git a/apps/web/src/components/chat/ChatHeader.tsx b/apps/web/src/components/chat/ChatHeader.tsx
-index 12678d47..066c684e 100644
---- a/apps/web/src/components/chat/ChatHeader.tsx
-+++ b/apps/web/src/components/chat/ChatHeader.tsx
-@@ -274,7 +274,7 @@ export const ChatHeader = memo(function ChatHeader({
-       ref={breadcrumbContainerRef}
-       className={cn(
-         "flex min-w-0 flex-1 items-center gap-2 sm:gap-3",
--        rightPanelOpen ? "pr-10" : "pr-24",
-+        rightPanelOpen ? "pr-10" : "pr-60",
-       )}
-       onContextMenu={handleHeaderContextMenu}
-     >
 diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
-index 4462cf5c8801d68ecbd51162e2c8ad52d0f6f2dd..f28c9e3efd5f3a428a82c858395640ea9c32670a 100644
+index f100579a384d2aeb00f90c607fd1ff2b00783e70..5b70e198c8f719b0382a6fa352561513d32aea20 100644
 --- a/apps/web/src/components/Sidebar.tsx
 +++ b/apps/web/src/components/Sidebar.tsx
-@@ -273,6 +273,9 @@ import {
-   useComboboxFilter,
- } from "./ui/combobox";
- import { SidebarContent, SidebarGroup, useSidebarMobile } from "./ui/sidebar";
+@@ -268,6 +268,9 @@ import {
+   SidebarThreadGroup,
+   useSidebarOutlines,
+ } from "./sidebar/SidebarThreadGroup";
 +import { SidebarThreadFilters } from "../supernova/SidebarThreadFilters";
 +import { countThreadFilters, filterSidebarPartition } from "../supernova/workspace.logic";
 +import { useThreadFilter } from "../supernova/workspaceState";
  import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
  import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
  import { onNavigationBlocked } from "../lib/navigationBlockers";
-@@ -506,7 +509,7 @@ function useSidebarThreads(input: {
+@@ -538,7 +541,7 @@ function useSidebarThreads(input: {
        ? settledTail.count
        : THREAD_LIST_SETTLED_INITIAL_COUNT;
  
@@ -103,7 +91,7 @@ index 4462cf5c8801d68ecbd51162e2c8ad52d0f6f2dd..f28c9e3efd5f3a428a82c858395640ea
      threads,
      scopedProjectKeys,
      delegatedUnderParent,
-@@ -517,6 +520,14 @@ function useSidebarThreads(input: {
+@@ -549,6 +552,14 @@ function useSidebarThreads(input: {
      sortActiveBySend: folderGroups !== null,
      clockKey: `${nowMinute}:${snoozeWakeClock}:${inboxReturnsVersion}`,
    });
@@ -118,7 +106,7 @@ index 4462cf5c8801d68ecbd51162e2c8ad52d0f6f2dd..f28c9e3efd5f3a428a82c858395640ea
  
    const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
      partition;
-@@ -597,14 +608,16 @@ function useSidebarThreads(input: {
+@@ -629,14 +640,16 @@ function useSidebarThreads(input: {
      for (const thread of list) sectionByThreadKey.set(threadShellKey(thread), section);
    }
    return {
@@ -140,7 +128,7 @@ index 4462cf5c8801d68ecbd51162e2c8ad52d0f6f2dd..f28c9e3efd5f3a428a82c858395640ea
      ],
      settledVisibleCount,
      settledCount,
-@@ -1363,6 +1376,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1346,6 +1359,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
    );
  
    const {
@@ -148,7 +136,7 @@ index 4462cf5c8801d68ecbd51162e2c8ad52d0f6f2dd..f28c9e3efd5f3a428a82c858395640ea
      pinnedThreads,
      draggableThreadKeys,
      activeThreads,
-@@ -3555,6 +3569,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -3550,6 +3564,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                activeSearchResultIndex={activeSearchResultIndex}
                onClearSearch={clearThreadSearch}
              />
@@ -156,8 +144,21 @@ index 4462cf5c8801d68ecbd51162e2c8ad52d0f6f2dd..f28c9e3efd5f3a428a82c858395640ea
            </SidebarGroup>
          }
        >
+diff --git a/apps/web/src/components/chat/ChatHeader.tsx b/apps/web/src/components/chat/ChatHeader.tsx
+index c1f1adfd63636d2171df878bbc354ec5304c7d69..43e6221f5f35e173b472d6310330d0ac3e24b510 100644
+--- a/apps/web/src/components/chat/ChatHeader.tsx
++++ b/apps/web/src/components/chat/ChatHeader.tsx
+@@ -290,7 +290,7 @@ export const ChatHeader = memo(function ChatHeader({
+       ref={breadcrumbContainerRef}
+       className={cn(
+         "flex min-w-0 flex-1 items-center gap-2 sm:gap-3",
+-        rightPanelOpen ? "pr-10" : "pr-24",
++        rightPanelOpen ? "pr-10" : "pr-60",
+       )}
+       onContextMenu={handleHeaderContextMenu}
+     >
 diff --git a/apps/web/src/components/chat/TimelineAssistantRows.tsx b/apps/web/src/components/chat/TimelineAssistantRows.tsx
-index 1dd6262914b658fa8a5124bfb3eb54faabf1cfb9..b29cc583ce2e7977f400108abb5293322d3a0f63 100644
+index 210c56e4dc6d0f09e8c3349e513a852ca1bc7cce..589e6fad12eda3259b73a6ee8572de0cad0711f9 100644
 --- a/apps/web/src/components/chat/TimelineAssistantRows.tsx
 +++ b/apps/web/src/components/chat/TimelineAssistantRows.tsx
 @@ -20,6 +20,7 @@ import { Button } from "../ui/button";
@@ -168,27 +169,35 @@ index 1dd6262914b658fa8a5124bfb3eb54faabf1cfb9..b29cc583ce2e7977f400108abb529332
  import { readResponseSubagents, useAssistantMessageText } from "../../state/entities";
  import { MessageCopyButton } from "./MessageCopyButton";
  import { AssistantCitationSource } from "./AssistantCitationSource";
-@@ -109,6 +110,9 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
+@@ -91,6 +92,11 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
              />
            </AssistantCitationSource>
          </div>
-+        {row.showAssistantMeta && !row.message.streaming && row.projectedItem?.item.runId ? (
++        {(row.showAssistantMeta || row.assistantMetaBelow) &&
++        !row.message.streaming &&
++        row.projectedItem?.item.runId ? (
 +          <TurnReview runId={row.projectedItem.item.runId} />
 +        ) : null}
-         {!row.showAssistantMeta && row.projectedItem?.item.status === "interrupted" ? (
-           <div className="mt-1.5 flex">
-             <AssistantStatusBadge status="interrupted" />
+         {!row.showAssistantMeta &&
+         !row.assistantMetaBelow &&
+         row.projectedItem?.item.status === "interrupted" ? (
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index f31f753cc27c23814a7407e9f955171dd821bf1a..91d85895c8bf8ad99baaf910f7f335a0df82dde6 100644
+index 7da6ec110ca97eb277c3a6220b92a821ca175c33..906b801cc7daf43fd36781e72d5940ecce92a58b 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
-@@ -23570,5 +23570,28 @@
-   "899a4dbb52954737": "Verfügbar, sobald ein Thread gestartet wurde.",
-   "c25e644c093ccb92": "Ansicht duplizieren",
-   "dec7b44c127cddeb": "Ansicht duplizieren ist nur für Server-Threads verfügbar.",
--  "fdbc88f1b518bd83": "Rechtes Panel: Ansicht duplizieren"
-+  "fdbc88f1b518bd83": "Rechtes Panel: Ansicht duplizieren",
-+  "7f021726efde5ab1": ["Weiter · ", { "i": 1, "v": "v" }],
+@@ -23952,5 +23952,46 @@
+   "d8c91b9d8fccf2d7": "Picks löschen",
+   "01bbf965fd409b44": "Die Antwort konnte nicht gespeichert werden.",
+   "4ffa270ae9f660d3": "Die Notizen sind zu lang zum Senden. Kürze einige und klicke erneut auf „Auswahl senden“.",
+-  "5a326344603dc2e7": "Die Auswahl konnte nicht abgeschlossen werden."
++  "5a326344603dc2e7": "Die Auswahl konnte nicht abgeschlossen werden.",
++  "7f021726efde5ab1": [
++    "Weiter · ",
++    {
++      "i": 1,
++      "v": "v"
++    }
++  ],
 +  "e0843c4aaaf429aa": "Threads anzeigen",
 +  "a65ad03dda72be9a": "Alle",
 +  "1b7c524fccf06537": "Wartet auf dich",
@@ -205,24 +214,42 @@ index f31f753cc27c23814a7407e9f955171dd821bf1a..91d85895c8bf8ad99baaf910f7f335a0
 +  "d8ca360cfa5e87ad": "Studio",
 +  "43c3384a20089409": "Fokus",
 +  "fe47bae3bd937794": [
-+    { "i": 1, "v": "v" },
++    {
++      "i": 1,
++      "v": "v"
++    },
 +    " fehlgeschlagen, ",
-+    { "i": 2, "v": "v" },
++    {
++      "i": 2,
++      "v": "v"
++    },
 +    " bestanden"
 +  ],
-+  "9dac74931735e977": [{ "i": 1, "v": "v" }, " Tests bestanden"]
++  "9dac74931735e977": [
++    {
++      "i": 1,
++      "v": "v"
++    },
++    " Tests bestanden"
++  ]
  }
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index ee84d2ca3926854e07fe30acebffbe918cbf1e83..c32fae373a2229548c9843bccada3eb23497ec46 100644
+index a3e5434e2b7f1d97c0f4ae6bcbc42b3e36ae0b3f..baeb7f4ceafc0f75dca976d735c95f5d03ae4b0e 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
-@@ -23199,5 +23199,23 @@
-   "899a4dbb52954737": "Available once a thread has started.",
-   "c25e644c093ccb92": "Duplicate view",
-   "dec7b44c127cddeb": "Duplicate view is only available for server threads.",
--  "fdbc88f1b518bd83": "Right Panel: Duplicate View"
-+  "fdbc88f1b518bd83": "Right Panel: Duplicate View",
-+  "7f021726efde5ab1": ["Next · ", { "i": 1, "v": "v" }],
+@@ -23572,5 +23572,46 @@
+   "d8c91b9d8fccf2d7": "Delete picks",
+   "01bbf965fd409b44": "The answer could not be saved.",
+   "4ffa270ae9f660d3": "The notes are too long to send. Shorten some and press Send picks again.",
+-  "5a326344603dc2e7": "The picks could not be finished."
++  "5a326344603dc2e7": "The picks could not be finished.",
++  "7f021726efde5ab1": [
++    "Next · ",
++    {
++      "i": 1,
++      "v": "v"
++    }
++  ],
 +  "e0843c4aaaf429aa": "Show threads",
 +  "a65ad03dda72be9a": "All",
 +  "1b7c524fccf06537": "Needs you",
@@ -238,20 +265,43 @@ index ee84d2ca3926854e07fe30acebffbe918cbf1e83..c32fae373a2229548c9843bccada3eb2
 +  "a2dc0d0ea7c0511a": "Working layout",
 +  "d8ca360cfa5e87ad": "Studio",
 +  "43c3384a20089409": "Focus",
-+  "fe47bae3bd937794": [{ "i": 1, "v": "v" }, " failed, ", { "i": 2, "v": "v" }, " passed"],
-+  "9dac74931735e977": [{ "i": 1, "v": "v" }, " tests passed"]
++  "fe47bae3bd937794": [
++    {
++      "i": 1,
++      "v": "v"
++    },
++    " failed, ",
++    {
++      "i": 2,
++      "v": "v"
++    },
++    " passed"
++  ],
++  "9dac74931735e977": [
++    {
++      "i": 1,
++      "v": "v"
++    },
++    " tests passed"
++  ]
  }
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index e194244d07651b60e74b4083031a625887ca43c6..f5a2511705e782dd512bb1039403d33be7f46c17 100644
+index ae89c992a2fb9792b99465ab0e5c5db7a13f2dbd..2e60c9b4ba545c036515096b619ec34d305f4ce3 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
-@@ -23487,5 +23487,23 @@
-   "899a4dbb52954737": "Disponible cuando el hilo haya comenzado.",
-   "c25e644c093ccb92": "Duplicar vista",
-   "dec7b44c127cddeb": "Duplicar vista solo está disponible para hilos del servidor.",
--  "fdbc88f1b518bd83": "Panel derecho: Duplicar vista"
-+  "fdbc88f1b518bd83": "Panel derecho: Duplicar vista",
-+  "7f021726efde5ab1": ["Siguiente · ", { "i": 1, "v": "v" }],
+@@ -23874,5 +23874,46 @@
+   "d8c91b9d8fccf2d7": "Eliminar picks",
+   "01bbf965fd409b44": "No se pudo guardar la respuesta.",
+   "4ffa270ae9f660d3": "Las notas son demasiado largas para enviarlas. Acorta algunas y vuelve a pulsar Enviar selecciones.",
+-  "5a326344603dc2e7": "No se pudieron finalizar las selecciones."
++  "5a326344603dc2e7": "No se pudieron finalizar las selecciones.",
++  "7f021726efde5ab1": [
++    "Siguiente · ",
++    {
++      "i": 1,
++      "v": "v"
++    }
++  ],
 +  "e0843c4aaaf429aa": "Mostrar hilos",
 +  "a65ad03dda72be9a": "Todos",
 +  "1b7c524fccf06537": "Te necesita",
@@ -267,20 +317,43 @@ index e194244d07651b60e74b4083031a625887ca43c6..f5a2511705e782dd512bb1039403d33b
 +  "a2dc0d0ea7c0511a": "Diseño de trabajo",
 +  "d8ca360cfa5e87ad": "Estudio",
 +  "43c3384a20089409": "Enfoque",
-+  "fe47bae3bd937794": [{ "i": 1, "v": "v" }, " fallidas, ", { "i": 2, "v": "v" }, " superadas"],
-+  "9dac74931735e977": [{ "i": 1, "v": "v" }, " pruebas superadas"]
++  "fe47bae3bd937794": [
++    {
++      "i": 1,
++      "v": "v"
++    },
++    " fallidas, ",
++    {
++      "i": 2,
++      "v": "v"
++    },
++    " superadas"
++  ],
++  "9dac74931735e977": [
++    {
++      "i": 1,
++      "v": "v"
++    },
++    " pruebas superadas"
++  ]
  }
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index a79e2ec808ea8b231b00b81ca6795cc8efc730fc..a9a7e994b83ba909ad2b9ffb4fc210aec0a9ba20 100644
+index 79ce69fec65757598bd4941bbf2fe87ddaad3aac..aa9eb859429f407f061b39619a9ba4f67a188ed4 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
-@@ -23603,5 +23603,23 @@
-   "899a4dbb52954737": "Disponible une fois le fil démarré.",
-   "c25e644c093ccb92": "Dupliquer la vue",
-   "dec7b44c127cddeb": "Dupliquer la vue est uniquement disponible pour les fils serveur.",
--  "fdbc88f1b518bd83": "Panneau droit : Dupliquer la vue"
-+  "fdbc88f1b518bd83": "Panneau droit : Dupliquer la vue",
-+  "7f021726efde5ab1": ["Suivant · ", { "i": 1, "v": "v" }],
+@@ -23986,5 +23986,46 @@
+   "d8c91b9d8fccf2d7": "Supprimer les picks",
+   "01bbf965fd409b44": "Impossible d’enregistrer la réponse.",
+   "4ffa270ae9f660d3": "Les notes sont trop longues pour être envoyées. Raccourcissez-les puis cliquez à nouveau sur Envoyer les choix.",
+-  "5a326344603dc2e7": "Impossible de finaliser les choix."
++  "5a326344603dc2e7": "Impossible de finaliser les choix.",
++  "7f021726efde5ab1": [
++    "Suivant · ",
++    {
++      "i": 1,
++      "v": "v"
++    }
++  ],
 +  "e0843c4aaaf429aa": "Afficher les fils",
 +  "a65ad03dda72be9a": "Tous",
 +  "1b7c524fccf06537": "Vous attend",
@@ -296,20 +369,43 @@ index a79e2ec808ea8b231b00b81ca6795cc8efc730fc..a9a7e994b83ba909ad2b9ffb4fc210ae
 +  "a2dc0d0ea7c0511a": "Disposition de travail",
 +  "d8ca360cfa5e87ad": "Studio",
 +  "43c3384a20089409": "Concentration",
-+  "fe47bae3bd937794": [{ "i": 1, "v": "v" }, " échoués, ", { "i": 2, "v": "v" }, " réussis"],
-+  "9dac74931735e977": [{ "i": 1, "v": "v" }, " tests réussis"]
++  "fe47bae3bd937794": [
++    {
++      "i": 1,
++      "v": "v"
++    },
++    " échoués, ",
++    {
++      "i": 2,
++      "v": "v"
++    },
++    " réussis"
++  ],
++  "9dac74931735e977": [
++    {
++      "i": 1,
++      "v": "v"
++    },
++    " tests réussis"
++  ]
  }
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index 10ae060f0a05772d4a0fdb13be114e1e25d12c6d..08d6a985f2c772392c82442f043a34946b145f72 100644
+index 3067c3bff31505c623daccb5db35a569e125b1e8..61f84f6403085ba9ca3d53792285280cfe6fc051 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
-@@ -22471,5 +22471,23 @@
-   "899a4dbb52954737": "スレッド開始後に利用できます。",
-   "c25e644c093ccb92": "ビューを複製",
-   "dec7b44c127cddeb": "ビューの複製はサーバースレッドでのみ利用できます。",
--  "fdbc88f1b518bd83": "右パネル: ビューを複製"
-+  "fdbc88f1b518bd83": "右パネル: ビューを複製",
-+  "7f021726efde5ab1": ["次へ · ", { "i": 1, "v": "v" }],
+@@ -22834,5 +22834,46 @@
+   "d8c91b9d8fccf2d7": "ピックを削除",
+   "01bbf965fd409b44": "回答を保存できませんでした。",
+   "4ffa270ae9f660d3": "メモが長すぎるため送信できません。短くしてからもう一度「選択を送信」を押してください。",
+-  "5a326344603dc2e7": "選択の送信を完了できませんでした。"
++  "5a326344603dc2e7": "選択の送信を完了できませんでした。",
++  "7f021726efde5ab1": [
++    "次へ · ",
++    {
++      "i": 1,
++      "v": "v"
++    }
++  ],
 +  "e0843c4aaaf429aa": "表示するスレッド",
 +  "a65ad03dda72be9a": "すべて",
 +  "1b7c524fccf06537": "要対応",
@@ -325,20 +421,43 @@ index 10ae060f0a05772d4a0fdb13be114e1e25d12c6d..08d6a985f2c772392c82442f043a3494
 +  "a2dc0d0ea7c0511a": "作業レイアウト",
 +  "d8ca360cfa5e87ad": "スタジオ",
 +  "43c3384a20089409": "集中",
-+  "fe47bae3bd937794": [{ "i": 1, "v": "v" }, " 件失敗、", { "i": 2, "v": "v" }, " 件成功"],
-+  "9dac74931735e977": [{ "i": 1, "v": "v" }, " 件のテストに成功"]
++  "fe47bae3bd937794": [
++    {
++      "i": 1,
++      "v": "v"
++    },
++    " 件失敗、",
++    {
++      "i": 2,
++      "v": "v"
++    },
++    " 件成功"
++  ],
++  "9dac74931735e977": [
++    {
++      "i": 1,
++      "v": "v"
++    },
++    " 件のテストに成功"
++  ]
  }
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index 4682e8c60dd10a8bef170159e05a4d55cd3c4c47..deb2307bf14e1786fd2f662fbb2a391d0b2351fd 100644
+index dee9ee3e21ebe677886127bb3ce76a950c18a6ac..4dd747671a3e3f6bdb4df8a9828680202a80391d 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
-@@ -22295,5 +22295,23 @@
-   "899a4dbb52954737": "스레드가 시작된 후 사용할 수 있습니다.",
-   "c25e644c093ccb92": "보기 복제",
-   "dec7b44c127cddeb": "보기 복제는 서버 스레드에서만 사용할 수 있습니다.",
--  "fdbc88f1b518bd83": "오른쪽 패널: 보기 복제"
-+  "fdbc88f1b518bd83": "오른쪽 패널: 보기 복제",
-+  "7f021726efde5ab1": ["다음 · ", { "i": 1, "v": "v" }],
+@@ -22658,5 +22658,46 @@
+   "d8c91b9d8fccf2d7": "픽 삭제",
+   "01bbf965fd409b44": "응답을 저장할 수 없습니다.",
+   "4ffa270ae9f660d3": "메모가 너무 길어 전송할 수 없습니다. 일부를 줄인 뒤 선택 전송을 다시 누르세요.",
+-  "5a326344603dc2e7": "선택 제출을 완료할 수 없습니다."
++  "5a326344603dc2e7": "선택 제출을 완료할 수 없습니다.",
++  "7f021726efde5ab1": [
++    "다음 · ",
++    {
++      "i": 1,
++      "v": "v"
++    }
++  ],
 +  "e0843c4aaaf429aa": "스레드 표시",
 +  "a65ad03dda72be9a": "전체",
 +  "1b7c524fccf06537": "확인 필요",
@@ -354,20 +473,43 @@ index 4682e8c60dd10a8bef170159e05a4d55cd3c4c47..deb2307bf14e1786fd2f662fbb2a391d
 +  "a2dc0d0ea7c0511a": "작업 레이아웃",
 +  "d8ca360cfa5e87ad": "스튜디오",
 +  "43c3384a20089409": "집중",
-+  "fe47bae3bd937794": [{ "i": 1, "v": "v" }, "개 실패, ", { "i": 2, "v": "v" }, "개 통과"],
-+  "9dac74931735e977": [{ "i": 1, "v": "v" }, "개 테스트 통과"]
++  "fe47bae3bd937794": [
++    {
++      "i": 1,
++      "v": "v"
++    },
++    "개 실패, ",
++    {
++      "i": 2,
++      "v": "v"
++    },
++    "개 통과"
++  ],
++  "9dac74931735e977": [
++    {
++      "i": 1,
++      "v": "v"
++    },
++    "개 테스트 통과"
++  ]
  }
 diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
-index 9774a9fedc03c94cc448d27acdaed32d4e87d7ce..e7588f3de4b37ad39a61f46557937aed37b45635 100644
+index 0667910710ddc7dc45648f3ab68f89c305518891..41268c379695628d4d90f59ea10246480a7e6dd5 100644
 --- a/apps/web/src/i18n/translations/pl.json
 +++ b/apps/web/src/i18n/translations/pl.json
-@@ -25140,5 +25140,28 @@
-   "899a4dbb52954737": "Dostępne po rozpoczęciu wątku.",
-   "c25e644c093ccb92": "Duplikuj widok",
-   "dec7b44c127cddeb": "Duplikowanie widoku jest dostępne tylko dla wątków serwera.",
--  "fdbc88f1b518bd83": "Prawy panel: Duplikuj widok"
-+  "fdbc88f1b518bd83": "Prawy panel: Duplikuj widok",
-+  "7f021726efde5ab1": ["Dalej · ", { "i": 1, "v": "v" }],
+@@ -25528,5 +25528,46 @@
+   "d8c91b9d8fccf2d7": "Usuń wybory",
+   "01bbf965fd409b44": "Nie udało się zapisać odpowiedzi.",
+   "4ffa270ae9f660d3": "Notatki są zbyt długie do wysłania. Skróć część z nich i kliknij Wyślij wybory ponownie.",
+-  "5a326344603dc2e7": "Nie udało się zakończyć wyborów."
++  "5a326344603dc2e7": "Nie udało się zakończyć wyborów.",
++  "7f021726efde5ab1": [
++    "Dalej · ",
++    {
++      "i": 1,
++      "v": "v"
++    }
++  ],
 +  "e0843c4aaaf429aa": "Pokaż wątki",
 +  "a65ad03dda72be9a": "Wszystkie",
 +  "1b7c524fccf06537": "Czeka na ciebie",
@@ -384,24 +526,42 @@ index 9774a9fedc03c94cc448d27acdaed32d4e87d7ce..e7588f3de4b37ad39a61f46557937aed
 +  "d8ca360cfa5e87ad": "Studio",
 +  "43c3384a20089409": "Skupienie",
 +  "fe47bae3bd937794": [
-+    { "i": 1, "v": "v" },
++    {
++      "i": 1,
++      "v": "v"
++    },
 +    " niezaliczonych, ",
-+    { "i": 2, "v": "v" },
++    {
++      "i": 2,
++      "v": "v"
++    },
 +    " zaliczonych"
 +  ],
-+  "9dac74931735e977": [{ "i": 1, "v": "v" }, " testów zaliczonych"]
++  "9dac74931735e977": [
++    {
++      "i": 1,
++      "v": "v"
++    },
++    " testów zaliczonych"
++  ]
  }
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index 2a0716931c1141c28879f7500afd847e7a29c0ff..0185b29e0b73012ac09ade2b62ee7eba09cb5562 100644
+index 71a0524b32a223c714a51c828c765ea8694d3305..524a57cab01f197a9dedf3bac4721670a91bd382 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
-@@ -23503,5 +23503,23 @@
-   "899a4dbb52954737": "Disponível após o início da conversa.",
-   "c25e644c093ccb92": "Duplicar visualização",
-   "dec7b44c127cddeb": "Duplicar visualização está disponível apenas para conversas do servidor.",
--  "fdbc88f1b518bd83": "Painel direito: Duplicar visualização"
-+  "fdbc88f1b518bd83": "Painel direito: Duplicar visualização",
-+  "7f021726efde5ab1": ["Próximo · ", { "i": 1, "v": "v" }],
+@@ -23882,5 +23882,46 @@
+   "d8c91b9d8fccf2d7": "Excluir picks",
+   "01bbf965fd409b44": "Não foi possível salvar a resposta.",
+   "4ffa270ae9f660d3": "As notas são longas demais para enviar. Encurte algumas e pressione Enviar escolhas novamente.",
+-  "5a326344603dc2e7": "Não foi possível concluir as escolhas."
++  "5a326344603dc2e7": "Não foi possível concluir as escolhas.",
++  "7f021726efde5ab1": [
++    "Próximo · ",
++    {
++      "i": 1,
++      "v": "v"
++    }
++  ],
 +  "e0843c4aaaf429aa": "Mostrar threads",
 +  "a65ad03dda72be9a": "Todos",
 +  "1b7c524fccf06537": "Precisa de você",
@@ -417,20 +577,43 @@ index 2a0716931c1141c28879f7500afd847e7a29c0ff..0185b29e0b73012ac09ade2b62ee7eba
 +  "a2dc0d0ea7c0511a": "Layout de trabalho",
 +  "d8ca360cfa5e87ad": "Estúdio",
 +  "43c3384a20089409": "Foco",
-+  "fe47bae3bd937794": [{ "i": 1, "v": "v" }, " falharam, ", { "i": 2, "v": "v" }, " aprovados"],
-+  "9dac74931735e977": [{ "i": 1, "v": "v" }, " testes aprovados"]
++  "fe47bae3bd937794": [
++    {
++      "i": 1,
++      "v": "v"
++    },
++    " falharam, ",
++    {
++      "i": 2,
++      "v": "v"
++    },
++    " aprovados"
++  ],
++  "9dac74931735e977": [
++    {
++      "i": 1,
++      "v": "v"
++    },
++    " testes aprovados"
++  ]
  }
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index 64821fc15da2a3c1571d4c220c804346a0d183d7..eb6a1a3eff0963f7a4a03a6eccc495976649de80 100644
+index 25965763f76b848d14332c4761fdbb9d3819cdb6..41812daab5fd9659dbd0da61213ef21669db6adb 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
-@@ -24963,5 +24963,23 @@
-   "899a4dbb52954737": "Доступно после начала ветки.",
-   "c25e644c093ccb92": "Дублировать вид",
-   "dec7b44c127cddeb": "Дублирование вида доступно только для серверных веток.",
--  "fdbc88f1b518bd83": "Правая панель: Дублировать вид"
-+  "fdbc88f1b518bd83": "Правая панель: Дублировать вид",
-+  "7f021726efde5ab1": ["Далее · ", { "i": 1, "v": "v" }],
+@@ -25359,5 +25359,46 @@
+   "d8c91b9d8fccf2d7": "Удалить пики",
+   "01bbf965fd409b44": "Не удалось сохранить ответ.",
+   "4ffa270ae9f660d3": "Заметки слишком длинные для отправки. Сократите их и снова нажмите «Отправить выбор».",
+-  "5a326344603dc2e7": "Не удалось завершить отправку выборов."
++  "5a326344603dc2e7": "Не удалось завершить отправку выборов.",
++  "7f021726efde5ab1": [
++    "Далее · ",
++    {
++      "i": 1,
++      "v": "v"
++    }
++  ],
 +  "e0843c4aaaf429aa": "Показать треды",
 +  "a65ad03dda72be9a": "Все",
 +  "1b7c524fccf06537": "Ждёт вас",
@@ -446,20 +629,43 @@ index 64821fc15da2a3c1571d4c220c804346a0d183d7..eb6a1a3eff0963f7a4a03a6eccc49597
 +  "a2dc0d0ea7c0511a": "Рабочая раскладка",
 +  "d8ca360cfa5e87ad": "Студия",
 +  "43c3384a20089409": "Фокус",
-+  "fe47bae3bd937794": [{ "i": 1, "v": "v" }, " не пройдено, ", { "i": 2, "v": "v" }, " пройдено"],
-+  "9dac74931735e977": [{ "i": 1, "v": "v" }, " тестов пройдено"]
++  "fe47bae3bd937794": [
++    {
++      "i": 1,
++      "v": "v"
++    },
++    " не пройдено, ",
++    {
++      "i": 2,
++      "v": "v"
++    },
++    " пройдено"
++  ],
++  "9dac74931735e977": [
++    {
++      "i": 1,
++      "v": "v"
++    },
++    " тестов пройдено"
++  ]
  }
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index 85b98e45a77cf7dd87462466a4f8c2ddefcfab43..8f42b22402978aa72cb8c81f8d43f06f14690a8c 100644
+index 5aaee39ff66415182c3acc9d6706a7b267e4d59e..d42a1ad99ee0377e6cc521e2947356d217570c05 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
-@@ -23330,5 +23330,23 @@
-   "899a4dbb52954737": "Tillgängligt när en tråd har startat.",
-   "c25e644c093ccb92": "Duplicera vy",
-   "dec7b44c127cddeb": "Duplicera vy är endast tillgängligt för servertrådar.",
--  "fdbc88f1b518bd83": "Högerpanel: Duplicera vy"
-+  "fdbc88f1b518bd83": "Högerpanel: Duplicera vy",
-+  "7f021726efde5ab1": ["Nästa · ", { "i": 1, "v": "v" }],
+@@ -23709,5 +23709,46 @@
+   "d8c91b9d8fccf2d7": "Ta bort picks",
+   "01bbf965fd409b44": "Svaret kunde inte sparas.",
+   "4ffa270ae9f660d3": "Anteckningarna är för långa för att skickas. Korta ner dem och tryck på Skicka val igen.",
+-  "5a326344603dc2e7": "Valen kunde inte slutföras."
++  "5a326344603dc2e7": "Valen kunde inte slutföras.",
++  "7f021726efde5ab1": [
++    "Nästa · ",
++    {
++      "i": 1,
++      "v": "v"
++    }
++  ],
 +  "e0843c4aaaf429aa": "Visa trådar",
 +  "a65ad03dda72be9a": "Alla",
 +  "1b7c524fccf06537": "Väntar på dig",
@@ -475,20 +681,43 @@ index 85b98e45a77cf7dd87462466a4f8c2ddefcfab43..8f42b22402978aa72cb8c81f8d43f06f
 +  "a2dc0d0ea7c0511a": "Arbetslayout",
 +  "d8ca360cfa5e87ad": "Studio",
 +  "43c3384a20089409": "Fokus",
-+  "fe47bae3bd937794": [{ "i": 1, "v": "v" }, " misslyckade, ", { "i": 2, "v": "v" }, " godkända"],
-+  "9dac74931735e977": [{ "i": 1, "v": "v" }, " tester godkända"]
++  "fe47bae3bd937794": [
++    {
++      "i": 1,
++      "v": "v"
++    },
++    " misslyckade, ",
++    {
++      "i": 2,
++      "v": "v"
++    },
++    " godkända"
++  ],
++  "9dac74931735e977": [
++    {
++      "i": 1,
++      "v": "v"
++    },
++    " tester godkända"
++  ]
  }
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index 8b14c0e370d3f97cba37fc2d38871f94e8e875ea..6301c12a376ea0f8bd66beb675e3c84742db875c 100644
+index c1f4a96a3b055530cfaf77d758f4e58d33c6e9f0..d8eaeeb9d65c4d43033e89a598dd95c036985fc9 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
-@@ -21893,5 +21893,23 @@
-   "899a4dbb52954737": "对话开始后可用。",
-   "c25e644c093ccb92": "复制视图",
-   "dec7b44c127cddeb": "复制视图仅适用于服务器对话。",
--  "fdbc88f1b518bd83": "右侧面板：复制视图"
-+  "fdbc88f1b518bd83": "右侧面板：复制视图",
-+  "7f021726efde5ab1": ["下一个 · ", { "i": 1, "v": "v" }],
+@@ -22262,5 +22262,46 @@
+   "d8c91b9d8fccf2d7": "删除 picks",
+   "01bbf965fd409b44": "无法保存回答。",
+   "4ffa270ae9f660d3": "备注过长无法发送，请精简后再点击“发送选择”。",
+-  "5a326344603dc2e7": "无法完成选择提交。"
++  "5a326344603dc2e7": "无法完成选择提交。",
++  "7f021726efde5ab1": [
++    "下一个 · ",
++    {
++      "i": 1,
++      "v": "v"
++    }
++  ],
 +  "e0843c4aaaf429aa": "显示会话",
 +  "a65ad03dda72be9a": "全部",
 +  "1b7c524fccf06537": "待你处理",
@@ -504,8 +733,25 @@ index 8b14c0e370d3f97cba37fc2d38871f94e8e875ea..6301c12a376ea0f8bd66beb675e3c847
 +  "a2dc0d0ea7c0511a": "工作布局",
 +  "d8ca360cfa5e87ad": "工作室",
 +  "43c3384a20089409": "专注",
-+  "fe47bae3bd937794": [{ "i": 1, "v": "v" }, " 个失败，", { "i": 2, "v": "v" }, " 个通过"],
-+  "9dac74931735e977": [{ "i": 1, "v": "v" }, " 个测试通过"]
++  "fe47bae3bd937794": [
++    {
++      "i": 1,
++      "v": "v"
++    },
++    " 个失败，",
++    {
++      "i": 2,
++      "v": "v"
++    },
++    " 个通过"
++  ],
++  "9dac74931735e977": [
++    {
++      "i": 1,
++      "v": "v"
++    },
++    " 个测试通过"
++  ]
  }
 diff --git a/apps/web/src/supernova/NextNeedsYouLink.tsx b/apps/web/src/supernova/NextNeedsYouLink.tsx
 new file mode 100644
@@ -560,10 +806,10 @@ index 0000000000000000000000000000000000000000..84a8cc70547cc47403a8b662c2bf71fb
 +}
 diff --git a/apps/web/src/supernova/SidebarThreadFilters.tsx b/apps/web/src/supernova/SidebarThreadFilters.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..0ddbeae20c1cc91e8d56376ece5ab64342c0969c
+index 0000000000000000000000000000000000000000..1d081b2b33743c728b15c4afb509bde521da476a
 --- /dev/null
 +++ b/apps/web/src/supernova/SidebarThreadFilters.tsx
-@@ -0,0 +1,51 @@
+@@ -0,0 +1,52 @@
 +import { T, useGT } from "gt-react";
 +
 +import { cn } from "../lib/utils";
@@ -580,10 +826,11 @@ index 0000000000000000000000000000000000000000..0ddbeae20c1cc91e8d56376ece5ab643
 +    { value: "running", label: <T>Running</T>, count: counts.running },
 +  ];
 +  return (
++    // Below the header in its group, so the header buttons' wider touch targets reach over this row.
 +    <div
 +      role="group"
 +      aria-label={gt`Show threads`}
-+      className="mx-1 mt-1 flex items-center justify-between gap-px border-b border-sidebar-border"
++      className="relative -z-1 mx-1 mt-1 flex items-center justify-between gap-px border-b border-sidebar-border"
 +      data-testid="supernova-thread-filters"
 +    >
 +      {options.map((option) => (

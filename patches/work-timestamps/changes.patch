@@ -1,5 +1,5 @@
 diff --git a/apps/web/src/components/chat/MessagesTimeline.browser.test.tsx b/apps/web/src/components/chat/MessagesTimeline.browser.test.tsx
-index 3a39561f89fae2920365bc880c2c2e7942c0547c..ab9de0ed3953723520fdc8d8ac2f0383be6f8f22 100644
+index 19416f77e1d302cc49d145237bac9c5b44f73d28..67db804bf3ac1746bc981b096dd3544b098b3e4b 100644
 --- a/apps/web/src/components/chat/MessagesTimeline.browser.test.tsx
 +++ b/apps/web/src/components/chat/MessagesTimeline.browser.test.tsx
 @@ -52,6 +52,7 @@ import { TimelineRowCtx } from "./timelineRowContext";
@@ -34,8 +34,8 @@ index 3a39561f89fae2920365bc880c2c2e7942c0547c..ab9de0ed3953723520fdc8d8ac2f0383
      await expect.element(heading).toHaveStyle({ pointerEvents: "auto" });
      const viewport = props.listRef.current!.getScrollableNode()!;
      const distanceFromEnd = () =>
-@@ -690,6 +699,70 @@ describe("MessagesTimeline work rows", () => {
-   );
+@@ -770,6 +779,70 @@ describe("MessagesTimeline work rows", () => {
+   });
  });
  
 +describe("useWorkEndTimeFormat", () => {
@@ -106,7 +106,7 @@ index 3a39561f89fae2920365bc880c2c2e7942c0547c..ab9de0ed3953723520fdc8d8ac2f0383
    it("settles when equally long messages have very different rendered heights", async () => {
      const props = baseProps();
 diff --git a/apps/web/src/components/chat/MessagesTimeline.logic.test.ts b/apps/web/src/components/chat/MessagesTimeline.logic.test.ts
-index d1408d8501b233a970eef9e25fd8ff611f341bf0..5be1c59e63eedc2b4610ca45bef20af3bf9a6538 100644
+index e81a89f1cbe4e3f7bd652e12b152069e93bf476c..2e7f968914ae2071bfed558d9ca36bc6c27ef050 100644
 --- a/apps/web/src/components/chat/MessagesTimeline.logic.test.ts
 +++ b/apps/web/src/components/chat/MessagesTimeline.logic.test.ts
 @@ -32,10 +32,32 @@ import {
@@ -298,7 +298,7 @@ index d1408d8501b233a970eef9e25fd8ff611f341bf0..5be1c59e63eedc2b4610ca45bef20af3
  
      expect(rows(new Set([segmentKey])).map((row) => row.id)).toEqual([
        "prompt",
-@@ -2015,6 +2168,7 @@ describe("v2 run and attempt history", () => {
+@@ -2032,6 +2185,7 @@ describe("v2 run and attempt history", () => {
          isWorking: false,
          turnDiffSummaries: [],
          supportsConversationRollback: false,
@@ -306,20 +306,20 @@ index d1408d8501b233a970eef9e25fd8ff611f341bf0..5be1c59e63eedc2b4610ca45bef20af3
        });
  
        const foldedRunIds = rows.flatMap((row) => (row.kind === "turn-fold" ? [row.runId] : []));
-@@ -2022,7 +2176,7 @@ describe("v2 run and attempt history", () => {
+@@ -2039,7 +2193,7 @@ describe("v2 run and attempt history", () => {
        expect(foldedRunIds).toContain("turn-1");
        expect(rows.some((row) => row.id === "stopped-work-1")).toBe(false);
        expect(rows.find((row) => row.id === "turn-fold:turn-1")).toMatchObject({
--        label: "You stopped after 4s",
-+        label: `You stopped after 4s · ${time(4)}`,
+-        label: expectedLabel,
++        label: `${expectedLabel} · ${time(lastWorkStatus === "cancelled" ? lastWorkEnd : 5)}`,
        });
      },
    );
 diff --git a/apps/web/src/components/chat/MessagesTimeline.logic.ts b/apps/web/src/components/chat/MessagesTimeline.logic.ts
-index a81956622622675bd2d93a0c9c9824d6751fc0a8..4911c918f757b286b33bf5ec4c6538f098f09fd9 100644
+index 1c95ca89b4029b8d9c5d264b45efa298b83e7876..892c9932866cd7c5d012c12e6c02606a9a205390 100644
 --- a/apps/web/src/components/chat/MessagesTimeline.logic.ts
 +++ b/apps/web/src/components/chat/MessagesTimeline.logic.ts
-@@ -521,6 +521,36 @@ function computeElapsedMs(startIso: string, endIso: string): number | null {
+@@ -522,6 +522,36 @@ function computeElapsedMs(startIso: string, endIso: string): number | null {
    return Math.max(0, end - start);
  }
  
@@ -356,18 +356,18 @@ index a81956622622675bd2d93a0c9c9824d6751fc0a8..4911c918f757b286b33bf5ec4c6538f0
  function maxIsoTimestamp(a: string | null, b: string | null): string | null {
    if (a === null) return b;
    if (b === null) return a;
-@@ -1314,6 +1344,7 @@ function deriveTurnFolds(input: {
+@@ -1354,6 +1384,7 @@ function deriveTurnFolds(input: {
    liveSubagentEntryIds: ReadonlySet<string>;
    retainedAssistantReplyEntryIds: ReadonlySet<string>;
    resolve: MessageResolver;
 +  formatWorkEndTime: WorkEndTimeFormat | null;
  }): ReadonlyMap<string, TurnFold> {
    const interruptedRunIds = new Set<RunId>();
-   for (const entry of input.timelineEntries) {
-@@ -1409,21 +1440,28 @@ function deriveTurnFolds(input: {
-     const lastTurnEntry =
-       group.entries.findLast((entry) => !lateSubagentIds.has(entry.id)) ?? lastEntry;
-     const lastEntryEnd = timelineEntryEnd(lastTurnEntry);
+   // Interrupt events stay out of turn groups, but a stopped turn ran until its stop landed.
+@@ -1471,21 +1502,28 @@ function deriveTurnFolds(input: {
+     const stoppedAt = stoppedAtByRunId.get(runId) ?? null;
+     const lastWorkEnd = timelineEntryEnd(lastTurnEntry);
+     const lastEntryEnd = maxIsoTimestamp(lastWorkEnd, stoppedAt) ?? lastWorkEnd;
 -    const elapsedMs =
 +    const [startedAt, endedAt] =
        input.latestRun?.runId === runId && input.latestRun.startedAt && input.latestRun.completedAt
@@ -399,7 +399,7 @@ index a81956622622675bd2d93a0c9c9824d6751fc0a8..4911c918f757b286b33bf5ec4c6538f0
          : resolve(msg("Worked"));
  
      // The top row keeps the whole turn's time, steers included. Work after a
-@@ -1444,13 +1482,13 @@ function deriveTurnFolds(input: {
+@@ -1506,16 +1544,16 @@ function deriveTurnFolds(input: {
        const entries = group.entries.slice(startIndex, group.steerSegments[index + 1]?.startIndex);
        const anchorEntry = entries[0];
        if (anchorEntry === undefined || !hidesNonCompactionWork(entries)) continue;
@@ -409,15 +409,18 @@ index a81956622622675bd2d93a0c9c9824d6751fc0a8..4911c918f757b286b33bf5ec4c6538f0
          entries
            .filter((entry) => !lateSubagentIds.has(entry.id))
            .map(timelineEntryEnd)
--          .reduce<string | null>(maxIsoTimestamp, null) ?? steer.createdAt,
+           .reduce<string | null>(
+             maxIsoTimestamp,
+             index === group.steerSegments.length - 1 ? stoppedAt : null,
+-          ) ?? steer.createdAt,
 -      );
-+          .reduce<string | null>(maxIsoTimestamp, null) ?? steer.createdAt;
++          ) ?? steer.createdAt;
 +      const segmentMs = computeElapsedMs(steer.createdAt, segmentEnd);
 +      const segmentTime = segmentMs === null ? null : endTime(segmentEnd);
        foldsByAnchorEntryId.set(anchorEntry.id, {
          runId: RunId.make(`${runId}:steer:${steer.id}`),
          anchorEntryId: anchorEntry.id,
-@@ -1458,9 +1496,13 @@ function deriveTurnFolds(input: {
+@@ -1523,9 +1561,13 @@ function deriveTurnFolds(input: {
          hiddenEntryIds: segmentHiddenIds(entries),
          entryIds: new Set(entries.map((entry) => entry.id)),
          label:
@@ -434,15 +437,15 @@ index a81956622622675bd2d93a0c9c9824d6751fc0a8..4911c918f757b286b33bf5ec4c6538f0
        });
      }
    }
-@@ -1774,6 +1816,7 @@ function deriveTimelineTurnFolds(
-       ...deriveFoldRetainedAssistantEntryIds(input.timelineEntries),
+@@ -1848,6 +1890,7 @@ function deriveTimelineTurnFolds(
+       ),
      ]),
      resolve: m,
 +    formatWorkEndTime: null,
    });
  }
  
-@@ -1798,6 +1841,8 @@ export function deriveMessagesTimelineRows(
+@@ -1873,6 +1916,8 @@ export function deriveMessagesTimelineRows(
      worktreeSetup?: WorktreeSetupSnapshot | null;
      toolCallVisibility?: ToolCallVisibility;
      revealedMessageId?: MessageId | null;
@@ -451,8 +454,8 @@ index a81956622622675bd2d93a0c9c9824d6751fc0a8..4911c918f757b286b33bf5ec4c6538f0
    },
    resolve: MessageResolver = m,
  ): MessagesTimelineRow[] {
-@@ -1864,6 +1909,7 @@ export function deriveMessagesTimelineRows(
-             ...deriveFoldRetainedAssistantEntryIds(input.timelineEntries),
+@@ -1945,6 +1990,7 @@ export function deriveMessagesTimelineRows(
+             ...deriveFoldRetainedAssistantEntryIds(input.timelineEntries, separateWakeRunIds),
            ]),
            resolve,
 +          formatWorkEndTime: input.formatWorkEndTime ?? null,
@@ -460,10 +463,10 @@ index a81956622622675bd2d93a0c9c9824d6751fc0a8..4911c918f757b286b33bf5ec4c6538f0
    const standaloneTrailingWorkEntryIds =
      turnGroups === null
 diff --git a/apps/web/src/components/chat/MessagesTimeline.tsx b/apps/web/src/components/chat/MessagesTimeline.tsx
-index d7044d5862a0bb989cde7f0edadab10fb82c263d..ca5b3e4f5c49311685c681908cdd24286ec0db4c 100644
+index f0126ee8cf6d6bb609a269fdabcc137c83831155..55e9df8cdeb08c59dc04418cdfaabdc70183e7e8 100644
 --- a/apps/web/src/components/chat/MessagesTimeline.tsx
 +++ b/apps/web/src/components/chat/MessagesTimeline.tsx
-@@ -169,7 +169,12 @@ import {
+@@ -181,7 +181,12 @@ import {
  } from "./timelineViewport";
  import { useThreadFindPositionReader } from "./useThreadFindPositionReader";
  import { ThreadActivityAnnouncer } from "./ThreadActivityAnnouncer";
@@ -477,7 +480,7 @@ index d7044d5862a0bb989cde7f0edadab10fb82c263d..ca5b3e4f5c49311685c681908cdd2428
  import { useClientSettings } from "../../hooks/useSettings";
  import { useAtomValue } from "@effect/atom-react";
  import { serverEnvironment } from "../../state/server";
-@@ -741,6 +746,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
+@@ -757,6 +762,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
    const pendingApprovalRequestIds = new Set(
      pendingApprovals.filter(isVisiblePendingApproval).map((approval) => approval.requestId),
    );
@@ -485,7 +488,7 @@ index d7044d5862a0bb989cde7f0edadab10fb82c263d..ca5b3e4f5c49311685c681908cdd2428
    const rawRows = useIncrementalTimelineRows(`${listIdentityKey}\0${workspaceRoot ?? ""}`, {
      timelineEntries,
      pendingApprovalRequestIds,
-@@ -760,6 +766,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
+@@ -776,6 +782,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
      worktreeSetup,
      toolCallVisibility,
      revealedMessageId,
@@ -494,7 +497,7 @@ index d7044d5862a0bb989cde7f0edadab10fb82c263d..ca5b3e4f5c49311685c681908cdd2428
    const rows = useStableRows(rawRows, listIdentityKey);
    const readAloudSettings = useClientSettings((settings) => settings.readAloud);
 diff --git a/apps/web/src/components/chat/useTimelineRows.ts b/apps/web/src/components/chat/useTimelineRows.ts
-index 7fe191330ad11388d845f7ad9843dcbf040c708a..f5dfe8e7fb168703406e3b660562a97f7046fb98 100644
+index 85058a930220f7215f56e52cac94af8b7c5b3513..7d8048ccbb9b4fa0c32ae747e9977243be836813 100644
 --- a/apps/web/src/components/chat/useTimelineRows.ts
 +++ b/apps/web/src/components/chat/useTimelineRows.ts
 @@ -9,8 +9,11 @@ import {
@@ -548,10 +551,10 @@ index 7fe191330ad11388d845f7ad9843dcbf040c708a..f5dfe8e7fb168703406e3b660562a97f
   * Rows derived from the previous projection of the same list, so a streamed
   * text update patches its message rows instead of deriving every row again.
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index 5e9ad9d59041132815034ca72a8ecae6c20938f9..e4d933ad4ba8cb7e766cf4ee0a0aea39cba8289a 100644
+index 45d0dbda57491341403fb644e2c640a56d0ee0c0..8c9df667de5af9a13361e459c48740d50631647f 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
-@@ -10141,6 +10141,9 @@
+@@ -10172,6 +10172,9 @@
        }
      ]
    ],
@@ -562,10 +565,10 @@ index 5e9ad9d59041132815034ca72a8ecae6c20938f9..e4d933ad4ba8cb7e766cf4ee0a0aea39
    "c2cd1abeed1da46d": "Kontextkomprimierung",
    "b155a9a21242207e": "Kontext aus",
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index ecfb11f9d70338ec3b419886201b2efa38d0f3d2..d0bd63ff0f0deb9ea6fabada2b6f9f2e0b7bf8bd 100644
+index 2c5661bd9f0c54960ae8e59535f5ad592d5b7d7c..f0715e41b1efdbdddfb5b7fcec78769bcc08b1ed 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
-@@ -9891,6 +9891,9 @@
+@@ -9922,6 +9922,9 @@
        }
      ]
    ],
@@ -576,10 +579,10 @@ index ecfb11f9d70338ec3b419886201b2efa38d0f3d2..d0bd63ff0f0deb9ea6fabada2b6f9f2e
    "c2cd1abeed1da46d": "Context compaction",
    "b155a9a21242207e": "Context from",
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index 33ce72af4d8d259fca3b552cfa7ede2b92a63c17..0c6021b2131cfe49aeec0b7c28bbe2a2be4c0a37 100644
+index 428a75ff16fcc2e115920db52a559ced41babfc6..29784b4655f5e7a16f0d63aa86670829ca1da70a 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
-@@ -10044,6 +10044,9 @@
+@@ -10075,6 +10075,9 @@
        }
      ]
    ],
@@ -590,10 +593,10 @@ index 33ce72af4d8d259fca3b552cfa7ede2b92a63c17..0c6021b2131cfe49aeec0b7c28bbe2a2
    "c2cd1abeed1da46d": "Compactación del contexto",
    "b155a9a21242207e": "Contexto de",
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index f882e9d951e08693f87c7455c7a73d55c8e04c40..bc1d01488608486bf4ee3d23fcf2eeb6d199588c 100644
+index 6d3cb9c6c1c6bfe5912b6387db7bb6ca3ea97599..939d9aa0e05ccdaa44dd2c6b6d970f25d004f39a 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
-@@ -10115,6 +10115,9 @@
+@@ -10146,6 +10146,9 @@
        }
      ]
    ],
@@ -604,10 +607,10 @@ index f882e9d951e08693f87c7455c7a73d55c8e04c40..bc1d01488608486bf4ee3d23fcf2eeb6
    "c2cd1abeed1da46d": "Compactage du contexte",
    "b155a9a21242207e": "Contexte de",
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index f2467fe600832824028775d82e94874b6ffb6f69..0ab32aad50d14be3af9d73c60464a0c33671bdb7 100644
+index 4ab41e7de19465519bfcb08f282d81c104c88477..f273dca1d4d254da414940da3bdd18628065c408 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
-@@ -9548,6 +9548,9 @@
+@@ -9580,6 +9580,9 @@
        }
      ]
    ],
@@ -618,10 +621,10 @@ index f2467fe600832824028775d82e94874b6ffb6f69..0ab32aad50d14be3af9d73c60464a0c3
    "c2cd1abeed1da46d": "コンテキストの圧縮",
    "b155a9a21242207e": "コンテキストの引用元",
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index e9264bf8e4c697489f6850f2657ec70a6d70b8d2..222f0a0abd2c9591352c7c1a9098f81bc81a44f7 100644
+index effe0c653b6cf4ed09b5fc3e6f70b46d3b74e898..dd3a1573ea705cdfd29c80902b4e8bfb25995c91 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
-@@ -9435,6 +9435,9 @@
+@@ -9470,6 +9470,9 @@
        }
      ]
    ],
@@ -632,24 +635,24 @@ index e9264bf8e4c697489f6850f2657ec70a6d70b8d2..222f0a0abd2c9591352c7c1a9098f81b
    "c2cd1abeed1da46d": "컨텍스트 압축",
    "b155a9a21242207e": "컨텍스트 출처",
 diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
-index f5e04204d6a51d2240bcf43f68c3e4a975de5756..c6ee91557d57e3eeaa433648bd1c0414a5f3fc8a 100644
+index 26118126d32d123239ad32e627b36f9ddb9d18ef..c858f982b3749fa42e898196a554ea611266571a 100644
 --- a/apps/web/src/i18n/translations/pl.json
 +++ b/apps/web/src/i18n/translations/pl.json
-@@ -11029,6 +11029,9 @@
-       }
-     ]
-   ],
+@@ -25579,5 +25579,8 @@
+   "dded58272f20fa02": "Czat: Następna zakładka",
+   "e0f01dbe6af93284": ["Tura ", ["turn"], " · ", ["time"]],
+   "e4cadc6a8a6245da": "Usuń zakładkę",
+-  "fa2ff3f89b54b6e4": ["Zakładki w wątku (", ["count"], ")"]
++  "fa2ff3f89b54b6e4": ["Zakładki w wątku (", ["count"], ")"],
 +  "7492f887eef9f219": ["Zatrzymano po ", ["duration"], " · ", ["time"]],
 +  "8c04dca53da3db24": ["Pracowano przez ", ["duration"], " · ", ["time"]],
-+  "d498c5f4f2ce78dc": ["Kontynuowano przez ", ["duration"], " · ", ["time"]],
-   "42b5d2e261922d73": "Zastąpiona próba",
-   "c2cd1abeed1da46d": "Kompaktowanie kontekstu",
-   "b155a9a21242207e": "Kontekst z",
++  "d498c5f4f2ce78dc": ["Kontynuowano przez ", ["duration"], " · ", ["time"]]
+ }
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index b4ffc1ff297ceaa15d5b9d15cb1916656c1cbcef..3e50bb0d5e7b5fa3fa6431f48cd66575d58fcbc6 100644
+index 0b481a572df7f51fb4d9a0854abf9c03dca531e7..84a316abf493d91193c8cec079658a3a69dd6fe9 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
-@@ -10085,6 +10085,9 @@
+@@ -10116,6 +10116,9 @@
        }
      ]
    ],
@@ -660,24 +663,24 @@ index b4ffc1ff297ceaa15d5b9d15cb1916656c1cbcef..3e50bb0d5e7b5fa3fa6431f48cd66575
    "c2cd1abeed1da46d": "Compactação do contexto",
    "b155a9a21242207e": "Contexto de",
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index 760a54cc758f1f15cae9e1283b901b6e5f25ea39..e60f8dfc82ff1ff6650a2cfeaf1e72fb022d2c97 100644
+index aa25b438f711664372aad352c639a6aca70f8dcf..fb580f2c4ff1ee51174051d884505aa2fe791fd1 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
-@@ -10957,6 +10957,9 @@
-       }
-     ]
-   ],
+@@ -25410,5 +25410,8 @@
+   "dded58272f20fa02": "Чат: следующая закладка",
+   "e0f01dbe6af93284": ["Ход ", ["turn"], " · ", ["time"]],
+   "e4cadc6a8a6245da": "Удалить закладку",
+-  "fa2ff3f89b54b6e4": ["Закладки в ветке (", ["count"], ")"]
++  "fa2ff3f89b54b6e4": ["Закладки в ветке (", ["count"], ")"],
 +  "7492f887eef9f219": ["Вы остановили через ", ["duration"], " · ", ["time"]],
 +  "8c04dca53da3db24": ["Работал ", ["duration"], " · ", ["time"]],
-+  "d498c5f4f2ce78dc": ["Продолжал ", ["duration"], " · ", ["time"]],
-   "42b5d2e261922d73": "Заменённая попытка",
-   "c2cd1abeed1da46d": "Сжатие контекста",
-   "b155a9a21242207e": "Контекст из",
++  "d498c5f4f2ce78dc": ["Продолжал ", ["duration"], " · ", ["time"]]
+ }
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index c71eacefe13b599ca8e85c2e99d11ee12fdd6753..8aa7aa92417e7a298a69d5c30090a5cf6c1cc19b 100644
+index f40c51ca10657b2c2b146b18ec82adce64fd5faf..e10de7853bfc03ebafb3582ac7c00762e5f030a0 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
-@@ -10005,6 +10005,9 @@
+@@ -10036,6 +10036,9 @@
        }
      ]
    ],
@@ -688,19 +691,19 @@ index c71eacefe13b599ca8e85c2e99d11ee12fdd6753..8aa7aa92417e7a298a69d5c30090a5cf
    "c2cd1abeed1da46d": "Kontextkomprimering",
    "b155a9a21242207e": "Kontext från",
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index bee0101f042e2af7107804161852a5a707873347..f42bb91a7f300df1f233ca168b7017d37207631e 100644
+index 8c3351620875953458c386d81ea839b30be43be9..c8c2f797bb4a2d7cdb98fb9705bf1d3ca2f80360 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
-@@ -9217,6 +9217,9 @@
-       }
-     ]
-   ],
+@@ -22313,5 +22313,8 @@
+   "dded58272f20fa02": "聊天：下一个书签",
+   "e0f01dbe6af93284": ["第 ", ["turn"], " 轮 · ", ["time"]],
+   "e4cadc6a8a6245da": "移除书签",
+-  "fa2ff3f89b54b6e4": ["对话中的书签（", ["count"], "）"]
++  "fa2ff3f89b54b6e4": ["对话中的书签（", ["count"], "）"],
 +  "7492f887eef9f219": ["你在 ", ["duration"], " 后停止了 · ", ["time"]],
 +  "8c04dca53da3db24": ["工作了 ", ["duration"], " · ", ["time"]],
-+  "d498c5f4f2ce78dc": ["继续工作了 ", ["duration"], " · ", ["time"]],
-   "42b5d2e261922d73": "已被替代的尝试",
-   "c2cd1abeed1da46d": "上下文压缩",
-   "b155a9a21242207e": "上下文来自",
++  "d498c5f4f2ce78dc": ["继续工作了 ", ["duration"], " · ", ["time"]]
+ }
 diff --git a/patcher/journeys/fixtures/work-timestamps-agent.mjs b/patcher/journeys/fixtures/work-timestamps-agent.mjs
 new file mode 100644
 index 0000000000000000000000000000000000000000..a3511622457bae9a5f8c0b6c3814d6040aad2bc9

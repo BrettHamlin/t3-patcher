@@ -114,7 +114,7 @@ index 7aeff0cf1bfbb7a39fbd0220fa250b3566650c58..c0b20a85175e8e6be1555234fa495ea9
 +  );
  });
 diff --git a/apps/server/src/environment/ServerEnvironment.ts b/apps/server/src/environment/ServerEnvironment.ts
-index 53794ec6ce382bda55c5ce321e3a5a0646a42c9a..35c68531d18b18a3864f038010ec1cd257d11d37 100644
+index 05c2440e0b5ecfe90b824ff97faeebec584276bc..47fb2c4e2536ec7c8a1d978fd4fa5ac62eb126b1 100644
 --- a/apps/server/src/environment/ServerEnvironment.ts
 +++ b/apps/server/src/environment/ServerEnvironment.ts
 @@ -31,6 +31,7 @@ import * as ServerSettings from "../serverSettings.ts";
@@ -125,7 +125,7 @@ index 53794ec6ce382bda55c5ce321e3a5a0646a42c9a..35c68531d18b18a3864f038010ec1cd2
  
  export class ServerEnvironmentIdPersistenceError extends Schema.TaggedError<ServerEnvironmentIdPersistenceError>()(
    "ServerEnvironmentIdPersistenceError",
-@@ -221,11 +222,16 @@ export const make = Effect.gen(function* () {
+@@ -217,11 +218,16 @@ export const make = Effect.gen(function* () {
      serverConfig.desktopTelemetryControlFd !== undefined;
  
    const databaseMigration = databaseMigrationHead(serverConfig.dbPath);
@@ -230,7 +230,7 @@ index 0000000000000000000000000000000000000000..ea9e67725542e34cda778b6cb7ab7c22
 +  },
 +);
 diff --git a/apps/server/src/mcp/toolkits/environment/handlers.test.ts b/apps/server/src/mcp/toolkits/environment/handlers.test.ts
-index 7904b63fe5f930338b71a616732e503c76fc0f85..be5a2148260940482942f510918fac8bfd64f0ea 100644
+index 2209016c39430a691c7cf269540ed7f0aa260dc5..c14cacaec35b2b102257cbf967c45374bff72346 100644
 --- a/apps/server/src/mcp/toolkits/environment/handlers.test.ts
 +++ b/apps/server/src/mcp/toolkits/environment/handlers.test.ts
 @@ -33,6 +33,7 @@ const threadId = ThreadId.make("thread:preferences");
@@ -264,9 +264,9 @@ index 7904b63fe5f930338b71a616732e503c76fc0f85..be5a2148260940482942f510918fac8b
      }),
      Layer.mock(Settings.ServerSettingsService)({
        getSettings: Effect.succeed(overrides.settings ?? DEFAULT_SERVER_SETTINGS),
-@@ -270,3 +273,40 @@ it.effect("t3_mcp_server_update with projectId switches the environment's server
-     ),
-   );
+@@ -290,3 +293,40 @@ it("preferences cuts writing-style instructions at a whole grapheme", () => {
+     truncated: true,
+   });
  });
 +
 +it.effect("returns environment patches from t3_environment_read when present", () =>
@@ -306,10 +306,10 @@ index 7904b63fe5f930338b71a616732e503c76fc0f85..be5a2148260940482942f510918fac8b
 +  }),
 +);
 diff --git a/apps/server/src/mcp/toolkits/environment/handlers.ts b/apps/server/src/mcp/toolkits/environment/handlers.ts
-index 94915a35875bf97881bc6e5f112b3cd3eb52e2c5..0fd53e792b3feb559ad49f0f0bb71987c4f7a306 100644
+index d571b1f5c261442c8c5cef03498724364a2cc95b..360ae04c645b811b3bb282c1ee3ac2f382b39186 100644
 --- a/apps/server/src/mcp/toolkits/environment/handlers.ts
 +++ b/apps/server/src/mcp/toolkits/environment/handlers.ts
-@@ -291,6 +291,7 @@ export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
+@@ -311,6 +311,7 @@ export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
          label: descriptor.label,
          serverVersion: descriptor.serverVersion,
          platform: descriptor.platform,
@@ -330,10 +330,10 @@ index 7f1434fb3aaaca90ad0568651ff84f2ab9be5ede..ff6f3d9ca1f39211b34c0c3d3f780d6e
      /** Absent from older servers. */
      machine: Schema.optionalKey(Machine),
 diff --git a/apps/server/vite.config.ts b/apps/server/vite.config.ts
-index f51b6ee497d221ff61f875fceda2e4f8aaf48aea..2d9adf937c1c74794314e24b1e36f83050eab3f4 100644
+index 18108057af602b62f67ebffdcc66017588d8423e..3c0b4cc04ddda40e4aeca7da6d50f10b00e99778 100644
 --- a/apps/server/vite.config.ts
 +++ b/apps/server/vite.config.ts
-@@ -181,6 +181,7 @@ export default mergeConfig(
+@@ -176,6 +176,7 @@ export default mergeConfig(
          __T3CODE_BUILD_RELAY_CLIENT_OTLP_TRACES_TOKEN__: JSON.stringify(
            repoEnv.T3CODE_RELAY_CLIENT_OTLP_TRACES_TOKEN?.trim() ?? "",
          ),
@@ -380,10 +380,10 @@ index 23ae1d22dec59b59131f05779729a45231405047..26510dba21e2bb920be29355ceeb922e
        <SettingsSection
 diff --git a/apps/web/src/components/settings/EnvironmentPatchesList.browser.test.tsx b/apps/web/src/components/settings/EnvironmentPatchesList.browser.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..0218bb2dfc4d00f2d142410c7cacdcb9dacc61b5
+index 0000000000000000000000000000000000000000..c000192c92a40c7b070aee713db2e68c0c445ded
 --- /dev/null
 +++ b/apps/web/src/components/settings/EnvironmentPatchesList.browser.test.tsx
-@@ -0,0 +1,253 @@
+@@ -0,0 +1,248 @@
 +import {
 +  BearerConnectionProfile,
 +  BearerConnectionTarget,
@@ -393,13 +393,8 @@ index 0000000000000000000000000000000000000000..0218bb2dfc4d00f2d142410c7cacdcb9
 +import * as Option from "effect/Option";
 +import * as Schema from "effect/Schema";
 +import { useState } from "react";
-+import { describe, expect, it, vi } from "vite-plus/test";
++import { describe, expect, it } from "vite-plus/test";
 +import { userEvent } from "vite-plus/test/browser";
-+
-+vi.mock(import("~/state/session"), async (importOriginal) => ({
-+  ...(await importOriginal()),
-+  usePreparedConnection: (() => Option.none()) as never,
-+}));
 +
 +import { APP_VERSION } from "~/branding";
 +import type { EnvironmentPresentation } from "~/state/environments";
@@ -1012,7 +1007,7 @@ index 49e2edfd4ca76e76839067509119c26be7193da9..6946391f30487693601d045581ecb636
          {environment && saved !== null ? <Reconnect environment={environment} /> : null}
          {note ? <p className="max-w-2xl text-muted-foreground">{note}</p> : null}
 diff --git a/apps/web/src/components/settings/SavedEnvironmentRows.tsx b/apps/web/src/components/settings/SavedEnvironmentRows.tsx
-index 2256238313885b0382db674cfbc232f2dc09b0ff..1f547bca47116f7723b0201c23bf916d03154e4c 100644
+index fc5bae0758cbcff2e18758af7d5e36e456620c85..cfd32d17c5af7d108fd00b93b01e180334cc4eb7 100644
 --- a/apps/web/src/components/settings/SavedEnvironmentRows.tsx
 +++ b/apps/web/src/components/settings/SavedEnvironmentRows.tsx
 @@ -36,6 +36,12 @@ import { cn } from "../../lib/utils";
@@ -1221,13 +1216,15 @@ index 0000000000000000000000000000000000000000..016fc2a982827c7286be247f5d8cc885
 +  };
 +}
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index 5f17ee384c96678f8a4be81731ea10c3229139af..298471dca136e4da8fc2859207610792ee1cbff7 100644
+index 30b779c85db79fe4a6e34b01170edfd31d551221..cf842a923d62d7258d7bdcd08a40f9ad6eb130ff 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
-@@ -16892,6 +16892,22 @@
-   "9296fad97c2a6585": "erkannt",
-   "aa32886149a65e0e": "Standard",
-   "9eb4c2de6252d332": "Symbol",
+@@ -23505,5 +23505,21 @@
+   "899a4dbb52954737": "Verfügbar, sobald ein Thread gestartet wurde.",
+   "c25e644c093ccb92": "Ansicht duplizieren",
+   "dec7b44c127cddeb": "Ansicht duplizieren ist nur für Server-Threads verfügbar.",
+-  "fdbc88f1b518bd83": "Rechtes Panel: Ansicht duplizieren"
++  "fdbc88f1b518bd83": "Rechtes Panel: Ansicht duplizieren",
 +  "b82f8cf51fc50536": [
 +    [
 +      "count",
@@ -1243,18 +1240,18 @@ index 5f17ee384c96678f8a4be81731ea10c3229139af..298471dca136e4da8fc2859207610792
 +  "af6aa721e619d73d": "Enthaltene Funktionen",
 +  "f182ef95c65c9728": "Patches",
 +  "fac2e5e394fb402e": "Verbinden, um installierte Patches anzuzeigen.",
-+  "f28c98ca4ced83d2": "Auf dieser Umgebung sind keine Patches installiert.",
-   "95634e58e3d06733": ["Route ", ["route"], " entfernen?"],
-   "3403172ce10beda5": ["Route ", ["route"], " entfernen?\n", ["address"]],
-   "2f45714dd2e114a0": ["Routen zu ", ["environment"], ", bevorzugte zuerst"],
++  "f28c98ca4ced83d2": "Auf dieser Umgebung sind keine Patches installiert."
+ }
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index 69445015e08baa2a70249c64e70ae6e0b619a5f2..ab09be95b4a25070bd1ceaf47f5c0f1c1ff11b6f 100644
+index 63940acc61227c2ef7bbbdc34cc9726ceb707d64..46d343fb3b22171a6646028dc421a4f8884c75d0 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
-@@ -16610,6 +16610,22 @@
-   "9296fad97c2a6585": "detected",
-   "aa32886149a65e0e": "default",
-   "9eb4c2de6252d332": "Icon",
+@@ -23135,5 +23135,21 @@
+   "899a4dbb52954737": "Available once a thread has started.",
+   "c25e644c093ccb92": "Duplicate view",
+   "dec7b44c127cddeb": "Duplicate view is only available for server threads.",
+-  "fdbc88f1b518bd83": "Right Panel: Duplicate View"
++  "fdbc88f1b518bd83": "Right Panel: Duplicate View",
 +  "b82f8cf51fc50536": [
 +    [
 +      "count",
@@ -1270,18 +1267,18 @@ index 69445015e08baa2a70249c64e70ae6e0b619a5f2..ab09be95b4a25070bd1ceaf47f5c0f1c
 +  "af6aa721e619d73d": "What’s included",
 +  "f182ef95c65c9728": "Patches",
 +  "fac2e5e394fb402e": "Connect to view installed patches.",
-+  "f28c98ca4ced83d2": "No patches installed on this environment.",
-   "95634e58e3d06733": ["Remove ", ["route"], " route?"],
-   "3403172ce10beda5": ["Remove ", ["route"], " route?\n", ["address"]],
-   "2f45714dd2e114a0": ["Routes to ", ["environment"], ", preferred first"],
++  "f28c98ca4ced83d2": "No patches installed on this environment."
+ }
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index 337690bb04e6e22b2211ce99f2ce7d53e19ed9b0..c9aea01c4c81a58b99bf7b776f432f7e917b9b69 100644
+index 821a1c81b8e605f05d974dffe787a5a8a66bf310..62cadd232e92baa234b9cf9e82d92b197ec37865 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
-@@ -16805,6 +16805,22 @@
-   "9296fad97c2a6585": "detectado",
-   "aa32886149a65e0e": "predeterminado",
-   "9eb4c2de6252d332": "Icono",
+@@ -23435,5 +23435,21 @@
+   "899a4dbb52954737": "Disponible cuando el hilo haya comenzado.",
+   "c25e644c093ccb92": "Duplicar vista",
+   "dec7b44c127cddeb": "Duplicar vista solo está disponible para hilos del servidor.",
+-  "fdbc88f1b518bd83": "Panel derecho: Duplicar vista"
++  "fdbc88f1b518bd83": "Panel derecho: Duplicar vista",
 +  "b82f8cf51fc50536": [
 +    [
 +      "count",
@@ -1297,18 +1294,18 @@ index 337690bb04e6e22b2211ce99f2ce7d53e19ed9b0..c9aea01c4c81a58b99bf7b776f432f7e
 +  "af6aa721e619d73d": "Qué incluye",
 +  "f182ef95c65c9728": "Parches",
 +  "fac2e5e394fb402e": "Conéctate para ver los parches instalados.",
-+  "f28c98ca4ced83d2": "No hay parches instalados en este entorno.",
-   "95634e58e3d06733": ["¿Quitar la ruta ", ["route"], "?"],
-   "3403172ce10beda5": ["¿Quitar la ruta ", ["route"], "?\n", ["address"]],
-   "2f45714dd2e114a0": ["Rutas a ", ["environment"], ", la preferida primero"],
++  "f28c98ca4ced83d2": "No hay parches instalados en este entorno."
+ }
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index d70b0afd13d1a29b667310e5f5eb2be33a37abde..c5f0faf84e330d9f506dcd3a121913b4fd51f069 100644
+index b4548d36e7b86638c1d91fcc976e0f32bca4dd90..341a9ba6414f054fc68e749680c419a1b3a7d2e4 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
-@@ -16897,6 +16897,22 @@
-   "9296fad97c2a6585": "détecté",
-   "aa32886149a65e0e": "par défaut",
-   "9eb4c2de6252d332": "Icône",
+@@ -23542,5 +23542,21 @@
+   "899a4dbb52954737": "Disponible une fois le fil démarré.",
+   "c25e644c093ccb92": "Dupliquer la vue",
+   "dec7b44c127cddeb": "Dupliquer la vue est uniquement disponible pour les fils serveur.",
+-  "fdbc88f1b518bd83": "Panneau droit : Dupliquer la vue"
++  "fdbc88f1b518bd83": "Panneau droit : Dupliquer la vue",
 +  "b82f8cf51fc50536": [
 +    [
 +      "count",
@@ -1324,18 +1321,18 @@ index d70b0afd13d1a29b667310e5f5eb2be33a37abde..c5f0faf84e330d9f506dcd3a121913b4
 +  "af6aa721e619d73d": "Contenu inclus",
 +  "f182ef95c65c9728": "Correctifs",
 +  "fac2e5e394fb402e": "Connectez-vous pour voir les correctifs installés.",
-+  "f28c98ca4ced83d2": "Aucun correctif installé sur cet environnement.",
-   "95634e58e3d06733": ["Supprimer la route ", ["route"], " ?"],
-   "3403172ce10beda5": ["Supprimer la route ", ["route"], " ?\n", ["address"]],
-   "2f45714dd2e114a0": ["Routes vers ", ["environment"], ", par ordre de préférence"],
++  "f28c98ca4ced83d2": "Aucun correctif installé sur cet environnement."
+ }
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index 4330c9d286c2ce325d76cd8a869f44abdc5806b4..efe9511d2495cc193773cbe1d95526bdd9b5acd7 100644
+index 109e599b98ecc80d5960cf7f3b447f3d7154fed9..2c25ce7916e11833a303c52127566fcc19bee936 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
-@@ -15984,6 +15984,21 @@
-   "9296fad97c2a6585": "検出",
-   "aa32886149a65e0e": "デフォルト",
-   "9eb4c2de6252d332": "アイコン",
+@@ -22401,5 +22401,20 @@
+   "899a4dbb52954737": "スレッド開始後に利用できます。",
+   "c25e644c093ccb92": "ビューを複製",
+   "dec7b44c127cddeb": "ビューの複製はサーバースレッドでのみ利用できます。",
+-  "fdbc88f1b518bd83": "右パネル: ビューを複製"
++  "fdbc88f1b518bd83": "右パネル: ビューを複製",
 +  "b82f8cf51fc50536": [
 +    [
 +      "count",
@@ -1350,18 +1347,18 @@ index 4330c9d286c2ce325d76cd8a869f44abdc5806b4..efe9511d2495cc193773cbe1d95526bd
 +  "af6aa721e619d73d": "含まれる機能",
 +  "f182ef95c65c9728": "パッチ",
 +  "fac2e5e394fb402e": "接続してインストール済みのパッチを表示します。",
-+  "f28c98ca4ced83d2": "この環境にはパッチがインストールされていません。",
-   "95634e58e3d06733": ["ルート ", ["route"], " を削除しますか？"],
-   "3403172ce10beda5": ["ルート ", ["route"], " を削除しますか？\n", ["address"]],
-   "2f45714dd2e114a0": [["environment"], " へのルート (優先順)"],
++  "f28c98ca4ced83d2": "この環境にはパッチがインストールされていません。"
+ }
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index 8eb7408c0aebf6b9a64bc0e4fc6c3dee4b9ad7af..109bc83afb8dc08a05f09587471b09a2cfa8a8b7 100644
+index 5958781725b0bfe65609587c177faee4235303f1..77cee5541de4aee03f14bb7b83ecd76c1508baf4 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
-@@ -15891,6 +15891,21 @@
-   "9296fad97c2a6585": "감지됨",
-   "aa32886149a65e0e": "기본값",
-   "9eb4c2de6252d332": "아이콘",
+@@ -22234,5 +22234,20 @@
+   "899a4dbb52954737": "스레드가 시작된 후 사용할 수 있습니다.",
+   "c25e644c093ccb92": "보기 복제",
+   "dec7b44c127cddeb": "보기 복제는 서버 스레드에서만 사용할 수 있습니다.",
+-  "fdbc88f1b518bd83": "오른쪽 패널: 보기 복제"
++  "fdbc88f1b518bd83": "오른쪽 패널: 보기 복제",
 +  "b82f8cf51fc50536": [
 +    [
 +      "count",
@@ -1376,18 +1373,18 @@ index 8eb7408c0aebf6b9a64bc0e4fc6c3dee4b9ad7af..109bc83afb8dc08a05f09587471b09a2
 +  "af6aa721e619d73d": "포함된 기능",
 +  "f182ef95c65c9728": "패치",
 +  "fac2e5e394fb402e": "설치된 패치를 보려면 연결하세요.",
-+  "f28c98ca4ced83d2": "이 환경에 설치된 패치가 없습니다.",
-   "95634e58e3d06733": [["route"], " 경로를 제거할까요?"],
-   "3403172ce10beda5": [["route"], " 경로를 제거할까요?\n", ["address"]],
-   "2f45714dd2e114a0": [["environment"], "(으)로 가는 경로, 우선순위 순"],
++  "f28c98ca4ced83d2": "이 환경에 설치된 패치가 없습니다."
+ }
 diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
-index 09f52dca2735f3591a31be289409713b5049fe54..3f79d62d302ee437ba3456d0ef68a1dc50a7ebfb 100644
+index 4c78127eb10400ec216717059c17175254cc5441..1d5bbfcf3c0fbab19369fc775cd1b4039f51aff3 100644
 --- a/apps/web/src/i18n/translations/pl.json
 +++ b/apps/web/src/i18n/translations/pl.json
-@@ -18197,6 +18197,24 @@
-   "9296fad97c2a6585": "wykryte",
-   "aa32886149a65e0e": "domyślny",
-   "9eb4c2de6252d332": "Ikona",
+@@ -25077,5 +25077,23 @@
+   "899a4dbb52954737": "Dostępne po rozpoczęciu wątku.",
+   "c25e644c093ccb92": "Duplikuj widok",
+   "dec7b44c127cddeb": "Duplikowanie widoku jest dostępne tylko dla wątków serwera.",
+-  "fdbc88f1b518bd83": "Prawy panel: Duplikuj widok"
++  "fdbc88f1b518bd83": "Prawy panel: Duplikuj widok",
 +  "b82f8cf51fc50536": [
 +    [
 +      "count",
@@ -1405,18 +1402,18 @@ index 09f52dca2735f3591a31be289409713b5049fe54..3f79d62d302ee437ba3456d0ef68a1dc
 +  "af6aa721e619d73d": "Co zawiera",
 +  "f182ef95c65c9728": "Poprawki",
 +  "fac2e5e394fb402e": "Połącz się, aby zobaczyć zainstalowane poprawki.",
-+  "f28c98ca4ced83d2": "W tym środowisku nie zainstalowano żadnych poprawek.",
-   "95634e58e3d06733": ["Usunąć trasę ", ["route"], "?"],
-   "3403172ce10beda5": ["Usunąć trasę ", ["route"], "?\n", ["address"]],
-   "2f45714dd2e114a0": ["Trasy do ", ["environment"], ", preferowane najpierw"],
++  "f28c98ca4ced83d2": "W tym środowisku nie zainstalowano żadnych poprawek."
+ }
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index 653c83ab7a610584d75aeff271268799d6a576f1..8b7bbf26553b7a14c77652cf4e4dd7dd209ec3c1 100644
+index 4ac72914363e900c4f2ef8a62bc2056e11be55d8..241a3454b7a3177620096e671f5469c622334ead 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
-@@ -16848,6 +16848,22 @@
-   "9296fad97c2a6585": "detectado",
-   "aa32886149a65e0e": "padrão",
-   "9eb4c2de6252d332": "Ícone",
+@@ -23443,5 +23443,21 @@
+   "899a4dbb52954737": "Disponível após o início da conversa.",
+   "c25e644c093ccb92": "Duplicar visualização",
+   "dec7b44c127cddeb": "Duplicar visualização está disponível apenas para conversas do servidor.",
+-  "fdbc88f1b518bd83": "Painel direito: Duplicar visualização"
++  "fdbc88f1b518bd83": "Painel direito: Duplicar visualização",
 +  "b82f8cf51fc50536": [
 +    [
 +      "count",
@@ -1432,18 +1429,18 @@ index 653c83ab7a610584d75aeff271268799d6a576f1..8b7bbf26553b7a14c77652cf4e4dd7dd
 +  "af6aa721e619d73d": "O que está incluído",
 +  "f182ef95c65c9728": "Patches",
 +  "fac2e5e394fb402e": "Conecte-se para ver os patches instalados.",
-+  "f28c98ca4ced83d2": "Nenhum patch instalado neste ambiente.",
-   "95634e58e3d06733": ["Remover a rota ", ["route"], "?"],
-   "3403172ce10beda5": ["Remover a rota ", ["route"], "?\n", ["address"]],
-   "2f45714dd2e114a0": ["Rotas para ", ["environment"], ", preferida primeiro"],
++  "f28c98ca4ced83d2": "Nenhum patch instalado neste ambiente."
+ }
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index ecf9b7255cec7eefe6aaed96bbf933c096762abb..42c957255bb19178ba6e639ecea8e6a892986629 100644
+index 9cec37d1dc71bc04b9aa2145e8a0bcc92e4228d1..3c8985b3eab54f8ba4cea76a83ec8efe4ff6f229 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
-@@ -17997,6 +17997,24 @@
-   "9296fad97c2a6585": "определено",
-   "aa32886149a65e0e": "по умолчанию",
-   "9eb4c2de6252d332": "Значок",
+@@ -24923,5 +24923,23 @@
+   "899a4dbb52954737": "Доступно после начала ветки.",
+   "c25e644c093ccb92": "Дублировать вид",
+   "dec7b44c127cddeb": "Дублирование вида доступно только для серверных веток.",
+-  "fdbc88f1b518bd83": "Правая панель: Дублировать вид"
++  "fdbc88f1b518bd83": "Правая панель: Дублировать вид",
 +  "b82f8cf51fc50536": [
 +    [
 +      "count",
@@ -1461,18 +1458,18 @@ index ecf9b7255cec7eefe6aaed96bbf933c096762abb..42c957255bb19178ba6e639ecea8e6a8
 +  "af6aa721e619d73d": "Что включено",
 +  "f182ef95c65c9728": "Патчи",
 +  "fac2e5e394fb402e": "Подключитесь, чтобы увидеть установленные патчи.",
-+  "f28c98ca4ced83d2": "В этом окружении нет установленных патчей.",
-   "95634e58e3d06733": ["Удалить маршрут ", ["route"], "?"],
-   "3403172ce10beda5": ["Удалить маршрут ", ["route"], "?\n", ["address"]],
-   "2f45714dd2e114a0": ["Маршруты к ", ["environment"], ", предпочтительные первыми"],
++  "f28c98ca4ced83d2": "В этом окружении нет установленных патчей."
+ }
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index 1be5b5f262453a86835ef0ed301a57819c42f675..13b38cb8dd54b684720661afd18756f665658a8d 100644
+index a95c6f1697d6236dc16d15a86c3b31ce9255b38c..47127ec44d8306c040be0a8a5ae8c32f8aa5492e 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
-@@ -16728,6 +16728,22 @@
-   "9296fad97c2a6585": "identifierad",
-   "aa32886149a65e0e": "standard",
-   "9eb4c2de6252d332": "Ikon",
+@@ -23276,5 +23276,21 @@
+   "899a4dbb52954737": "Tillgängligt när en tråd har startat.",
+   "c25e644c093ccb92": "Duplicera vy",
+   "dec7b44c127cddeb": "Duplicera vy är endast tillgängligt för servertrådar.",
+-  "fdbc88f1b518bd83": "Högerpanel: Duplicera vy"
++  "fdbc88f1b518bd83": "Högerpanel: Duplicera vy",
 +  "b82f8cf51fc50536": [
 +    [
 +      "count",
@@ -1488,18 +1485,18 @@ index 1be5b5f262453a86835ef0ed301a57819c42f675..13b38cb8dd54b684720661afd18756f6
 +  "af6aa721e619d73d": "Det här ingår",
 +  "f182ef95c65c9728": "Patchar",
 +  "fac2e5e394fb402e": "Anslut för att visa installerade patchar.",
-+  "f28c98ca4ced83d2": "Inga patchar är installerade i den här miljön.",
-   "95634e58e3d06733": ["Ta bort rutten ", ["route"], "?"],
-   "3403172ce10beda5": ["Ta bort rutten ", ["route"], "?\n", ["address"]],
-   "2f45714dd2e114a0": ["Rutter till ", ["environment"], ", föredragen först"],
++  "f28c98ca4ced83d2": "Inga patchar är installerade i den här miljön."
+ }
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index 383c316f29c3b988c390f163f8ce661e527f6ca5..9714e348d79f5e6852cc6de1dc067ecfdd275d52 100644
+index 9ab819d4faf4f2d568908b609cb7d92f3df18148..59ac8439b4264e666670c2e5af794d5b7fecac57 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
-@@ -15611,6 +15611,21 @@
-   "9296fad97c2a6585": "已检测到",
-   "aa32886149a65e0e": "默认",
-   "9eb4c2de6252d332": "图标",
+@@ -21859,5 +21859,20 @@
+   "899a4dbb52954737": "对话开始后可用。",
+   "c25e644c093ccb92": "复制视图",
+   "dec7b44c127cddeb": "复制视图仅适用于服务器对话。",
+-  "fdbc88f1b518bd83": "右侧面板：复制视图"
++  "fdbc88f1b518bd83": "右侧面板：复制视图",
 +  "b82f8cf51fc50536": [
 +    [
 +      "count",
@@ -1514,10 +1511,8 @@ index 383c316f29c3b988c390f163f8ce661e527f6ca5..9714e348d79f5e6852cc6de1dc067ecf
 +  "af6aa721e619d73d": "包含内容",
 +  "f182ef95c65c9728": "补丁",
 +  "fac2e5e394fb402e": "连接后可查看已安装的补丁。",
-+  "f28c98ca4ced83d2": "此环境未安装任何补丁。",
-   "95634e58e3d06733": ["移除 ", ["route"], " 线路？"],
-   "3403172ce10beda5": ["移除 ", ["route"], " 线路？\n", ["address"]],
-   "2f45714dd2e114a0": ["连接 ", ["environment"], " 的线路，优先线路在前"],
++  "f28c98ca4ced83d2": "此环境未安装任何补丁。"
+ }
 diff --git a/packages/contracts/src/environment.test.ts b/packages/contracts/src/environment.test.ts
 index 1646684f1da021363c2c97d3c4bd98a4881af75d..2d23ee88343276f03f3f8bbf508f3deb900d61c9 100644
 --- a/packages/contracts/src/environment.test.ts
@@ -1551,10 +1546,10 @@ index 1646684f1da021363c2c97d3c4bd98a4881af75d..2d23ee88343276f03f3f8bbf508f3deb
 +  });
  });
 diff --git a/packages/contracts/src/environment.ts b/packages/contracts/src/environment.ts
-index 4a1b269307684d212f48959c148f60fff232b633..a492da678f6765ea85e318fc1753efa2f26d1798 100644
+index f77598efa42d86b5910e744a83dfa0683a65d55c..88fd59021278383c304ebb369b934a03e59b7cc1 100644
 --- a/packages/contracts/src/environment.ts
 +++ b/packages/contracts/src/environment.ts
-@@ -247,6 +247,15 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
+@@ -262,6 +262,15 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
  });
  export type ExecutionEnvironmentCapabilities = typeof ExecutionEnvironmentCapabilities.Type;
  
@@ -1570,7 +1565,7 @@ index 4a1b269307684d212f48959c148f60fff232b633..a492da678f6765ea85e318fc1753efa2
  export const ExecutionEnvironmentDescriptor = Schema.Struct({
    environmentId: EnvironmentId,
    label: TrimmedNonEmptyString,
-@@ -261,6 +270,8 @@ export const ExecutionEnvironmentDescriptor = Schema.Struct({
+@@ -276,6 +285,8 @@ export const ExecutionEnvironmentDescriptor = Schema.Struct({
     * for it or report it as failing. Absent on older servers and until two days are measured.
     */
    alwaysOn: Schema.optionalKey(Schema.Boolean),

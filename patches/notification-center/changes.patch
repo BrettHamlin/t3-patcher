@@ -141,10 +141,10 @@ index 0000000000000000000000000000000000000000..b14d527175794d0d51532f5e26e0d54c
 +        android:pathData="M12,22C13.1,22 14,21.1 14,20H10C10,21.1 10.9,22 12,22ZM18,16V11C18,7.93 16.37,5.36 13.5,4.68V4C13.5,3.17 12.83,2.5 12,2.5C11.17,2.5 10.5,3.17 10.5,4V4.68C7.64,5.36 6,7.92 6,11V16L4,18V19H20V18L18,16ZM16,17H8V11C8,8.52 9.51,6.5 12,6.5C14.49,6.5 16,8.52 16,11V17Z" />
 +</vector>
 diff --git a/apps/mobile/src/App.tsx b/apps/mobile/src/App.tsx
-index 01172459917473514528c39bcf9d876a80e922e9..60f43932ae87b71d715de6c1b7ca8e42dfbe71b4 100644
+index 182646422732dc001f590752070b220627da61f9..8b52689348c632a8fe27dd315b79310d9e4c1f82 100644
 --- a/apps/mobile/src/App.tsx
 +++ b/apps/mobile/src/App.tsx
-@@ -38,6 +38,10 @@ import {
+@@ -40,6 +40,10 @@ import {
    installAgentNotificationNavigation,
    setAgentNotificationPathname,
  } from "./features/agent-awareness/notificationNavigation";
@@ -155,7 +155,7 @@ index 01172459917473514528c39bcf9d876a80e922e9..60f43932ae87b71d715de6c1b7ca8e42
  import {
    installAppShortcuts,
    republishAppShortcuts,
-@@ -200,7 +204,9 @@ function handleNavigationStateChange(state: NavigationState | undefined): void {
+@@ -199,7 +203,9 @@ function handleNavigationStateChange(state: NavigationState | undefined): void {
    if (!state) return;
    // A launch that opens another route has no Home rows for the splash to wait for.
    if (state.routes[state.index]?.name !== "Home") settleLaunchSplashHomeRows();
@@ -166,7 +166,7 @@ index 01172459917473514528c39bcf9d876a80e922e9..60f43932ae87b71d715de6c1b7ca8e42
    recordAppShortcutNavigationState(state);
    pruneNewTaskFlowStates(state);
    pruneNewTaskBranchCheckouts(state);
-@@ -336,6 +342,7 @@ function AppContent() {
+@@ -360,6 +366,7 @@ function AppContent() {
        <QuickActionsLanguage />
        <SubscriptionUsageCoordinator />
        <ConnectDeviceApprovalCoordinator />
@@ -175,7 +175,7 @@ index 01172459917473514528c39bcf9d876a80e922e9..60f43932ae87b71d715de6c1b7ca8e42
          className="flex-1"
          onTouchStartCapture={perfProbe?.touchStart}
 diff --git a/apps/mobile/src/components/ui/WorkspaceAppBar.android.tsx b/apps/mobile/src/components/ui/WorkspaceAppBar.android.tsx
-index 9021fc23ecde2f477907ae8179bf4247f10d25d3..25cf3a09f227e1683cb7e7921d204a31561d9521 100644
+index 6f11d41d9839d505125e5a3127d89f1f5bac4324..a26ebe494143583d4a1637b4ad8ec8f2eeab771d 100644
 --- a/apps/mobile/src/components/ui/WorkspaceAppBar.android.tsx
 +++ b/apps/mobile/src/components/ui/WorkspaceAppBar.android.tsx
 @@ -19,8 +19,13 @@ import { AppText } from "./AppText";
@@ -204,7 +204,7 @@ index 9021fc23ecde2f477907ae8179bf4247f10d25d3..25cf3a09f227e1683cb7e7921d204a31
    const filterMenu = filter ? (
      <AndroidAnchoredMenu
        actions={filter.actions}
-@@ -200,7 +210,7 @@ function WorkspaceAppBarView(props: WorkspaceAppBarProps) {
+@@ -204,7 +214,7 @@ function WorkspaceAppBarView(props: WorkspaceAppBarProps) {
                  </View>
                </RNHostView>
              }
@@ -213,7 +213,7 @@ index 9021fc23ecde2f477907ae8179bf4247f10d25d3..25cf3a09f227e1683cb7e7921d204a31
              // other children's new props, so changing the slot count drew the wrong glyph mid-switch.
              nativeActions={
                <>
-@@ -216,6 +226,15 @@ function WorkspaceAppBarView(props: WorkspaceAppBarProps) {
+@@ -220,6 +230,15 @@ function WorkspaceAppBarView(props: WorkspaceAppBarProps) {
                  >
                    <Icon source={SEARCH_ICON} size={24} tint={search ? tint : "transparent"} />
                  </IconButton>
@@ -229,7 +229,7 @@ index 9021fc23ecde2f477907ae8179bf4247f10d25d3..25cf3a09f227e1683cb7e7921d204a31
                  <Box contentAlignment="center" modifiers={[size(ACTION_SIZE, ACTION_SIZE)]}>
                    <Icon
                      source={filter?.customized ? FILTER_FILLED_ICON : FILTER_ICON}
-@@ -226,6 +245,25 @@ function WorkspaceAppBarView(props: WorkspaceAppBarProps) {
+@@ -230,6 +249,25 @@ function WorkspaceAppBarView(props: WorkspaceAppBarProps) {
                </>
              }
            />
@@ -256,7 +256,7 @@ index 9021fc23ecde2f477907ae8179bf4247f10d25d3..25cf3a09f227e1683cb7e7921d204a31
              <View
                className="absolute"
 diff --git a/apps/mobile/src/features/layout/AdaptiveWorkspaceLayout.tsx b/apps/mobile/src/features/layout/AdaptiveWorkspaceLayout.tsx
-index b31a4cc99f19aec17a72c848550a563d43ad302f..eec872e937638778f3f975a7da2d681e2e61a782 100644
+index c62fe2bf7a6da3657c0f4f0cedb069286bf47bd3..bc534eeaa1cec3f7e77cee240beb2c252bddb0bb 100644
 --- a/apps/mobile/src/features/layout/AdaptiveWorkspaceLayout.tsx
 +++ b/apps/mobile/src/features/layout/AdaptiveWorkspaceLayout.tsx
 @@ -107,6 +107,8 @@ import { PaneContext } from "../../components/ui/Pane";
@@ -268,7 +268,7 @@ index b31a4cc99f19aec17a72c848550a563d43ad302f..eec872e937638778f3f975a7da2d681e
  import type { InspectorContent } from "./inspector-panes";
  import {
    WorkspaceContentWidthContext,
-@@ -1181,7 +1183,9 @@ function AdaptiveWorkspaceLayoutContent(
+@@ -1180,7 +1182,9 @@ function AdaptiveWorkspaceLayoutContent(
            onClosed={handleWorkspaceInspectorClosed}
          />
        </PaneContext>
@@ -2169,10 +2169,10 @@ index 0000000000000000000000000000000000000000..38aa60030c929390be324a4051c26020
 +  );
 +}
 diff --git a/apps/mobile/src/i18n/translations/de.json b/apps/mobile/src/i18n/translations/de.json
-index 5eb8b7337075d4a737815d11dbf01ba43e0635d9..e7bcef993c4a6c501f3a317b34f0cc3ea9db3aa2 100644
+index 02d3bf9a07e6bd95b13f964d25b41bb1743b86a6..1c3d72d7db681762cb0d09205f6ca8abbe6c007b 100644
 --- a/apps/mobile/src/i18n/translations/de.json
 +++ b/apps/mobile/src/i18n/translations/de.json
-@@ -11014,6 +11014,7 @@
+@@ -11062,6 +11062,7 @@
    "a1a79b14515e8dba": "Dieses Video konnte nicht geladen werden. Prüfe die Verbindung und versuch es erneut.",
    "df9802dc2391f80d": "Video konnte nicht geöffnet werden",
    "1f38fd1449f594cc": "Dieses Video konnte nicht geladen oder abgespielt werden. Prüfe die Verbindung oder halte das Video gedrückt, um das Original zu speichern oder zu teilen.",
@@ -2180,7 +2180,7 @@ index 5eb8b7337075d4a737815d11dbf01ba43e0635d9..e7bcef993c4a6c501f3a317b34f0cc3e
    "25d449961765212f": "Benachrichtigungsberechtigungen konnten nicht gelesen werden.",
    "e2609c7786505d7f": "Benachrichtigungsberechtigungen konnten nicht angefordert werden.",
    "6a23e2b2e563f467": "Agenten-Benachrichtigungen",
-@@ -11396,6 +11397,30 @@
+@@ -11443,6 +11444,30 @@
    "94085cbbb38a0351": "Bereich verbreitern",
    "d80ba0b64baf79e6": "Bereich verschmälern",
    "8451b629b604f32b": [["width"], " Punkte breit"],
@@ -2212,10 +2212,10 @@ index 5eb8b7337075d4a737815d11dbf01ba43e0635d9..e7bcef993c4a6c501f3a317b34f0cc3e
    "3b89afbe41e33667": "Ordnerpfad",
    "d9d9a3d7a0cf8739": ["PR #", ["number"]],
 diff --git a/apps/mobile/src/i18n/translations/en.json b/apps/mobile/src/i18n/translations/en.json
-index 1f5c21ee415784ba83727a628d570fb3cc286981..3ad89d7c8ffe9a926c1d29b342e83d9146c58d76 100644
+index cac2484054638ab6c95db68b1dc9940d0e917164..2b2b178bd550aaca135e7160e437cf88929bc756 100644
 --- a/apps/mobile/src/i18n/translations/en.json
 +++ b/apps/mobile/src/i18n/translations/en.json
-@@ -10795,6 +10795,7 @@
+@@ -10843,6 +10843,7 @@
    "a1a79b14515e8dba": "Could not load this video. Check the connection and try again.",
    "df9802dc2391f80d": "Could not open video",
    "1f38fd1449f594cc": "This video couldn't be loaded or played. Check the connection, or touch and hold the video to save or share the original.",
@@ -2223,7 +2223,7 @@ index 1f5c21ee415784ba83727a628d570fb3cc286981..3ad89d7c8ffe9a926c1d29b342e83d91
    "25d449961765212f": "Failed to read notification permissions.",
    "e2609c7786505d7f": "Failed to request notification permissions.",
    "6a23e2b2e563f467": "Agent alerts",
-@@ -11173,6 +11174,30 @@
+@@ -11220,6 +11221,30 @@
    "94085cbbb38a0351": "Make pane wider",
    "d80ba0b64baf79e6": "Make pane narrower",
    "8451b629b604f32b": [["width"], " points wide"],
@@ -2255,10 +2255,10 @@ index 1f5c21ee415784ba83727a628d570fb3cc286981..3ad89d7c8ffe9a926c1d29b342e83d91
    "3b89afbe41e33667": "Folder path",
    "d9d9a3d7a0cf8739": ["PR #", ["number"]],
 diff --git a/apps/mobile/src/i18n/translations/es.json b/apps/mobile/src/i18n/translations/es.json
-index 5b1825561473fd27fc01d269f6a258115ba1b7d9..cde7fc316b69106e67f52fe8a0db252cbd9bc5e4 100644
+index 935a26c35807c5de44e9d29f1391656b099c7f7b..0933b0177dda8246bb1a912145c38f0f78aa4491 100644
 --- a/apps/mobile/src/i18n/translations/es.json
 +++ b/apps/mobile/src/i18n/translations/es.json
-@@ -10987,6 +10987,7 @@
+@@ -11035,6 +11035,7 @@
    "a1a79b14515e8dba": "No se pudo cargar este vídeo. Revisa la conexión e inténtalo de nuevo.",
    "df9802dc2391f80d": "No se pudo abrir el vídeo",
    "1f38fd1449f594cc": "No se pudo cargar ni reproducir este vídeo. Revisa la conexión o mantén pulsado el vídeo para guardar o compartir el original.",
@@ -2266,7 +2266,7 @@ index 5b1825561473fd27fc01d269f6a258115ba1b7d9..cde7fc316b69106e67f52fe8a0db252c
    "25d449961765212f": "No se pudieron leer los permisos de notificaciones.",
    "e2609c7786505d7f": "No se pudieron solicitar los permisos de notificaciones.",
    "6a23e2b2e563f467": "Alertas de agentes",
-@@ -11366,6 +11367,30 @@
+@@ -11413,6 +11414,30 @@
    "94085cbbb38a0351": "Ensanchar panel",
    "d80ba0b64baf79e6": "Estrechar panel",
    "8451b629b604f32b": [["width"], " puntos de ancho"],
@@ -2298,10 +2298,10 @@ index 5b1825561473fd27fc01d269f6a258115ba1b7d9..cde7fc316b69106e67f52fe8a0db252c
    "3b89afbe41e33667": "Ruta de la carpeta",
    "d9d9a3d7a0cf8739": ["PR #", ["number"]],
 diff --git a/apps/mobile/src/i18n/translations/fr.json b/apps/mobile/src/i18n/translations/fr.json
-index 1745976b01d85f95ac20afa7e19ab65df4682a12..0ffdcc51dae57efd441db6dfe4b0614e595c8dad 100644
+index 0c825463707f76aba098b8811559fc1372d82b12..3afe08a7881741b201c7b37381308335f5827efd 100644
 --- a/apps/mobile/src/i18n/translations/fr.json
 +++ b/apps/mobile/src/i18n/translations/fr.json
-@@ -11038,6 +11038,7 @@
+@@ -11086,6 +11086,7 @@
    "a1a79b14515e8dba": "Impossible de charger cette vidéo. Vérifiez la connexion et réessayez.",
    "df9802dc2391f80d": "Impossible d’ouvrir la vidéo",
    "1f38fd1449f594cc": "Cette vidéo n’a pas pu être chargée ou lue. Vérifiez la connexion, ou appuyez longuement sur la vidéo pour enregistrer ou partager l’original.",
@@ -2309,7 +2309,7 @@ index 1745976b01d85f95ac20afa7e19ab65df4682a12..0ffdcc51dae57efd441db6dfe4b0614e
    "25d449961765212f": "Impossible de lire les autorisations de notification.",
    "e2609c7786505d7f": "Impossible de demander les autorisations de notification.",
    "6a23e2b2e563f467": "Alertes des agents",
-@@ -11416,6 +11417,30 @@
+@@ -11463,6 +11464,30 @@
    "94085cbbb38a0351": "Élargir le volet",
    "d80ba0b64baf79e6": "Rétrécir le volet",
    "8451b629b604f32b": [["width"], " points de large"],
@@ -2341,10 +2341,10 @@ index 1745976b01d85f95ac20afa7e19ab65df4682a12..0ffdcc51dae57efd441db6dfe4b0614e
    "3b89afbe41e33667": "Chemin du dossier",
    "d9d9a3d7a0cf8739": ["PR #", ["number"]],
 diff --git a/apps/mobile/src/i18n/translations/ja.json b/apps/mobile/src/i18n/translations/ja.json
-index 54d52c254f44f27ac39e5877db5bde0bf124aa99..6527586d95453b3eb0073b657fe4ba60c2cca1e6 100644
+index 932c57e55dc305d7c54276fa4475357c1a7ce8aa..dfaaa4b073dee8b2e3d2ca96610622d387b7e8ea 100644
 --- a/apps/mobile/src/i18n/translations/ja.json
 +++ b/apps/mobile/src/i18n/translations/ja.json
-@@ -10419,6 +10419,7 @@
+@@ -10462,6 +10462,7 @@
    "a1a79b14515e8dba": "この動画を読み込めませんでした。接続を確認して、もう一度お試しください。",
    "df9802dc2391f80d": "動画を開けませんでした",
    "1f38fd1449f594cc": "この動画を読み込みまたは再生できませんでした。接続を確認するか、動画を長押ししてオリジナルを保存または共有してください。",
@@ -2352,7 +2352,7 @@ index 54d52c254f44f27ac39e5877db5bde0bf124aa99..6527586d95453b3eb0073b657fe4ba60
    "25d449961765212f": "通知の権限を読み取れませんでした。",
    "e2609c7786505d7f": "通知の権限をリクエストできませんでした。",
    "6a23e2b2e563f467": "エージェントのアラート",
-@@ -10784,6 +10785,30 @@
+@@ -10826,6 +10827,30 @@
    "94085cbbb38a0351": "ペインを広げる",
    "d80ba0b64baf79e6": "ペインを狭める",
    "8451b629b604f32b": ["幅 ", ["width"], " ポイント"],
@@ -2384,10 +2384,10 @@ index 54d52c254f44f27ac39e5877db5bde0bf124aa99..6527586d95453b3eb0073b657fe4ba60
    "3b89afbe41e33667": "フォルダーのパス",
    "d9d9a3d7a0cf8739": ["PR #", ["number"]],
 diff --git a/apps/mobile/src/i18n/translations/ko.json b/apps/mobile/src/i18n/translations/ko.json
-index bb2add8c2816f0d05b5066681c1dd20e1e9a2721..bd5b3a999d2b166388a2e6b9c95a2565ef33b5d0 100644
+index 061b88bfe4560f528edd82ebd7d791e8be6b2296..2cbc08b330816f8c7c28e457d031cd140e8a1fad 100644
 --- a/apps/mobile/src/i18n/translations/ko.json
 +++ b/apps/mobile/src/i18n/translations/ko.json
-@@ -10319,6 +10319,7 @@
+@@ -10361,6 +10361,7 @@
    "a1a79b14515e8dba": "이 동영상을 불러올 수 없습니다. 연결을 확인하고 다시 시도하세요.",
    "df9802dc2391f80d": "동영상을 열 수 없습니다",
    "1f38fd1449f594cc": "이 동영상을 불러오거나 재생할 수 없습니다. 연결을 확인하거나, 동영상을 길게 눌러 원본을 저장하거나 공유하세요.",
@@ -2395,7 +2395,7 @@ index bb2add8c2816f0d05b5066681c1dd20e1e9a2721..bd5b3a999d2b166388a2e6b9c95a2565
    "25d449961765212f": "알림 권한을 읽지 못했습니다.",
    "e2609c7786505d7f": "알림 권한을 요청하지 못했습니다.",
    "6a23e2b2e563f467": "에이전트 알림",
-@@ -10688,6 +10689,30 @@
+@@ -10729,6 +10730,30 @@
    "94085cbbb38a0351": "창 넓히기",
    "d80ba0b64baf79e6": "창 좁히기",
    "8451b629b604f32b": ["너비 ", ["width"], "포인트"],
@@ -2427,10 +2427,10 @@ index bb2add8c2816f0d05b5066681c1dd20e1e9a2721..bd5b3a999d2b166388a2e6b9c95a2565
    "3b89afbe41e33667": "폴더 경로",
    "d9d9a3d7a0cf8739": ["PR #", ["number"]],
 diff --git a/apps/mobile/src/i18n/translations/pl.json b/apps/mobile/src/i18n/translations/pl.json
-index 564ecb9088e008482840d056bf9630d8173c305f..06ad1d4be804e52e7ebf60a7a66716043e662bb5 100644
+index b9da6d352996893efc4fa729bfed5df1cc7cefac..e7d300423461603fc48038f34f3799de5108df32 100644
 --- a/apps/mobile/src/i18n/translations/pl.json
 +++ b/apps/mobile/src/i18n/translations/pl.json
-@@ -11952,6 +11952,7 @@
+@@ -12012,6 +12012,7 @@
    "a1a79b14515e8dba": "Nie udało się wczytać tego wideo. Sprawdź połączenie i spróbuj ponownie.",
    "df9802dc2391f80d": "Nie udało się otworzyć wideo",
    "1f38fd1449f594cc": "Nie udało się wczytać lub odtworzyć tego wideo. Sprawdź połączenie albo dotknij i przytrzymaj wideo, aby zapisać lub udostępnić oryginał.",
@@ -2438,7 +2438,7 @@ index 564ecb9088e008482840d056bf9630d8173c305f..06ad1d4be804e52e7ebf60a7a6671604
    "25d449961765212f": "Nie udało się odczytać uprawnień do powiadomień.",
    "e2609c7786505d7f": "Nie udało się poprosić o uprawnienia do powiadomień.",
    "6a23e2b2e563f467": "Alerty agentów",
-@@ -12336,6 +12337,30 @@
+@@ -12395,6 +12396,30 @@
    "94085cbbb38a0351": "Poszerz panel",
    "d80ba0b64baf79e6": "Zwęż panel",
    "8451b629b604f32b": ["Szerokość: ", ["width"], " pkt"],
@@ -2470,10 +2470,10 @@ index 564ecb9088e008482840d056bf9630d8173c305f..06ad1d4be804e52e7ebf60a7a6671604
    "3b89afbe41e33667": "Ścieżka folderu",
    "d9d9a3d7a0cf8739": ["PR #", ["number"]],
 diff --git a/apps/mobile/src/i18n/translations/pt-BR.json b/apps/mobile/src/i18n/translations/pt-BR.json
-index 9fe08c84704e734d4af83c8db6333d42a561ba0f..c099043139d9c1f1a389eab0e577f778cdbf8f08 100644
+index 91b9615b3959d68278b8af99c4d94965d3ee63f7..06e97df2cddc25bb41a2d1e25a7b0af868d064ef 100644
 --- a/apps/mobile/src/i18n/translations/pt-BR.json
 +++ b/apps/mobile/src/i18n/translations/pt-BR.json
-@@ -10971,6 +10971,7 @@
+@@ -11023,6 +11023,7 @@
    "a1a79b14515e8dba": "Não foi possível carregar este vídeo. Verifique a conexão e tente novamente.",
    "df9802dc2391f80d": "Não foi possível abrir o vídeo",
    "1f38fd1449f594cc": "Não foi possível carregar ou reproduzir este vídeo. Verifique a conexão ou toque e segure o vídeo para salvar ou compartilhar o original.",
@@ -2481,7 +2481,7 @@ index 9fe08c84704e734d4af83c8db6333d42a561ba0f..c099043139d9c1f1a389eab0e577f778
    "25d449961765212f": "Falha ao ler as permissões de notificação.",
    "e2609c7786505d7f": "Falha ao solicitar as permissões de notificação.",
    "6a23e2b2e563f467": "Alertas de agentes",
-@@ -11349,6 +11350,30 @@
+@@ -11400,6 +11401,30 @@
    "94085cbbb38a0351": "Alargar painel",
    "d80ba0b64baf79e6": "Estreitar painel",
    "8451b629b604f32b": [["width"], " pontos de largura"],
@@ -2513,10 +2513,10 @@ index 9fe08c84704e734d4af83c8db6333d42a561ba0f..c099043139d9c1f1a389eab0e577f778
    "3b89afbe41e33667": "Caminho da pasta",
    "d9d9a3d7a0cf8739": ["PR #", ["number"]],
 diff --git a/apps/mobile/src/i18n/translations/ru.json b/apps/mobile/src/i18n/translations/ru.json
-index f6202da82f23bcae5bea09e5dcaf1e914aa0ca23..33f9125c31f268a44c55e5cb2409ef3eb7b02d8e 100644
+index dad81ab6d9e1559b9a45331b33dfa5095e4de605..654f65d5de0c9800c83b0ebfcbd96e0426957345 100644
 --- a/apps/mobile/src/i18n/translations/ru.json
 +++ b/apps/mobile/src/i18n/translations/ru.json
-@@ -11772,6 +11772,7 @@
+@@ -11824,6 +11824,7 @@
    "a1a79b14515e8dba": "Не удалось загрузить это видео. Проверьте подключение и попробуйте ещё раз.",
    "df9802dc2391f80d": "Не удалось открыть видео",
    "1f38fd1449f594cc": "Это видео не удалось загрузить или воспроизвести. Проверьте подключение или нажмите и удерживайте видео, чтобы сохранить оригинал или поделиться им.",
@@ -2524,7 +2524,7 @@ index f6202da82f23bcae5bea09e5dcaf1e914aa0ca23..33f9125c31f268a44c55e5cb2409ef3e
    "25d449961765212f": "Не удалось прочитать разрешения на уведомления.",
    "e2609c7786505d7f": "Не удалось запросить разрешения на уведомления.",
    "6a23e2b2e563f467": "Оповещения агентов",
-@@ -12173,6 +12174,30 @@
+@@ -12224,6 +12225,30 @@
    "94085cbbb38a0351": "Сделать панель шире",
    "d80ba0b64baf79e6": "Сделать панель уже",
    "8451b629b604f32b": ["Ширина ", ["width"], " pt"],
@@ -2556,10 +2556,10 @@ index f6202da82f23bcae5bea09e5dcaf1e914aa0ca23..33f9125c31f268a44c55e5cb2409ef3e
    "3b89afbe41e33667": "Путь к папке",
    "d9d9a3d7a0cf8739": ["PR #", ["number"]],
 diff --git a/apps/mobile/src/i18n/translations/sv.json b/apps/mobile/src/i18n/translations/sv.json
-index 1c690b549e774787af41534aae734cfbb5f0fd01..c55abb11ec2dfb787bc79845b93e19478f268f15 100644
+index 988e1d8b655acedabaf3385d7e86d8e6238bb77f..f57461f378f153184c80e053e34db00e26bc1db8 100644
 --- a/apps/mobile/src/i18n/translations/sv.json
 +++ b/apps/mobile/src/i18n/translations/sv.json
-@@ -10906,6 +10906,7 @@
+@@ -10945,6 +10945,7 @@
    "a1a79b14515e8dba": "Kunde inte läsa in videon. Kontrollera anslutningen och försök igen.",
    "df9802dc2391f80d": "Kunde inte öppna videon",
    "1f38fd1449f594cc": "Videon kunde inte läsas in eller spelas upp. Kontrollera anslutningen, eller tryck och håll på videon för att spara eller dela originalet.",
@@ -2567,7 +2567,7 @@ index 1c690b549e774787af41534aae734cfbb5f0fd01..c55abb11ec2dfb787bc79845b93e1947
    "25d449961765212f": "Kunde inte läsa aviseringsbehörigheter.",
    "e2609c7786505d7f": "Kunde inte begära aviseringsbehörigheter.",
    "6a23e2b2e563f467": "Agentaviseringar",
-@@ -11285,6 +11286,30 @@
+@@ -11323,6 +11324,30 @@
    "94085cbbb38a0351": "Gör panelen bredare",
    "d80ba0b64baf79e6": "Gör panelen smalare",
    "8451b629b604f32b": [["width"], " punkter bred"],
@@ -2599,10 +2599,10 @@ index 1c690b549e774787af41534aae734cfbb5f0fd01..c55abb11ec2dfb787bc79845b93e1947
    "3b89afbe41e33667": "Sökväg till mappen",
    "d9d9a3d7a0cf8739": ["PR #", ["number"]],
 diff --git a/apps/mobile/src/i18n/translations/zh.json b/apps/mobile/src/i18n/translations/zh.json
-index 728b8f2f33bf2a0f8c011aeae7bf50688384cdf3..9043bd9f68c9523d89bdd9e670422b0b5eb411c6 100644
+index 23fb175297bbd0b94daf311b0784ab7690bfa52d..cdf918dcd8d8ac08583bee0adbdbb37a79d74e42 100644
 --- a/apps/mobile/src/i18n/translations/zh.json
 +++ b/apps/mobile/src/i18n/translations/zh.json
-@@ -10038,6 +10038,7 @@
+@@ -10081,6 +10081,7 @@
    "a1a79b14515e8dba": "无法加载此视频。请检查连接后重试。",
    "df9802dc2391f80d": "无法打开视频",
    "1f38fd1449f594cc": "无法加载或播放此视频。请检查连接，或长按视频以保存或分享原始文件。",
@@ -2610,7 +2610,7 @@ index 728b8f2f33bf2a0f8c011aeae7bf50688384cdf3..9043bd9f68c9523d89bdd9e670422b0b
    "25d449961765212f": "无法读取通知权限。",
    "e2609c7786505d7f": "无法请求通知权限。",
    "6a23e2b2e563f467": "智能体提醒",
-@@ -10397,6 +10398,30 @@
+@@ -10439,6 +10440,30 @@
    "94085cbbb38a0351": "加宽窗格",
    "d80ba0b64baf79e6": "缩窄窗格",
    "8451b629b604f32b": ["宽 ", ["width"], " 点"],
@@ -2642,10 +2642,10 @@ index 728b8f2f33bf2a0f8c011aeae7bf50688384cdf3..9043bd9f68c9523d89bdd9e670422b0b
    "3b89afbe41e33667": "文件夹路径",
    "d9d9a3d7a0cf8739": ["PR #", ["number"]],
 diff --git a/apps/web/src/appInit.tsx b/apps/web/src/appInit.tsx
-index 14ef2777a71a8dff628d7a2d318138f2f997741e..83d1c9646fd652def32d0b25b09de76d54f3e572 100644
+index a8c1dae0887b7e9f9951cd78c0b882be7fbd7aae..ba22c9f95705b40aa4d6e8da1cf6dda9f18eb085 100644
 --- a/apps/web/src/appInit.tsx
 +++ b/apps/web/src/appInit.tsx
-@@ -28,6 +28,7 @@ import { startAgentOpenedPreviews } from "./components/preview/agentOpenedPrevie
+@@ -31,6 +31,7 @@ import { startAgentOpenedPreviews } from "./components/preview/agentOpenedPrevie
  import { startMainAppLocationTracking } from "./components/sidebar/mainAppLocation";
  import { startDesktopUpdateLaunchNotice } from "./components/sidebar/updateEverythingRun";
  import { startSlowRpcRequestToasts } from "./components/SlowRpcRequestToastCoordinator";
@@ -2653,7 +2653,7 @@ index 14ef2777a71a8dff628d7a2d318138f2f997741e..83d1c9646fd652def32d0b25b09de76d
  import { startThreadNotifications } from "./components/ThreadNotificationCoordinator";
  import { startGuideRunNotifications } from "./components/pullRequest/guide/PullRequestGuideRunCoordinator";
  import { APP_BASE_NAME, APP_DISPLAY_NAME, APP_STAGE_LABEL } from "./branding";
-@@ -323,6 +324,7 @@ export function startAppServices(): AppRouter {
+@@ -340,6 +341,7 @@ export function startAppServices(): AppRouter {
    startPermissionUpdateNotices(router);
    startThreadNotifications(appAtomRegistry, router);
    startGuideRunNotifications(appAtomRegistry, router);
@@ -3795,7 +3795,7 @@ index 0000000000000000000000000000000000000000..7f29cd27d85e7e33a1817c05f81ddb89
 +  };
 +}
 diff --git a/apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts b/apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts
-index 5584fa10ab5b1ba17f63c7029ed66d7af73172fd..fdaf5559ec33ff6478bd7e5be4cfc220741c9b90 100644
+index b3d7cecf3e53f6ecfbc31532a1c11de345d47db4..5428045ff66923065bbcb0903756146441a26dc4 100644
 --- a/apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts
 +++ b/apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts
 @@ -6,6 +6,11 @@ import { Atom, AtomRegistry } from "effect/reactivity";
@@ -3810,7 +3810,7 @@ index 5584fa10ab5b1ba17f63c7029ed66d7af73172fd..fdaf5559ec33ff6478bd7e5be4cfc220
  import { RELEASED_COMPLETION_GRACE_MS } from "./ThreadNotificationCoordinator.logic";
  
  const state = vi.hoisted(() => ({
-@@ -193,6 +198,7 @@ function shell(overrides: Partial<typeof thread> = {}, ...others: Partial<typeof
+@@ -221,6 +226,7 @@ function shell(overrides: Partial<typeof thread> = {}, ...others: Partial<typeof
  // starting the service.
  function setup() {
    vi.clearAllMocks();
@@ -3818,9 +3818,9 @@ index 5584fa10ab5b1ba17f63c7029ed66d7af73172fd..fdaf5559ec33ff6478bd7e5be4cfc220
    const stack = new AsyncDisposableStack();
    registry = AtomRegistry.make();
    const testRegistry = registry;
-@@ -436,3 +442,53 @@ it("gives each Windows notification for a thread its own tag and closes the prev
-     params: { environmentId: EnvironmentId.make("one"), threadId: "thread" },
-   });
+@@ -506,3 +512,53 @@ it("notifies like the sidebar when the filtered project has not loaded", async (
+   );
+   expect(TestNotification.sent.map(({ title }) => title)).toEqual(["Thread completed"]);
  });
 +
 +it("records background alerts in the notification center even when OS/toast alerts are off, skips the focused active thread, marks opened threads read, and prunes removed environments", async () => {
@@ -3873,7 +3873,7 @@ index 5584fa10ab5b1ba17f63c7029ed66d7af73172fd..fdaf5559ec33ff6478bd7e5be4cfc220
 +  expect(stored().map((item) => item.threadId)).toEqual(["bg"]);
 +});
 diff --git a/apps/web/src/components/ThreadNotificationCoordinator.tsx b/apps/web/src/components/ThreadNotificationCoordinator.tsx
-index 284c8349e2841917f14a9485698be21b52b224ec..dd6872b13b3d3b220518241b385f505c5d2604ba 100644
+index 4b208fd9c7b95ae5cd8d669c877051a18e1d6a5b..47eb7ad0e75fc15a9ef4c7f62b29b6fd17ccbfda 100644
 --- a/apps/web/src/components/ThreadNotificationCoordinator.tsx
 +++ b/apps/web/src/components/ThreadNotificationCoordinator.tsx
 @@ -7,8 +7,14 @@ import {
@@ -3911,7 +3911,7 @@ index 284c8349e2841917f14a9485698be21b52b224ec..dd6872b13b3d3b220518241b385f505c
  import { environmentSummaries } from "../state/presentation";
  import { environmentShell } from "../state/shell";
  import { environmentThreadShells } from "../state/threads";
-@@ -127,11 +144,18 @@ export function startThreadNotifications(
+@@ -139,11 +156,18 @@ export function startThreadNotifications(
        environmentId?: EnvironmentId;
        threadId?: ThreadId;
      };
@@ -3930,9 +3930,9 @@ index 284c8349e2841917f14a9485698be21b52b224ec..dd6872b13b3d3b220518241b385f505c
    };
    // A notification shown before the tag filter turned on must not stay on screen. While hiding,
    // one whose thread left the live list (archived) cannot be judged, so it closes too.
-@@ -142,6 +166,11 @@ export function startThreadNotifications(
-       : null;
-     const shouldClose = (key: string) => hidden.has(key) || (live !== null && !live.has(key));
+@@ -162,6 +186,11 @@ export function startThreadNotifications(
+       );
+     };
      closeToasts(shouldClose);
 +    pruneStoredNotifications(
 +      (item) =>
@@ -3942,7 +3942,7 @@ index 284c8349e2841917f14a9485698be21b52b224ec..dd6872b13b3d3b220518241b385f505c
      const count = pending.size;
      for (const [tag, entry] of pending) {
        if (!shouldClose(threadKey(entry))) continue;
-@@ -156,6 +185,53 @@ export function startThreadNotifications(
+@@ -176,6 +205,53 @@ export function startThreadNotifications(
      setNotificationBadge(0);
    };
  
@@ -3996,7 +3996,7 @@ index 284c8349e2841917f14a9485698be21b52b224ec..dd6872b13b3d3b220518241b385f505c
    const present = (
      environmentId: EnvironmentId,
      state: NotificationState,
-@@ -168,8 +244,60 @@ export function startThreadNotifications(
+@@ -189,8 +265,60 @@ export function startThreadNotifications(
          .has(threadKey({ environmentId, threadId: thread.id }))
      )
        return;
@@ -4057,10 +4057,10 @@ index 284c8349e2841917f14a9485698be21b52b224ec..dd6872b13b3d3b220518241b385f505c
      const title =
        kind === "completion"
          ? m(msg("Thread completed"))
-@@ -218,10 +346,7 @@ export function startThreadNotifications(
-           children: m(msg("Open thread")),
+@@ -246,10 +374,7 @@ export function startThreadNotifications(
            onClick: () => {
              toastManager.close(toastId);
+             if (revealThreadPopout(threadRef)) return;
 -            void router.navigate({
 -              to: "/$environmentId/$threadId",
 -              params: { environmentId, threadId: thread.id },
@@ -4069,8 +4069,8 @@ index 284c8349e2841917f14a9485698be21b52b224ec..dd6872b13b3d3b220518241b385f505c
            },
          },
        });
-@@ -252,10 +377,7 @@ export function startThreadNotifications(
-         notification.close();
+@@ -281,10 +406,7 @@ export function startThreadNotifications(
+         if (revealThreadPopout(threadRef)) return;
          window.focus();
          void window.desktopBridge?.revealWindow().catch(() => undefined);
 -        void router.navigate({
@@ -4081,7 +4081,7 @@ index 284c8349e2841917f14a9485698be21b52b224ec..dd6872b13b3d3b220518241b385f505c
        });
      } catch {
        // Some browsers expose Notification but reject desktop presentation.
-@@ -391,12 +513,17 @@ export function startThreadNotifications(
+@@ -421,12 +543,17 @@ export function startThreadNotifications(
      return entry;
    };
  
@@ -4102,7 +4102,7 @@ index 284c8349e2841917f14a9485698be21b52b224ec..dd6872b13b3d3b220518241b385f505c
      for (const [environmentId, entry] of watched) {
        if (activeIds.has(environmentId)) continue;
        entry.unsubscribe();
-@@ -410,6 +537,12 @@ export function startThreadNotifications(
+@@ -440,6 +567,12 @@ export function startThreadNotifications(
    const pruneRemovedEnvironments = () => {
      const activeIds = new Set(registry.get(environmentSummaries.environmentIdsAtom));
      closeToasts((key) => !activeIds.has(parseThreadKey(key).environmentId));
@@ -4115,7 +4115,7 @@ index 284c8349e2841917f14a9485698be21b52b224ec..dd6872b13b3d3b220518241b385f505c
      const count = pending.size;
      for (const [tag, entry] of pending) {
        if (activeIds.has(entry.environmentId)) continue;
-@@ -457,6 +590,7 @@ export function startThreadNotifications(
+@@ -512,6 +645,7 @@ export function startThreadNotifications(
      applyMode();
      syncEnvironments();
    };
@@ -4123,19 +4123,19 @@ index 284c8349e2841917f14a9485698be21b52b224ec..dd6872b13b3d3b220518241b385f505c
    const unsubscribeSettings = subscribeClientSettings(onSettings);
    const unsubscribeEnvironmentIds = registry.subscribe(
      environmentSummaries.environmentIdsAtom,
-@@ -474,6 +608,7 @@ export function startThreadNotifications(
+@@ -529,6 +663,7 @@ export function startThreadNotifications(
    onSettings();
  
    return () => {
 +    window.removeEventListener("focus", markActiveThreadRead);
      unsubscribeSettings();
-     unsubscribeEnvironmentIds();
-     for (const unsubscribe of unsubscribeHidden) unsubscribe();
+     unsubscribeProjectScope();
+     for (const unsubscribe of unsubscribeProjects) unsubscribe();
 diff --git a/apps/web/src/components/chat/MessagesTimeline.logic.ts b/apps/web/src/components/chat/MessagesTimeline.logic.ts
-index b8e90ce413e46471d26a78d6c9cff117c67a4898..a81956622622675bd2d93a0c9c9824d6751fc0a8 100644
+index 89852a596cbbae2b383819f0b00f82098272715a..1c95ca89b4029b8d9c5d264b45efa298b83e7876 100644
 --- a/apps/web/src/components/chat/MessagesTimeline.logic.ts
 +++ b/apps/web/src/components/chat/MessagesTimeline.logic.ts
-@@ -3189,3 +3189,48 @@ export function sameRowsInput(
+@@ -3275,3 +3275,48 @@ export function sameRowsInput(
    }
    return Object.keys(left).length === Object.keys(right).length;
  }
@@ -4185,10 +4185,10 @@ index b8e90ce413e46471d26a78d6c9cff117c67a4898..a81956622622675bd2d93a0c9c9824d6
 +  return -1;
 +}
 diff --git a/apps/web/src/components/chat/MessagesTimeline.tsx b/apps/web/src/components/chat/MessagesTimeline.tsx
-index 3526c1240dfca0aa94aed512efa90949646428d3..d7044d5862a0bb989cde7f0edadab10fb82c263d 100644
+index d883b2bb38fbc0e82a69e37695410744c3b47c5d..8a41dba0a529e2ac355c9ab13310834d6e7fcb48 100644
 --- a/apps/web/src/components/chat/MessagesTimeline.tsx
 +++ b/apps/web/src/components/chat/MessagesTimeline.tsx
-@@ -96,6 +96,12 @@ import { useAssistantCitationTarget } from "./useAssistantCitationTarget";
+@@ -99,6 +99,12 @@ import { useAssistantCitationTarget } from "./useAssistantCitationTarget";
  import { worktreeSetupAgentStarted } from "@t3tools/client-runtime/worktree-setup";
  import { resolveCitationPhase, type CitedHistory } from "./citationProcedure";
  import {
@@ -4201,7 +4201,7 @@ index 3526c1240dfca0aa94aed512efa90949646428d3..d7044d5862a0bb989cde7f0edadab10f
    resolveTimelineIsAtEnd,
    resolveTimelineMinimapHasPersistentGutter,
    resolveTimelineMinimapCurrentIndex,
-@@ -150,7 +156,11 @@ import {
+@@ -153,7 +159,11 @@ import {
    McpAppTimelineRow,
  } from "./TimelineAssistantRows";
  import { V2EventTimelineRow } from "./TimelineV2EventRow";
@@ -4214,7 +4214,7 @@ index 3526c1240dfca0aa94aed512efa90949646428d3..d7044d5862a0bb989cde7f0edadab10f
  import {
    attachTimelineViewport,
    nextListOpening,
-@@ -1021,6 +1031,42 @@ const ConversationTimeline = memo(function ConversationTimeline({
+@@ -1026,6 +1036,42 @@ const ConversationTimeline = memo(function ConversationTimeline({
      );
    });
  
@@ -4257,7 +4257,7 @@ index 3526c1240dfca0aa94aed512efa90949646428d3..d7044d5862a0bb989cde7f0edadab10f
    const minimapRefreshFrameRef = useRef<number | null>(null);
    const scheduleMinimapRefresh = useStableCallback(() => {
      if (minimapRefreshFrameRef.current !== null) return;
-@@ -1028,6 +1074,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
+@@ -1033,6 +1079,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
      minimapRefreshFrameRef.current = requestAnimationFrame(() => {
        minimapRefreshFrameRef.current = null;
        refreshMinimap();
@@ -4265,7 +4265,7 @@ index 3526c1240dfca0aa94aed512efa90949646428d3..d7044d5862a0bb989cde7f0edadab10f
      });
    });
  
-@@ -1494,6 +1541,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
+@@ -1499,6 +1546,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
      });
      const detachViewport = viewport ? onViewportAttach?.(viewport) : undefined;
      const stopRememberingRelease = viewport?.onFollowReleased(rememberReleasedPosition);
@@ -4275,7 +4275,7 @@ index 3526c1240dfca0aa94aed512efa90949646428d3..d7044d5862a0bb989cde7f0edadab10f
      let contentSizeFrame: number | null = null;
      // LegendList lays rows out from layout effects; the next frame sees them settled.
      let scheduledData: unknown = null;
-@@ -1525,6 +1575,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
+@@ -1530,6 +1580,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
        stopRememberingRelease?.();
        cancelAutoLoadSettleFrame();
        headerSizeRef.current = 0;
@@ -4433,10 +4433,10 @@ index 87b63ada2c32c29dbe1176524507290532c27ade..9e0b755dd6fa272d4ee3dc6a566fe408
      </div>
    );
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index 34881aecc2a57c26d65ce4238ba3b1f65bd447e0..9541d9a22647727416e7b0bb9adf26bb340f81fb 100644
+index 9cd3d73c42f88d6c7973cc9ae7b712faaef8b3e3..fd4c345af9ba333bf05c338deaeaf1fa04e08603 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
-@@ -12223,6 +12223,12 @@
+@@ -12266,6 +12266,12 @@
    "64e05c99a5b244fa": "Erinnerungen",
    "737973f21881169b": "Standort",
    "09c824c2dfe2fb8c": "Benachrichtigungen",
@@ -4449,19 +4449,19 @@ index 34881aecc2a57c26d65ce4238ba3b1f65bd447e0..9541d9a22647727416e7b0bb9adf26bb
    "c4ef799443971ddd": "Bewegung",
    "da8bd88d16c6e986": "Mediathek",
    "8e95ce5ae72c41cc": "Face ID",
-@@ -22897,6 +22903,7 @@
+@@ -22999,6 +23005,7 @@
    "b30e4bab74bac872": "Diese Änderung hat keine Dateien für eine Tour.",
    "8a7fde7c3ead39fc": "Review-Leitfaden bereit",
    "6d7f7e9d1c304fbf": "Review-Leitfaden fehlgeschlagen",
 +  "b4d739ae2f709d72": "Auswahl angefordert",
    "3c0251c48f1b09b1": "Leitfaden öffnen",
    "f105ebba00bd4f07": "Review-Leitfaden konnte nicht gestartet werden",
-   "5637e6fb9fcedd85": ["Score-Verlauf: ", ["name"], " v", ["version"]],
+   "60b223a4ed49fb07": "Der Schlüssel dieses Rechners hat sich geändert. Aktualisiere und vergleiche den Code erneut.",
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index 8a95efba23a1591c67d57f3854faf2a65bc54339..631a89f87847656bdc77516c85b6d9a050d50e89 100644
+index 53f2dfe9071d06ef3c385b8125cea7135389f316..4dd399b071ae9da311bfc50da01ec2265ffd813d 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
-@@ -11903,6 +11903,12 @@
+@@ -11946,6 +11946,12 @@
    "64e05c99a5b244fa": "Reminders",
    "737973f21881169b": "Location",
    "09c824c2dfe2fb8c": "Notifications",
@@ -4474,19 +4474,19 @@ index 8a95efba23a1591c67d57f3854faf2a65bc54339..631a89f87847656bdc77516c85b6d9a0
    "c4ef799443971ddd": "Motion",
    "da8bd88d16c6e986": "Media library",
    "8e95ce5ae72c41cc": "Face ID",
-@@ -22531,6 +22537,7 @@
+@@ -22634,6 +22640,7 @@
    "b30e4bab74bac872": "This change has no files to tour.",
    "8a7fde7c3ead39fc": "Review guide ready",
    "6d7f7e9d1c304fbf": "Review guide failed",
 +  "b4d739ae2f709d72": "Picks requested",
    "3c0251c48f1b09b1": "Open guide",
    "f105ebba00bd4f07": "Could not start a review guide",
-   "5637e6fb9fcedd85": ["Score Trend: ", ["name"], " v", ["version"]],
+   "60b223a4ed49fb07": "This machine's key changed. Refresh and compare the code again.",
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index 3a51633085e16a9892788e05add5406dc1c38840..4a41b6c7ad75a77d4cf97b8684facd7dff504bee 100644
+index 282c82ae0fadf1246e7afc080355b9840659508a..2e1e51811bb8b6fae1104fb003d086957b0b71d7 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
-@@ -12096,6 +12096,12 @@
+@@ -12139,6 +12139,12 @@
    "64e05c99a5b244fa": "Recordatorios",
    "737973f21881169b": "Ubicación",
    "09c824c2dfe2fb8c": "Notificaciones",
@@ -4499,19 +4499,19 @@ index 3a51633085e16a9892788e05add5406dc1c38840..4a41b6c7ad75a77d4cf97b8684facd7d
    "c4ef799443971ddd": "Movimiento",
    "da8bd88d16c6e986": "Biblioteca multimedia",
    "8e95ce5ae72c41cc": "Face ID",
-@@ -22823,6 +22829,7 @@
+@@ -22925,6 +22931,7 @@
    "b30e4bab74bac872": "Este cambio no tiene archivos que recorrer.",
    "8a7fde7c3ead39fc": "Guía de revisión lista",
    "6d7f7e9d1c304fbf": "Falló la guía de revisión",
 +  "b4d739ae2f709d72": "Selecciones solicitadas",
    "3c0251c48f1b09b1": "Abrir guía",
    "f105ebba00bd4f07": "No se pudo iniciar una guía de revisión",
-   "5637e6fb9fcedd85": ["Tendencia de puntuación: ", ["name"], " v", ["version"]],
+   "60b223a4ed49fb07": "La clave de este equipo cambió. Actualiza y vuelve a comparar el código.",
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index 040212cd5fd8887c8f9200ebb533832aac4f8cfe..2a776b8349355eba1256fadf2d2cd2c54ac37052 100644
+index c5be5a513dee9306ae783cd040dcf3b715a388f6..d15f8a51c8e249713b3392f2d072dc8c506dc318 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
-@@ -12176,6 +12176,12 @@
+@@ -12219,6 +12219,12 @@
    "64e05c99a5b244fa": "Rappels",
    "737973f21881169b": "Localisation",
    "09c824c2dfe2fb8c": "Notifications",
@@ -4524,19 +4524,19 @@ index 040212cd5fd8887c8f9200ebb533832aac4f8cfe..2a776b8349355eba1256fadf2d2cd2c5
    "c4ef799443971ddd": "Mouvements",
    "da8bd88d16c6e986": "Médiathèque",
    "8e95ce5ae72c41cc": "Face ID",
-@@ -22934,6 +22940,7 @@
+@@ -23036,6 +23042,7 @@
    "b30e4bab74bac872": "Cette modification n’a aucun fichier à parcourir.",
    "8a7fde7c3ead39fc": "Guide de revue prêt",
    "6d7f7e9d1c304fbf": "Échec du guide de revue",
 +  "b4d739ae2f709d72": "Choix demandés",
    "3c0251c48f1b09b1": "Ouvrir le guide",
    "f105ebba00bd4f07": "Impossible de démarrer un guide de revue",
-   "5637e6fb9fcedd85": ["Tendance des scores : ", ["name"], " v", ["version"]],
+   "60b223a4ed49fb07": "La clé de cette machine a changé. Actualisez et comparez à nouveau le code.",
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index 332416aafa78d2b16ab253f01cce1f979cdd4c63..0e6faf11d30ee5bf198439baa7e3c982a1b97650 100644
+index 80ad89699eae9e0f061929941dd17ea731e5cd17..bb96c9400fa0590dca71b2b7d59e3134b8dd4e62 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
-@@ -11571,6 +11571,12 @@
+@@ -11614,6 +11614,12 @@
    "64e05c99a5b244fa": "リマインダー",
    "737973f21881169b": "位置情報",
    "09c824c2dfe2fb8c": "通知",
@@ -4549,19 +4549,19 @@ index 332416aafa78d2b16ab253f01cce1f979cdd4c63..0e6faf11d30ee5bf198439baa7e3c982
    "c4ef799443971ddd": "モーション",
    "da8bd88d16c6e986": "メディアライブラリ",
    "8e95ce5ae72c41cc": "Face ID",
-@@ -21823,6 +21829,7 @@
+@@ -21922,6 +21928,7 @@
    "b30e4bab74bac872": "この変更にはツアーするファイルがありません。",
    "8a7fde7c3ead39fc": "レビューガイドの準備ができました",
    "6d7f7e9d1c304fbf": "レビューガイドの作成に失敗しました",
 +  "b4d739ae2f709d72": "選択リクエスト",
    "3c0251c48f1b09b1": "ガイドを開く",
    "f105ebba00bd4f07": "レビューガイドを開始できませんでした",
-   "5637e6fb9fcedd85": ["スコア推移: ", ["name"], " v", ["version"]],
+   "60b223a4ed49fb07": "このマシンのキーが変わりました。更新してコードをもう一度照合してください。",
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index 0dc703a807fff78b943109a9f7dd9ce06a88d454..fcf6146c831097dbc056f332f8f163bd0369e14a 100644
+index 5801fe31a1af08b45a35a7b2576bebf14ecc4e47..b091aaf1e61d4a5d35867605cd5dd4e81879eef5 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
-@@ -11422,6 +11422,12 @@
+@@ -11465,6 +11465,12 @@
    "64e05c99a5b244fa": "미리 알림",
    "737973f21881169b": "위치",
    "09c824c2dfe2fb8c": "알림",
@@ -4574,44 +4574,37 @@ index 0dc703a807fff78b943109a9f7dd9ce06a88d454..fcf6146c831097dbc056f332f8f163bd
    "c4ef799443971ddd": "동작",
    "da8bd88d16c6e986": "미디어 보관함",
    "8e95ce5ae72c41cc": "Face ID",
-@@ -21661,6 +21667,7 @@
+@@ -21760,6 +21766,7 @@
    "b30e4bab74bac872": "이 변경에는 둘러볼 파일이 없습니다.",
    "8a7fde7c3ead39fc": "검토 가이드 준비됨",
    "6d7f7e9d1c304fbf": "검토 가이드 실패",
 +  "b4d739ae2f709d72": "선택 요청됨",
    "3c0251c48f1b09b1": "가이드 열기",
    "f105ebba00bd4f07": "검토 가이드를 시작할 수 없습니다",
-   "5637e6fb9fcedd85": ["점수 추이: ", ["name"], " v", ["version"]],
+   "60b223a4ed49fb07": "이 컴퓨터의 키가 바뀌었습니다. 새로 고친 뒤 코드를 다시 비교하세요.",
 diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
-index e75d6c063054ef4887e87b6e2b15caba9ebd328c..b1f80a10bd2d1b354c54b5d06cb7d4c84724c7a8 100644
+index 22321ef06d673327c785294ba303faeabb47a065..dafecd36218618a4e54e79136a3208be851bb1e6 100644
 --- a/apps/web/src/i18n/translations/pl.json
 +++ b/apps/web/src/i18n/translations/pl.json
-@@ -13144,6 +13144,12 @@
-   "64e05c99a5b244fa": "Przypomnienia",
-   "737973f21881169b": "Lokalizacja",
-   "09c824c2dfe2fb8c": "Powiadomienia",
+@@ -25331,5 +25331,12 @@
+   "2c13ce6f2dd29c6e": "Synchronizacja między maszynami",
+   "1bb42d428fcb6392": "Synchronizuj teraz",
+   "d84925ca89693166": "Zdalny rejestr Git",
+-  "9031e7500b4a95fe": "Zapisz zdalny adres"
++  "9031e7500b4a95fe": "Zapisz zdalny adres",
 +  "0818d0cb1b06cc40": ["Powiadomienia, ", ["count"], " nieprzeczytanych"],
 +  "87ff2a59e13f8485": "Powiadomienia",
 +  "01e0499110394de2": "Oznacz wszystkie jako przeczytane",
 +  "7f485d3cbfd284c9": "Wyczyść wszystko",
 +  "43818b2cd4cc9e86": "Brak powiadomień",
 +  "5d84e5d629a61e37": "Alerty pojawiają się tutaj, gdy inny wątek zakończy pracę, napotka błąd lub będzie wymagał Twojej reakcji.",
-   "c4ef799443971ddd": "Ruch",
-   "da8bd88d16c6e986": "Biblioteka multimediów",
-   "8e95ce5ae72c41cc": "Face ID",
-@@ -24464,6 +24470,7 @@
-   "b30e4bab74bac872": "Ta zmiana nie ma plików do oprowadzania.",
-   "8a7fde7c3ead39fc": "Przewodnik przeglądu gotowy",
-   "6d7f7e9d1c304fbf": "Przewodnik przeglądu nie powiódł się",
-+  "b4d739ae2f709d72": "Prośba o wybory",
-   "3c0251c48f1b09b1": "Otwórz przewodnik",
-   "f105ebba00bd4f07": "Nie udało się rozpocząć przewodnika przeglądu",
-   "5637e6fb9fcedd85": ["Trend wyników: ", ["name"], " v", ["version"]],
++  "b4d739ae2f709d72": "Prośba o wybory"
+ }
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index f77db5c8af8f5f3a38c91cd70fcec7868f03ed3b..ba9063ee81028bccc99a15b8d8d8335c6da7ceba 100644
+index 824e564be52f710952b72e8def5c219eaaf34ac0..92e32fe22e6ad305f9fe677ec5d8575faa993751 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
-@@ -12130,6 +12130,12 @@
+@@ -12173,6 +12173,12 @@
    "64e05c99a5b244fa": "Lembretes",
    "737973f21881169b": "Localização",
    "09c824c2dfe2fb8c": "Notificações",
@@ -4624,44 +4617,37 @@ index f77db5c8af8f5f3a38c91cd70fcec7868f03ed3b..ba9063ee81028bccc99a15b8d8d8335c
    "c4ef799443971ddd": "Movimento",
    "da8bd88d16c6e986": "Biblioteca de mídia",
    "8e95ce5ae72c41cc": "Face ID",
-@@ -22839,6 +22845,7 @@
+@@ -22941,6 +22947,7 @@
    "b30e4bab74bac872": "Esta alteração não tem arquivos para o tour.",
    "8a7fde7c3ead39fc": "Guia de revisão pronto",
    "6d7f7e9d1c304fbf": "O guia de revisão falhou",
 +  "b4d739ae2f709d72": "Escolhas solicitadas",
    "3c0251c48f1b09b1": "Abrir guia",
    "f105ebba00bd4f07": "Não foi possível iniciar um guia de revisão",
-   "5637e6fb9fcedd85": ["Tendência de pontuação: ", ["name"], " v", ["version"]],
+   "60b223a4ed49fb07": "A chave desta máquina mudou. Atualize e compare o código novamente.",
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index 933e1deb791a89f165cb708585d7e8a2b27b3945..4ff1f24b086be1fb22626a9b520c8ad6805ed742 100644
+index d425cb3cff8791d9ee115f8c02a443963aa01adb..c3d0f2dd43b7c67147d7cd580ac79baa60593846 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
-@@ -13068,6 +13068,12 @@
-   "64e05c99a5b244fa": "Напоминания",
-   "737973f21881169b": "Геопозиция",
-   "09c824c2dfe2fb8c": "Уведомления",
+@@ -25171,5 +25171,12 @@
+   "2c13ce6f2dd29c6e": "Синхронизация между машинами",
+   "1bb42d428fcb6392": "Синхронизировать",
+   "d84925ca89693166": "Удалённый Git-реестр",
+-  "9031e7500b4a95fe": "Сохранить адрес"
++  "9031e7500b4a95fe": "Сохранить адрес",
 +  "0818d0cb1b06cc40": ["Уведомления, непрочитанных: ", ["count"]],
 +  "87ff2a59e13f8485": "Уведомления",
 +  "01e0499110394de2": "Отметить все как прочитанные",
 +  "7f485d3cbfd284c9": "Очистить все",
 +  "43818b2cd4cc9e86": "Уведомлений пока нет",
 +  "5d84e5d629a61e37": "Оповещения появляются здесь, когда другой тред завершается, завершается с ошибкой или ждёт ввода.",
-   "c4ef799443971ddd": "Движение",
-   "da8bd88d16c6e986": "Медиатека",
-   "8e95ce5ae72c41cc": "Face ID",
-@@ -24300,6 +24306,7 @@
-   "b30e4bab74bac872": "В этом изменении нет файлов для обзора.",
-   "8a7fde7c3ead39fc": "Гид по ревью готов",
-   "6d7f7e9d1c304fbf": "Не удалось создать гид по ревью",
-+  "b4d739ae2f709d72": "Запрошен выбор",
-   "3c0251c48f1b09b1": "Открыть гид",
-   "f105ebba00bd4f07": "Не удалось запустить гид по ревью",
-   "5637e6fb9fcedd85": ["Динамика оценок: ", ["name"], " v", ["version"]],
++  "b4d739ae2f709d72": "Запрошен выбор"
+ }
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index 40e7a1b9d564efc5a3b63c57570ebabe8ce79fef..dd6650debfd4e6abe526b84646dc197011749ee7 100644
+index fe4021e1cb589b0d68e99651d4f73484b26eeb9e..5b80a17d7cead95159f70b1a6f47c09a7d092f26 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
-@@ -12042,6 +12042,12 @@
+@@ -12085,6 +12085,12 @@
    "64e05c99a5b244fa": "Påminnelser",
    "737973f21881169b": "Plats",
    "09c824c2dfe2fb8c": "Aviseringar",
@@ -4674,39 +4660,32 @@ index 40e7a1b9d564efc5a3b63c57570ebabe8ce79fef..dd6650debfd4e6abe526b84646dc1970
    "c4ef799443971ddd": "Rörelse",
    "da8bd88d16c6e986": "Mediebibliotek",
    "8e95ce5ae72c41cc": "Face ID",
-@@ -22672,6 +22678,7 @@
+@@ -22774,6 +22780,7 @@
    "b30e4bab74bac872": "Ändringen har inga filer att visa.",
    "8a7fde7c3ead39fc": "Granskningsguiden är klar",
    "6d7f7e9d1c304fbf": "Granskningsguiden misslyckades",
 +  "b4d739ae2f709d72": "Val begärda",
    "3c0251c48f1b09b1": "Öppna guiden",
    "f105ebba00bd4f07": "Kunde inte starta en granskningsguide",
-   "5637e6fb9fcedd85": ["Poängtrend: ", ["name"], " v", ["version"]],
+   "60b223a4ed49fb07": "Datorns nyckel har ändrats. Uppdatera och jämför koden igen.",
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index 803c5d96317ffb2398ea92869fd9081c9c49facc..6d1df78af1b088c96e1eb7ae46d80e553826272e 100644
+index 0964a5c19854fd5f1282c255edcf37e0663dba9c..164385322035b24d9994ce8a3d9c7dfe4f2551ce 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
-@@ -11159,6 +11159,12 @@
-   "64e05c99a5b244fa": "提醒事项",
-   "737973f21881169b": "位置",
-   "09c824c2dfe2fb8c": "通知",
+@@ -22090,5 +22090,12 @@
+   "2c13ce6f2dd29c6e": "跨机器同步",
+   "1bb42d428fcb6392": "立即同步",
+   "d84925ca89693166": "Git 账本远程地址",
+-  "9031e7500b4a95fe": "保存远程地址"
++  "9031e7500b4a95fe": "保存远程地址",
 +  "0818d0cb1b06cc40": ["通知，", ["count"], " 条未读"],
 +  "87ff2a59e13f8485": "通知",
 +  "01e0499110394de2": "全部标为已读",
 +  "7f485d3cbfd284c9": "全部清除",
 +  "43818b2cd4cc9e86": "暂无通知",
 +  "5d84e5d629a61e37": "当其他会话完成、失败或需要输入时，提醒会显示在这里。",
-   "c4ef799443971ddd": "运动与健身",
-   "da8bd88d16c6e986": "媒体库",
-   "8e95ce5ae72c41cc": "面容 ID",
-@@ -21283,6 +21289,7 @@
-   "b30e4bab74bac872": "此更改没有可导览的文件。",
-   "8a7fde7c3ead39fc": "审查导览已就绪",
-   "6d7f7e9d1c304fbf": "审查导览生成失败",
-+  "b4d739ae2f709d72": "已请求选择",
-   "3c0251c48f1b09b1": "打开导览",
-   "f105ebba00bd4f07": "无法开始生成审查导览",
-   "5637e6fb9fcedd85": ["得分趋势：", ["name"], " v", ["version"]],
++  "b4d739ae2f709d72": "已请求选择"
+ }
 diff --git a/apps/web/src/notificationCenter.test.ts b/apps/web/src/notificationCenter.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..be5b7b2ef64d7b871fa53140364596811db03c3c

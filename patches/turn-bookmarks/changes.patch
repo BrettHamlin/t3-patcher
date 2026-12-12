@@ -1,8 +1,8 @@
 diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
-index f49000603d5620960626251e9611fab3fad25551..a60c1224b67c73a41f888feb3dac514bab180b6e 100644
+index ba0673167847a9895b98fe84d14edc91c7cd74d4..42cf30750ef8efbe07dfca61d28176d78f4ace8a 100644
 --- a/apps/web/src/components/ChatView.tsx
 +++ b/apps/web/src/components/ChatView.tsx
-@@ -290,6 +290,11 @@ import {
+@@ -302,6 +302,11 @@ import {
  import { type TerminalContextDraft } from "../lib/terminalContext";
  import { collectInlineContextIds } from "../lib/composerContextReferences";
  import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
@@ -14,7 +14,7 @@ index f49000603d5620960626251e9611fab3fad25551..a60c1224b67c73a41f888feb3dac514b
  import { useKnownTerminalSessions, useThreadRunningTerminalIds } from "../state/terminalSessions";
  import { useEnvironmentQuery, useEnvironmentQueryRefresh } from "../state/query";
  import { filesystemEnvironment } from "../state/filesystem";
-@@ -312,6 +317,7 @@ import {
+@@ -324,6 +329,7 @@ import {
    usePrimaryEnvironment,
  } from "../state/environments";
  import {
@@ -22,7 +22,7 @@ index f49000603d5620960626251e9611fab3fad25551..a60c1224b67c73a41f888feb3dac514b
    resolveThreadDetailRef,
    useEnvironmentSupportsServerBrowser,
    useProject,
-@@ -3152,6 +3158,50 @@ export default function ChatView(props: ChatViewProps) {
+@@ -3286,6 +3292,50 @@ export default function ChatView(props: ChatViewProps) {
            return false;
          openThreadFind(activeThreadKey);
        },
@@ -73,7 +73,7 @@ index f49000603d5620960626251e9611fab3fad25551..a60c1224b67c73a41f888feb3dac514b
        "composer.cycleHost": ({ event }) => {
          if (!canChangeEnvironment) return false;
          if (event.repeat) return;
-@@ -4040,6 +4090,13 @@ export default function ChatView(props: ChatViewProps) {
+@@ -4214,6 +4264,13 @@ export default function ChatView(props: ChatViewProps) {
                    }
                    routeThreadKey={displayedTimelineKey}
                    displayThreadKey={displayedTimelineKey}
@@ -88,7 +88,7 @@ index f49000603d5620960626251e9611fab3fad25551..a60c1224b67c73a41f888feb3dac514b
                    onOpenToolDiff={parentPanel?.openToolDiff ?? onOpenToolDiffStable}
                    // A fork would promote the side chat.
 diff --git a/apps/web/src/components/chat/ChatHeader.tsx b/apps/web/src/components/chat/ChatHeader.tsx
-index 12678d471a5bbdd3b41822028de74e1bb0173079..56e77391ec49b353d137fcb1b37cf8454900fc1a 100644
+index 43e6221f5f35e173b472d6310330d0ac3e24b510..727de98f404063bcb06d20e7d2941063d26dc30e 100644
 --- a/apps/web/src/components/chat/ChatHeader.tsx
 +++ b/apps/web/src/components/chat/ChatHeader.tsx
 @@ -5,7 +5,7 @@ import {
@@ -100,7 +100,7 @@ index 12678d471a5bbdd3b41822028de74e1bb0173079..56e77391ec49b353d137fcb1b37cf845
  import {
    resolveProjectDisplayTitle,
    selectProjectGroupingSettings,
-@@ -50,6 +50,7 @@ import { cn } from "~/lib/utils";
+@@ -52,6 +52,7 @@ import { cn } from "~/lib/utils";
  import { textDirection } from "~/textDirection";
  import { useClientSettings } from "../../hooks/useSettings";
  import { GuestShareIndicator } from "./GuestShareControls";
@@ -108,7 +108,7 @@ index 12678d471a5bbdd3b41822028de74e1bb0173079..56e77391ec49b353d137fcb1b37cf845
  import { SharedTooltipTrigger } from "../ui/shared-tooltip";
  
  interface ChatHeaderProps {
-@@ -427,6 +428,12 @@ export const ChatHeader = memo(function ChatHeader({
+@@ -448,6 +449,12 @@ export const ChatHeader = memo(function ChatHeader({
            ) : null}
          </WorkspaceBreadcrumbItem>
        </WorkspaceBreadcrumb>
@@ -122,10 +122,10 @@ index 12678d471a5bbdd3b41822028de74e1bb0173079..56e77391ec49b353d137fcb1b37cf845
      </div>
    );
 diff --git a/apps/web/src/components/chat/MessagesTimeline.tsx b/apps/web/src/components/chat/MessagesTimeline.tsx
-index ca5b3e4f5c49311685c681908cdd24286ec0db4c..8f9648be6c5236317ab425f61a52513e06db93d8 100644
+index 8a41dba0a529e2ac355c9ab13310834d6e7fcb48..f0126ee8cf6d6bb609a269fdabcc137c83831155 100644
 --- a/apps/web/src/components/chat/MessagesTimeline.tsx
 +++ b/apps/web/src/components/chat/MessagesTimeline.tsx
-@@ -128,6 +128,15 @@ import { TimelineSystemDivider } from "./TimelineSystemDivider";
+@@ -131,6 +131,15 @@ import { TimelineSystemDivider } from "./TimelineSystemDivider";
  
  import { forwardWheelToTimeline } from "./timelineMinimapWheel";
  import { TimelineMinimap } from "./TimelineMinimap";
@@ -141,7 +141,7 @@ index ca5b3e4f5c49311685c681908cdd24286ec0db4c..8f9648be6c5236317ab425f61a52513e
  import {
    type TimelineRowSharedState,
    type TimelineRowActivityState,
-@@ -312,6 +321,7 @@ interface MessagesTimelineProps {
+@@ -311,6 +320,7 @@ interface MessagesTimelineProps {
    turnDiffSummaries: ReadonlyArray<TurnDiffSummary>;
    routeThreadKey: string;
    displayThreadKey?: string;
@@ -157,7 +157,7 @@ index ca5b3e4f5c49311685c681908cdd24286ec0db4c..8f9648be6c5236317ab425f61a52513e
    announceTurnStatus = true,
    onOpenToolDiff,
    onOpenThread,
-@@ -831,7 +842,14 @@ const ConversationTimeline = memo(function ConversationTimeline({
+@@ -829,7 +840,14 @@ const ConversationTimeline = memo(function ConversationTimeline({
    );
    // Run status/timestamps change per stream event; keep them out of shared row context.
    const runs = useStableHandoffRuns(runsProp);
@@ -173,7 +173,7 @@ index ca5b3e4f5c49311685c681908cdd24286ec0db4c..8f9648be6c5236317ab425f61a52513e
    const minimapRowIndices = minimapItems.map((item) => item.rowIndex);
    const restoreRowIndex =
      restoringThreadPosition && rememberedPosition?.atEnd === false
-@@ -854,6 +872,74 @@ const ConversationTimeline = memo(function ConversationTimeline({
+@@ -852,6 +870,74 @@ const ConversationTimeline = memo(function ConversationTimeline({
    const listOpenedOn = nextOpening.mounted ? nextOpening.identity : null;
    const viewportRef = useRef<TimelineViewport | null>(null);
    const navigateTimeline = () => viewportRef.current?.navigate({ releasesFollow: true });
@@ -248,7 +248,7 @@ index ca5b3e4f5c49311685c681908cdd24286ec0db4c..8f9648be6c5236317ab425f61a52513e
    const restoreReady = restoringThreadPosition && rows.length > 0;
    // Z: syncs LegendList's scroll position with which thread it shows. The list
    // is not keyed per thread and reports no "new data" event, and the restore
-@@ -1397,6 +1483,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
+@@ -1395,6 +1481,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
      onRevertToTurnCount,
      onRunShellCommand,
      findActive,
@@ -256,7 +256,7 @@ index ca5b3e4f5c49311685c681908cdd24286ec0db4c..8f9648be6c5236317ab425f61a52513e
      onImageExpand,
      onFileOpen,
      onUseArtifactTemplate,
-@@ -1833,6 +1920,35 @@ const ConversationTimeline = memo(function ConversationTimeline({
+@@ -1844,6 +1931,35 @@ const ConversationTimeline = memo(function ConversationTimeline({
                ListHeaderComponent={listHeader}
                ListFooterComponent={timelineListFooter}
              />
@@ -670,7 +670,7 @@ index 0000000000000000000000000000000000000000..fec08eb37497720c9a1ac843643ddf3f
 +  );
 +});
 diff --git a/apps/web/src/components/chat/TimelineAssistantRows.tsx b/apps/web/src/components/chat/TimelineAssistantRows.tsx
-index 0314590a53fe125e050e2bdbf2e60843127d857b..1dd6262914b658fa8a5124bfb3eb54faabf1cfb9 100644
+index 589e6fad12eda3259b73a6ee8572de0cad0711f9..c73ef8eefea60cec9308ebd814b9197d130976cc 100644
 --- a/apps/web/src/components/chat/TimelineAssistantRows.tsx
 +++ b/apps/web/src/components/chat/TimelineAssistantRows.tsx
 @@ -6,14 +6,14 @@ import {
@@ -690,7 +690,7 @@ index 0314590a53fe125e050e2bdbf2e60843127d857b..1dd6262914b658fa8a5124bfb3eb54fa
  import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
  import { responseContextRecord } from "~/lib/composerContextRecords";
  import { Button } from "../ui/button";
-@@ -31,6 +31,13 @@ import { useV2ItemSupport } from "../../state/v2ItemSupport";
+@@ -32,6 +32,13 @@ import { useV2ItemSupport } from "../../state/v2ItemSupport";
  import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./timelineRowContext";
  import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
  import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -704,7 +704,7 @@ index 0314590a53fe125e050e2bdbf2e60843127d857b..1dd6262914b658fa8a5124bfb3eb54fa
  
  export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
    const ctx = use(TimelineRowCtx);
-@@ -46,10 +53,21 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
+@@ -47,10 +54,21 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
      !row.message.streaming && !row.suppressEmptyResponse && text.trim().length === 0
        ? gt`(empty response)`
        : text;
@@ -727,7 +727,7 @@ index 0314590a53fe125e050e2bdbf2e60843127d857b..1dd6262914b658fa8a5124bfb3eb54fa
          <MessageAuthorHeading>T3 Code</MessageAuthorHeading>
          <div
            data-thread-find-text="true"
-@@ -232,12 +250,15 @@ function AssistantMessageMeta({
+@@ -240,12 +258,15 @@ function AssistantMessageMeta({
  }) {
    const ctx = use(TimelineRowCtx);
    const m = useMessages();
@@ -744,7 +744,7 @@ index 0314590a53fe125e050e2bdbf2e60843127d857b..1dd6262914b658fa8a5124bfb3eb54fa
            ? "opacity-100"
            : "opacity-0 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100",
          className,
-@@ -260,6 +281,13 @@ function AssistantMessageMeta({
+@@ -268,6 +289,13 @@ function AssistantMessageMeta({
        {!copyStreaming && message.text?.trim() && (
          <ReadAloudButton id={`${ctx.routeThreadKey}:${message.id}`} text={message.text} />
        )}
@@ -758,7 +758,7 @@ index 0314590a53fe125e050e2bdbf2e60843127d857b..1dd6262914b658fa8a5124bfb3eb54fa
        {!message.streaming && (
          <SharedTooltipTrigger
            render={<p className="text-muted-foreground text-xs tabular-nums" />}
-@@ -272,6 +300,47 @@ function AssistantMessageMeta({
+@@ -280,6 +308,47 @@ function AssistantMessageMeta({
    );
  }
  
@@ -807,7 +807,7 @@ index 0314590a53fe125e050e2bdbf2e60843127d857b..1dd6262914b658fa8a5124bfb3eb54fa
    const ctx = use(TimelineRowCtx);
    const gt = useGT();
 diff --git a/apps/web/src/components/chat/TimelineMinimap.tsx b/apps/web/src/components/chat/TimelineMinimap.tsx
-index df9009ebd46bc042ba86557b4472ebb0c6ad200a..90d62e2b6c9eb9c09e237590cb124740420b5a9c 100644
+index 8f57c8380346bb1da80969e9ed3329155260a40c..1fbc1c32999a008737e048ea86e30bdbb75333ab 100644
 --- a/apps/web/src/components/chat/TimelineMinimap.tsx
 +++ b/apps/web/src/components/chat/TimelineMinimap.tsx
 @@ -1,7 +1,7 @@
@@ -887,15 +887,15 @@ index df9009ebd46bc042ba86557b4472ebb0c6ad200a..90d62e2b6c9eb9c09e237590cb124740
                      {activeItem.userText ?? <T>User message</T>}
                    </span>
 diff --git a/apps/web/src/components/chat/timelineMinimapItems.ts b/apps/web/src/components/chat/timelineMinimapItems.ts
-index 57ec089e5c38fdab9cd68716304ca3e33848cab5..d5d29d12413dcda22a38af21f0482261c94a4b6e 100644
+index 7e7d8989b80d11b8a8e0bec62d77b21094598e9b..aa4017cf7f6374973173957294517ecf900627f2 100644
 --- a/apps/web/src/components/chat/timelineMinimapItems.ts
 +++ b/apps/web/src/components/chat/timelineMinimapItems.ts
 @@ -1,3 +1,4 @@
 +import type { MessageId } from "@t3tools/contracts";
  import {
    assistantCitationsToPlainText,
-   splitsSurrogatePair,
-@@ -18,10 +19,12 @@ export interface TimelineMinimapItem {
+   collectAssistantCitations,
+@@ -21,10 +22,12 @@ export interface TimelineMinimapItem {
    readonly rowIndex: number;
    readonly userText: string | null;
    readonly assistantText: string | null;
@@ -908,7 +908,7 @@ index 57ec089e5c38fdab9cd68716304ca3e33848cab5..d5d29d12413dcda22a38af21f0482261
  ): TimelineMinimapItem[] {
    const items: TimelineMinimapItem[] = [];
    for (let index = 0; index < rows.length; index += 1) {
-@@ -30,23 +33,33 @@ export function deriveTimelineMinimapItems(
+@@ -33,34 +36,49 @@ export function deriveTimelineMinimapItems(
        continue;
      }
  
@@ -945,10 +945,15 @@ index 57ec089e5c38fdab9cd68716304ca3e33848cab5..d5d29d12413dcda22a38af21f0482261
      if (row?.kind !== "message") {
        continue;
      }
-@@ -55,9 +68,12 @@ function resolveFinalAssistantTextForTurn(
+     if (row.message.role === "user") {
+       break;
      }
-     if (row.message.role === "assistant") {
-       finalAssistantText = row.message.text ?? null;
+-    if (row.message.role === "assistant" && /\S/.test(row.message.text)) {
+-      finalAssistantText = row.message.text;
++    if (row.message.role === "assistant") {
++      if (/\S/.test(row.message.text)) {
++        finalAssistantText = row.message.text;
++      }
 +      if (bookmarkedMessageIds?.has(row.message.id)) {
 +        bookmarked = true;
 +      }
@@ -972,36 +977,36 @@ index 83eabfd5813b9e03f1c8f50a4ba4fd1976ebd3e5..e8f879cf03619e12ccdcda6aa92e36ed
    /**
     * Draws a published HTML visual. Unset, the row loads it from the environment; the guest page
 diff --git a/apps/web/src/components/chat/useChatShortcuts.ts b/apps/web/src/components/chat/useChatShortcuts.ts
-index d888062eac07156dfc7e99d5f1eb11420db0ac2e..244401722679e4d6aa242e3654d28aad9c729800 100644
+index 0e1a7902712f6e7f61370d7b4d99a9fa0c501357..905483f8c16521e4cdb3f3c4be55d81661e09c2e 100644
 --- a/apps/web/src/components/chat/useChatShortcuts.ts
 +++ b/apps/web/src/components/chat/useChatShortcuts.ts
-@@ -36,6 +36,8 @@ const SIDE_CHAT_PANE_COMMANDS: ReadonlySet<KeybindingCommand> = new Set([
- /** A side chat's own commands, run from anywhere in its pane: its find and its queue. */
+@@ -42,6 +42,8 @@ const SIDE_CHAT_PANE_COMMANDS: ReadonlySet<KeybindingCommand> = new Set([
  const SIDE_CHAT_OWN_COMMANDS: ReadonlySet<KeybindingCommand> = new Set([
    "chat.find",
+   "thread.copyReference",
 +  "chat.previousBookmark",
 +  "chat.nextBookmark",
    "thread.steerQueuedMessage",
    "thread.editQueuedMessage",
  ]);
 diff --git a/apps/web/src/components/settings/KeybindingsSettings.logic.ts b/apps/web/src/components/settings/KeybindingsSettings.logic.ts
-index 1df2265986410dbffb84db4ca7360facfc513381..b98243cef3b282711ab5e50dbbcf1ac1710a9e86 100644
+index 2edfef4b3999c5ece00ae8e59c75919a0aa4bb1c..3c9bda848af69c642522aef0fcb53c1ef1a0f475 100644
 --- a/apps/web/src/components/settings/KeybindingsSettings.logic.ts
 +++ b/apps/web/src/components/settings/KeybindingsSettings.logic.ts
-@@ -540,6 +540,8 @@ const COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
-   "chat.newLocal": msg("Chat: New Local"),
+@@ -542,6 +542,8 @@ const COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
    "chat.newWithoutProject": msg("Chat: New Without Project"),
    "chat.find": msg("Chat: Find"),
+   "chat.citeSelection": msg("Chat: Cite Selection"),
 +  "chat.previousBookmark": msg("Chat: Previous Bookmark"),
 +  "chat.nextBookmark": msg("Chat: Next Bookmark"),
    "editor.openFavorite": msg("Editor: Open Favorite"),
    "modelPicker.toggle": msg("Model Picker: Toggle"),
    "modelPicker.previousProvider": msg("Model Picker: Previous Provider"),
 diff --git a/apps/web/src/hooks/useThreadActions.ts b/apps/web/src/hooks/useThreadActions.ts
-index 2202821c7562c195479dbaee9495a1ffe36b4709..819a7d81cb9943e86d71fa47cd324aac65cb69a6 100644
+index 8a9fdbb92ed99473a02b950b8323b7b1ac604b26..96d966856e6377eeaa7a410ac149f257091d205f 100644
 --- a/apps/web/src/hooks/useThreadActions.ts
 +++ b/apps/web/src/hooks/useThreadActions.ts
-@@ -55,6 +55,7 @@ import { useDiffPanelStore } from "../diffPanelStore";
+@@ -62,6 +62,7 @@ import { useDiffPanelStore } from "../diffPanelStore";
  import { usePreviewMiniPlayerStore } from "../previewMiniPlayerStore";
  import { clearThreadPreviewState } from "../previewStateStore";
  import { useRightPanelStore } from "../rightPanelStore";
@@ -1009,7 +1014,7 @@ index 2202821c7562c195479dbaee9495a1ffe36b4709..819a7d81cb9943e86d71fa47cd324aac
  import { useTerminalUiStateStore } from "../terminalUiStateStore";
  import { removeThreadDetailsExpanded } from "../threadDetailsExpandedStore";
  import { buildThreadRouteParams, resolveThreadRouteRef } from "../threadRoutes";
-@@ -273,6 +274,7 @@ function clearDeletedThreadPanelState(ref: ScopedThreadRef) {
+@@ -271,6 +272,7 @@ function clearDeletedThreadPanelState(ref: ScopedThreadRef) {
    useRightPanelStore.getState().removeThread(ref);
    useDiffPanelStore.getState().removeThread(ref);
    usePreviewMiniPlayerStore.getState().removeThread(ref);
@@ -1018,13 +1023,15 @@ index 2202821c7562c195479dbaee9495a1ffe36b4709..819a7d81cb9943e86d71fa47cd324aac
  }
  
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index e584469584c82e5c9c4c781b5e2d3d639a391649..f31f753cc27c23814a7407e9f955171dd821bf1a 100644
+index 906b801cc7daf43fd36781e72d5940ecce92a58b..45d0dbda57491341403fb644e2c640a56d0ee0c0 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
-@@ -17577,6 +17577,16 @@
-   "ea0324bb5ddefc34": "Chat: Neu lokal",
-   "a12ba346e38de964": "Chat: Neu ohne Projekt",
-   "9885c51393e9dc11": "Chat: Suchen",
+@@ -23993,5 +23993,15 @@
+       "v": "v"
+     },
+     " Tests bestanden"
+-  ]
++  ],
 +  "1b6fed2104d88e7f": "Antwort des Assistenten",
 +  "3a21ea671d654b64": "Chat: Vorheriges Lesezeichen",
 +  "53d744758c1f3824": "Lesezeichen für diese Antwort setzen",
@@ -1034,18 +1041,18 @@ index e584469584c82e5c9c4c781b5e2d3d639a391649..f31f753cc27c23814a7407e9f955171d
 +  "dded58272f20fa02": "Chat: Nächstes Lesezeichen",
 +  "e0f01dbe6af93284": ["Runde ", ["turn"], " · ", ["time"]],
 +  "e4cadc6a8a6245da": "Lesezeichen entfernen",
-+  "fa2ff3f89b54b6e4": ["Lesezeichen im Thread (", ["count"], ")"],
-   "8d71d280ab32e12a": "Editor: Favoriten öffnen",
-   "7966c09e415a4f70": "Modellauswahl: Umschalten",
-   "3f1877579ffd92cf": "Modellauswahl: Vorheriger Anbieter",
++  "fa2ff3f89b54b6e4": ["Lesezeichen im Thread (", ["count"], ")"]
+ }
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index f41b2da563c84003fb68ec51e1afd0e371fbe70b..ee84d2ca3926854e07fe30acebffbe918cbf1e83 100644
+index baeb7f4ceafc0f75dca976d735c95f5d03ae4b0e..2c5661bd9f0c54960ae8e59535f5ad592d5b7d7c 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
-@@ -17286,6 +17286,16 @@
-   "ea0324bb5ddefc34": "Chat: New Local",
-   "a12ba346e38de964": "Chat: New Without Project",
-   "9885c51393e9dc11": "Chat: Find",
+@@ -23613,5 +23613,15 @@
+       "v": "v"
+     },
+     " tests passed"
+-  ]
++  ],
 +  "1b6fed2104d88e7f": "Assistant response",
 +  "3a21ea671d654b64": "Chat: Previous Bookmark",
 +  "53d744758c1f3824": "Bookmark this response",
@@ -1055,18 +1062,18 @@ index f41b2da563c84003fb68ec51e1afd0e371fbe70b..ee84d2ca3926854e07fe30acebffbe91
 +  "dded58272f20fa02": "Chat: Next Bookmark",
 +  "e0f01dbe6af93284": ["Turn ", ["turn"], " · ", ["time"]],
 +  "e4cadc6a8a6245da": "Remove bookmark",
-+  "fa2ff3f89b54b6e4": ["Bookmarks in thread (", ["count"], ")"],
-   "8d71d280ab32e12a": "Editor: Open Favorite",
-   "7966c09e415a4f70": "Model Picker: Toggle",
-   "3f1877579ffd92cf": "Model Picker: Previous Provider",
++  "fa2ff3f89b54b6e4": ["Bookmarks in thread (", ["count"], ")"]
+ }
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index 9d8df01ef2c3259cf50e2527ff9d0b06fb94384c..e194244d07651b60e74b4083031a625887ca43c6 100644
+index 2e60c9b4ba545c036515096b619ec34d305f4ce3..428a75ff16fcc2e115920db52a559ced41babfc6 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
-@@ -17478,6 +17478,16 @@
-   "ea0324bb5ddefc34": "Chat: nuevo local",
-   "a12ba346e38de964": "Chat: nuevo sin proyecto",
-   "9885c51393e9dc11": "Chat: buscar",
+@@ -23915,5 +23915,15 @@
+       "v": "v"
+     },
+     " pruebas superadas"
+-  ]
++  ],
 +  "1b6fed2104d88e7f": "Respuesta del asistente",
 +  "3a21ea671d654b64": "Chat: marcador anterior",
 +  "53d744758c1f3824": "Guardar esta respuesta en marcadores",
@@ -1076,18 +1083,18 @@ index 9d8df01ef2c3259cf50e2527ff9d0b06fb94384c..e194244d07651b60e74b4083031a6258
 +  "dded58272f20fa02": "Chat: siguiente marcador",
 +  "e0f01dbe6af93284": ["Turno ", ["turn"], " · ", ["time"]],
 +  "e4cadc6a8a6245da": "Quitar marcador",
-+  "fa2ff3f89b54b6e4": ["Marcadores en el hilo (", ["count"], ")"],
-   "8d71d280ab32e12a": "Editor: abrir favorito",
-   "7966c09e415a4f70": "Selector de modelos: alternar",
-   "3f1877579ffd92cf": "Selector de modelos: proveedor anterior",
++  "fa2ff3f89b54b6e4": ["Marcadores en el hilo (", ["count"], ")"]
+ }
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index b309f956f0f5c68aadf5d3c471effa0ccbb1c0ad..a79e2ec808ea8b231b00b81ca6795cc8efc730fc 100644
+index aa9eb859429f407f061b39619a9ba4f67a188ed4..6d3cb9c6c1c6bfe5912b6387db7bb6ca3ea97599 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
-@@ -17575,6 +17575,16 @@
-   "ea0324bb5ddefc34": "Discussion : nouvelle en local",
-   "a12ba346e38de964": "Discussion : nouvelle sans projet",
-   "9885c51393e9dc11": "Discussion : rechercher",
+@@ -24027,5 +24027,15 @@
+       "v": "v"
+     },
+     " tests réussis"
+-  ]
++  ],
 +  "1b6fed2104d88e7f": "Réponse de l'assistant",
 +  "3a21ea671d654b64": "Discussion : signet précédent",
 +  "53d744758c1f3824": "Ajouter un signet à cette réponse",
@@ -1097,18 +1104,18 @@ index b309f956f0f5c68aadf5d3c471effa0ccbb1c0ad..a79e2ec808ea8b231b00b81ca6795cc8
 +  "dded58272f20fa02": "Discussion : signet suivant",
 +  "e0f01dbe6af93284": ["Tour ", ["turn"], " · ", ["time"]],
 +  "e4cadc6a8a6245da": "Retirer le signet",
-+  "fa2ff3f89b54b6e4": ["Signets dans le fil (", ["count"], ")"],
-   "8d71d280ab32e12a": "Éditeur : ouvrir le favori",
-   "7966c09e415a4f70": "Sélecteur de modèle : afficher/masquer",
-   "3f1877579ffd92cf": "Sélecteur de modèle : fournisseur précédent",
++  "fa2ff3f89b54b6e4": ["Signets dans le fil (", ["count"], ")"]
+ }
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index d76b4a787ef2febd3b9ce4bcd52ff801effdad14..10ae060f0a05772d4a0fdb13be114e1e25d12c6d 100644
+index 61f84f6403085ba9ca3d53792285280cfe6fc051..4ab41e7de19465519bfcb08f282d81c104c88477 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
-@@ -16646,6 +16646,16 @@
-   "ea0324bb5ddefc34": "チャット: ローカルで新規",
-   "a12ba346e38de964": "チャット: プロジェクトなしで新規",
-   "9885c51393e9dc11": "チャット: 検索",
+@@ -22875,5 +22875,15 @@
+       "v": "v"
+     },
+     " 件のテストに成功"
+-  ]
++  ],
 +  "1b6fed2104d88e7f": "アシスタントの応答",
 +  "3a21ea671d654b64": "チャット: 前のブックマーク",
 +  "53d744758c1f3824": "この応答をブックマーク",
@@ -1118,18 +1125,18 @@ index d76b4a787ef2febd3b9ce4bcd52ff801effdad14..10ae060f0a05772d4a0fdb13be114e1e
 +  "dded58272f20fa02": "チャット: 次のブックマーク",
 +  "e0f01dbe6af93284": ["ターン ", ["turn"], " · ", ["time"]],
 +  "e4cadc6a8a6245da": "ブックマークを解除",
-+  "fa2ff3f89b54b6e4": ["スレッド内のブックマーク (", ["count"], ")"],
-   "8d71d280ab32e12a": "エディター: お気に入りを開く",
-   "7966c09e415a4f70": "モデルピッカー: 切り替え",
-   "3f1877579ffd92cf": "モデルピッカー: 前のプロバイダー",
++  "fa2ff3f89b54b6e4": ["スレッド内のブックマーク (", ["count"], ")"]
+ }
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index 370476f1bec5c34c5fcbcb5f49f52fbb6890b040..4682e8c60dd10a8bef170159e05a4d55cd3c4c47 100644
+index 4dd747671a3e3f6bdb4df8a9828680202a80391d..effe0c653b6cf4ed09b5fc3e6f70b46d3b74e898 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
-@@ -16534,6 +16534,16 @@
-   "ea0324bb5ddefc34": "채팅: 새 로컬 채팅",
-   "a12ba346e38de964": "채팅: 프로젝트 없이 새로 만들기",
-   "9885c51393e9dc11": "채팅: 찾기",
+@@ -22699,5 +22699,15 @@
+       "v": "v"
+     },
+     "개 테스트 통과"
+-  ]
++  ],
 +  "1b6fed2104d88e7f": "어시스턴트 응답",
 +  "3a21ea671d654b64": "채팅: 이전 북마크",
 +  "53d744758c1f3824": "이 응답 북마크",
@@ -1139,18 +1146,18 @@ index 370476f1bec5c34c5fcbcb5f49f52fbb6890b040..4682e8c60dd10a8bef170159e05a4d55
 +  "dded58272f20fa02": "채팅: 다음 북마크",
 +  "e0f01dbe6af93284": ["턴 ", ["turn"], " · ", ["time"]],
 +  "e4cadc6a8a6245da": "북마크 해제",
-+  "fa2ff3f89b54b6e4": ["스레드의 북마크 (", ["count"], ")"],
-   "8d71d280ab32e12a": "편집기: 즐겨찾기 열기",
-   "7966c09e415a4f70": "모델 선택기: 전환",
-   "3f1877579ffd92cf": "모델 선택기: 이전 제공자",
++  "fa2ff3f89b54b6e4": ["스레드의 북마크 (", ["count"], ")"]
+ }
 diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
-index 96b3cd291f6a71459681064a8a9e62d300d19a9c..9774a9fedc03c94cc448d27acdaed32d4e87d7ce 100644
+index 41268c379695628d4d90f59ea10246480a7e6dd5..26118126d32d123239ad32e627b36f9ddb9d18ef 100644
 --- a/apps/web/src/i18n/translations/pl.json
 +++ b/apps/web/src/i18n/translations/pl.json
-@@ -18915,6 +18915,16 @@
-   "ea0324bb5ddefc34": "Czat: Nowy lokalny",
-   "a12ba346e38de964": "Czat: Nowy bez projektu",
-   "9885c51393e9dc11": "Czat: Znajdź",
+@@ -25569,5 +25569,15 @@
+       "v": "v"
+     },
+     " testów zaliczonych"
+-  ]
++  ],
 +  "1b6fed2104d88e7f": "Odpowiedź asystenta",
 +  "3a21ea671d654b64": "Czat: Poprzednia zakładka",
 +  "53d744758c1f3824": "Dodaj tę odpowiedź do zakładek",
@@ -1160,18 +1167,18 @@ index 96b3cd291f6a71459681064a8a9e62d300d19a9c..9774a9fedc03c94cc448d27acdaed32d
 +  "dded58272f20fa02": "Czat: Następna zakładka",
 +  "e0f01dbe6af93284": ["Tura ", ["turn"], " · ", ["time"]],
 +  "e4cadc6a8a6245da": "Usuń zakładkę",
-+  "fa2ff3f89b54b6e4": ["Zakładki w wątku (", ["count"], ")"],
-   "8d71d280ab32e12a": "Edytor: Otwórz ulubiony",
-   "7966c09e415a4f70": "Selektor modeli: Przełącz",
-   "3f1877579ffd92cf": "Selektor modeli: Poprzedni dostawca",
++  "fa2ff3f89b54b6e4": ["Zakładki w wątku (", ["count"], ")"]
+ }
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index a281e441d62b546ae8d7fe01d0ff16929589a318..2a0716931c1141c28879f7500afd847e7a29c0ff 100644
+index 524a57cab01f197a9dedf3bac4721670a91bd382..0b481a572df7f51fb4d9a0854abf9c03dca531e7 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
-@@ -17521,6 +17521,16 @@
-   "ea0324bb5ddefc34": "Chat: novo local",
-   "a12ba346e38de964": "Chat: novo sem projeto",
-   "9885c51393e9dc11": "Chat: localizar",
+@@ -23923,5 +23923,15 @@
+       "v": "v"
+     },
+     " testes aprovados"
+-  ]
++  ],
 +  "1b6fed2104d88e7f": "Resposta do assistente",
 +  "3a21ea671d654b64": "Chat: favorito anterior",
 +  "53d744758c1f3824": "Salvar esta resposta nos favoritos",
@@ -1181,18 +1188,18 @@ index a281e441d62b546ae8d7fe01d0ff16929589a318..2a0716931c1141c28879f7500afd847e
 +  "dded58272f20fa02": "Chat: próximo favorito",
 +  "e0f01dbe6af93284": ["Turno ", ["turn"], " · ", ["time"]],
 +  "e4cadc6a8a6245da": "Remover favorito",
-+  "fa2ff3f89b54b6e4": ["Favoritos na conversa (", ["count"], ")"],
-   "8d71d280ab32e12a": "Editor: abrir favorito",
-   "7966c09e415a4f70": "Seletor de modelos: alternar",
-   "3f1877579ffd92cf": "Seletor de modelos: provedor anterior",
++  "fa2ff3f89b54b6e4": ["Favoritos na conversa (", ["count"], ")"]
+ }
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index dd0fc6136330cda45cfc1e1439734a45685d462c..64821fc15da2a3c1571d4c220c804346a0d183d7 100644
+index 41812daab5fd9659dbd0da61213ef21669db6adb..aa25b438f711664372aad352c639a6aca70f8dcf 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
-@@ -18710,6 +18710,16 @@
-   "ea0324bb5ddefc34": "Чат: новый локальный",
-   "a12ba346e38de964": "Чат: новый без проекта",
-   "9885c51393e9dc11": "Чат: найти",
+@@ -25400,5 +25400,15 @@
+       "v": "v"
+     },
+     " тестов пройдено"
+-  ]
++  ],
 +  "1b6fed2104d88e7f": "Ответ ассистента",
 +  "3a21ea671d654b64": "Чат: предыдущая закладка",
 +  "53d744758c1f3824": "Добавить ответ в закладки",
@@ -1202,18 +1209,18 @@ index dd0fc6136330cda45cfc1e1439734a45685d462c..64821fc15da2a3c1571d4c220c804346
 +  "dded58272f20fa02": "Чат: следующая закладка",
 +  "e0f01dbe6af93284": ["Ход ", ["turn"], " · ", ["time"]],
 +  "e4cadc6a8a6245da": "Удалить закладку",
-+  "fa2ff3f89b54b6e4": ["Закладки в ветке (", ["count"], ")"],
-   "8d71d280ab32e12a": "Редактор: открыть избранный",
-   "7966c09e415a4f70": "Выбор модели: переключить",
-   "3f1877579ffd92cf": "Выбор модели: предыдущий провайдер",
++  "fa2ff3f89b54b6e4": ["Закладки в ветке (", ["count"], ")"]
+ }
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index 66d3763f8a110ca563e4918a8595ba7fb5f89aaf..85b98e45a77cf7dd87462466a4f8c2ddefcfab43 100644
+index d42a1ad99ee0377e6cc521e2947356d217570c05..f40c51ca10657b2c2b146b18ec82adce64fd5faf 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
-@@ -17388,6 +17388,16 @@
-   "ea0324bb5ddefc34": "Chatt: ny lokal",
-   "a12ba346e38de964": "Chatt: ny utan projekt",
-   "9885c51393e9dc11": "Chatt: sök",
+@@ -23750,5 +23750,15 @@
+       "v": "v"
+     },
+     " tester godkända"
+-  ]
++  ],
 +  "1b6fed2104d88e7f": "Assistentsvar",
 +  "3a21ea671d654b64": "Chatt: föregående bokmärke",
 +  "53d744758c1f3824": "Bokmärk det här svaret",
@@ -1223,18 +1230,18 @@ index 66d3763f8a110ca563e4918a8595ba7fb5f89aaf..85b98e45a77cf7dd87462466a4f8c2dd
 +  "dded58272f20fa02": "Chatt: nästa bokmärke",
 +  "e0f01dbe6af93284": ["Omgång ", ["turn"], " · ", ["time"]],
 +  "e4cadc6a8a6245da": "Ta bort bokmärke",
-+  "fa2ff3f89b54b6e4": ["Bokmärken i tråden (", ["count"], ")"],
-   "8d71d280ab32e12a": "Redigerare: öppna favorit",
-   "7966c09e415a4f70": "Modellväljare: växla",
-   "3f1877579ffd92cf": "Modellväljare: föregående leverantör",
++  "fa2ff3f89b54b6e4": ["Bokmärken i tråden (", ["count"], ")"]
+ }
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index 35e74c038644ac246e512f71af1a25437b5ee4df..8b14c0e370d3f97cba37fc2d38871f94e8e875ea 100644
+index d8eaeeb9d65c4d43033e89a598dd95c036985fc9..8c3351620875953458c386d81ea839b30be43be9 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
-@@ -16232,6 +16232,16 @@
-   "ea0324bb5ddefc34": "聊天：新建本地会话",
-   "a12ba346e38de964": "聊天：新建无项目会话",
-   "9885c51393e9dc11": "聊天：查找",
+@@ -22303,5 +22303,15 @@
+       "v": "v"
+     },
+     " 个测试通过"
+-  ]
++  ],
 +  "1b6fed2104d88e7f": "助手回答",
 +  "3a21ea671d654b64": "聊天：上一个书签",
 +  "53d744758c1f3824": "将此回答添加为书签",
@@ -1244,10 +1251,8 @@ index 35e74c038644ac246e512f71af1a25437b5ee4df..8b14c0e370d3f97cba37fc2d38871f94
 +  "dded58272f20fa02": "聊天：下一个书签",
 +  "e0f01dbe6af93284": ["第 ", ["turn"], " 轮 · ", ["time"]],
 +  "e4cadc6a8a6245da": "移除书签",
-+  "fa2ff3f89b54b6e4": ["对话中的书签（", ["count"], "）"],
-   "8d71d280ab32e12a": "编辑器：打开常用编辑器",
-   "7966c09e415a4f70": "模型选择器：切换显示",
-   "3f1877579ffd92cf": "模型选择器：上一个提供方",
++  "fa2ff3f89b54b6e4": ["对话中的书签（", ["count"], "）"]
+ }
 diff --git a/apps/web/src/turnBookmarkStore.test.ts b/apps/web/src/turnBookmarkStore.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..34197e143886758fd2162b81923119f1bbff0330
@@ -2309,23 +2314,23 @@ index 0000000000000000000000000000000000000000..6ea7b9fd4df15bb86183e1451d339f84
 +  }
 +}
 diff --git a/packages/contracts/src/keybindings.ts b/packages/contracts/src/keybindings.ts
-index 0f4328c428185a56ab8e4b50714e89c7ea12040c..7bee8a66da3fbdb46056db9516013cd35c48daf0 100644
+index e99ee167b1256d99871fe216bc8dfed6fe4e480b..137d3e35d4d6736255c1e68966a46119e6908edf 100644
 --- a/packages/contracts/src/keybindings.ts
 +++ b/packages/contracts/src/keybindings.ts
-@@ -110,6 +110,8 @@ export const STATIC_KEYBINDING_COMMANDS = [
-   "chat.newLocal",
+@@ -112,6 +112,8 @@ export const STATIC_KEYBINDING_COMMANDS = [
    "chat.newWithoutProject",
    "chat.find",
+   "chat.citeSelection",
 +  "chat.previousBookmark",
 +  "chat.nextBookmark",
    "editor.openFavorite",
    "usage.cost",
    "usage.tokens",
 diff --git a/packages/shared/src/keybindings.ts b/packages/shared/src/keybindings.ts
-index f8f6ceb77623e23e6e6054dee56b97ee861a8308..e6ca5baffe119ae63ed980c8dde89e652825105a 100644
+index 31b6b4ce6fa338b5c27a92bafd98b3ac10728337..6dc06152c66e9a278c17de02ffb439f021b1775e 100644
 --- a/packages/shared/src/keybindings.ts
 +++ b/packages/shared/src/keybindings.ts
-@@ -132,6 +132,16 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
+@@ -138,6 +138,16 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
    { key: "mod+shift+n", command: "chat.newLocal", when: "!terminalFocus" },
    { key: "mod+alt+n", command: "chat.newWithoutProject", when: "!terminalFocus" },
    { key: "mod+f", command: "chat.find", when: "!terminalFocus && !previewFocus" },
