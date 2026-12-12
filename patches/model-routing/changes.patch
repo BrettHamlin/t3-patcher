@@ -22333,10 +22333,10 @@ index 9a637e9d82..143c70554d 100644
  
 diff --git a/patcher/journeys/model-routing.mjs b/patcher/journeys/model-routing.mjs
 new file mode 100644
-index 0000000000..76dc624d81
+index 0000000000000000000000000000000000000000..4bb09713687d4ef8988aceff2c91da6f3c6d32bd
 --- /dev/null
 +++ b/patcher/journeys/model-routing.mjs
-@@ -0,0 +1,684 @@
+@@ -0,0 +1,688 @@
 +// Journey: opens a built app on an isolated home with a fake provider and a local ledger.
 +// Proves discovery, Skip persistence and overwrite protection, the live eval gate, and MCP quota failover.
 +// Also checks that a fresh unconfigured home opens normally.
@@ -22545,6 +22545,10 @@ index 0000000000..76dc624d81
 +  );
 +  writeJson(NodePath.join(t3Home, "userdata", "settings.json"), {
 +    providerInstances: {
++      // The default instances would otherwise find this machine's real CLIs on PATH, and their
++      // models would join the fixture's in the discovery counts.
++      codex: { driver: "codex", enabled: false },
++      claudeAgent: { driver: "claudeAgent", enabled: false },
 +      [PROVIDER_ID]: {
 +        driver: "codex",
 +        displayName: "Journey Codex",
