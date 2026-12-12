@@ -11684,10 +11684,10 @@ index 0000000000000000000000000000000000000000..aeefb0b095bdd4087db72cd2057fbfa0
 +});
 diff --git a/apps/web/src/components/picks/PickerView.inspector.browser.test.tsx b/apps/web/src/components/picks/PickerView.inspector.browser.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..947f9b0b3ed79e69490aa6f7a9d8f6674c6deb49
+index 0000000000000000000000000000000000000000..02208155df3933d5a27114987dedb089fa422ea5
 --- /dev/null
 +++ b/apps/web/src/components/picks/PickerView.inspector.browser.test.tsx
-@@ -0,0 +1,1931 @@
+@@ -0,0 +1,1933 @@
 +import { makePickSaveQueue } from "@t3tools/client-runtime/picks";
 +import { PICK_TIE, type PicksBatchView, ThreadId, TurnItemId } from "@t3tools/contracts";
 +import * as DateTime from "effect/DateTime";
@@ -12946,7 +12946,9 @@ index 0000000000000000000000000000000000000000..947f9b0b3ed79e69490aa6f7a9d8f667
 +  // 4) Resize focus handoff: focusing Side by side at 1100x780 and narrowing into forced Blink restores focus to picker so F works; focusing Flip tab and widening back restores focus to picker; focusing Option 2 at 1100x780 and narrowing into forced Blink carries Option 2 into Blink with focus preserved on Option 2.
 +  await userEvent.keyboard("z");
 +  await press(screen, "{ArrowRight}", 4, 4);
-+  const sbsBtn = screen.getByTestId("picker-mode-sbs").element();
++  const sideBySide = screen.getByTestId("picker-mode-sbs");
++  await expect.element(sideBySide).toBeVisible();
++  const sbsBtn = sideBySide.element();
 +  sbsBtn.focus();
 +  expect(document.activeElement).toBe(sbsBtn);
 +  await page.viewport(780, 780);
