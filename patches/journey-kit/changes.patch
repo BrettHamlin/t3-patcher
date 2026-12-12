@@ -469,39 +469,32 @@ index 27abc5261668461bc8f6adbd23a50b27574d3e37..18108057af602b62f67ebffdcc660175
        setupFiles: [
          "./src/testUtils/gitConfig.setup.ts",
 diff --git a/apps/web/vite.config.ts b/apps/web/vite.config.ts
-index 4ebff8349d55160ef31c4be31be07416fc7ef147..2b806bc090e631a4201745218e6e99397b865159 100644
+index 4ebff8349d55160ef31c4be31be07416fc7ef147..bfcd5a6fbdcfe34b4268bcd0fa66811539e36700 100644
 --- a/apps/web/vite.config.ts
 +++ b/apps/web/vite.config.ts
-@@ -113,6 +113,19 @@ const namesUnitTest = namedTestFiles?.some((file) => !/\.browser\.test\.tsx?$/.t
+@@ -113,6 +113,11 @@ const namesUnitTest = namedTestFiles?.some((file) => !/\.browser\.test\.tsx?$/.t
  // Hash checkout paths to ports 20000-23999; Vitest's fixed port collides under inherited strictPort.
  // Stay below ephemeral ranges: Windows reserves Hyper-V/WSL blocks there and EACCES is not skipped.
  const browserTestApiPort = 20_000 + ((Hash.string(import.meta.dirname) >>> 0) % 4_000);
-+// The one-worker default protects busy local machines. CI keeps upstream's parallel test files, the setup
-+// upstream's own browser tests run and pass under.
-+const verifyWorkersSetting =
-+  process.env.VITEST_MAX_WORKERS ||
-+  process.env.BSTACK_VERIFY_WORKERS ||
-+  (process.env.CI ? "" : "1");
-+const verifyWorkers = verifyWorkersSetting
-+  ? Math.max(1, Number.parseInt(verifyWorkersSetting, 10) || 1)
-+  : undefined;
-+const verifyConcurrency =
-+  verifyWorkers === undefined
-+    ? {}
-+    : { fileParallelism: verifyWorkers > 1, maxWorkers: verifyWorkers };
++const verifyWorkers = Math.max(
++  1,
++  Number.parseInt(process.env.VITEST_MAX_WORKERS || process.env.BSTACK_VERIFY_WORKERS || "1", 10) ||
++    1,
++);
  
  const browserTestProject = {
    extends: true,
-@@ -152,6 +165,8 @@ const browserTestProject = {
+@@ -152,6 +157,9 @@ const browserTestProject = {
    test: {
      name: "browser",
      include: ["src/**/*.browser.test.{ts,tsx}"],
-+    ...(verifyWorkers === 1 ? { sequence: { groupOrder: 1 } } : {}),
-+    ...verifyConcurrency,
++    ...(verifyWorkers > 1 ? {} : { sequence: { groupOrder: 1 } }),
++    fileParallelism: verifyWorkers > 1,
++    maxWorkers: verifyWorkers,
      hookTimeout: 15_000,
      testTimeout: 15_000,
      setupFiles: ["./test/browserSetup.ts"],
-@@ -159,7 +174,9 @@ const browserTestProject = {
+@@ -159,7 +167,9 @@ const browserTestProject = {
      browser: {
        enabled: true,
        headless: true,
@@ -512,11 +505,12 @@ index 4ebff8349d55160ef31c4be31be07416fc7ef147..2b806bc090e631a4201745218e6e9939
        instances: [{ browser: "chromium" }],
        screenshotFailures: false,
        commands: {
-@@ -546,6 +563,7 @@ export default defineConfig(({ command, mode }) => {
+@@ -546,6 +556,8 @@ export default defineConfig(({ command, mode }) => {
      },
      worker: { format: "es", plugins: () => [wholeCjkFontsOnlyPlugin()] },
      test: {
-+      ...verifyConcurrency,
++      fileParallelism: verifyWorkers > 1,
++      maxWorkers: verifyWorkers,
        projects: [
          ...(namesUnitTest === false ? [] : [defineProject(unitTestProject)]),
          ...(namesBrowserTest === false ? [] : [defineProject(browserTestProject)]),
