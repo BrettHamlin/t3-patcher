@@ -556,7 +556,7 @@ index 0000000000000000000000000000000000000000..867e7dd623455908b7d6087b64a655f0
 +});
 diff --git a/apps/server/src/musicVisualizer/nowPlaying.ts b/apps/server/src/musicVisualizer/nowPlaying.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..032a0e9080a35cdcefe175325742b7cbec2b4fc8
+index 0000000000000000000000000000000000000000..446bb6879b4060552371c00a7be957af34a0414d
 --- /dev/null
 +++ b/apps/server/src/musicVisualizer/nowPlaying.ts
 @@ -0,0 +1,278 @@
@@ -828,7 +828,7 @@ index 0000000000000000000000000000000000000000..032a0e9080a35cdcefe175325742b7cb
 +      cachedSnapshot.artistName === next.artistName &&
 +      cachedSnapshot.playing;
 +    const artworkHue = unchanged
-+      ? cachedSnapshot.artworkHue
++      ? cachedSnapshot?.artworkHue
 +      : parseArtworkHue(
 +          yield* runOsaScript(COVER_HUE, [next.source, next.trackName, next.artistName ?? ""]),
 +        );
