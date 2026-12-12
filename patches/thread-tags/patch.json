@@ -1,0 +1,31 @@
+{
+  "id": "thread-tags",
+  "title": "Thread tags",
+  "summary": "Tag threads and see one collapsible section per tag below the desktop sidebar's status sections, with tag chips and an Add tag popover in the chat header and Tags… in the thread menu. Tags live on the server's thread (thread.tag.set, matched ignoring case, bumping updatedAt) and tag colors in each environment's server settings, so every client and linked environment sees the same tags and colors; sections merge by name across environments. Settings → Sidebar adds Tag section rows: Normal / Compact, where Compact rows expand in place.",
+  "version": 1,
+  "base": {
+    "version": "0.1.15",
+    "commit": "4a68c84103da3859d8b363a009216590b1b795ed"
+  },
+  "checks": [
+    {
+      "name": "thread tag names, colors, server settings merge, sidebar tag grouping (examples and property), menu and settings search",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest packages/contracts/src/threadTags.test.ts packages/shared/src/threadTagColors.test.ts apps/web/src/components/sidebar/threadTagSections.logic.test.ts apps/web/src/components/threadActionMenu.tags.test.ts apps/web/src/components/settings/settingsSearch.test.ts"
+    },
+    {
+      "name": "thread.tag.set orchestration (case-insensitive, bumps updatedAt)",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest apps/server/src/orchestration-v2/runtimeLayer.test.ts"
+    },
+    {
+      "name": "translations",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs i18n"
+    }
+  ],
+  "journeys": [
+    {
+      "name": "thread_tags",
+      "proves": "Launches the built app with seeded tagged threads (Release on two active and one settled thread, merged ignoring case; Desktop on one) and verifies tag sections sit directly below the status sections (first tag header within one section gap of the last status element, with Settled collapsed and expanded) with correct counts, colors from server settings and --sidebar-tag-color, and a tagged thread shows in both its status section and each tag section; creates a Perf tag with a chosen color from the chat header's Add tag popover (the same popover as the row menu's Tags…), confirms the new section, the JSON array at payload_json $.tags, a bumped updated_at in orchestration_v2_projection_threads, and the color in server settings; reloads and sees the same sections and colors; removes the last Perf tag from its header chip and the section disappears; switches Settings → Tag section rows to Compact, sees every tag row slim while status sections keep cards, expands one with its chevron, and the expansion follows the thread and survives collapsing the section.",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/journeys/thread-tags.mjs"
+    }
+  ]
+}

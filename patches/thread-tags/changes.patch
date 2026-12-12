@@ -1,0 +1,3099 @@
+diff --git a/apps/server/src/environment/ServerEnvironment.ts b/apps/server/src/environment/ServerEnvironment.ts
+index 35c68531d18b18a3864f038010ec1cd257d11d37..04893eb46e46251e693327615c53081084dd5495 100644
+--- a/apps/server/src/environment/ServerEnvironment.ts
++++ b/apps/server/src/environment/ServerEnvironment.ts
+@@ -277,6 +277,7 @@ export const make = Effect.gen(function* () {
+       threadPinReorder: true,
+       threadActiveReorder: true,
+       threadAutoSettleOptOut: true,
++      threadTags: true,
+       threadProjectFromScratch: true,
+       threadTitleRegeneration: true,
+       commandOutputStreaming: true,
+diff --git a/apps/server/src/orchestration-v2/Orchestrator.ts b/apps/server/src/orchestration-v2/Orchestrator.ts
+index 20b2b09485d011d60b0d003bf6eee4f9869c1971..be5b2cb55f5339e64a0c7ff007dbfb9f7c121d94 100644
+--- a/apps/server/src/orchestration-v2/Orchestrator.ts
++++ b/apps/server/src/orchestration-v2/Orchestrator.ts
+@@ -14,7 +14,7 @@ import {
+   runRanAfter,
+   usageLimitBlockedRun,
+ } from "@t3tools/shared/orchestrationV2ThreadError";
+-import { threadIssueKeysEqual } from "@t3tools/contracts";
++import { applyThreadTagChange, threadIssueKeysEqual } from "@t3tools/contracts";
+ import { canonicalizeGitCafePullRequestUrl } from "@t3tools/source-control-definitions/registry";
+ import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
+ import {
+@@ -5535,14 +5535,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+           return { ...thread, toolOverrides: command.toolOverrides };
+         case "thread.tag.set": {
+           const current = thread.tags ?? [];
+-          return {
+-            ...thread,
+-            tags: command.tagged
+-              ? current.includes(command.tag)
+-                ? current
+-                : [...current, command.tag]
+-              : current.filter((tag) => tag !== command.tag),
+-          };
++          const tags = applyThreadTagChange(current, command.tag, command.tagged);
++          // A change moves updatedAt so readers of the projection, which de-duplicate on it, see it.
++          return tags === current ? thread : { ...thread, tags, updatedAt: now };
+         }
+         case "thread.mark-unread": {
+           // Retire the wake before rewinding the visit, preserving its settlement timer.
+diff --git a/apps/server/src/orchestration-v2/runtimeLayer.test.ts b/apps/server/src/orchestration-v2/runtimeLayer.test.ts
+index 5392d694c72b5e85a949c917e56cd1b9dd9763ae..a9d3fe531de00d7913c6d115c3e59331bb03acf0 100644
+--- a/apps/server/src/orchestration-v2/runtimeLayer.test.ts
++++ b/apps/server/src/orchestration-v2/runtimeLayer.test.ts
+@@ -48,6 +48,7 @@ import {
+   RunId,
+   ScheduledTaskId,
+   ThreadId,
++  ThreadTagName,
+ } from "@t3tools/contracts";
+ import * as Effect from "effect/Effect";
+ import * as DateTime from "effect/DateTime";
+@@ -3728,15 +3729,16 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
+       for (const [step, tag, tagged, expected] of [
+         ["add", "demo", true, ["demo"]],
+         ["retry", "demo", true, ["demo"]],
+-        ["add-other", "private", true, ["demo", "private"]],
+-        ["remove", "demo", false, ["private"]],
++        ["retry-other-case", "Demo", true, ["demo"]],
++        ["add-other", "Private", true, ["demo", "Private"]],
++        ["remove-other-case", "DEMO", false, ["Private"]],
+         ["remove-last", "private", false, []],
+       ] as const) {
+         yield* orchestrator.dispatch({
+           type: "thread.tag.set",
+           commandId: CommandId.make(`runtime-layer-lifecycle-tag-${step}`),
+           threadId,
+-          tag,
++          tag: ThreadTagName.make(tag),
+           tagged,
+         });
+         assert.deepEqual(
+@@ -3746,10 +3748,10 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
+         );
+       }
+       const taggedShell = shellOf(yield* orchestrator.getShellSnapshot());
+-      // Tags are not activity, so the thread keeps its place in thread lists.
++      // A tag change moves updatedAt, which projection readers de-duplicate on.
+       assert.equal(
+         DateTime.toEpochMillis(taggedShell.updatedAt),
+-        DateTime.toEpochMillis(untaggedShell.updatedAt),
++        DateTime.toEpochMillis(untaggedShell.updatedAt) + 60_000,
+       );
+ 
+       const preAutoProjection = yield* orchestrator.getThreadProjection(threadId);
+diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
+index f28c9e3efd5f3a428a82c858395640ea9c32670a..30267c65c227cd74c8157c509298666b4d322a9e 100644
+--- a/apps/web/src/components/Sidebar.tsx
++++ b/apps/web/src/components/Sidebar.tsx
+@@ -290,10 +290,16 @@ import {
+ import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
+ import {
+   SidebarSearchResultRow,
++  SidebarTagThreadRow,
+   SortableThreadRow,
+   type SidebarProviderEntry,
+   type SidebarSweepAction,
+ } from "./sidebar/SidebarThreadRow";
++import { SidebarTagSections } from "./sidebar/SidebarTagSections";
++import { useTagRowExpansionStore } from "./sidebar/tagRowExpansionStore";
++import { buildSidebarTagLayout, tagSectionRowSize } from "./sidebar/threadTagSections.logic";
++import { ThreadTagsPopover } from "./ThreadTagsPopover";
++import { useThreadTagColorRegistries } from "../state/threadTags";
+ import {
+   draftTerminalLabel,
+   SidebarDraftBlock,
+@@ -374,6 +380,8 @@ const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
+ const REVEAL_ROW_CLASS_NAME =
+   "flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground aria-disabled:cursor-default";
+ const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
++const TAG_SECTIONS_COLLAPSED_KEY = "t3code:sidebar:tag-sections-collapsed";
++const TagSectionKeys = Schema.Array(Schema.String);
+ const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
+ const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
+ 
+@@ -1430,6 +1438,39 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+     keepEmptyFolders: (group) =>
+       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
+   });
++  const tagColorRegistries = useThreadTagColorRegistries();
++  const tagSectionRows = useClientSettings((settings) => settings.sidebarTagSectionRows);
++  const expandedTagRowKeys = useTagRowExpansionStore((store) => store.expandedThreadKeys);
++  const toggleTagRowExpanded = useTagRowExpansionStore((store) => store.toggle);
++  const [collapsedTagSectionKeys, setCollapsedTagSectionKeys] = useLocalStorage(
++    TAG_SECTIONS_COLLAPSED_KEY,
++    [],
++    TagSectionKeys,
++  );
++  const collapsedTagSections = new Set(collapsedTagSectionKeys);
++  const toggleTagSection = (sectionKey: string) =>
++    setCollapsedTagSectionKeys((keys) =>
++      keys.includes(sectionKey) ? keys.filter((key) => key !== sectionKey) : [...keys, sectionKey],
++    );
++  const tagLayout = buildSidebarTagLayout({
++    statusGroups: (
++      [
++        ["pinned", pinnedThreads],
++        ["active", activeThreads],
++        ["working", workingThreads],
++        ["snoozed", snoozedThreads],
++        ["settled", settledThreads],
++      ] as const
++    ).map(([section, threads]) => ({
++      section,
++      threads: threads.map((shell) => ({ key: threadShellKey(shell), tags: shell.tags, shell })),
++    })),
++    colorRegistries: tagColorRegistries,
++  });
++  const [tagEditor, setTagEditor] = useState<{
++    readonly threadRef: ScopedThreadRef;
++    readonly anchor: { getBoundingClientRect: () => DOMRect };
++  } | null>(null);
+ 
+   // Ranked across environments as the palette ranks them, so one
+   // environment's list does not sit above another's better matches; rows
+@@ -2938,6 +2979,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+                 readCanMoveThreads(threadRef.environmentId),
+               canTurnIntoProject: canTurnThreadIntoProject(threadRef),
+               canRename: !fromSearch,
++              canEditTags:
++                serverConfigs.get(thread.environmentId)?.environment.capabilities.threadTags ===
++                true,
+               supports: {
+                 settlement: configLoaded,
+                 autoSettleOptOut: supportsAutoSettleOptOut,
+@@ -3065,6 +3109,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+           case "rename":
+             startThreadRename(threadRef, thread.title);
+             return;
++          case "tags":
++            setTagEditor({
++              threadRef,
++              anchor: {
++                getBoundingClientRect: () =>
++                  DOMRect.fromRect({ x: position.x, y: position.y, width: 0, height: 0 }),
++              },
++            });
++            return;
+           case "share-guest":
+             openGuestShareDialog(threadRef);
+             return;
+@@ -3296,6 +3349,175 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+       ? shortcutLabelForCommand(keybindings, "chat.newLocal")
+       : undefined);
+   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
++  const renderThreadRow = (
++    thread: EnvironmentThreadShell,
++    section: SidebarSection,
++    // The tree row of the project folder this row sits in.
++    folderRow?: string,
++    // Set for the copy of the row listed under a tag section.
++    tagSectionKey?: string,
++  ) => {
++    const threadKey = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
++    const isCard = section === "active" || section === "pinned" || section === "working";
++    const tagRowExpanded = expandedTagRowKeys.has(threadKey);
++    const rowVariant: "card" | "slim" | "folder" | "folder-multiline" = folderRow
++      ? folderRowsMultiline
++        ? "folder-multiline"
++        : "folder"
++      : tagSectionKey !== undefined
++        ? tagSectionRowSize({ mode: tagSectionRows, section, expanded: tagRowExpanded })
++        : isCard
++          ? "card"
++          : "slim";
++    if (tagSectionKey !== undefined) {
++      // A copy: no dragging, renaming, jump hint or reveal; the status row keeps those.
++      return (
++        <SidebarTagThreadRow
++          key={`tag:${tagSectionKey}:${threadKey}`}
++          thread={thread}
++          variant={rowVariant}
++          layout={rowLayout}
++          variantAction={
++            section === "snoozed" ? "unsnooze" : section === "settled" ? "unsettle" : "settle"
++          }
++          settlementSupported={serverConfigs.has(thread.environmentId)}
++          snoozeSupported={serverConfigs.has(thread.environmentId)}
++          pinningSupported={serverConfigs.has(thread.environmentId)}
++          multiplePullRequestsSupported={serverConfigs.has(thread.environmentId)}
++          isPinned={thread.pinnedAt != null}
++          sweepAction={actionSweep?.keys.has(threadKey) ? actionSweep.action : null}
++          snoozeWakeLabelText={
++            section === "snoozed" && thread.snoozedUntil != null
++              ? snoozeWakeLabel(thread.snoozedUntil, { now: new Date().toISOString() }, messages)
++              : null
++          }
++          wokeAt={threadWokeAt(thread, { now: snoozeNow })}
++          isActive={routeRowThreadKey === threadKey}
++          isRouteThread={routeThreadKey === threadKey}
++          readOpensPullRequestsInRightPanel={readOpensPullRequestsInRightPanel}
++          environmentLabel={environmentLabelById.get(thread.environmentId) ?? null}
++          environmentMachine={environmentMachineById.get(thread.environmentId) ?? "server"}
++          project={projectByKey.get(`${thread.environmentId}:${thread.projectId}`) ?? null}
++          projectIconFallbacks={projectIconFallbacksByKey.get(
++            `${thread.environmentId}:${thread.projectId}`,
++          )}
++          projectDisplayName={
++            projectDisplayNameByKey.get(`${thread.environmentId}:${thread.projectId}`) ?? null
++          }
++          providerEntryByInstanceId={
++            providerEntriesByEnvironment.get(thread.environmentId) ?? EMPTY_PROVIDER_ENTRIES
++          }
++          timestampFormat={timestampFormat}
++          onThreadClick={handleThreadClickStable}
++          onThreadActivate={navigateToThread}
++          onStartRename={startThreadRename}
++          onRenameTitleChange={setRenamingTitle}
++          onCommitRename={commitThreadRename}
++          onCancelRename={cancelThreadRename}
++          onContextMenu={handleThreadContextMenu}
++          onSettle={attemptSettleStable}
++          onActionSweepStart={startActionSweep}
++          onUnsettle={attemptUnsettle}
++          onSnooze={attemptSnooze}
++          onUnsnooze={attemptUnsnooze}
++          onUnpin={attemptUnpin}
++          onAcknowledgeWoke={acknowledgeWoke}
++          onFileDropThreads={handleThreadFileDrop}
++          dropVerb={null}
++          dragOverPinned={false}
++          jumpLabel={null}
++          isRenaming={false}
++          renamingTitle=""
++          tagRow={{
++            sectionKey: tagSectionKey,
++            statusSection: section,
++            expansion:
++              tagSectionRows === "compact"
++                ? { expanded: tagRowExpanded, onToggle: toggleTagRowExpanded }
++                : undefined,
++          }}
++        />
++      );
++    }
++    return (
++      <SortableThreadRow
++        key={threadKey}
++        sortableId={threadKey}
++        contextDrag={isContextDrag}
++        sortableDisabled={
++          renamingThreadKey === threadKey ||
++          !draggableThreadKeys.has(threadKey) ||
++          optimisticDrop !== null
++        }
++        thread={thread}
++        variant={rowVariant}
++        layout={rowLayout}
++        variantAction={
++          section === "snoozed" ? "unsnooze" : section === "settled" ? "unsettle" : "settle"
++        }
++        settlementSupported={serverConfigs.has(thread.environmentId)}
++        snoozeSupported={serverConfigs.has(thread.environmentId)}
++        pinningSupported={serverConfigs.has(thread.environmentId)}
++        multiplePullRequestsSupported={serverConfigs.has(thread.environmentId)}
++        isPinned={thread.pinnedAt != null}
++        sweepAction={actionSweep?.keys.has(threadKey) ? actionSweep.action : null}
++        snoozeWakeLabelText={
++          section === "snoozed" && thread.snoozedUntil != null
++            ? snoozeWakeLabel(thread.snoozedUntil, { now: new Date().toISOString() }, messages)
++            : null
++        }
++        wokeAt={threadWokeAt(thread, { now: snoozeNow })}
++        isActive={routeRowThreadKey === threadKey}
++        isRouteThread={routeThreadKey === threadKey}
++        readOpensPullRequestsInRightPanel={readOpensPullRequestsInRightPanel}
++        environmentLabel={environmentLabelById.get(thread.environmentId) ?? null}
++        environmentMachine={environmentMachineById.get(thread.environmentId) ?? "server"}
++        project={projectByKey.get(`${thread.environmentId}:${thread.projectId}`) ?? null}
++        projectIconFallbacks={projectIconFallbacksByKey.get(
++          `${thread.environmentId}:${thread.projectId}`,
++        )}
++        projectDisplayName={
++          projectDisplayNameByKey.get(`${thread.environmentId}:${thread.projectId}`) ?? null
++        }
++        providerEntryByInstanceId={
++          providerEntriesByEnvironment.get(thread.environmentId) ?? EMPTY_PROVIDER_ENTRIES
++        }
++        timestampFormat={timestampFormat}
++        onThreadClick={handleThreadClickStable}
++        onThreadActivate={navigateToThread}
++        onStartRename={startThreadRename}
++        onRenameTitleChange={setRenamingTitle}
++        onCommitRename={commitThreadRename}
++        onCancelRename={cancelThreadRename}
++        onContextMenu={handleThreadContextMenu}
++        onSettle={attemptSettleStable}
++        onActionSweepStart={startActionSweep}
++        onUnsettle={attemptUnsettle}
++        onSnooze={attemptSnooze}
++        onUnsnooze={attemptUnsnooze}
++        onUnpin={attemptUnpin}
++        onAcknowledgeWoke={acknowledgeWoke}
++        onFileDropThreads={handleThreadFileDrop}
++        navigationParent={
++          folderRow ??
++          (section === "working" || section === "snoozed" || section === "settled"
++            ? `shelf:${section}`
++            : undefined)
++        }
++        dropVerb={
++          dragState?.activeKey === threadKey
++            ? resolveSidebarDropVerb(dragState.activeSection, dragTargetSection)
++            : null
++        }
++        dragOverPinned={dragState?.activeKey === threadKey && dragTargetSection === "pinned"}
++        revealRef={routeRowThreadKey === threadKey ? revealActiveRow : undefined}
++        jumpLabel={showJumpHints ? (jumpLabelByKey.get(threadKey) ?? null) : null}
++        isRenaming={renamingThreadKey === threadKey}
++        renamingTitle={renamingThreadKey === threadKey ? renamingTitle : ""}
++      />
++    );
++  };
++
+   return (
+     <SidebarFolderDrop>
+       <SidebarChromeHeader isElectron={isElectron} />
+@@ -3717,7 +3939,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+                   role="presentation"
+                   className={cn(
+                     "relative flex flex-col gap-px",
+-                    sidebarListItems.length > 0 && "flex-1",
++                    // Stretching pins the shelves to the bottom; tag sections follow them instead.
++                    sidebarListItems.length > 0 && tagLayout.tags.length === 0 && "flex-1",
+                     actionSweep !== null && "**:pointer-events-none",
+                     // Projected rows (two boundary labels, two hints) extend the scroll range; a range that
+                     // shrinks as the target changes clamps scrollTop and flips the target under a still pointer.
+@@ -3726,119 +3949,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+                   )}
+                 >
+                   {(() => {
+-                    const renderThreadRow = (
+-                      thread: EnvironmentThreadShell,
+-                      section: SidebarSection,
+-                      // The tree row of the project folder this row sits in.
+-                      folderRow?: string,
+-                    ) => {
+-                      const threadKey = scopedThreadKey(
+-                        scopeThreadRef(thread.environmentId, thread.id),
+-                      );
+-                      const isCard =
+-                        section === "active" || section === "pinned" || section === "working";
+-                      const rowVariant = folderRow
+-                        ? folderRowsMultiline
+-                          ? "folder-multiline"
+-                          : "folder"
+-                        : isCard
+-                          ? "card"
+-                          : "slim";
+-                      return (
+-                        <SortableThreadRow
+-                          key={threadKey}
+-                          sortableId={threadKey}
+-                          contextDrag={isContextDrag}
+-                          sortableDisabled={
+-                            renamingThreadKey === threadKey ||
+-                            !draggableThreadKeys.has(threadKey) ||
+-                            optimisticDrop !== null
+-                          }
+-                          thread={thread}
+-                          variant={rowVariant}
+-                          layout={rowLayout}
+-                          navigationParent={
+-                            folderRow ??
+-                            (section === "working" || section === "snoozed" || section === "settled"
+-                              ? `shelf:${section}`
+-                              : undefined)
+-                          }
+-                          variantAction={
+-                            section === "snoozed"
+-                              ? "unsnooze"
+-                              : section === "settled"
+-                                ? "unsettle"
+-                                : "settle"
+-                          }
+-                          settlementSupported={serverConfigs.has(thread.environmentId)}
+-                          snoozeSupported={serverConfigs.has(thread.environmentId)}
+-                          pinningSupported={serverConfigs.has(thread.environmentId)}
+-                          multiplePullRequestsSupported={serverConfigs.has(thread.environmentId)}
+-                          isPinned={thread.pinnedAt != null}
+-                          dropVerb={
+-                            dragState?.activeKey === threadKey
+-                              ? resolveSidebarDropVerb(dragState.activeSection, dragTargetSection)
+-                              : null
+-                          }
+-                          dragOverPinned={
+-                            dragState?.activeKey === threadKey && dragTargetSection === "pinned"
+-                          }
+-                          sweepAction={actionSweep?.keys.has(threadKey) ? actionSweep.action : null}
+-                          snoozeWakeLabelText={
+-                            section === "snoozed" && thread.snoozedUntil != null
+-                              ? snoozeWakeLabel(
+-                                  thread.snoozedUntil,
+-                                  { now: new Date().toISOString() },
+-                                  messages,
+-                                )
+-                              : null
+-                          }
+-                          wokeAt={threadWokeAt(thread, { now: snoozeNow })}
+-                          isActive={routeRowThreadKey === threadKey}
+-                          revealRef={routeRowThreadKey === threadKey ? revealActiveRow : undefined}
+-                          isRouteThread={routeThreadKey === threadKey}
+-                          readOpensPullRequestsInRightPanel={readOpensPullRequestsInRightPanel}
+-                          jumpLabel={showJumpHints ? (jumpLabelByKey.get(threadKey) ?? null) : null}
+-                          environmentLabel={environmentLabelById.get(thread.environmentId) ?? null}
+-                          environmentMachine={
+-                            environmentMachineById.get(thread.environmentId) ?? "server"
+-                          }
+-                          project={
+-                            projectByKey.get(`${thread.environmentId}:${thread.projectId}`) ?? null
+-                          }
+-                          projectIconFallbacks={projectIconFallbacksByKey.get(
+-                            `${thread.environmentId}:${thread.projectId}`,
+-                          )}
+-                          projectDisplayName={
+-                            projectDisplayNameByKey.get(
+-                              `${thread.environmentId}:${thread.projectId}`,
+-                            ) ?? null
+-                          }
+-                          providerEntryByInstanceId={
+-                            providerEntriesByEnvironment.get(thread.environmentId) ??
+-                            EMPTY_PROVIDER_ENTRIES
+-                          }
+-                          timestampFormat={timestampFormat}
+-                          onThreadClick={handleThreadClickStable}
+-                          onThreadActivate={navigateToThread}
+-                          onStartRename={startThreadRename}
+-                          onRenameTitleChange={setRenamingTitle}
+-                          onCommitRename={commitThreadRename}
+-                          onCancelRename={cancelThreadRename}
+-                          isRenaming={renamingThreadKey === threadKey}
+-                          renamingTitle={renamingThreadKey === threadKey ? renamingTitle : ""}
+-                          onContextMenu={handleThreadContextMenu}
+-                          onSettle={attemptSettleStable}
+-                          onActionSweepStart={startActionSweep}
+-                          onUnsettle={attemptUnsettle}
+-                          onSnooze={attemptSnooze}
+-                          onUnsnooze={attemptUnsnooze}
+-                          onUnpin={attemptUnpin}
+-                          onAcknowledgeWoke={acknowledgeWoke}
+-                          onFileDropThreads={handleThreadFileDrop}
+-                        />
+-                      );
+-                    };
+                     const from = isContextDrag ? null : (dragState?.activeSection ?? null);
+                     const items: ReactNode[] = [
+                       <SidebarDraftBlock
+@@ -4069,9 +4179,34 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+               </SortableContext>
+             </DndContext>
+           ) : null}
++          {!isSearchingThreads ? (
++            <SidebarTagSections
++              sections={tagLayout.tags.map((section) => ({
++                key: section.key,
++                label: section.label,
++                color: section.color,
++                count: section.rows.length,
++                rows: collapsedTagSections.has(section.key)
++                  ? []
++                  : section.rows.map((row) =>
++                      renderThreadRow(row.thread.shell, row.section, undefined, section.key),
++                    ),
++              }))}
++              collapsedKeys={collapsedTagSections}
++              onToggle={toggleTagSection}
++            />
++          ) : null}
+         </SidebarGroup>
+       </SidebarContent>
+       <SidebarChromeFooter />
++      <ThreadTagsPopover
++        threadRef={tagEditor?.threadRef ?? null}
++        open={tagEditor !== null}
++        onOpenChange={(open) => {
++          if (!open) setTagEditor(null);
++        }}
++        anchor={tagEditor?.anchor}
++      />
+     </SidebarFolderDrop>
+   );
+ }
+diff --git a/apps/web/src/components/ThreadTagsPopover.tsx b/apps/web/src/components/ThreadTagsPopover.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..94cdb0bf97919b92ed4f16be1e3da9dc255127fb
+--- /dev/null
++++ b/apps/web/src/components/ThreadTagsPopover.tsx
+@@ -0,0 +1,187 @@
++import {
++  type ScopedThreadRef,
++  THREAD_TAG_COLORS,
++  THREAD_TAG_NAME_MAX_LENGTH,
++  type ThreadTagColor,
++  ThreadTagName,
++  defaultThreadTagColor,
++  threadTagKey,
++} from "@t3tools/contracts";
++import * as Schema from "effect/Schema";
++import { useGT } from "gt-react";
++import { CheckIcon, XIcon } from "lucide-react";
++import { type ComponentProps, useState } from "react";
++
++import { cn } from "~/lib/utils";
++import { useThreadShell } from "../state/entities";
++import { useThreadTagCatalog, useThreadTagCommands } from "../state/threadTags";
++import { THREAD_TAG_COLOR_VALUES, useThreadTagColorLabel } from "./threadTagColors";
++import { Popover, PopoverPopup } from "./ui/popover";
++
++const decodeTagName = Schema.decodeUnknownOption(ThreadTagName);
++
++export function ThreadTagDot(props: {
++  readonly color: ThreadTagColor;
++  readonly className?: string;
++}) {
++  return (
++    <span
++      aria-hidden
++      className={cn("inline-block size-2 shrink-0 rounded-full", props.className)}
++      style={{ backgroundColor: THREAD_TAG_COLOR_VALUES[props.color] }}
++    />
++  );
++}
++
++/** Search, toggle and create tags for one thread. Opened from a row's menu or the chat header. */
++export function ThreadTagsPopover(props: {
++  readonly threadRef: ScopedThreadRef | null;
++  readonly open: boolean;
++  readonly onOpenChange: (open: boolean) => void;
++  readonly anchor: ComponentProps<typeof PopoverPopup>["anchor"];
++}) {
++  return (
++    <Popover open={props.open && props.threadRef !== null} onOpenChange={props.onOpenChange}>
++      <PopoverPopup
++        anchor={props.anchor}
++        align="start"
++        side="bottom"
++        width="sm"
++        padding="compact"
++        data-testid="thread-tags-popover"
++      >
++        {props.threadRef === null ? null : (
++          <ThreadTagsEditor
++            key={`${props.threadRef.environmentId}:${props.threadRef.threadId}`}
++            threadRef={props.threadRef}
++            onClose={() => props.onOpenChange(false)}
++          />
++        )}
++      </PopoverPopup>
++    </Popover>
++  );
++}
++
++function ThreadTagsEditor(props: {
++  readonly threadRef: ScopedThreadRef;
++  readonly onClose: () => void;
++}) {
++  const gt = useGT();
++  const colorLabel = useThreadTagColorLabel();
++  const thread = useThreadShell(props.threadRef);
++  const catalog = useThreadTagCatalog(true);
++  const { setTag, createTag } = useThreadTagCommands();
++  const [query, setQuery] = useState("");
++  const [pickedColor, setPickedColor] = useState<ThreadTagColor | null>(null);
++  const threadKeys = new Set((thread?.tags ?? []).map(threadTagKey));
++  const trimmed = query.trim();
++  const queryKey = threadTagKey(trimmed);
++  const options = catalog.filter((entry) => queryKey === "" || entry.key.includes(queryKey));
++  const exists = catalog.some((entry) => entry.key === queryKey);
++  const newName = trimmed === "" || exists ? null : decodeTagName(trimmed);
++  const tooLong = trimmed.length > THREAD_TAG_NAME_MAX_LENGTH;
++  const color = pickedColor ?? defaultThreadTagColor(trimmed);
++
++  const toggle = (label: string, key: string) => {
++    const name = decodeTagName(label);
++    if (name._tag === "None") return;
++    void setTag(props.threadRef, name.value, !threadKeys.has(key));
++  };
++  const create = () => {
++    if (newName === null || newName._tag === "None") return;
++    void createTag(props.threadRef, newName.value, color);
++    setQuery("");
++    setPickedColor(null);
++  };
++
++  return (
++    <div className="flex flex-col gap-2 text-sm">
++      <div className="flex items-center gap-2">
++        <span className="min-w-0 flex-1 truncate font-semibold">{thread?.title ?? ""}</span>
++        <button
++          type="button"
++          aria-label={gt`Close tag editor`}
++          onClick={props.onClose}
++          className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
++        >
++          <XIcon aria-hidden className="size-3.5" />
++        </button>
++      </div>
++      <input
++        autoFocus
++        value={query}
++        data-testid="thread-tags-search"
++        aria-label={gt`Search or create a tag`}
++        placeholder={gt`Search or create a tag`}
++        onChange={(event) => setQuery(event.target.value)}
++        onKeyDown={(event) => {
++          if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
++          event.preventDefault();
++          const match = catalog.find((entry) => entry.key === queryKey);
++          if (match) toggle(match.label, match.key);
++          else create();
++        }}
++        className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
++      />
++      {options.length > 0 ? (
++        <div role="group" aria-label={gt`Tags`} className="flex max-h-48 flex-col overflow-y-auto">
++          {options.map((entry) => {
++            const checked = threadKeys.has(entry.key);
++            return (
++              <button
++                key={entry.key}
++                type="button"
++                role="menuitemcheckbox"
++                aria-checked={checked}
++                data-testid="thread-tags-option"
++                data-tag-key={entry.key}
++                onClick={() => toggle(entry.label, entry.key)}
++                className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
++              >
++                <ThreadTagDot color={entry.color} className="size-2.5" />
++                <span className="min-w-0 flex-1 truncate">{entry.label}</span>
++                {checked ? <CheckIcon aria-hidden className="size-3.5 shrink-0" /> : null}
++              </button>
++            );
++          })}
++        </div>
++      ) : null}
++      {tooLong ? (
++        <p role="status" className="text-xs text-destructive-foreground">
++          {gt`Tag names can be at most ${{ max: THREAD_TAG_NAME_MAX_LENGTH }} characters.`}
++        </p>
++      ) : newName !== null && newName._tag === "Some" ? (
++        <div className="flex flex-col gap-2 border-t border-border pt-2">
++          <div role="group" aria-label={gt`Tag color`} className="flex gap-1.5">
++            {THREAD_TAG_COLORS.map((swatch) => (
++              <button
++                key={swatch}
++                type="button"
++                aria-label={colorLabel(swatch)}
++                aria-pressed={swatch === color}
++                data-testid="thread-tags-swatch"
++                data-tag-color={swatch}
++                onClick={() => setPickedColor(swatch)}
++                className={cn(
++                  "grid size-6 cursor-pointer place-items-center rounded-md",
++                  swatch === color && "ring-1 ring-foreground",
++                )}
++              >
++                <ThreadTagDot color={swatch} className="size-4" />
++              </button>
++            ))}
++          </div>
++          <button
++            type="button"
++            data-testid="thread-tags-create"
++            onClick={create}
++            className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-md bg-primary px-2 text-left text-primary-foreground hover:bg-primary/90"
++          >
++            <ThreadTagDot color={color} />
++            <span className="min-w-0 truncate">{gt`Create "${{ name: trimmed }}"`}</span>
++          </button>
++        </div>
++      ) : null}
++    </div>
++  );
++}
+diff --git a/apps/web/src/components/chat/ChatHeader.tsx b/apps/web/src/components/chat/ChatHeader.tsx
+index f777309c4c165902393c80837de14212024950cc..d830d022332e0c39f76d592a2d1e3491a2154faf 100644
+--- a/apps/web/src/components/chat/ChatHeader.tsx
++++ b/apps/web/src/components/chat/ChatHeader.tsx
+@@ -35,6 +35,7 @@ import { readLocalApi } from "~/localApi";
+ import { useProjects } from "../../state/entities";
+ import { threadEnvironment } from "../../state/threads";
+ import { canShareWithGuestAtom } from "./guestShareAvailability";
++import { ThreadTagsControl } from "./ThreadTagsControl";
+ import { useAtomValue } from "@effect/atom-react";
+ import { useOrchestrationCommand } from "../../state/use-orchestration-command";
+ import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
+@@ -409,6 +410,12 @@ export const ChatHeader = memo(function ChatHeader({
+               <WorkspaceBreadcrumbText>{activeThreadTitle}</WorkspaceBreadcrumbText>
+             </SharedTooltipTrigger>
+           )}
++          {renamingTitle === null && isServerThread ? (
++            <ThreadTagsControl
++              key={`${activeThreadEnvironmentId}:${activeThreadId}`}
++              threadRef={activeThreadRef}
++            />
++          ) : null}
+           {renamingTitle === null && activeThreadLinkOrigin ? (
+             <SharedTooltipTrigger
+               render={<Badge variant="info" size="sm" />}
+diff --git a/apps/web/src/components/chat/ThreadTagsControl.tsx b/apps/web/src/components/chat/ThreadTagsControl.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..9f7ff25117c18f2f16d6a9efc4f5f662fddb3764
+--- /dev/null
++++ b/apps/web/src/components/chat/ThreadTagsControl.tsx
+@@ -0,0 +1,92 @@
++import {
++  AuthOrchestrationOperateScope,
++  type ScopedThreadRef,
++  ThreadTagName,
++  threadTagKey,
++} from "@t3tools/contracts";
++import * as Schema from "effect/Schema";
++import { useGT } from "gt-react";
++import { PlusIcon, XIcon } from "lucide-react";
++import { useRef, useState } from "react";
++
++import { useThreadShell } from "../../state/entities";
++import { useEnvironmentScope } from "../../state/session";
++import {
++  useThreadTagCatalog,
++  useThreadTagCommands,
++  useThreadTagEditingSupported,
++} from "../../state/threadTags";
++import { ThreadTagDot, ThreadTagsPopover } from "../ThreadTagsPopover";
++
++const decodeTagName = Schema.decodeUnknownOption(ThreadTagName);
++
++/** The open thread's tags as removable chips, with a button that opens the tag editor. */
++export function ThreadTagsControl(props: { readonly threadRef: ScopedThreadRef }) {
++  const gt = useGT();
++  const thread = useThreadShell(props.threadRef);
++  const tags = thread?.tags ?? [];
++  const catalog = useThreadTagCatalog(tags.length > 0);
++  const editingSupported = useThreadTagEditingSupported(props.threadRef.environmentId);
++  const canOperate = useEnvironmentScope(
++    props.threadRef.environmentId,
++    AuthOrchestrationOperateScope,
++  );
++  const editable = editingSupported && canOperate;
++  const { setTag } = useThreadTagCommands();
++  const addButtonRef = useRef<HTMLButtonElement>(null);
++  const [editing, setEditing] = useState(false);
++  if (tags.length === 0 && !editable) return null;
++  return (
++    <div data-testid="thread-tags-control" className="flex min-w-0 shrink items-center gap-1">
++      {tags.map((tag) => {
++        const key = threadTagKey(tag);
++        const entry = catalog.find((candidate) => candidate.key === key);
++        return (
++          <span
++            key={key}
++            data-testid="thread-tag-chip"
++            data-tag-key={key}
++            className="inline-flex h-6 min-w-0 max-w-32 items-center gap-1 rounded-md bg-muted px-1.5 text-xs text-foreground"
++          >
++            {entry ? <ThreadTagDot color={entry.color} /> : null}
++            <span className="min-w-0 truncate">{tag}</span>
++            {editable ? (
++              <button
++                type="button"
++                data-testid="thread-tag-chip-remove"
++                aria-label={gt`Remove tag ${{ tag }}`}
++                onClick={() => {
++                  const name = decodeTagName(tag);
++                  if (name._tag === "Some") void setTag(props.threadRef, name.value, false);
++                }}
++                className="inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:text-foreground"
++              >
++                <XIcon aria-hidden className="size-3" />
++              </button>
++            ) : null}
++          </span>
++        );
++      })}
++      {editable ? (
++        <>
++          <button
++            ref={addButtonRef}
++            type="button"
++            data-testid="thread-tags-add"
++            onClick={() => setEditing(true)}
++            className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-dashed border-border px-1.5 text-xs text-muted-foreground hover:text-foreground"
++          >
++            <PlusIcon aria-hidden className="size-3" />
++            {gt`Add tag`}
++          </button>
++          <ThreadTagsPopover
++            threadRef={props.threadRef}
++            open={editing}
++            onOpenChange={setEditing}
++            anchor={addButtonRef}
++          />
++        </>
++      ) : null}
++    </div>
++  );
++}
+diff --git a/apps/web/src/components/settings/SettingsPanels.tsx b/apps/web/src/components/settings/SettingsPanels.tsx
+index 36fa88a046d9d72847e53c078345a6a5a3b093c2..951502bc1883d9f246930e922471e77220e57c82 100644
+--- a/apps/web/src/components/settings/SettingsPanels.tsx
++++ b/apps/web/src/components/settings/SettingsPanels.tsx
+@@ -26,6 +26,7 @@ import {
+   type ResponseStreamingMode,
+   type QuitConfirmationMode,
+   SidebarProjectSortOrder,
++  SidebarTagSectionRows,
+   ScreenReaderAnnouncements,
+   ToolCallVisibility,
+ } from "@t3tools/contracts/settings";
+@@ -160,6 +161,7 @@ const SIDEBAR_PROJECT_SORT_ORDER_LABELS: Record<SidebarProjectSortOrder, string>
+   manual: msg("Manual"),
+ };
+ const isSidebarProjectSortOrder = Schema.is(SidebarProjectSortOrder);
++const isSidebarTagSectionRows = Schema.is(SidebarTagSectionRows);
+ 
+ const TIMESTAMP_FORMAT_LABELS = {
+   locale: msg("System default"),
+@@ -557,6 +559,9 @@ export function useSettingsRestore(onRestored?: () => void) {
+     ...(settings.sidebarWorkingShelfEnabled !== DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled
+       ? [gt`Working section`]
+       : []),
++    ...(settings.sidebarTagSectionRows !== DEFAULT_UNIFIED_SETTINGS.sidebarTagSectionRows
++      ? [gt`Tag section rows`]
++      : []),
+     ...(settings.sidebarAutoSettleAfterDays !== DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays
+       ? [gt`Auto-settle inactive threads`]
+       : []),
+@@ -754,6 +759,7 @@ export function useSettingsRestore(onRestored?: () => void) {
+       sidebarProjectGroupingMode: DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode,
+       sidebarProjectSortOrder: DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder,
+       sidebarWorkingShelfEnabled: DEFAULT_UNIFIED_SETTINGS.sidebarWorkingShelfEnabled,
++      sidebarTagSectionRows: DEFAULT_UNIFIED_SETTINGS.sidebarTagSectionRows,
+       sidebarAutoSettleAfterDays: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays,
+       sidebarAutoSettleKeepPullRequests: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleKeepPullRequests,
+       sidebarAutoSettleOnMerge: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleOnMerge,
+@@ -1009,6 +1015,66 @@ export function GeneralSettingsPanel() {
+             />
+           }
+         />
++        <SettingsRow
++          {...setting("tag-section-rows")}
++          description={
++            <T>
++              Row size under tag sections. Normal matches each thread's status section; Compact
++              shows one line per thread with a chevron that opens the full card.
++            </T>
++          }
++          resetAction={
++            settings.sidebarTagSectionRows !== DEFAULT_UNIFIED_SETTINGS.sidebarTagSectionRows ? (
++              <SettingResetButton
++                ariaLabel={gt`Reset tag section rows to default`}
++                onClick={() =>
++                  updateSettings({
++                    sidebarTagSectionRows: DEFAULT_UNIFIED_SETTINGS.sidebarTagSectionRows,
++                  })
++                }
++              />
++            ) : null
++          }
++          control={
++            <Select
++              value={settings.sidebarTagSectionRows}
++              onValueChange={(value) => {
++                if (isSidebarTagSectionRows(value)) {
++                  updateSettings({ sidebarTagSectionRows: value });
++                }
++              }}
++            >
++              <SelectTrigger
++                size="sm"
++                className="w-full sm:w-44"
++                aria-label={gt`Tag section rows`}
++                data-testid="settings-tag-section-rows"
++              >
++                <SelectValue>
++                  {settings.sidebarTagSectionRows === "compact"
++                    ? gt({ context: "tag section row size" })`Compact`
++                    : gt({ context: "tag section row size" })`Normal`}
++                </SelectValue>
++              </SelectTrigger>
++              <SelectPopup align="end" alignItemWithTrigger={false}>
++                <SelectItem
++                  hideIndicator
++                  value="normal"
++                  data-testid="settings-tag-section-rows-normal"
++                >
++                  {gt({ context: "tag section row size" })`Normal`}
++                </SelectItem>
++                <SelectItem
++                  hideIndicator
++                  value="compact"
++                  data-testid="settings-tag-section-rows-compact"
++                >
++                  {gt({ context: "tag section row size" })`Compact`}
++                </SelectItem>
++              </SelectPopup>
++            </Select>
++          }
++        />
+       </SettingsSection>
+ 
+       <SettingsSection id="confirmations" title={gt`Confirmations`}>
+diff --git a/apps/web/src/components/settings/settingsSearch.ts b/apps/web/src/components/settings/settingsSearch.ts
+index 3acbd9694bce2d7127492d900c60ffa79df3c26b..c9e918c2623dd56f064129f717cbe8bc46e523fb 100644
+--- a/apps/web/src/components/settings/settingsSearch.ts
++++ b/apps/web/src/components/settings/settingsSearch.ts
+@@ -549,6 +549,12 @@ const SETTINGS_SEARCH_ITEMS = [
+     to: "/settings/general",
+     searchTerms: [msg("hide fold running monitoring threads inbox sidebar shelf")],
+   },
++  {
++    id: "tag-section-rows",
++    title: msg("Tag section rows"),
++    to: "/settings/general",
++    searchTerms: [msg("tags sidebar compact normal slim card rows expand")],
++  },
+   {
+     id: "boring-sidebar",
+     title: msg("Boring sidebar (group by project)"),
+diff --git a/apps/web/src/components/sidebar/SidebarTagSections.tsx b/apps/web/src/components/sidebar/SidebarTagSections.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..6b6cfd53300a5c45f4ce5b14d2dcc85d971dda62
+--- /dev/null
++++ b/apps/web/src/components/sidebar/SidebarTagSections.tsx
+@@ -0,0 +1,92 @@
++import type { ThreadTagColor } from "@t3tools/contracts";
++import { ChevronDownIcon, TagIcon } from "lucide-react";
++import type { CSSProperties, ReactNode } from "react";
++
++import { cn } from "~/lib/utils";
++import { attachSidebarTree } from "../../lib/sidebarTree";
++import { THREAD_TAG_COLOR_VALUES } from "../threadTagColors";
++
++function SidebarTagSectionHeader(props: {
++  readonly sectionKey: string;
++  readonly label: string;
++  readonly color: ThreadTagColor;
++  readonly count: number;
++  readonly expanded: boolean;
++  readonly onToggle: (sectionKey: string) => void;
++}) {
++  return (
++    <li
++      data-testid="sidebar-tag-header"
++      data-thread-selection-safe
++      data-tag-section={props.sectionKey}
++      data-tag-color={props.color}
++      data-tag-count={props.count}
++      className="relative mx-0.5 h-8 list-none"
++      style={{ "--sidebar-tag-color": THREAD_TAG_COLOR_VALUES[props.color] } as CSSProperties}
++    >
++      <button
++        type="button"
++        data-sidebar-row={`tag:${props.sectionKey}`}
++        data-testid="sidebar-tag-section-toggle"
++        aria-expanded={props.expanded}
++        onClick={() => props.onToggle(props.sectionKey)}
++        className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-xs font-medium text-sidebar-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
++      >
++        <span className="flex min-w-0 items-center gap-1.5 uppercase tracking-wider">
++          <TagIcon
++            aria-hidden
++            data-testid="sidebar-tag-icon"
++            className="size-3 shrink-0"
++            style={{ color: "var(--sidebar-tag-color)" }}
++          />
++          <span className="truncate">{props.label}</span>
++        </span>
++        <span aria-hidden className="h-px min-w-2 flex-1 bg-sidebar-border/50" />
++        <span data-testid="sidebar-tag-count" className="font-normal tabular-nums">
++          {props.count}
++        </span>
++        <ChevronDownIcon
++          aria-hidden
++          className={cn("size-3 shrink-0 transition-transform", !props.expanded && "-rotate-90")}
++        />
++      </button>
++    </li>
++  );
++}
++
++/** Tag sections sit in their own list so status sections' sibling-based theme rules stop above them. */
++export function SidebarTagSections(props: {
++  readonly sections: ReadonlyArray<{
++    readonly key: string;
++    readonly label: string;
++    readonly color: ThreadTagColor;
++    readonly count: number;
++    /** Rendered rows; empty while the section is collapsed. */
++    readonly rows: ReadonlyArray<ReactNode>;
++  }>;
++  readonly collapsedKeys: ReadonlySet<string>;
++  readonly onToggle: (sectionKey: string) => void;
++}) {
++  if (props.sections.length === 0) return null;
++  return (
++    <ul
++      ref={attachSidebarTree}
++      role="presentation"
++      data-testid="sidebar-tag-sections"
++      className="mt-2 flex flex-col gap-px"
++    >
++      {props.sections.flatMap((section) => [
++        <SidebarTagSectionHeader
++          key={`tag-header:${section.key}`}
++          sectionKey={section.key}
++          label={section.label}
++          color={section.color}
++          count={section.count}
++          expanded={!props.collapsedKeys.has(section.key)}
++          onToggle={props.onToggle}
++        />,
++        ...section.rows,
++      ])}
++    </ul>
++  );
++}
+diff --git a/apps/web/src/components/sidebar/SidebarThreadRow.tsx b/apps/web/src/components/sidebar/SidebarThreadRow.tsx
+index 338fcbf0f56c3877d482635f8bfdfe276ccf9176..9c381c8408990ca31b94f38fecb7f68d7e3ce080 100644
+--- a/apps/web/src/components/sidebar/SidebarThreadRow.tsx
++++ b/apps/web/src/components/sidebar/SidebarThreadRow.tsx
+@@ -45,6 +45,7 @@ import {
+   ArrowRightLeftIcon,
+   BotIcon,
+   CheckIcon,
++  ChevronDownIcon,
+   CircleAlertIcon,
+   CircleCheckIcon,
+   CircleDashedIcon,
+@@ -610,6 +611,20 @@ export function SortableThreadRow(
+   // Keyed by variant so a card/slim switch remounts the row.
+   return <SidebarThreadRow key={rowProps.variant} {...rowProps} thread={thread} sortable={bag} />;
+ }
++
++/** A thread listed again under a tag section: same row, live shell, no dragging. */
++export function SidebarTagThreadRow(
++  props: Omit<SidebarThreadRowProps, "sortable"> & { tagRow: SidebarTagRowProps },
++) {
++  const liveThread = useThreadShell(scopeThreadRef(props.thread.environmentId, props.thread.id));
++  const thread =
++    liveThread === null
++      ? props.thread
++      : props.thread.runtime !== null
++        ? asLaunchingThread(liveThread)
++        : liveThread;
++  return <SidebarThreadRow key={props.variant} {...props} thread={thread} />;
++}
+ export type SidebarSweepAction = "settle" | "unsettle" | "unsnooze";
+ const dropVerbBadge: Record<SidebarDropVerb, ReactNode> = {
+   pin: (
+@@ -724,8 +739,22 @@ type SidebarThreadRowProps = {
+   onFileDropThreads?: ((threadRef: ScopedThreadRef, files: File[]) => void) | undefined;
+   /** A sample row in the layout editor: no live git, pull request or issue lookups, no hover card. */
+   preview?: boolean | undefined;
++  /** Set when the row is a copy listed under a tag section rather than its status section. */
++  tagRow?: SidebarTagRowProps | undefined;
+ };
+ 
++export interface SidebarTagRowProps {
++  readonly sectionKey: string;
++  readonly statusSection: string;
++  /** Compact mode: a chevron shows or hides the full card in place. */
++  readonly expansion?:
++    | {
++        readonly expanded: boolean;
++        readonly onToggle: (threadKey: string) => void;
++      }
++    | undefined;
++}
++
+ // Mounted only while renaming, so each rename starts uncommitted.
+ function ThreadRenameInput(props: {
+   title: string;
+@@ -1173,6 +1202,36 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+     props.sortable?.isDragging &&
+       "bg-sidebar bg-linear-to-b from-sidebar-row-active to-sidebar-row-active text-sidebar-foreground opacity-100 shadow-lg",
+   );
++  const tagRow = props.tagRow;
++  const tagRowAttributes =
++    tagRow === undefined
++      ? {}
++      : { "data-tag-section": tagRow.sectionKey, "data-tag-row-status": tagRow.statusSection };
++  // A tag section repeats the thread, so its rows navigate as their own tree level.
++  const navigationRow = tagRow === undefined ? threadKey : `tag:${tagRow.sectionKey}:${threadKey}`;
++  const navigationParent =
++    tagRow === undefined ? props.navigationParent : `tag:${tagRow.sectionKey}`;
++  const expansion = tagRow?.expansion;
++  const expandToggle =
++    expansion === undefined ? null : (
++      <button
++        type="button"
++        data-testid="sidebar-tag-row-expand"
++        aria-expanded={expansion.expanded}
++        aria-label={expansion.expanded ? gt`Hide thread details` : gt`Show thread details`}
++        onClick={(event) => {
++          event.stopPropagation();
++          expansion.onToggle(threadKey);
++        }}
++        onDoubleClick={(event) => event.stopPropagation()}
++        className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center self-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
++      >
++        <ChevronDownIcon
++          aria-hidden
++          className={cn("size-3.5 transition-transform", expansion.expanded && "rotate-180")}
++        />
++      </button>
++    );
+   const sortable = props.sortable;
+   const sortableRootProps = sortable
+     ? {
+@@ -1741,6 +1800,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+     return (
+       <li
+         data-thread-item={threadKey}
++        {...tagRowAttributes}
+         {...sortableRootProps}
+         {...(fileDropHandlers ?? {})}
+         className={cn(
+@@ -1757,8 +1817,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+               ref={rowRef}
+               role="button"
+               tabIndex={0}
+-              data-sidebar-row={threadKey}
+-              data-sidebar-parent={props.navigationParent}
++              data-sidebar-row={navigationRow}
++              data-sidebar-parent={navigationParent}
+               aria-label={accessibility.label}
+               aria-current={accessibility.current}
+               data-testid={inFolder ? "sidebar-row-folder" : "sidebar-row-slim"}
+@@ -1977,6 +2037,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+               </span>
+             )}
+             {props.sweepAction !== null ? dragDestination : null}
++            {expandToggle}
+           </div>
+           {multiline ? metaLine : null}
+         </ThreadHoverCardTrigger>
+@@ -1987,6 +2048,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+   return (
+     <li
+       data-thread-item={threadKey}
++      {...tagRowAttributes}
+       {...sortableRootProps}
+       {...(fileDropHandlers ?? {})}
+       // The hints are the rendered heights inside py-0.5. Revealing the open thread measures rows
+@@ -2005,8 +2067,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+             ref={rowRef}
+             role="button"
+             tabIndex={0}
+-            data-sidebar-row={threadKey}
+-            data-sidebar-parent={props.navigationParent}
++            data-sidebar-row={navigationRow}
++            data-sidebar-parent={navigationParent}
+             aria-label={accessibility.label}
+             aria-current={accessibility.current}
+             data-testid="sidebar-row-card"
+@@ -2150,6 +2212,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+               </span>
+             )}
+             {props.sweepAction !== null ? dragDestination : null}
++            {expandToggle}
+           </div>
+           {middleFolds ? null : (
+             <div
+diff --git a/apps/web/src/components/sidebar/tagRowExpansionStore.ts b/apps/web/src/components/sidebar/tagRowExpansionStore.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..e4f1695962e5b6bcc7ad38975f651c2d7c6653ce
+--- /dev/null
++++ b/apps/web/src/components/sidebar/tagRowExpansionStore.ts
+@@ -0,0 +1,15 @@
++import { create } from "zustand";
++
++/** Compact tag rows a user opened, by thread key. Memory only: a restart starts compact again. */
++export const useTagRowExpansionStore = create<{
++  readonly expandedThreadKeys: ReadonlySet<string>;
++  readonly toggle: (threadKey: string) => void;
++}>((set) => ({
++  expandedThreadKeys: new Set(),
++  toggle: (threadKey) =>
++    set((state) => {
++      const next = new Set(state.expandedThreadKeys);
++      if (!next.delete(threadKey)) next.add(threadKey);
++      return { expandedThreadKeys: next };
++    }),
++}));
+diff --git a/apps/web/src/components/sidebar/threadTagSections.logic.test.ts b/apps/web/src/components/sidebar/threadTagSections.logic.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..e5e039d64e98f20c3f5c0106ab6d84ca1e720995
+--- /dev/null
++++ b/apps/web/src/components/sidebar/threadTagSections.logic.test.ts
+@@ -0,0 +1,276 @@
++import {
++  defaultThreadTagColor,
++  THREAD_TAG_COLORS,
++  threadTagKey,
++  type ThreadTagColor,
++  type ThreadTagColors,
++} from "@t3tools/contracts";
++import { describe, expect, it } from "vite-plus/test";
++
++import {
++  buildSidebarTagLayout,
++  orderTagColorRegistries,
++  tagSectionRowSize,
++  type SidebarStatusSection,
++} from "./threadTagSections.logic";
++
++interface Row {
++  readonly key: string;
++  readonly environmentId: string;
++  readonly tags?: ReadonlyArray<string>;
++}
++
++const row = (key: string, environmentId: string, tags?: ReadonlyArray<string>): Row =>
++  tags === undefined ? { key, environmentId } : { key, environmentId, tags };
++
++describe("buildSidebarTagLayout", () => {
++  it("puts tag sections after status sections, keeps each thread in both, and merges environments", () => {
++    const working = row("local:w", "local", ["Release"]);
++    const active = row("local:a", "local", ["Sidebar", "release"]);
++    const remote = row("remote:a", "remote", ["RELEASE"]);
++    const settled = row("remote:s", "remote", ["sidebar"]);
++    const untagged = row("local:u", "local");
++
++    const layout = buildSidebarTagLayout({
++      statusGroups: [
++        { section: "active", threads: [active, remote, untagged] },
++        { section: "working", threads: [working] },
++        { section: "settled", threads: [settled] },
++      ],
++      colorRegistries: [{ release: "pink" }, { release: "mint", sidebar: "yellow" }],
++    });
++
++    expect(layout).toEqual({
++      status: [
++        { section: "active", threads: [active, remote, untagged], count: 3 },
++        { section: "working", threads: [working], count: 1 },
++        { section: "settled", threads: [settled], count: 1 },
++      ],
++      tags: [
++        {
++          key: "release",
++          label: "RELEASE",
++          color: "pink",
++          rows: [
++            { thread: active, section: "active" },
++            { thread: remote, section: "active" },
++            { thread: working, section: "working" },
++          ],
++        },
++        {
++          key: "sidebar",
++          label: "Sidebar",
++          color: "yellow",
++          rows: [
++            { thread: active, section: "active" },
++            { thread: settled, section: "settled" },
++          ],
++        },
++      ],
++    });
++  });
++
++  it("has no tag sections when no thread carries a tag", () => {
++    const thread = row("local:a", "local", []);
++    expect(
++      buildSidebarTagLayout({
++        statusGroups: [{ section: "active", threads: [thread] }],
++        colorRegistries: [],
++      }),
++    ).toEqual({ status: [{ section: "active", threads: [thread], count: 1 }], tags: [] });
++  });
++
++  it("hashes a color for a tag no registry names", () => {
++    const thread = row("local:a", "local", ["Perf"]);
++    expect(
++      buildSidebarTagLayout({
++        statusGroups: [{ section: "snoozed", threads: [thread] }],
++        colorRegistries: [{ other: "blue" }],
++      }).tags,
++    ).toEqual([
++      {
++        key: "perf",
++        label: "Perf",
++        color: defaultThreadTagColor("perf"),
++        rows: [{ thread, section: "snoozed" }],
++      },
++    ]);
++  });
++});
++
++describe("orderTagColorRegistries", () => {
++  it("puts the local environment first, then the client's environment order", () => {
++    const colors = new Map<string, ThreadTagColors>([
++      ["a", { x: "blue" }],
++      ["b", { x: "pink" }],
++      ["c", { x: "mint" }],
++    ]);
++    expect(
++      orderTagColorRegistries({
++        localEnvironmentId: "b",
++        environmentIds: ["a", "b", "c", "missing"],
++        colorsByEnvironment: colors,
++      }),
++    ).toEqual([{ x: "pink" }, { x: "blue" }, { x: "mint" }]);
++    expect(
++      orderTagColorRegistries({
++        localEnvironmentId: null,
++        environmentIds: ["c", "a"],
++        colorsByEnvironment: colors,
++      }),
++    ).toEqual([{ x: "mint" }, { x: "blue" }]);
++  });
++});
++
++describe("tagSectionRowSize", () => {
++  it("follows the status section in Normal mode and the expansion in Compact mode", () => {
++    const sections: ReadonlyArray<SidebarStatusSection> = [
++      "pinned",
++      "active",
++      "working",
++      "snoozed",
++      "settled",
++    ];
++    expect(
++      sections.flatMap((section) =>
++        [false, true].flatMap((expanded) =>
++          (["normal", "compact"] as const).map((mode) =>
++            tagSectionRowSize({ mode, section, expanded }),
++          ),
++        ),
++      ),
++    ).toEqual([
++      "card",
++      "slim",
++      "card",
++      "card",
++      "card",
++      "slim",
++      "card",
++      "card",
++      "card",
++      "slim",
++      "card",
++      "card",
++      "slim",
++      "slim",
++      "slim",
++      "card",
++      "slim",
++      "slim",
++      "slim",
++      "card",
++    ]);
++  });
++});
++
++// Property test: random sidebars across environments, checked against a direct model of the spec.
++function seededRandom(seed: number) {
++  let state = seed >>> 0;
++  return () => {
++    state = (state + 0x6d2b79f5) >>> 0;
++    let t = state;
++    t = Math.imul(t ^ (t >>> 15), t | 1);
++    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
++    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
++  };
++}
++
++const SPELLINGS = [
++  "Release",
++  "release",
++  "RELEASE",
++  "Sidebar",
++  "sidebar",
++  "Perf",
++  "perf",
++  "UI",
++] as const;
++const SECTIONS: ReadonlyArray<SidebarStatusSection> = [
++  "pinned",
++  "active",
++  "working",
++  "snoozed",
++  "settled",
++];
++const ENVIRONMENTS = ["local", "remote-1", "remote-2"] as const;
++
++function modelLayout(
++  groups: ReadonlyArray<{ section: SidebarStatusSection; threads: ReadonlyArray<Row> }>,
++  registries: ReadonlyArray<ThreadTagColors>,
++) {
++  const keys = [
++    ...new Set(groups.flatMap((group) => group.threads.flatMap((t) => t.tags ?? []))),
++  ].map(threadTagKey);
++  const uniqueKeys = [...new Set(keys)].toSorted();
++  return uniqueKeys.map((key) => {
++    const rows = groups.flatMap((group) =>
++      group.threads
++        .filter((thread) => (thread.tags ?? []).some((tag) => threadTagKey(tag) === key))
++        .map((thread) => ({ thread, section: group.section })),
++    );
++    const counts = new Map<string, number>();
++    for (const { thread } of rows) {
++      for (const spelling of new Set(
++        (thread.tags ?? []).filter((tag) => threadTagKey(tag) === key).slice(0, 1),
++      )) {
++        counts.set(spelling, (counts.get(spelling) ?? 0) + 1);
++      }
++    }
++    const top = Math.max(...counts.values());
++    const label = [...counts.entries()]
++      .filter(([, count]) => count === top)
++      .map(([spelling]) => spelling)
++      .toSorted()[0];
++    const named = registries.filter((registry) => key in registry);
++    const color: ThreadTagColor = named[0]?.[key] ?? defaultThreadTagColor(key);
++    return { key, label, color, rows };
++  });
++}
++
++describe("buildSidebarTagLayout property", () => {
++  it("matches the model for random multi-environment sidebars", () => {
++    for (let seed = 1; seed <= 300; seed += 1) {
++      const random = seededRandom(seed);
++      const pick = <T>(items: readonly [T, ...T[]]): T =>
++        items[Math.floor(random() * items.length)] ?? items[0];
++      let next = 0;
++      const groups = SECTIONS.filter(() => random() < 0.8).map((section) => ({
++        section,
++        threads: Array.from({ length: Math.floor(random() * 5) }, () => {
++          next += 1;
++          const environmentId = pick(ENVIRONMENTS);
++          const tags = [
++            ...new Set(Array.from({ length: Math.floor(random() * 3) }, () => pick(SPELLINGS))),
++          ];
++          // One spelling per key on a thread, as the server keeps it.
++          const perKey = tags.filter(
++            (tag, index) =>
++              tags.findIndex((other) => threadTagKey(other) === threadTagKey(tag)) === index,
++          );
++          return row(`${environmentId}:${next}`, environmentId, perKey);
++        }),
++      }));
++      const registries: ReadonlyArray<ThreadTagColors> = ENVIRONMENTS.filter(
++        () => random() < 0.6,
++      ).map(() =>
++        Object.fromEntries(
++          SPELLINGS.filter(() => random() < 0.3).map((tag) => [
++            threadTagKey(tag),
++            pick(THREAD_TAG_COLORS),
++          ]),
++        ),
++      );
++
++      const layout = buildSidebarTagLayout({ statusGroups: groups, colorRegistries: registries });
++
++      expect({ seed, layout }).toEqual({
++        seed,
++        layout: {
++          status: groups.map((group) => ({ ...group, count: group.threads.length })),
++          tags: modelLayout(groups, registries),
++        },
++      });
++    }
++  });
++});
+diff --git a/apps/web/src/components/sidebar/threadTagSections.logic.ts b/apps/web/src/components/sidebar/threadTagSections.logic.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f986d20fb30a6423d0d879fbf7980e8f42c60d96
+--- /dev/null
++++ b/apps/web/src/components/sidebar/threadTagSections.logic.ts
+@@ -0,0 +1,139 @@
++import {
++  defaultThreadTagColor,
++  threadTagKey,
++  type ThreadTagColor,
++  type ThreadTagColors,
++} from "@t3tools/contracts";
++
++export type SidebarStatusSection = "pinned" | "active" | "working" | "snoozed" | "settled";
++
++export interface TaggableSidebarThread {
++  readonly key: string;
++  readonly tags?: ReadonlyArray<string> | undefined;
++}
++
++export interface SidebarStatusGroup<Thread extends TaggableSidebarThread> {
++  readonly section: SidebarStatusSection;
++  readonly threads: ReadonlyArray<Thread>;
++}
++
++export interface SidebarTagSectionRow<Thread extends TaggableSidebarThread> {
++  readonly thread: Thread;
++  /** The status section the thread sits in, which sets its row size in Normal mode. */
++  readonly section: SidebarStatusSection;
++}
++
++export interface SidebarTagSection<Thread extends TaggableSidebarThread> {
++  readonly key: string;
++  readonly label: string;
++  readonly color: ThreadTagColor;
++  readonly rows: ReadonlyArray<SidebarTagSectionRow<Thread>>;
++}
++
++export interface SidebarTagLayout<Thread extends TaggableSidebarThread> {
++  readonly status: ReadonlyArray<SidebarStatusGroup<Thread> & { readonly count: number }>;
++  readonly tags: ReadonlyArray<SidebarTagSection<Thread>>;
++}
++
++/** Card rows in status sections; Settled and Snoozed rows are one line. */
++function statusSectionUsesCards(section: SidebarStatusSection): boolean {
++  return section === "pinned" || section === "active" || section === "working";
++}
++
++export type SidebarTagRowSize = "card" | "slim";
++
++/** Normal mode keeps the status section's size; Compact makes every row one line until expanded. */
++export function tagSectionRowSize(input: {
++  readonly mode: "normal" | "compact";
++  readonly section: SidebarStatusSection;
++  readonly expanded: boolean;
++}): SidebarTagRowSize {
++  if (input.mode === "compact") return input.expanded ? "card" : "slim";
++  return statusSectionUsesCards(input.section) ? "card" : "slim";
++}
++
++function compareCodePoints(left: string, right: string): number {
++  return left < right ? -1 : left > right ? 1 : 0;
++}
++
++/** The spelling most threads use; ties go to the first in code point order. */
++function sectionLabel(spellings: ReadonlyMap<string, number>): string {
++  let best = "";
++  let bestCount = 0;
++  for (const [spelling, count] of spellings) {
++    if (count > bestCount || (count === bestCount && compareCodePoints(spelling, best) < 0)) {
++      best = spelling;
++      bestCount = count;
++    }
++  }
++  return best;
++}
++
++/**
++ * Status sections stay as given; tag sections follow, one per tag key across every thread, sorted
++ * by key. A thread sits in its status section and in each of its tags' sections, in status order.
++ * A tag's color comes from the first registry that names it, so callers order registries by
++ * precedence; without one it takes the color hashed from its name.
++ */
++export function buildSidebarTagLayout<Thread extends TaggableSidebarThread>(input: {
++  readonly statusGroups: ReadonlyArray<SidebarStatusGroup<Thread>>;
++  readonly colorRegistries: ReadonlyArray<ThreadTagColors>;
++}): SidebarTagLayout<Thread> {
++  const sections = new Map<
++    string,
++    { spellings: Map<string, number>; rows: SidebarTagSectionRow<Thread>[] }
++  >();
++  const placed = new Set<string>();
++  for (const group of input.statusGroups) {
++    for (const thread of group.threads) {
++      if (placed.has(thread.key)) continue;
++      placed.add(thread.key);
++      const seenKeys = new Set<string>();
++      for (const tag of thread.tags ?? []) {
++        const key = threadTagKey(tag);
++        if (key === "" || seenKeys.has(key)) continue;
++        seenKeys.add(key);
++        const entry = sections.get(key) ?? { spellings: new Map<string, number>(), rows: [] };
++        const spelling = tag.trim();
++        entry.spellings.set(spelling, (entry.spellings.get(spelling) ?? 0) + 1);
++        entry.rows.push({ thread, section: group.section });
++        sections.set(key, entry);
++      }
++    }
++  }
++  return {
++    status: input.statusGroups.map((group) => ({ ...group, count: group.threads.length })),
++    tags: [...sections.entries()]
++      .toSorted(([left], [right]) => compareCodePoints(left, right))
++      .map(([key, entry]) => ({
++        key,
++        label: sectionLabel(entry.spellings),
++        color:
++          input.colorRegistries.find((registry) => Object.hasOwn(registry, key))?.[key] ??
++          defaultThreadTagColor(key),
++        rows: entry.rows,
++      })),
++  };
++}
++
++/**
++ * Registries in color precedence: the local environment's first, then the rest in the order the
++ * client lists environments.
++ */
++export function orderTagColorRegistries<EnvironmentId extends string>(input: {
++  readonly localEnvironmentId: EnvironmentId | null;
++  readonly environmentIds: ReadonlyArray<EnvironmentId>;
++  readonly colorsByEnvironment: ReadonlyMap<EnvironmentId, ThreadTagColors>;
++}): ReadonlyArray<ThreadTagColors> {
++  const ordered =
++    input.localEnvironmentId !== null && input.environmentIds.includes(input.localEnvironmentId)
++      ? [
++          input.localEnvironmentId,
++          ...input.environmentIds.filter((id) => id !== input.localEnvironmentId),
++        ]
++      : input.environmentIds;
++  return ordered.flatMap((id) => {
++    const colors = input.colorsByEnvironment.get(id);
++    return colors === undefined ? [] : [colors];
++  });
++}
+diff --git a/apps/web/src/components/threadActionMenu.logic.ts b/apps/web/src/components/threadActionMenu.logic.ts
+index 18dbf3f9462e5c1151a2eab9fcc6b7fe63d3b70a..9907830af93b66041335c3cd14d36da06a8da8a8 100644
+--- a/apps/web/src/components/threadActionMenu.logic.ts
++++ b/apps/web/src/components/threadActionMenu.logic.ts
+@@ -21,6 +21,7 @@ export type ThreadActionMenuId =
+   | `snooze:${string}`
+   | "unsnooze"
+   | "rename"
++  | "tags"
+   | "regenerate-title"
+   | "mark-unread"
+   | "share-guest"
+@@ -102,6 +103,8 @@ export interface ThreadActionMenuState {
+   readonly canFind?: boolean;
+   /** False where no inline title editor is rendered, such as sidebar search results. */
+   readonly canRename?: boolean;
++  /** The thread's server matches tags ignoring case and keeps their colors. */
++  readonly canEditTags?: boolean;
+   readonly branch: string | null;
+   readonly projectFilter: {
+     readonly label: string;
+@@ -236,6 +239,9 @@ export function buildThreadActionMenuItems(
+       disabled: state.canRename === false,
+       separatorBefore: true,
+     },
++    ...(state.canEditTags
++      ? [{ id: "tags" as const, label: resolve(msg("Tags…")), icon: "tag" }]
++      : []),
+     ...(state.supports.titleRegeneration
+       ? [
+           {
+diff --git a/apps/web/src/components/threadActionMenu.tags.test.ts b/apps/web/src/components/threadActionMenu.tags.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..2fd36ce433f3735bd4636c9a5149b89e4ba09359
+--- /dev/null
++++ b/apps/web/src/components/threadActionMenu.tags.test.ts
+@@ -0,0 +1,49 @@
++import { describe, expect, it } from "vite-plus/test";
++
++import { buildThreadActionMenuItems, type ThreadActionMenuState } from "./threadActionMenu.logic";
++
++const state: ThreadActionMenuState = {
++  canOperate: true,
++  branch: null,
++  projectFilter: null,
++  isPinned: false,
++  isSettled: false,
++  autoSettleEnabled: true,
++  isSnoozed: false,
++  canSnoozeNow: true,
++  isRegeneratingTitle: false,
++  isRunning: false,
++  hasCompletedRun: false,
++  supports: {
++    settlement: false,
++    autoSettleOptOut: false,
++    snooze: false,
++    pinning: false,
++    titleRegeneration: false,
++  },
++  snoozePresets: [],
++};
++
++describe("Tags… in the thread menu", () => {
++  it("follows Rename where the thread's server supports tags, and is absent elsewhere", () => {
++    const ids = (canEditTags: boolean) =>
++      buildThreadActionMenuItems({ ...state, canEditTags }).map((item) => item.id);
++    expect([ids(true), ids(false)]).toEqual([
++      ["rename", "tags", "copy", "project-settings", "archive", "delete"],
++      ["rename", "copy", "project-settings", "archive", "delete"],
++    ]);
++    expect(
++      buildThreadActionMenuItems({ ...state, canEditTags: true }).find(
++        (item) => item.id === "tags",
++      ),
++    ).toEqual({ id: "tags", label: "Tags…", icon: "tag" });
++  });
++
++  it("is disabled for a connection that cannot change threads", () => {
++    expect(
++      buildThreadActionMenuItems({ ...state, canOperate: false, canEditTags: true }).find(
++        (item) => item.id === "tags",
++      ),
++    ).toEqual({ id: "tags", label: "Tags…", icon: "tag", disabled: true });
++  });
++});
+diff --git a/apps/web/src/components/threadTagColors.ts b/apps/web/src/components/threadTagColors.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..997faebc53bc54118d82660d542d2b7d4b874c06
+--- /dev/null
++++ b/apps/web/src/components/threadTagColors.ts
+@@ -0,0 +1,26 @@
++import type { ThreadTagColor } from "@t3tools/contracts";
++import { msg, useMessages } from "gt-react";
++
++/** The palette behind each color token; tag headers expose the value as `--sidebar-tag-color`. */
++export const THREAD_TAG_COLOR_VALUES: Readonly<Record<ThreadTagColor, string>> = {
++  blue: "#739fee",
++  violet: "#b490f4",
++  orange: "#eea25e",
++  mint: "#45bd91",
++  pink: "#ec779a",
++  yellow: "#e1c45d",
++};
++
++const THREAD_TAG_COLOR_LABELS = {
++  blue: msg({ context: "tag color" })`Blue`,
++  violet: msg({ context: "tag color" })`Violet`,
++  orange: msg({ context: "tag color" })`Orange`,
++  mint: msg({ context: "tag color" })`Mint`,
++  pink: msg({ context: "tag color" })`Pink`,
++  yellow: msg({ context: "tag color" })`Yellow`,
++} satisfies Record<ThreadTagColor, unknown>;
++
++export function useThreadTagColorLabel(): (color: ThreadTagColor) => string {
++  const m = useMessages();
++  return (color) => m(THREAD_TAG_COLOR_LABELS[color]);
++}
+diff --git a/apps/web/src/contextMenuFallback.ts b/apps/web/src/contextMenuFallback.ts
+index 089f98f6014c4db14a04c310c1c5f6679fa1b39b..0c6ce9c60c4442e89448230dc48e96e69df2b06a 100644
+--- a/apps/web/src/contextMenuFallback.ts
++++ b/apps/web/src/contextMenuFallback.ts
+@@ -13,6 +13,15 @@ const ICON_PATHS: Record<string, ReadonlyArray<{ tag: string; attrs: Record<stri
+     { tag: "path", attrs: { d: "M10 12h4" } },
+   ],
+   check: [{ tag: "path", attrs: { d: "M20 6 9 17l-5-5" } }],
++  tag: [
++    {
++      tag: "path",
++      attrs: {
++        d: "M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z",
++      },
++    },
++    { tag: "circle", attrs: { cx: "7.5", cy: "7.5", r: ".5", fill: "currentColor" } },
++  ],
+   timer: [
+     { tag: "line", attrs: { x1: "10", x2: "14", y1: "2", y2: "2" } },
+     { tag: "line", attrs: { x1: "12", x2: "15", y1: "14", y2: "11" } },
+diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
+index 91d85895c8bf8ad99baaf910f7f335a0df82dde6..e5a4e91f89f8f9a4556f1273b9b6c60b55e3fd7d 100644
+--- a/apps/web/src/i18n/translations/de.json
++++ b/apps/web/src/i18n/translations/de.json
+@@ -19198,6 +19198,29 @@
+   "34e6a30e96e3a25c": "Projektgruppierung",
+   "c1ad7ceaf68ebad5": "Projektreihenfolge",
+   "557a6e22489fb58d": "Bereich „In Arbeit“",
++  "75a96c2c97c853d9": "Tag-Editor schließen",
++  "efe54c2c321cb771": "Tag suchen oder erstellen",
++  "a9c744b211a180ea": "Tags",
++  "21e4eefcc1f8255d": ["Tag-Namen dürfen höchstens ", ["max"], " Zeichen lang sein."],
++  "8822397e7acc12cc": "Tag-Farbe",
++  "6b512668d4a5192c": ["„", ["name"], "“ erstellen"],
++  "b0682a61894cc9c4": "Tags…",
++  "393fdfb31bb62331": "Blau",
++  "4d4c2fc180e1c86b": "Violett",
++  "f21d45ec91393382": "Orange",
++  "366fce9b02ac0e2a": "Mint",
++  "e519cded8e88706b": "Rosa",
++  "f2a942cdc4d493ab": "Gelb",
++  "c1fdf153780cfba3": ["Tag ", ["tag"], " entfernen"],
++  "b3e05febafc1d4c9": "Tag hinzufügen",
++  "af7b7dea12cb80d2": "Zeilen in Tag-Bereichen",
++  "db91bc6eb48f856b": "Zeilen in Tag-Bereichen zurücksetzen",
++  "095b6a20f369c814": "Kompakt",
++  "239e08b0c835151f": "Normal",
++  "dee307739383ca27": "Zeilengröße in Tag-Bereichen. Normal entspricht dem Statusbereich des Threads; Kompakt zeigt eine Zeile pro Thread mit einem Pfeil, der die vollständige Karte öffnet.",
++  "a32ab8b5af84efde": "tags seitenleiste kompakt normal schmal karte zeilen aufklappen",
++  "31c7c4bab4449e00": "Thread-Details ausblenden",
++  "9b6cf113432ce154": "Thread-Details anzeigen",
+   "2cbe9321e5d8acd4": "Inaktive Threads automatisch erledigen",
+   "388f38e8ab00ab3f": "Threads mit PR behalten",
+   "b30df6c651944a20": "Gemergte Threads automatisch erledigen",
+diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
+index c32fae373a2229548c9843bccada3eb23497ec46..e4887ee4d2df3947616a2012744aa35234bb9138 100644
+--- a/apps/web/src/i18n/translations/en.json
++++ b/apps/web/src/i18n/translations/en.json
+@@ -18909,6 +18909,29 @@
+   "34e6a30e96e3a25c": "Project Grouping",
+   "c1ad7ceaf68ebad5": "Project order",
+   "557a6e22489fb58d": "Working section",
++  "75a96c2c97c853d9": "Close tag editor",
++  "efe54c2c321cb771": "Search or create a tag",
++  "a9c744b211a180ea": "Tags",
++  "21e4eefcc1f8255d": ["Tag names can be at most ", ["max"], " characters."],
++  "8822397e7acc12cc": "Tag color",
++  "6b512668d4a5192c": ["Create \"", ["name"], "\""],
++  "b0682a61894cc9c4": "Tags…",
++  "393fdfb31bb62331": "Blue",
++  "4d4c2fc180e1c86b": "Violet",
++  "f21d45ec91393382": "Orange",
++  "366fce9b02ac0e2a": "Mint",
++  "e519cded8e88706b": "Pink",
++  "f2a942cdc4d493ab": "Yellow",
++  "c1fdf153780cfba3": ["Remove tag ", ["tag"]],
++  "b3e05febafc1d4c9": "Add tag",
++  "af7b7dea12cb80d2": "Tag section rows",
++  "db91bc6eb48f856b": "Reset tag section rows to default",
++  "095b6a20f369c814": "Compact",
++  "239e08b0c835151f": "Normal",
++  "dee307739383ca27": "Row size under tag sections. Normal matches each thread's status section; Compact shows one line per thread with a chevron that opens the full card.",
++  "a32ab8b5af84efde": "tags sidebar compact normal slim card rows expand",
++  "31c7c4bab4449e00": "Hide thread details",
++  "9b6cf113432ce154": "Show thread details",
+   "2cbe9321e5d8acd4": "Auto-settle inactive threads",
+   "388f38e8ab00ab3f": "Keep threads with a PR",
+   "b30df6c651944a20": "Auto-settle merged threads",
+diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
+index f5a2511705e782dd512bb1039403d33be7f46c17..ef0fe77799f70302e4f09f20442f8138b976b1af 100644
+--- a/apps/web/src/i18n/translations/es.json
++++ b/apps/web/src/i18n/translations/es.json
+@@ -19125,6 +19125,33 @@
+   "34e6a30e96e3a25c": "Agrupación de proyectos",
+   "c1ad7ceaf68ebad5": "Orden de proyectos",
+   "557a6e22489fb58d": "Sección En curso",
++  "75a96c2c97c853d9": "Cerrar editor de etiquetas",
++  "efe54c2c321cb771": "Buscar o crear una etiqueta",
++  "a9c744b211a180ea": "Etiquetas",
++  "21e4eefcc1f8255d": [
++    "Los nombres de etiqueta pueden tener como máximo ",
++    ["max"],
++    " caracteres."
++  ],
++  "8822397e7acc12cc": "Color de la etiqueta",
++  "6b512668d4a5192c": ["Crear «", ["name"], "»"],
++  "b0682a61894cc9c4": "Etiquetas…",
++  "393fdfb31bb62331": "Azul",
++  "4d4c2fc180e1c86b": "Violeta",
++  "f21d45ec91393382": "Naranja",
++  "366fce9b02ac0e2a": "Menta",
++  "e519cded8e88706b": "Rosa",
++  "f2a942cdc4d493ab": "Amarillo",
++  "c1fdf153780cfba3": ["Quitar etiqueta ", ["tag"]],
++  "b3e05febafc1d4c9": "Añadir etiqueta",
++  "af7b7dea12cb80d2": "Filas en secciones de etiquetas",
++  "db91bc6eb48f856b": "Restablecer filas en secciones de etiquetas",
++  "095b6a20f369c814": "Compacto",
++  "239e08b0c835151f": "Normal",
++  "dee307739383ca27": "Tamaño de fila en las secciones de etiquetas. Normal coincide con la sección de estado de cada hilo; Compacto muestra una línea por hilo con un chevrón que abre la tarjeta completa.",
++  "a32ab8b5af84efde": "etiquetas barra lateral compacto normal fino tarjeta filas expandir",
++  "31c7c4bab4449e00": "Ocultar detalles del hilo",
++  "9b6cf113432ce154": "Mostrar detalles del hilo",
+   "2cbe9321e5d8acd4": "Resolver automáticamente los hilos inactivos",
+   "388f38e8ab00ab3f": "Mantener los hilos con PR",
+   "b30df6c651944a20": "Resolver automáticamente los hilos fusionados",
+diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
+index a9a7e994b83ba909ad2b9ffb4fc210aec0a9ba20..b3c24cd55ab7e128568cffe1c72059e15b279034 100644
+--- a/apps/web/src/i18n/translations/fr.json
++++ b/apps/web/src/i18n/translations/fr.json
+@@ -19230,6 +19230,29 @@
+   "34e6a30e96e3a25c": "Regroupement des projets",
+   "c1ad7ceaf68ebad5": "Ordre des projets",
+   "557a6e22489fb58d": "Section En cours",
++  "75a96c2c97c853d9": "Fermer l’éditeur d’étiquettes",
++  "efe54c2c321cb771": "Rechercher ou créer une étiquette",
++  "a9c744b211a180ea": "Étiquettes",
++  "21e4eefcc1f8255d": ["Les noms d’étiquette sont limités à ", ["max"], " caractères."],
++  "8822397e7acc12cc": "Couleur de l’étiquette",
++  "6b512668d4a5192c": ["Créer « ", ["name"], " »"],
++  "b0682a61894cc9c4": "Étiquettes…",
++  "393fdfb31bb62331": "Bleu",
++  "4d4c2fc180e1c86b": "Violet",
++  "f21d45ec91393382": "Orange",
++  "366fce9b02ac0e2a": "Menthe",
++  "e519cded8e88706b": "Rose",
++  "f2a942cdc4d493ab": "Jaune",
++  "c1fdf153780cfba3": ["Retirer l’étiquette ", ["tag"]],
++  "b3e05febafc1d4c9": "Ajouter une étiquette",
++  "af7b7dea12cb80d2": "Lignes des sections d’étiquettes",
++  "db91bc6eb48f856b": "Réinitialiser les lignes des sections d’étiquettes",
++  "095b6a20f369c814": "Compact",
++  "239e08b0c835151f": "Normal",
++  "dee307739383ca27": "Taille des lignes sous les sections d’étiquettes. Normal reprend la section de statut de chaque fil ; Compact affiche une ligne par fil avec un chevron qui ouvre la carte complète.",
++  "a32ab8b5af84efde": "étiquettes barre latérale compact normal fin carte lignes déplier",
++  "31c7c4bab4449e00": "Masquer les détails du fil",
++  "9b6cf113432ce154": "Afficher les détails du fil",
+   "2cbe9321e5d8acd4": "Clore automatiquement les fils inactifs",
+   "388f38e8ab00ab3f": "Garder les fils avec une PR",
+   "b30df6c651944a20": "Clore automatiquement les fils fusionnés",
+diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
+index 08d6a985f2c772392c82442f043a34946b145f72..2c7a039b7cb2291e89870a4cc784c12e488c05e3 100644
+--- a/apps/web/src/i18n/translations/ja.json
++++ b/apps/web/src/i18n/translations/ja.json
+@@ -18244,6 +18244,29 @@
+   "34e6a30e96e3a25c": "プロジェクトのグループ化",
+   "c1ad7ceaf68ebad5": "プロジェクトの並び順",
+   "557a6e22489fb58d": "「作業中」セクション",
++  "75a96c2c97c853d9": "タグエディターを閉じる",
++  "efe54c2c321cb771": "タグを検索または作成",
++  "a9c744b211a180ea": "タグ",
++  "21e4eefcc1f8255d": ["タグ名は最大 ", ["max"], " 文字です。"],
++  "8822397e7acc12cc": "タグの色",
++  "6b512668d4a5192c": ["「", ["name"], "」を作成"],
++  "b0682a61894cc9c4": "タグ…",
++  "393fdfb31bb62331": "青",
++  "4d4c2fc180e1c86b": "紫",
++  "f21d45ec91393382": "オレンジ",
++  "366fce9b02ac0e2a": "ミント",
++  "e519cded8e88706b": "ピンク",
++  "f2a942cdc4d493ab": "黄",
++  "c1fdf153780cfba3": ["タグ ", ["tag"], " を削除"],
++  "b3e05febafc1d4c9": "タグを追加",
++  "af7b7dea12cb80d2": "タグセクションの行",
++  "db91bc6eb48f856b": "タグセクションの行をデフォルトに戻す",
++  "095b6a20f369c814": "コンパクト",
++  "239e08b0c835151f": "標準",
++  "dee307739383ca27": "タグセクション内の行サイズ。標準は各スレッドのステータスセクションに合わせます。コンパクトはスレッドごとに1行で表示し、シェブロンで全体カードを開きます。",
++  "a32ab8b5af84efde": "タグ サイドバー コンパクト 標準 スリム カード 行 展開",
++  "31c7c4bab4449e00": "スレッドの詳細を隠す",
++  "9b6cf113432ce154": "スレッドの詳細を表示",
+   "2cbe9321e5d8acd4": "非アクティブなスレッドを自動的に対応済みにする",
+   "388f38e8ab00ab3f": "PR のあるスレッドは残す",
+   "b30df6c651944a20": "マージされたスレッドを自動的に対応済みにする",
+diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
+index deb2307bf14e1786fd2f662fbb2a391d0b2351fd..a67c16b10adf6e53ee99930e74ec221a6ce8d282 100644
+--- a/apps/web/src/i18n/translations/ko.json
++++ b/apps/web/src/i18n/translations/ko.json
+@@ -18118,6 +18118,29 @@
+   "34e6a30e96e3a25c": "프로젝트 그룹화",
+   "c1ad7ceaf68ebad5": "프로젝트 순서",
+   "557a6e22489fb58d": "작업 중 섹션",
++  "75a96c2c97c853d9": "태그 편집기 닫기",
++  "efe54c2c321cb771": "태그 검색 또는 만들기",
++  "a9c744b211a180ea": "태그",
++  "21e4eefcc1f8255d": ["태그 이름은 최대 ", ["max"], "자까지 가능합니다."],
++  "8822397e7acc12cc": "태그 색상",
++  "6b512668d4a5192c": ["\"", ["name"], "\" 만들기"],
++  "b0682a61894cc9c4": "태그…",
++  "393fdfb31bb62331": "파랑",
++  "4d4c2fc180e1c86b": "보라",
++  "f21d45ec91393382": "주황",
++  "366fce9b02ac0e2a": "민트",
++  "e519cded8e88706b": "분홍",
++  "f2a942cdc4d493ab": "노랑",
++  "c1fdf153780cfba3": ["태그 ", ["tag"], " 제거"],
++  "b3e05febafc1d4c9": "태그 추가",
++  "af7b7dea12cb80d2": "태그 섹션 행",
++  "db91bc6eb48f856b": "태그 섹션 행을 기본값으로 재설정",
++  "095b6a20f369c814": "간결하게",
++  "239e08b0c835151f": "보통",
++  "dee307739383ca27": "태그 섹션의 행 크기입니다. 보통은 각 스레드의 상태 섹션과 같고, 간결하게는 스레드마다 한 줄로 표시하며 갈매기표로 전체 카드를 엽니다.",
++  "a32ab8b5af84efde": "태그 사이드바 간결 보통 슬림 카드 행 펼치기",
++  "31c7c4bab4449e00": "스레드 세부 정보 숨기기",
++  "9b6cf113432ce154": "스레드 세부 정보 표시",
+   "2cbe9321e5d8acd4": "비활성 스레드 자동 정리",
+   "388f38e8ab00ab3f": "PR이 있는 스레드 유지",
+   "b30df6c651944a20": "병합된 스레드 자동 정리",
+diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
+index e7588f3de4b37ad39a61f46557937aed37b45635..3742856bd7016d01ccc0eaa3b87b5515193047de 100644
+--- a/apps/web/src/i18n/translations/pl.json
++++ b/apps/web/src/i18n/translations/pl.json
+@@ -20582,6 +20582,29 @@
+   "34e6a30e96e3a25c": "Grupowanie projektów",
+   "c1ad7ceaf68ebad5": "Kolejność projektów",
+   "557a6e22489fb58d": "Sekcja robocza",
++  "75a96c2c97c853d9": "Zamknij edytor tagów",
++  "efe54c2c321cb771": "Wyszukaj lub utwórz tag",
++  "a9c744b211a180ea": "Tagi",
++  "21e4eefcc1f8255d": ["Nazwy tagów mogą mieć najwyżej ", ["max"], " znaków."],
++  "8822397e7acc12cc": "Kolor tagu",
++  "6b512668d4a5192c": ["Utwórz „", ["name"], "”"],
++  "b0682a61894cc9c4": "Tagi…",
++  "393fdfb31bb62331": "Niebieski",
++  "4d4c2fc180e1c86b": "Fioletowy",
++  "f21d45ec91393382": "Pomarańczowy",
++  "366fce9b02ac0e2a": "Miętowy",
++  "e519cded8e88706b": "Różowy",
++  "f2a942cdc4d493ab": "Żółty",
++  "c1fdf153780cfba3": ["Usuń tag ", ["tag"]],
++  "b3e05febafc1d4c9": "Dodaj tag",
++  "af7b7dea12cb80d2": "Wiersze w sekcjach tagów",
++  "db91bc6eb48f856b": "Przywróć domyślne wiersze w sekcjach tagów",
++  "095b6a20f369c814": "Kompaktowe",
++  "239e08b0c835151f": "Normalne",
++  "dee307739383ca27": "Rozmiar wierszy w sekcjach tagów. Normalne odpowiadają sekcji statusu wątku; Kompaktowe pokazują jedną linię na wątek ze strzałką, która otwiera pełną kartę.",
++  "a32ab8b5af84efde": "tagi pasek boczny kompaktowe normalne wąskie karta wiersze rozwiń",
++  "31c7c4bab4449e00": "Ukryj szczegóły wątku",
++  "9b6cf113432ce154": "Pokaż szczegóły wątku",
+   "2cbe9321e5d8acd4": "Automatyczne dokańczanie nieaktywnych wątków",
+   "388f38e8ab00ab3f": "Zostawiaj wątki z pull requestem",
+   "b30df6c651944a20": "Automatyczne dokańczanie scalonych wątków",
+diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
+index 0185b29e0b73012ac09ade2b62ee7eba09cb5562..fa8ef0e2b67282af2cfddafdaa6225898a430d6b 100644
+--- a/apps/web/src/i18n/translations/pt-BR.json
++++ b/apps/web/src/i18n/translations/pt-BR.json
+@@ -19155,6 +19155,29 @@
+   "34e6a30e96e3a25c": "Agrupamento de projetos",
+   "c1ad7ceaf68ebad5": "Ordem dos projetos",
+   "557a6e22489fb58d": "Seção Trabalhando",
++  "75a96c2c97c853d9": "Fechar editor de tags",
++  "efe54c2c321cb771": "Pesquisar ou criar uma tag",
++  "a9c744b211a180ea": "Tags",
++  "21e4eefcc1f8255d": ["Nomes de tags podem ter no máximo ", ["max"], " caracteres."],
++  "8822397e7acc12cc": "Cor da tag",
++  "6b512668d4a5192c": ["Criar \"", ["name"], "\""],
++  "b0682a61894cc9c4": "Tags…",
++  "393fdfb31bb62331": "Azul",
++  "4d4c2fc180e1c86b": "Violeta",
++  "f21d45ec91393382": "Laranja",
++  "366fce9b02ac0e2a": "Menta",
++  "e519cded8e88706b": "Rosa",
++  "f2a942cdc4d493ab": "Amarelo",
++  "c1fdf153780cfba3": ["Remover tag ", ["tag"]],
++  "b3e05febafc1d4c9": "Adicionar tag",
++  "af7b7dea12cb80d2": "Linhas nas seções de tags",
++  "db91bc6eb48f856b": "Redefinir linhas nas seções de tags",
++  "095b6a20f369c814": "Compacto",
++  "239e08b0c835151f": "Normal",
++  "dee307739383ca27": "Tamanho das linhas nas seções de tags. Normal segue a seção de status de cada conversa; Compacto mostra uma linha por conversa com uma seta que abre o cartão completo.",
++  "a32ab8b5af84efde": "tags barra lateral compacto normal fino cartão linhas expandir",
++  "31c7c4bab4449e00": "Ocultar detalhes da conversa",
++  "9b6cf113432ce154": "Mostrar detalhes da conversa",
+   "2cbe9321e5d8acd4": "Concluir automaticamente threads inativas",
+   "388f38e8ab00ab3f": "Manter threads com PR",
+   "b30df6c651944a20": "Concluir automaticamente threads mescladas",
+diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
+index eb6a1a3eff0963f7a4a03a6eccc495976649de80..ee65b01989198c629eb1357de75b4a78444b4694 100644
+--- a/apps/web/src/i18n/translations/ru.json
++++ b/apps/web/src/i18n/translations/ru.json
+@@ -20392,6 +20392,29 @@
+   "34e6a30e96e3a25c": "Группировка проектов",
+   "c1ad7ceaf68ebad5": "Порядок проектов",
+   "557a6e22489fb58d": "Раздел «В работе»",
++  "75a96c2c97c853d9": "Закрыть редактор тегов",
++  "efe54c2c321cb771": "Найти или создать тег",
++  "a9c744b211a180ea": "Теги",
++  "21e4eefcc1f8255d": ["Название тега — не более ", ["max"], " символов."],
++  "8822397e7acc12cc": "Цвет тега",
++  "6b512668d4a5192c": ["Создать «", ["name"], "»"],
++  "b0682a61894cc9c4": "Теги…",
++  "393fdfb31bb62331": "Синий",
++  "4d4c2fc180e1c86b": "Фиолетовый",
++  "f21d45ec91393382": "Оранжевый",
++  "366fce9b02ac0e2a": "Мятный",
++  "e519cded8e88706b": "Розовый",
++  "f2a942cdc4d493ab": "Жёлтый",
++  "c1fdf153780cfba3": ["Удалить тег ", ["tag"]],
++  "b3e05febafc1d4c9": "Добавить тег",
++  "af7b7dea12cb80d2": "Строки в разделах тегов",
++  "db91bc6eb48f856b": "Сбросить строки в разделах тегов",
++  "095b6a20f369c814": "Компактные",
++  "239e08b0c835151f": "Обычные",
++  "dee307739383ca27": "Размер строк в разделах тегов. Обычные повторяют раздел статуса треда; компактные показывают одну строку на тред со стрелкой, которая открывает полную карточку.",
++  "a32ab8b5af84efde": "теги боковая панель компактные обычные узкие карточка строки развернуть",
++  "31c7c4bab4449e00": "Скрыть сведения о треде",
++  "9b6cf113432ce154": "Показать сведения о треде",
+   "2cbe9321e5d8acd4": "Авторазбор неактивных тредов",
+   "388f38e8ab00ab3f": "Сохранять треды с PR",
+   "b30df6c651944a20": "Авторазбор слитых тредов",
+diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
+index 8f42b22402978aa72cb8c81f8d43f06f14690a8c..51a122d17d611e6c850d2926461022bb80260cfd 100644
+--- a/apps/web/src/i18n/translations/sv.json
++++ b/apps/web/src/i18n/translations/sv.json
+@@ -19014,6 +19014,29 @@
+   "34e6a30e96e3a25c": "Projektgruppering",
+   "c1ad7ceaf68ebad5": "Projektordning",
+   "557a6e22489fb58d": "Avsnittet Arbetar",
++  "75a96c2c97c853d9": "Stäng taggredigeraren",
++  "efe54c2c321cb771": "Sök eller skapa en tagg",
++  "a9c744b211a180ea": "Taggar",
++  "21e4eefcc1f8255d": ["Taggnamn får vara högst ", ["max"], " tecken."],
++  "8822397e7acc12cc": "Taggfärg",
++  "6b512668d4a5192c": ["Skapa ”", ["name"], "”"],
++  "b0682a61894cc9c4": "Taggar…",
++  "393fdfb31bb62331": "Blå",
++  "4d4c2fc180e1c86b": "Violett",
++  "f21d45ec91393382": "Orange",
++  "366fce9b02ac0e2a": "Mint",
++  "e519cded8e88706b": "Rosa",
++  "f2a942cdc4d493ab": "Gul",
++  "c1fdf153780cfba3": ["Ta bort taggen ", ["tag"]],
++  "b3e05febafc1d4c9": "Lägg till tagg",
++  "af7b7dea12cb80d2": "Rader i taggsektioner",
++  "db91bc6eb48f856b": "Återställ rader i taggsektioner",
++  "095b6a20f369c814": "Kompakt",
++  "239e08b0c835151f": "Normal",
++  "dee307739383ca27": "Radstorlek under taggsektioner. Normal följer trådens statussektion; Kompakt visar en rad per tråd med en pil som öppnar hela kortet.",
++  "a32ab8b5af84efde": "taggar sidofält kompakt normal smal kort rader expandera",
++  "31c7c4bab4449e00": "Dölj tråddetaljer",
++  "9b6cf113432ce154": "Visa tråddetaljer",
+   "2cbe9321e5d8acd4": "Markera inaktiva trådar som klara automatiskt",
+   "388f38e8ab00ab3f": "Behåll trådar med en PR",
+   "b30df6c651944a20": "Markera mergade trådar som klara automatiskt",
+diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
+index 6301c12a376ea0f8bd66beb675e3c84742db875c..b65c3ada6024f8b05324ded99a4761ae5221b0b8 100644
+--- a/apps/web/src/i18n/translations/zh.json
++++ b/apps/web/src/i18n/translations/zh.json
+@@ -17800,6 +17800,29 @@
+   "34e6a30e96e3a25c": "项目分组",
+   "c1ad7ceaf68ebad5": "项目排序",
+   "557a6e22489fb58d": "运行中分组",
++  "75a96c2c97c853d9": "关闭标签编辑器",
++  "efe54c2c321cb771": "搜索或创建标签",
++  "a9c744b211a180ea": "标签",
++  "21e4eefcc1f8255d": ["标签名称最多 ", ["max"], " 个字符。"],
++  "8822397e7acc12cc": "标签颜色",
++  "6b512668d4a5192c": ["创建“", ["name"], "”"],
++  "b0682a61894cc9c4": "标签…",
++  "393fdfb31bb62331": "蓝色",
++  "4d4c2fc180e1c86b": "紫色",
++  "f21d45ec91393382": "橙色",
++  "366fce9b02ac0e2a": "薄荷绿",
++  "e519cded8e88706b": "粉色",
++  "f2a942cdc4d493ab": "黄色",
++  "c1fdf153780cfba3": ["移除标签 ", ["tag"]],
++  "b3e05febafc1d4c9": "添加标签",
++  "af7b7dea12cb80d2": "标签分区行",
++  "db91bc6eb48f856b": "将标签分区行重置为默认值",
++  "095b6a20f369c814": "紧凑",
++  "239e08b0c835151f": "标准",
++  "dee307739383ca27": "标签分区中的行大小。标准与线程所在状态分区一致；紧凑每个线程显示一行，并用箭头展开完整卡片。",
++  "a32ab8b5af84efde": "标签 侧边栏 紧凑 标准 精简 卡片 行 展开",
++  "31c7c4bab4449e00": "隐藏线程详情",
++  "9b6cf113432ce154": "显示线程详情",
+   "2cbe9321e5d8acd4": "自动将不活跃的会话标为已搞定",
+   "388f38e8ab00ab3f": "保留有关联 PR 的会话",
+   "b30df6c651944a20": "合并后自动将会话标为已搞定",
+diff --git a/apps/web/src/state/threadTags.ts b/apps/web/src/state/threadTags.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ca3d0827b8bc654bb1a8a44241484c7a6811db70
+--- /dev/null
++++ b/apps/web/src/state/threadTags.ts
+@@ -0,0 +1,97 @@
++import { useAtomValue } from "@effect/atom-react";
++import {
++  type EnvironmentId,
++  type ScopedThreadRef,
++  type ThreadTagColor,
++  type ThreadTagColors,
++  type ThreadTagName,
++  threadTagKey,
++} from "@t3tools/contracts";
++import { scopedThreadKey } from "@t3tools/client-runtime/environment";
++import * as Equal from "effect/Equal";
++import { Atom } from "effect/reactivity";
++
++import {
++  buildSidebarTagLayout,
++  orderTagColorRegistries,
++} from "../components/sidebar/threadTagSections.logic";
++import { environmentCatalog } from "../connection/catalog";
++import { useServerConfigs, useThreadShells } from "./entities";
++import { localEnvironmentIdAtom } from "./primaryEnvironment";
++import { serverEnvironment } from "./server";
++import { threadEnvironment } from "./threads";
++import { useAtomCommand } from "./use-atom-command";
++import { useOrchestrationCommand } from "./use-orchestration-command";
++
++/** Each environment's tag colors in precedence order: this computer's first, then catalog order. */
++const threadTagColorRegistriesAtom = Atom.make((get): ReadonlyArray<ThreadTagColors> => {
++  const environmentIds = [...get(environmentCatalog.catalogValueAtom).entries.keys()];
++  return orderTagColorRegistries({
++    localEnvironmentId: get(localEnvironmentIdAtom),
++    environmentIds,
++    colorsByEnvironment: new Map(
++      environmentIds.flatMap((environmentId) => {
++        const settings = get(serverEnvironment.settingsValueAtom(environmentId));
++        return settings === null ? [] : [[environmentId, settings.threadTagColors] as const];
++      }),
++    ),
++  });
++}).pipe(Atom.withEquality(Equal.equals), Atom.withLabel("web-thread-tag-color-registries"));
++
++export function useThreadTagColorRegistries(): ReadonlyArray<ThreadTagColors> {
++  return useAtomValue(threadTagColorRegistriesAtom);
++}
++
++/** Older servers match tags by exact spelling and keep no colors, so tags are read-only there. */
++export function useThreadTagEditingSupported(environmentId: EnvironmentId): boolean {
++  return useServerConfigs().get(environmentId)?.environment.capabilities.threadTags === true;
++}
++
++export interface ThreadTagCatalogEntry {
++  readonly key: string;
++  readonly label: string;
++  readonly color: ThreadTagColor;
++}
++
++/** Every tag on a thread in any connected environment, merged by name. */
++export function useThreadTagCatalog(enabled: boolean): ReadonlyArray<ThreadTagCatalogEntry> {
++  const shells = useThreadShells(enabled);
++  const colorRegistries = useThreadTagColorRegistries();
++  return buildSidebarTagLayout({
++    statusGroups: [
++      {
++        section: "active",
++        threads: shells.map((shell) => ({
++          key: scopedThreadKey({ environmentId: shell.environmentId, threadId: shell.id }),
++          tags: shell.tags,
++        })),
++      },
++    ],
++    colorRegistries,
++  }).tags.map(({ key, label, color }) => ({ key, label, color }));
++}
++
++export function useThreadTagCommands() {
++  const setTag = useOrchestrationCommand(threadEnvironment.setTag, { reportFailure: true });
++  const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
++    reportFailure: false,
++  });
++  return {
++    setTag: (threadRef: ScopedThreadRef, tag: ThreadTagName, tagged: boolean) =>
++      setTag({
++        environmentId: threadRef.environmentId,
++        input: { threadId: threadRef.threadId, tag, tagged },
++      }),
++    /** The color goes to the thread's environment, so every client of it shows the same one. */
++    createTag: async (threadRef: ScopedThreadRef, tag: ThreadTagName, color: ThreadTagColor) => {
++      await updateSettings({
++        environmentId: threadRef.environmentId,
++        input: { patch: { threadTagColors: { [threadTagKey(tag)]: color } } },
++      });
++      return setTag({
++        environmentId: threadRef.environmentId,
++        input: { threadId: threadRef.threadId, tag, tagged: true },
++      });
++    },
++  };
++}
+diff --git a/packages/client-runtime/src/operations/commands.ts b/packages/client-runtime/src/operations/commands.ts
+index 23b778a65173bcd43042cb3a302c8bf0c7389b07..26b6869aac059b81adaeb67eff0aefed0ba44578 100644
+--- a/packages/client-runtime/src/operations/commands.ts
++++ b/packages/client-runtime/src/operations/commands.ts
+@@ -3,6 +3,7 @@ import { translatableMessage } from "../errors/translatable.ts";
+ import { remapComposerContextAttachments } from "@t3tools/shared/composerContextReferences";
+ import {
+   type ThreadLinkedPullRequest,
++  type ThreadTagName,
+   CommandId,
+   CheckpointId,
+   CheckpointScopeId,
+@@ -663,6 +664,22 @@ export const pinThread = Effect.fn("EnvironmentCommands.pinThread")(function* (
+   });
+ });
+ 
++export interface SetThreadTagInput extends ThreadCommandInput {
++  readonly tag: ThreadTagName;
++  readonly tagged: boolean;
++}
++export const setThreadTag = Effect.fn("EnvironmentCommands.setThreadTag")(function* (
++  input: SetThreadTagInput,
++) {
++  return yield* dispatch({
++    type: "thread.tag.set",
++    commandId: yield* allocateCommandId(input),
++    threadId: input.threadId,
++    tag: input.tag,
++    tagged: input.tagged,
++  });
++});
++
+ export interface SetThreadAutoSettleInput extends ThreadCommandInput {
+   readonly enabled: boolean;
+ }
+diff --git a/packages/client-runtime/src/state/models.ts b/packages/client-runtime/src/state/models.ts
+index b029c47bdceae8b3918d8746d871c7cdefaefac5..f53600d47f99df50fe8d63d85010da8d89f8ceeb 100644
+--- a/packages/client-runtime/src/state/models.ts
++++ b/packages/client-runtime/src/state/models.ts
+@@ -239,6 +239,8 @@ export interface EnvironmentThreadShell {
+   readonly pinOrderKey: string | null;
+   readonly activeOrderKey: string | null;
+   readonly activeOrderAt?: string | null;
++  /** Tag names in the thread's own spelling; absent from servers that predate tags. */
++  readonly tags?: ReadonlyArray<string>;
+   readonly pullRequests: ReadonlyArray<import("@t3tools/contracts").ThreadPullRequestLink>;
+   readonly linkedPullRequest?: ThreadLinkedPullRequest | null;
+   readonly branchPullRequest?: ThreadLinkedPullRequest | null;
+@@ -415,6 +417,7 @@ export function presentThreadShell(
+     ...(thread.activeOrderAt === undefined
+       ? {}
+       : { activeOrderAt: nullableIso(thread.activeOrderAt) }),
++    ...(thread.tags === undefined ? {} : { tags: thread.tags }),
+     ...(thread.lastVisitedAt === undefined
+       ? {}
+       : { lastVisitedAt: nullableIso(thread.lastVisitedAt) }),
+diff --git a/packages/client-runtime/src/state/threadCommands.ts b/packages/client-runtime/src/state/threadCommands.ts
+index 033f5b2572d598ff3490ccff7256e770ea27f650..192cd1d4152fe9d17d81be62118b3eaa17dc4345 100644
+--- a/packages/client-runtime/src/state/threadCommands.ts
++++ b/packages/client-runtime/src/state/threadCommands.ts
+@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
+ import * as Option from "effect/Option";
+ import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
+ import {
++  applyThreadTagChange,
+   ORCHESTRATION_V2_WS_METHODS,
+   WS_METHODS,
+   type EnvironmentId,
+@@ -59,6 +60,7 @@ import {
+   reorderPinnedThread,
+   reorderActiveThread,
+   setThreadAutoSettle,
++  setThreadTag,
+   settleThread,
+   snoozeThread,
+   startThreadTurn,
+@@ -354,6 +356,12 @@ export function createThreadEnvironmentAtoms<R, E>(
+       scheduler,
+       concurrency,
+     }),
++    setTag: createEnvironmentCommand(runtime, {
++      label: "environment-data:commands:thread:set-tag",
++      execute: withShellReceipt(setThreadTag),
++      scheduler,
++      concurrency,
++    }),
+     reorderActive: createEnvironmentCommand(runtime, {
+       label: "environment-data:commands:thread:reorder-active",
+       execute: withShellReceipt(reorderActiveThread),
+@@ -690,6 +698,10 @@ export function createThreadEnvironmentAtoms<R, E>(
+       })),
+       "snooze",
+     ),
++    setTag: optimistic.wrap(commands.setTag, (thread, input) => ({
++      ...thread,
++      tags: applyThreadTagChange(thread.tags ?? [], input.tag, input.tagged),
++    })),
+     setAutoSettle: optimistic.wrap(commands.setAutoSettle, (thread, input, now) => ({
+       ...thread,
+       autoSettleDisabledAt: input.enabled ? null : (thread.autoSettleDisabledAt ?? now),
+diff --git a/packages/contracts/src/environment.ts b/packages/contracts/src/environment.ts
+index a492da678f6765ea85e318fc1753efa2f26d1798..9fd00e29f18c913a3ea2021e720fa0e76737a097 100644
+--- a/packages/contracts/src/environment.ts
++++ b/packages/contracts/src/environment.ts
+@@ -148,6 +148,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
+   threadPinReorder: Schema.optionalKey(Schema.Boolean),
+   threadActiveReorder: Schema.optionalKey(Schema.Boolean),
+   threadAutoSettleOptOut: Schema.optionalKey(Schema.Boolean),
++  /** Matches tag names ignoring case and keeps tag colors in server settings; edit tags only where present. */
++  threadTags: Schema.optionalKey(Schema.Boolean),
+   threadProjectFromScratch: Schema.optionalKey(Schema.Boolean),
+   threadTitleRegeneration: Schema.optionalKey(Schema.Boolean),
+   threadVisitedTracking: Schema.optionalKey(Schema.Boolean),
+diff --git a/packages/contracts/src/orchestrationV2.ts b/packages/contracts/src/orchestrationV2.ts
+index a934fb6388babc49061698ca880a56a867004d3b..aee7a5715ee3156c7e3e228363a1f2dd948b7527 100644
+--- a/packages/contracts/src/orchestrationV2.ts
++++ b/packages/contracts/src/orchestrationV2.ts
+@@ -51,7 +51,7 @@ import {
+ import { AuthMcpClientAccess } from "./auth.ts";
+ import { ChatAttachment } from "./chatAttachment.ts";
+ import { ThreadGuestShare } from "./guestShare.ts";
+-import { StoredThreadTags, ThreadTag } from "./threadTags.ts";
++import { StoredThreadTags, ThreadTagName } from "./threadTags.ts";
+ import { ThreadTitleRegenerationOutcome } from "./threadTitle.ts";
+ import { ThreadToolOverrides } from "./agentTools.ts";
+ import { PickAnswer, PickAnswers, PickRequestStatus, PickStoredQuestion } from "./picks.ts";
+@@ -3819,7 +3819,7 @@ export const OrchestrationV2Command = Schema.Union([
+     type: Schema.Literal("thread.tag.set"),
+     commandId: CommandId,
+     threadId: ThreadId,
+-    tag: ThreadTag,
++    tag: ThreadTagName,
+     tagged: Schema.Boolean,
+   }),
+   Schema.Struct({
+diff --git a/packages/contracts/src/settings.ts b/packages/contracts/src/settings.ts
+index 16d626a8df114cd059341a3676548edffbc4464e..7669633bdc1b91afa0aa846de7f9688f53f97456 100644
+--- a/packages/contracts/src/settings.ts
++++ b/packages/contracts/src/settings.ts
+@@ -26,6 +26,7 @@ import {
+   TrimmedString,
+ } from "./baseSchemas.ts";
+ import { canonicalJsonDigest } from "./canonicalDigest.ts";
++import { ThreadTagColor, ThreadTagColors } from "./threadTags.ts";
+ import { UsageLimitSourceId } from "./usageLimitSourceId.ts";
+ import { UsageModelFilter } from "./usage.ts";
+ import { SecretProviderId, SecretProviderSlug } from "./secretReference.ts";
+@@ -97,6 +98,10 @@ export const SidebarThreadSortOrder = Schema.Literals(["updated_at", "created_at
+ export type SidebarThreadSortOrder = typeof SidebarThreadSortOrder.Type;
+ const DEFAULT_SIDEBAR_THREAD_SORT_ORDER: SidebarThreadSortOrder = "updated_at";
+ 
++export const SidebarTagSectionRows = Schema.Literals(["normal", "compact"]);
++export type SidebarTagSectionRows = typeof SidebarTagSectionRows.Type;
++const DEFAULT_SIDEBAR_TAG_SECTION_ROWS: SidebarTagSectionRows = "normal";
++
+ export const SidebarProjectGroupingMode = Schema.Literals([
+   "repository",
+   "repository_path",
+@@ -605,6 +610,10 @@ export const ClientSettingsSchema = Schema.Struct({
+   sidebarThreadSortOrder: SidebarThreadSortOrder.pipe(
+     Schema.withDecodingDefault(Effect.succeed(DEFAULT_SIDEBAR_THREAD_SORT_ORDER)),
+   ),
++  /** Rows under a tag section: the size their status section gives them, or all one line. */
++  sidebarTagSectionRows: SidebarTagSectionRows.pipe(
++    Schema.withDecodingDefault(Effect.succeed(DEFAULT_SIDEBAR_TAG_SECTION_ROWS)),
++  ),
+   timestampFormat: TimestampFormat.pipe(
+     Schema.withDecodingDefault(Effect.succeed(DEFAULT_TIMESTAMP_FORMAT)),
+   ),
+@@ -1567,6 +1576,8 @@ export const ServerSettings = Schema.Struct({
+     Schema.withDecodingDefault(Effect.succeed([])),
+   ),
+   hideTaggedThreads: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
++  /** Tag colors by lowercased tag name, shared by every client of this environment. */
++  threadTagColors: ThreadTagColors.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
+   /** Beta: guest links for this machine's threads. Off refuses new links and pauses existing ones. */
+   guestSharingEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+   /**
+@@ -2265,6 +2276,8 @@ export const ServerSettingsPatch = Schema.Struct({
+   snoozePresets: Schema.optionalKey(SnoozePresetSettings),
+   hiddenThreadTags: Schema.optionalKey(Schema.Array(Schema.String)),
+   hideTaggedThreads: Schema.optionalKey(Schema.Boolean),
++  /** Merged per tag key. */
++  threadTagColors: Schema.optionalKey(Schema.Record(Schema.String, ThreadTagColor)),
+   guestSharingEnabled: Schema.optionalKey(Schema.Boolean),
+   linkedEnvironmentsEnabled: Schema.optionalKey(Schema.Boolean),
+   workflowsEnabled: Schema.optionalKey(Schema.Boolean),
+@@ -2504,6 +2517,7 @@ export const ClientSettingsPatch = Schema.Struct({
+   ),
+   sidebarProjectSortOrder: Schema.optionalKey(SidebarProjectSortOrder),
+   sidebarThreadSortOrder: Schema.optionalKey(SidebarThreadSortOrder),
++  sidebarTagSectionRows: Schema.optionalKey(SidebarTagSectionRows),
+   timestampFormat: Schema.optionalKey(TimestampFormat),
+   voiceMicrophone: Schema.optionalKey(Schema.String),
+   voiceMicrophones: Schema.optionalKey(Schema.Array(VoiceMicrophoneEntry)),
+diff --git a/packages/contracts/src/threadTags.test.ts b/packages/contracts/src/threadTags.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..9590cf511d1e9c689af2c0c57433b845920599c6
+--- /dev/null
++++ b/packages/contracts/src/threadTags.test.ts
+@@ -0,0 +1,80 @@
++import * as Schema from "effect/Schema";
++import { describe, expect, it } from "vite-plus/test";
++
++import {
++  applyThreadTagChange,
++  defaultThreadTagColor,
++  THREAD_TAG_COLORS,
++  ThreadTagColors,
++  ThreadTagName,
++} from "./threadTags.ts";
++import { ServerSettings } from "./settings.ts";
++
++const decodeThreadTagColors = Schema.decodeUnknownSync(ThreadTagColors);
++const decodeServerSettings = Schema.decodeUnknownSync(ServerSettings);
++const decodeTagName = Schema.decodeUnknownExit(ThreadTagName);
++
++describe("ThreadTagName", () => {
++  it("trims and caps names at 40 characters on one line", () => {
++    const ok = (value: string) => decodeTagName(value)._tag === "Success";
++    expect([ok("Release"), ok("x".repeat(40)), ok("x".repeat(41)), ok(""), ok("a\nb")]).toEqual([
++      true,
++      true,
++      false,
++      false,
++      false,
++    ]);
++  });
++});
++
++describe("applyThreadTagChange", () => {
++  it("adds and removes by name ignoring case, keeping the spelling already there", () => {
++    const steps: Array<[string, boolean]> = [
++      ["Release", true],
++      ["release", true],
++      ["UI", true],
++      ["RELEASE", false],
++      ["missing", false],
++      ["ui", false],
++    ];
++    const history: Array<ReadonlyArray<string>> = [];
++    let tags: ReadonlyArray<string> = [];
++    for (const [tag, tagged] of steps) {
++      tags = applyThreadTagChange(tags, tag, tagged);
++      history.push(tags);
++    }
++    expect(history).toEqual([["Release"], ["Release"], ["Release", "UI"], ["UI"], ["UI"], []]);
++  });
++
++  it("returns the same array when nothing changes", () => {
++    const tags = ["Release"];
++    expect([
++      applyThreadTagChange(tags, "release", true) === tags,
++      applyThreadTagChange(tags, "other", false) === tags,
++    ]).toEqual([true, true]);
++  });
++});
++
++describe("thread tag colors", () => {
++  it("hashes the same color for every spelling of a name", () => {
++    expect(["release", "Release", " RELEASE "].map((name) => defaultThreadTagColor(name))).toEqual(
++      Array.from({ length: 3 }, () => defaultThreadTagColor("release")),
++    );
++    expect(THREAD_TAG_COLORS.includes(defaultThreadTagColor("anything"))).toEqual(true);
++  });
++
++  it("drops registry entries that are not a palette color or a lowercased key", () => {
++    expect(
++      decodeThreadTagColors({
++        release: "pink",
++        Sidebar: "mint",
++        perf: "magenta",
++        ui: 4,
++      }),
++    ).toEqual({ release: "pink" });
++  });
++
++  it("defaults to no colors in server settings", () => {
++    expect(decodeServerSettings({}).threadTagColors).toEqual({});
++  });
++});
+diff --git a/packages/contracts/src/threadTags.ts b/packages/contracts/src/threadTags.ts
+index ec6d8285c1aed8ff7e741e59d982765f1a6bcce8..e757b71ed8086112e798650b78654aa4e5405b0c 100644
+--- a/packages/contracts/src/threadTags.ts
++++ b/packages/contracts/src/threadTags.ts
+@@ -1,5 +1,6 @@
+ import * as Effect from "effect/Effect";
+ import * as Schema from "effect/Schema";
++import * as SchemaTransformation from "effect/SchemaTransformation";
+ 
+ import { TrimmedNonEmptyString } from "./baseSchemas.ts";
+ 
+@@ -12,7 +13,70 @@ export const ThreadTag = TrimmedNonEmptyString.check(
+ );
+ export type ThreadTag = typeof ThreadTag.Type;
+ 
++export const THREAD_TAG_NAME_MAX_LENGTH = 40;
++
++/** A tag name a client may add: trimmed, one line, at most 40 characters. Names match ignoring case. */
++export const ThreadTagName = ThreadTag.check(Schema.isMaxLength(THREAD_TAG_NAME_MAX_LENGTH)).pipe(
++  Schema.brand("ThreadTagName"),
++);
++export type ThreadTagName = typeof ThreadTagName.Type;
++
+ /** Tags read back from storage or a peer. Lenient so a later tag rule never fails a whole thread. */
+ export const StoredThreadTags = Schema.Array(Schema.String).pipe(
+   Schema.catchDecoding(() => Effect.succeedSome([])),
+ );
++
++/** The identity of a tag name: two names are the same tag when their keys are equal. */
++export function threadTagKey(name: string): string {
++  return name.trim().toLowerCase();
++}
++
++/**
++ * Adds or removes a tag, matching names by key. Adding keeps the spelling already on the thread;
++ * removing drops every spelling of it. Returns the same array when nothing changes.
++ */
++export function applyThreadTagChange(
++  tags: ReadonlyArray<string>,
++  tag: string,
++  tagged: boolean,
++): ReadonlyArray<string> {
++  const key = threadTagKey(tag);
++  const has = tags.some((existing) => threadTagKey(existing) === key);
++  if (tagged) return has ? tags : [...tags, tag];
++  return has ? tags.filter((existing) => threadTagKey(existing) !== key) : tags;
++}
++
++export const THREAD_TAG_COLORS = ["blue", "violet", "orange", "mint", "pink", "yellow"] as const;
++export const ThreadTagColor = Schema.Literals(THREAD_TAG_COLORS);
++export type ThreadTagColor = typeof ThreadTagColor.Type;
++const isThreadTagColor = Schema.is(ThreadTagColor);
++
++/** The color a tag shows until someone picks one: an FNV-1a hash of its key over the palette. */
++export function defaultThreadTagColor(name: string): ThreadTagColor {
++  let hash = 0x811c9dc5;
++  for (const char of threadTagKey(name)) {
++    hash ^= char.codePointAt(0) ?? 0;
++    hash = Math.imul(hash, 0x01000193) >>> 0;
++  }
++  return THREAD_TAG_COLORS[hash % THREAD_TAG_COLORS.length] ?? "blue";
++}
++
++/** Tag colors by tag key. Entries that aren't a palette color drop alone, so a hand edit can't reset the rest. */
++export const ThreadTagColors = Schema.Record(Schema.String, Schema.Unknown).pipe(
++  Schema.decodeTo(
++    Schema.Record(Schema.String, ThreadTagColor),
++    SchemaTransformation.transform<
++      Readonly<Record<string, ThreadTagColor>>,
++      Readonly<Record<string, unknown>>
++    >({
++      decode: (entries) =>
++        Object.fromEntries(
++          Object.entries(entries).flatMap(([key, color]) =>
++            isThreadTagColor(color) && key === threadTagKey(key) ? [[key, color] as const] : [],
++          ),
++        ),
++      encode: (entries) => entries,
++    }),
++  ),
++);
++export type ThreadTagColors = typeof ThreadTagColors.Type;
+diff --git a/packages/shared/src/threadTagColors.test.ts b/packages/shared/src/threadTagColors.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3ce132ad6e5e3b187f901c7d2df1a4286188ca0f
+--- /dev/null
++++ b/packages/shared/src/threadTagColors.test.ts
+@@ -0,0 +1,27 @@
++import { DEFAULT_SERVER_SETTINGS, ServerSettings } from "@t3tools/contracts";
++import * as Schema from "effect/Schema";
++import { describe, expect, it } from "vite-plus/test";
++
++import { applyServerSettingsPatch } from "./serverSettings.ts";
++
++const encodeSettings = Schema.encodeSync(ServerSettings);
++const decodeSettings = Schema.decodeUnknownSync(ServerSettings);
++
++describe("thread tag colors in server settings", () => {
++  it("merges each client's colors by tag, so two clients of one server read the same registry", () => {
++    const afterFirstClient = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
++      threadTagColors: { release: "pink", ui: "blue" },
++    });
++    const afterSecondClient = applyServerSettingsPatch(afterFirstClient, {
++      threadTagColors: { ui: "mint", perf: "yellow" },
++    });
++    // What the server saves and streams to every client of this environment.
++    const firstClientView = decodeSettings(encodeSettings(afterSecondClient));
++    const secondClientView = decodeSettings(encodeSettings(afterSecondClient));
++
++    expect([firstClientView.threadTagColors, secondClientView.threadTagColors]).toEqual([
++      { release: "pink", ui: "mint", perf: "yellow" },
++      { release: "pink", ui: "mint", perf: "yellow" },
++    ]);
++  });
++});
+diff --git a/patcher/journeys/thread-tags.mjs b/patcher/journeys/thread-tags.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..b1d0299af7a24db65615ac62412959a09071fc57
+--- /dev/null
++++ b/patcher/journeys/thread-tags.mjs
+@@ -0,0 +1,422 @@
++// Journey: tag sections below the status sections, a tag added and removed lands in the database
++// (bumping updated_at) and survives a reload, and Compact rows expand in place.
++//   T3_PATCHER_APP=<built .app> T3_PATCHER_EVIDENCE=<dir> node patcher/journeys/thread-tags.mjs
++// T3_THREAD_TAGS_THEME=<theme .json> also installs and selects that custom theme.
++import * as NodeFS from "node:fs";
++import * as NodeOS from "node:os";
++import * as NodePath from "node:path";
++import * as NodeSqlite from "node:sqlite";
++
++import { FIXTURE_DB, FIXTURE_THREAD_TITLE, STEP_TIMEOUT_MS, journey } from "./support.mjs";
++
++const SECOND_TITLE = "Second thread";
++const INSTALLER_TITLE = "Sign macOS installer";
++const NOTES_TITLE = "Draft release notes";
++const FIXTURES_TITLE = "Clean up test fixtures";
++
++const parent = process.env.T3_PATCHER_TMP || process.env.TMPDIR || NodeOS.tmpdir();
++NodeFS.mkdirSync(parent, { recursive: true });
++const base = NodeFS.mkdtempSync(NodePath.join(parent, "t3-thread-tags-"));
++const t3Home = NodePath.join(base, "t3");
++const userdata = NodePath.join(t3Home, "userdata");
++const dbPath = NodePath.join(userdata, "statev2.sqlite");
++NodeFS.mkdirSync(userdata, { recursive: true });
++NodeFS.copyFileSync(FIXTURE_DB, dbPath);
++
++// Seeds tagged threads into the projection the server reads at startup.
++{
++  const db = new NodeSqlite.DatabaseSync(dbPath);
++  const template = db
++    .prepare("SELECT * FROM orchestration_v2_projection_threads WHERE title = ?")
++    .get(SECOND_TITLE);
++  const setTags = db.prepare(
++    "UPDATE orchestration_v2_projection_threads SET payload_json = json_set(payload_json, '$.tags', json(?)) WHERE title = ?",
++  );
++  setTags.run(JSON.stringify(["Release"]), FIXTURE_THREAD_TITLE);
++  const insert = db.prepare(
++    `INSERT INTO orchestration_v2_projection_threads (thread_id, project_id, title, default_provider,
++      provider_instance_id, runtime_mode, interaction_mode, active_provider_thread_id, created_at,
++      updated_at, archived_at, deleted_at, payload_json)
++     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
++  );
++  const seeds = [
++    {
++      id: "tags-installer",
++      title: INSTALLER_TITLE,
++      at: "2026-10-27T10:02:00.000Z",
++      tags: ["Release", "Desktop"],
++    },
++    {
++      id: "tags-notes",
++      title: NOTES_TITLE,
++      at: "2026-10-27T09:30:00.000Z",
++      tags: ["release"],
++      settled: true,
++    },
++    {
++      id: "tags-fixtures",
++      title: FIXTURES_TITLE,
++      at: "2026-10-27T09:00:00.000Z",
++      tags: [],
++      settled: true,
++    },
++  ];
++  for (const seed of seeds) {
++    const payload = {
++      ...JSON.parse(template.payload_json),
++      id: seed.id,
++      title: seed.title,
++      createdAt: seed.at,
++      updatedAt: seed.at,
++      lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: seed.id },
++      tags: seed.tags,
++      ...(seed.settled ? { settledOverride: "settled", settledAt: seed.at } : {}),
++    };
++    insert.run(
++      seed.id,
++      template.project_id,
++      seed.title,
++      template.default_provider,
++      template.provider_instance_id,
++      template.runtime_mode,
++      template.interaction_mode,
++      template.active_provider_thread_id,
++      seed.at,
++      seed.at,
++      null,
++      null,
++      JSON.stringify(payload),
++    );
++  }
++  db.close();
++}
++
++const themeFile = process.env.T3_THREAD_TAGS_THEME;
++const themeId = themeFile ? NodePath.basename(themeFile, ".json") : null;
++if (themeFile) {
++  NodeFS.mkdirSync(NodePath.join(userdata, "themes"), { recursive: true });
++  NodeFS.copyFileSync(themeFile, NodePath.join(userdata, "themes", `${themeId}.json`));
++}
++NodeFS.writeFileSync(
++  NodePath.join(userdata, "settings.json"),
++  JSON.stringify({
++    sidebarAutoSettleAfterDays: null,
++    threadTagColors: { release: "orange" },
++    ...(themeId ? { defaultTheme: themeId, defaultThemeSetAt: "2026-12-12T00:00:00.000Z" } : {}),
++  }),
++);
++
++function readThreadRow(title) {
++  const db = new NodeSqlite.DatabaseSync(dbPath, { readOnly: true });
++  try {
++    return db
++      .prepare(
++        "SELECT updated_at AS updatedAt, json_type(payload_json, '$.tags') AS tagsType, json_extract(payload_json, '$.tags') AS tags FROM orchestration_v2_projection_threads WHERE title = ?",
++      )
++      .get(title);
++  } finally {
++    db.close();
++  }
++}
++
++async function until(description, check) {
++  const deadline = Date.now() + STEP_TIMEOUT_MS;
++  let last;
++  while (Date.now() < deadline) {
++    last = await check();
++    if (last.ok) return last;
++    await new Promise((resolve) => setTimeout(resolve, 100));
++  }
++  throw new Error(`timed out waiting for ${description}: ${JSON.stringify(last)}`);
++}
++
++// Every tag section, in order, with its rows: what a user sees below the status sections.
++async function readTagSections(page) {
++  return page.evaluate(() => {
++    const main = document.querySelector('[data-testid="sidebar-settled-header"]');
++    const list = document.querySelector('[data-testid="sidebar-tag-sections"]');
++    return {
++      belowStatusSections:
++        main !== null &&
++        list !== null &&
++        (main.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
++      sections: [...document.querySelectorAll('[data-testid="sidebar-tag-header"]')].map(
++        (header) => ({
++          key: header.getAttribute("data-tag-section"),
++          label: header.querySelector("button > span:first-child")?.textContent?.trim() ?? null,
++          color: header.getAttribute("data-tag-color"),
++          cssColor: header.style.getPropertyValue("--sidebar-tag-color"),
++          count: header.querySelector('[data-testid="sidebar-tag-count"]')?.textContent?.trim(),
++          expanded: header.querySelector("button")?.getAttribute("aria-expanded"),
++          rows: [
++            ...document.querySelectorAll(
++              `li[data-thread-item][data-tag-section="${header.getAttribute("data-tag-section")}"]`,
++            ),
++          ].map((row) => ({
++            title: row
++              .querySelector("[data-sidebar-row]")
++              ?.getAttribute("aria-label")
++              ?.split(",")[0],
++            status: row.getAttribute("data-tag-row-status"),
++            size: row.querySelector("[data-sidebar-row]")?.getAttribute("data-testid"),
++          })),
++        }),
++      ),
++    };
++  });
++}
++
++const statusRow = (page, title) =>
++  page.locator("li[data-thread-item]:not([data-tag-section])", { hasText: title }).first();
++
++// Space between the last status section and the first tag header: the tag list's top margin plus
++// one header margin, as between status sections.
++const SECTION_GAP_PX = 24;
++
++// The first tag header's distance below the last laid-out element of the status sections.
++async function tagSectionsGap(page) {
++  return page.evaluate(() => {
++    const statusList = document
++      .querySelector('[data-testid="sidebar-settled-header"]')
++      ?.closest("ul");
++    const header = document.querySelector('[data-testid="sidebar-tag-header"]');
++    if (!statusList || !header) return null;
++    const bottoms = [...statusList.children]
++      .map((child) => child.getBoundingClientRect())
++      .filter((rect) => rect.height > 0)
++      .map((rect) => rect.bottom);
++    return Math.round(header.getBoundingClientRect().top - Math.max(...bottoms));
++  });
++}
++
++async function expectTagSectionsFollowStatus(page, what) {
++  const gap = await tagSectionsGap(page);
++  if (gap === null || gap < 0 || gap > SECTION_GAP_PX) {
++    throw new Error(
++      `${what}: first tag header is ${gap}px below the status sections, expected 0-${SECTION_GAP_PX}px`,
++    );
++  }
++  return gap;
++}
++
++function expectEqual(actual, expected, what) {
++  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
++    throw new Error(`${what}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
++  }
++}
++
++try {
++  await journey(
++    "thread-tags",
++    async ({ page, screenshot }, step) => {
++      await page.setViewportSize({ width: 1280, height: 1000 });
++
++      step("waiting for the seeded threads and their tag sections");
++      await statusRow(page, INSTALLER_TITLE).waitFor({ timeout: STEP_TIMEOUT_MS });
++      if (themeId) {
++        await page.waitForFunction(
++          (id) => document.documentElement.dataset.themeId === id,
++          themeId,
++          {
++            timeout: STEP_TIMEOUT_MS,
++          },
++        );
++      }
++      await page.getByTestId("sidebar-tag-sections").waitFor({ timeout: STEP_TIMEOUT_MS });
++      const initial = await readTagSections(page);
++      expectEqual(
++        initial.sections.map(({ key, label, color, count }) => ({ key, label, color, count })),
++        [
++          { key: "desktop", label: "Desktop", color: initial.sections[0]?.color, count: "1" },
++          { key: "release", label: "Release", color: "orange", count: "3" },
++        ],
++        "tag sections and counts",
++      );
++      expectEqual(initial.belowStatusSections, true, "tag sections below the status sections");
++      expectEqual(initial.sections[1].cssColor, "#eea25e", "release header --sidebar-tag-color");
++
++      step("verifying a tagged thread shows in its status section and its tag sections");
++      expectEqual(
++        initial.sections[1].rows.map(({ title, status }) => ({ title, status })),
++        [
++          { title: INSTALLER_TITLE, status: "active" },
++          { title: FIXTURE_THREAD_TITLE, status: "active" },
++          { title: NOTES_TITLE, status: "settled" },
++        ],
++        "Release section rows",
++      );
++      expectEqual(await statusRow(page, INSTALLER_TITLE).count(), 1, "installer in Active");
++      expectEqual(
++        initial.sections[1].rows.map(({ size }) => size),
++        ["sidebar-row-card", "sidebar-row-card", "sidebar-row-slim"],
++        "Normal mode row sizes follow the status sections",
++      );
++      await screenshot("01-tag-sections");
++
++      step(
++        "verifying tag sections sit right under the status sections, Settled collapsed and expanded",
++      );
++      const collapsedGap = await expectTagSectionsFollowStatus(page, "Settled collapsed");
++      const settledToggle = page.getByTestId("sidebar-settled-shelf-toggle");
++      await settledToggle.click();
++      await statusRow(page, NOTES_TITLE).waitFor({ timeout: STEP_TIMEOUT_MS });
++      const expandedGap = await expectTagSectionsFollowStatus(page, "Settled expanded");
++      await screenshot("01b-tag-sections-settled-expanded");
++      await settledToggle.click();
++      await until("Settled to collapse", async () => ({
++        ok: (await statusRow(page, NOTES_TITLE).count()) === 0,
++      }));
++      console.log(
++        `thread-tags: tag sections gap ${collapsedGap}px collapsed, ${expandedGap}px expanded`,
++      );
++
++      step("adding a tag from the chat header's Add tag popover");
++      // The row menu's Tags… opens this same popover; Electron's native menu can't be clicked over CDP.
++      const beforeAdd = readThreadRow(SECOND_TITLE);
++      await statusRow(page, SECOND_TITLE).locator("[data-sidebar-row]").click();
++      await page.getByTestId("thread-tags-add").click();
++      const popover = page.getByTestId("thread-tags-popover");
++      await popover.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await popover.getByTestId("thread-tags-search").fill("Perf");
++      await popover.locator('[data-testid="thread-tags-swatch"][data-tag-color="mint"]').click();
++      await screenshot("02-tag-popover-create");
++      await popover.getByTestId("thread-tags-create").click();
++      await page.keyboard.press("Escape");
++      const added = await until("a Perf section", async () => {
++        const state = await readTagSections(page);
++        const perf = state.sections.find((section) => section.key === "perf");
++        return { ok: perf?.count === "1", perf };
++      });
++      expectEqual(
++        { color: added.perf.color, rows: added.perf.rows.map((row) => row.title) },
++        { color: "mint", rows: [SECOND_TITLE] },
++        "new Perf section",
++      );
++      const afterAdd = await until("the tag in the database", async () => {
++        const row = readThreadRow(SECOND_TITLE);
++        return { ok: row.tags === JSON.stringify(["Perf"]), row };
++      });
++      expectEqual(afterAdd.row.tagsType, "array", "payload_json $.tags type");
++      if (!(Date.parse(afterAdd.row.updatedAt) > Date.parse(beforeAdd.updatedAt))) {
++        throw new Error(
++          `updated_at did not move: ${beforeAdd.updatedAt} -> ${afterAdd.row.updatedAt}`,
++        );
++      }
++      const savedColors = await until("the tag color in server settings", async () => {
++        const settings = JSON.parse(
++          NodeFS.readFileSync(NodePath.join(userdata, "settings.json"), "utf8"),
++        );
++        return { ok: settings.threadTagColors?.perf === "mint", colors: settings.threadTagColors };
++      });
++      expectEqual(savedColors.colors, { release: "orange", perf: "mint" }, "server tag colors");
++      console.log(
++        `thread-tags: ${SECOND_TITLE} updated_at ${beforeAdd.updatedAt} -> ${afterAdd.row.updatedAt}, $.tags ${afterAdd.row.tags}`,
++      );
++      await screenshot("03-perf-section-added");
++
++      step("reloading: a fresh client session reads the same tags and colors from the server");
++      await page.reload();
++      await page.getByTestId("sidebar-tag-sections").waitFor({ timeout: STEP_TIMEOUT_MS });
++      const reloaded = await until("tag sections after reload", async () => {
++        const state = await readTagSections(page);
++        return { ok: state.sections.length === 3, state };
++      });
++      expectEqual(
++        reloaded.state.sections.map(({ key, color, count }) => ({ key, color, count })),
++        [
++          { key: "desktop", color: initial.sections[0].color, count: "1" },
++          { key: "perf", color: "mint", count: "1" },
++          { key: "release", color: "orange", count: "3" },
++        ],
++        "tag sections after reload",
++      );
++
++      step("removing the last thread's tag from the chat header hides its section");
++      const chip = page.locator('[data-testid="thread-tag-chip"][data-tag-key="perf"]');
++      await chip.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await screenshot("04-header-chips");
++      const beforeRemove = readThreadRow(SECOND_TITLE);
++      await chip.getByTestId("thread-tag-chip-remove").click();
++      await until("the Perf section to disappear", async () => {
++        const state = await readTagSections(page);
++        return { ok: !state.sections.some((section) => section.key === "perf"), state };
++      });
++      const afterRemove = await until("the removal in the database", async () => {
++        const row = readThreadRow(SECOND_TITLE);
++        return { ok: row.tags === "[]", row };
++      });
++      if (!(Date.parse(afterRemove.row.updatedAt) > Date.parse(beforeRemove.updatedAt))) {
++        throw new Error(`updated_at did not move on removal: ${JSON.stringify(afterRemove.row)}`);
++      }
++
++      step("switching Tag section rows to Compact in Settings");
++      await page
++        .getByRole("button", { name: /Settings/i })
++        .first()
++        .click();
++      await page.locator('[data-settings-section="/settings/general"]').click();
++      const rowsSetting = page.getByTestId("settings-tag-section-rows");
++      await rowsSetting.scrollIntoViewIfNeeded();
++      await rowsSetting.click();
++      await page.getByTestId("settings-tag-section-rows-compact").click();
++      await until("the Compact setting", async () => ({
++        ok: ((await rowsSetting.textContent()) ?? "").includes("Compact"),
++      }));
++      await screenshot("05-settings-compact");
++      await page.goBack();
++      await page.getByTestId("sidebar-tag-sections").waitFor({ timeout: STEP_TIMEOUT_MS });
++
++      step("verifying every tag row is slim and a chevron expands one in place");
++      const compact = await until("slim tag rows", async () => {
++        const state = await readTagSections(page);
++        const sizes = state.sections.flatMap((section) => section.rows.map((row) => row.size));
++        return {
++          ok: sizes.length > 0 && sizes.every((size) => size === "sidebar-row-slim"),
++          sizes,
++        };
++      });
++      expectEqual(compact.sizes.length, 4, "tag rows in Compact mode");
++      expectEqual(
++        await statusRow(page, INSTALLER_TITLE).locator('[data-testid="sidebar-row-card"]').count(),
++        1,
++        "status sections keep card rows",
++      );
++      await screenshot("06-compact-rows");
++      const releaseInstaller = page.locator('li[data-thread-item][data-tag-section="release"]', {
++        hasText: INSTALLER_TITLE,
++      });
++      await releaseInstaller.hover();
++      await releaseInstaller.getByTestId("sidebar-tag-row-expand").click();
++      await until("the expanded card", async () => ({
++        ok: (await releaseInstaller.locator('[data-testid="sidebar-row-card"]').count()) === 1,
++      }));
++      // Expansion is per thread: the same thread under Desktop opens too.
++      expectEqual(
++        await page
++          .locator(
++            'li[data-thread-item][data-tag-section="desktop"] [data-testid="sidebar-row-card"]',
++          )
++          .count(),
++        1,
++        "expansion follows the thread",
++      );
++
++      step("collapsing and reopening the Release section keeps the expansion");
++      const releaseToggle = page.locator(
++        '[data-testid="sidebar-tag-header"][data-tag-section="release"] button',
++      );
++      await releaseToggle.click();
++      await until("the collapsed Release section", async () => ({
++        ok: (await page.locator('li[data-thread-item][data-tag-section="release"]').count()) === 0,
++      }));
++      await releaseToggle.click();
++      await until("the reopened Release section", async () => ({
++        ok: (await releaseInstaller.locator('[data-testid="sidebar-row-card"]').count()) === 1,
++      }));
++      await screenshot("07-compact-row-expanded");
++    },
++    { seed: false, env: { T3CODE_HOME: t3Home } },
++  );
++} finally {
++  NodeFS.rmSync(base, { recursive: true, force: true, maxRetries: 5 });
++}
