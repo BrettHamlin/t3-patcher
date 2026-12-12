@@ -892,7 +892,7 @@ index 0d9f3d6e52a3b86013a40c379a280583773f8a93..aa06e5af742e457fef0c91f1fb69082c
                  {placeholderSuffix}
                </div>
 diff --git a/apps/web/src/components/chat/ChatComposer.tsx b/apps/web/src/components/chat/ChatComposer.tsx
-index 40a4e2526ca7a5c960740de87aef43942b55dff5..b22087dd01a524e9a28ff6c80e2178c17393fed2 100644
+index 40a4e2526ca7a5c960740de87aef43942b55dff5..1618be99e895c57942c4e52f4e402e296306481e 100644
 --- a/apps/web/src/components/chat/ChatComposer.tsx
 +++ b/apps/web/src/components/chat/ChatComposer.tsx
 @@ -362,6 +362,21 @@ import { ComposerControlsBar } from "./ComposerControlsBar";
@@ -936,7 +936,7 @@ index 40a4e2526ca7a5c960740de87aef43942b55dff5..b22087dd01a524e9a28ff6c80e2178c1
    const providerInputRejectedRef = useRef(false);
    const composerSelectLockRef = useRef(false);
    const composerMenuItemsRef = useRef<ComposerCommandItem[]>([]);
-@@ -4564,15 +4591,23 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4564,15 +4591,22 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
            <div
              ref={composerSurfaceRef}
              data-chat-composer-surface="true"
@@ -952,7 +952,6 @@ index 40a4e2526ca7a5c960740de87aef43942b55dff5..b22087dd01a524e9a28ff6c80e2178c1
              )}
            >
 +            <ComposerMusicVisualizerBackground
-+              drafting={Boolean(prompt.trim())}
 +              mode={musicVisualizerMode}
 +              nowPlaying={musicNowPlaying}
 +              isDark={resolvedTheme === "dark"}
@@ -961,7 +960,7 @@ index 40a4e2526ca7a5c960740de87aef43942b55dff5..b22087dd01a524e9a28ff6c80e2178c1
              {showCollapsedMobilePromptRow ? (
                <div className="flex items-center justify-between gap-2 px-3 py-2">
                  <button
-@@ -4666,9 +4701,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4666,9 +4700,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                  };
                }}
                data-chat-composer-body="true"
@@ -978,7 +977,7 @@ index 40a4e2526ca7a5c960740de87aef43942b55dff5..b22087dd01a524e9a28ff6c80e2178c1
                  isComposerCollapsedMobile && "hidden",
                )}
              >
-@@ -4814,7 +4855,25 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4814,7 +4854,25 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                                ? gt`Choose a project above to start a thread`
                                : showProviderUnavailable
                                  ? gt`Enable a provider in Settings to send a message`
@@ -1005,7 +1004,7 @@ index 40a4e2526ca7a5c960740de87aef43942b55dff5..b22087dd01a524e9a28ff6c80e2178c1
                        }
                        placeholderSuffix={
                          offeredPromptSuggestion !== null ? (
-@@ -4894,7 +4953,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4894,7 +4952,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                <div
                  data-chat-composer-footer="true"
                  className={cn(
@@ -1014,7 +1013,7 @@ index 40a4e2526ca7a5c960740de87aef43942b55dff5..b22087dd01a524e9a28ff6c80e2178c1
                    pendingUserInputs.length > 0 && "pt-2",
                    showMobilePendingAnswerActions &&
                      speechInput.state.phase === "idle" &&
-@@ -4902,6 +4961,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
+@@ -4902,6 +4960,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                  )}
                >
                  {composerAttachButton ? <div className="me-2">{composerAttachButton}</div> : null}
@@ -1042,10 +1041,10 @@ index 9c1e92d93641fe72f955127a8059c65161a55060..5f7eec9adbe8091f259f04136de61e25
  }
 diff --git a/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx b/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..52450c868d3d51584ac8874c5f50c274c4501206
+index 0000000000000000000000000000000000000000..ff62000d923281b9511fe9d4f2edd33b2460adbd
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/ComposerMusicVisualizer.tsx
-@@ -0,0 +1,612 @@
+@@ -0,0 +1,604 @@
 +import { memo, useEffect, useId, useRef } from "react";
 +
 +import { observeResize } from "~/lib/observeResize";
@@ -1053,6 +1052,7 @@ index 0000000000000000000000000000000000000000..52450c868d3d51584ac8874c5f50c274
 +import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 +import { ComposerControl } from "../ComposerControl";
 +import {
++  BANDS,
 +  CROSSFADE_SEC,
 +  MusicAudioSim,
 +  cubicEaseInOut,
@@ -1066,11 +1066,12 @@ index 0000000000000000000000000000000000000000..52450c868d3d51584ac8874c5f50c274
 +import { useMusicFftStream } from "./useMusicFftStream";
 +import { useMusicMicStream } from "./useMusicMicStream";
 +
++const silentBands = new Float32Array(BANDS);
++
 +export interface ComposerMusicVisualizerBackgroundProps {
 +  readonly mode: MusicVisualizerMode;
 +  readonly nowPlaying: MusicNowPlaying;
 +  readonly isDark: boolean;
-+  readonly drafting: boolean;
 +  readonly surfaceRef: React.RefObject<HTMLDivElement | null>;
 +}
 +
@@ -1085,12 +1086,10 @@ index 0000000000000000000000000000000000000000..52450c868d3d51584ac8874c5f50c274
 +  nowPlaying,
 +  isDark,
 +  surfaceRef,
-+  drafting,
 +}: ComposerMusicVisualizerBackgroundProps) {
 +  const filterId = useId().replaceAll(":", "");
 +  const rootRef = useRef<HTMLDivElement | null>(null);
 +  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-+  const scrimRef = useRef<HTMLDivElement | null>(null);
 +  const wakeRef = useRef<() => void>(() => {});
 +  const isMicMode = mode === "mic";
 +  const liveFftRef = useMusicFftStream(mode !== "off" && !isMicMode, () => {
@@ -1183,9 +1182,6 @@ index 0000000000000000000000000000000000000000..52450c868d3d51584ac8874c5f50c274
 +        ? Math.max(36, Math.min(st.height - 44, body.offsetTop + body.offsetHeight))
 +        : Math.max(36, Math.min(st.height - 44, Math.round(st.height * 0.48)));
 +      st.safeTop = nextSafe;
-+      if (scrimRef.current) {
-+        scrimRef.current.style.setProperty("--viz-safe-top-px", `${Math.round(nextSafe)}px`);
-+      }
 +    };
 +
 +    const drawFrame = () => {
@@ -1230,14 +1226,15 @@ index 0000000000000000000000000000000000000000..52450c868d3d51584ac8874c5f50c274
 +          );
 +        }
 +      }
-+      const zoom = 1 + 0.078 * kick;
++      const zoomKick = st.mode === "aura" ? 0 : kick;
++      const zoom = 1 + 0.078 * zoomKick;
 +      ctx.setTransform(
 +        dpr * zoom,
 +        0,
 +        0,
-+        dpr * (1 + 0.038 * kick),
++        dpr * (1 + 0.038 * zoomKick),
 +        w * dpr * (1 - zoom) * 0.57,
-+        -h * dpr * 0.019 * kick,
++        -h * dpr * 0.019 * zoomKick,
 +      );
 +      ctx.clearRect(0, 0, w, h);
 +
@@ -1344,7 +1341,7 @@ index 0000000000000000000000000000000000000000..52450c868d3d51584ac8874c5f50c274
 +      const fft = liveFftRef.current;
 +      const hasFreshFft = fft.connected && performance.now() - fft.lastFrameAtMs < 400;
 +      if (hasFreshFft && !st.reducedMotion) return false;
-+      return st.sim.isSettled(st.nowPlaying.playing, st.reducedMotion, st.transitionT);
++      return st.sim.isSettled(false, st.reducedMotion, st.transitionT);
 +    };
 +
 +    const loop = (now: number) => {
@@ -1374,11 +1371,8 @@ index 0000000000000000000000000000000000000000..52450c868d3d51584ac8874c5f50c274
 +            hasLiveSignal ? "live-fft" : "idle",
 +          );
 +        } else {
-+          st.sim.update(dt, st.nowPlaying, st.reducedMotion);
-+          rootRef.current?.setAttribute(
-+            "data-music-visualizer-source",
-+            st.nowPlaying.playing ? "synth" : "idle",
-+          );
++          st.sim.updateFromLiveFft(dt, silentBands, 0, st.reducedMotion);
++          rootRef.current?.setAttribute("data-music-visualizer-source", "idle");
 +        }
 +      }
 +
@@ -1482,14 +1476,11 @@ index 0000000000000000000000000000000000000000..52450c868d3d51584ac8874c5f50c274
 +      />
 +      {active ? (
 +        <div
-+          ref={scrimRef}
 +          className="absolute inset-0"
 +          style={{
-+            background: drafting
-+              ? `linear-gradient(${isDark ? "#080814de" : "#ffffffdf"} var(--viz-safe-top-px,48px), transparent calc(var(--viz-safe-top-px,48px) + 32px))`
-+              : isDark
-+                ? "radial-gradient(ellipse 300px 54px at 92px 22px,#040411cf,transparent),linear-gradient(180deg, rgba(23,23,29,0.24) 0%, rgba(23,23,29,0.08) 55%, transparent 100%)"
-+                : "radial-gradient(ellipse 280px 52px at 92px 22px,#ffffffec,transparent),linear-gradient(180deg,#ffffff30,transparent 50%,#ffffff25)",
++            background: isDark
++              ? "radial-gradient(ellipse 300px 54px at 92px 22px,#040411cf,transparent),linear-gradient(180deg, rgba(23,23,29,0.24) 0%, rgba(23,23,29,0.08) 55%, transparent 100%)"
++              : "radial-gradient(ellipse 280px 52px at 92px 22px,#ffffffec,transparent),linear-gradient(180deg,#ffffff30,transparent 50%,#ffffff25)",
 +          }}
 +        />
 +      ) : null}
@@ -1658,12 +1649,287 @@ index 0000000000000000000000000000000000000000..52450c868d3d51584ac8874c5f50c274
 +    </svg>
 +  );
 +});
+diff --git a/apps/web/src/components/chat/musicVisualizer/eventHorizon.ts b/apps/web/src/components/chat/musicVisualizer/eventHorizon.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ef4b346d36afe127f8654a0479ffc1d45b6b1634
+--- /dev/null
++++ b/apps/web/src/components/chat/musicVisualizer/eventHorizon.ts
+@@ -0,0 +1,269 @@
++import type { VisualizerRenderContext, MusicAudioSim } from "./musicVisualizerEngine";
++
++const vertex = `#version 300 es
++void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0.,1.);}`;
++const fragment = `#version 300 es
++precision highp float;
++uniform vec2 res,film;
++uniform float time,tilt,kick,power,flow;
++uniform bool light;
++uniform sampler2D grains;
++out vec4 color;
++float noise(vec2 p){return texture(grains,p/256.).r;}
++float cloud(vec2 p){
++  return noise(p)*.48+noise(p*2.07+13.4)*.26+noise(p*4.18)*.15+noise(p*8.47)*.075+noise(p*17.1)*.035;
++}
++float sq(float x){return x*x;}
++float hash(vec2 p){vec3 v=fract(p.xyx*vec3(.1031,.1030,.0973));v+=dot(v,v.yzx+33.33);return fract((v.x+v.y)*v.z);}
++vec2 floatDust(vec2 pos,float amount,float depth,float seed){
++  float t=time*(.29+.16*depth)+seed;
++  float a=t+pos.x*.38+pos.y*.28;
++  float b=.64*t-pos.y*.39+pos.x*.21+seed;
++  vec2 current=vec2(.46*sin(a)+.26*cos(b),.67*cos(b)+.24*sin(a*.79));
++  return pos+amount*depth*(current+vec2(.43*sin(t*.39),.86*sin(t*.53+seed)));
++}
++float stars(vec2 uv,float scale,float cut){
++  vec2 cell=floor(uv*scale), p=fract(uv*scale);
++  float m=hash(cell+34.32);
++  vec2 delta=(p-.12-.76*vec2(hash(cell+5.22),hash(cell-28.4)))/scale;
++  float size=.010+.017*pow(m,18.);
++  float shine=(.75+.25*sin(time*1.25+612.*m))*smoothstep(cut,1.,m);
++  float z=dot(delta,delta)/(size*size);
++  return shine*(exp(-z)+.13*exp(-z*.088)+smoothstep(.989,1.,m)*.45*exp(-abs(delta.x*delta.y)*4400.-z*.025));
++}
++vec3 pearl(vec3 sky,vec2 uv,float scale,float offset){
++  vec2 cell=floor(uv*scale);
++  float seed=hash(cell+offset);
++  vec2 delta=(fract(uv*scale)-.25-.5*vec2(hash(cell+3.4),hash(cell-71.2)))/scale;
++  float twinkle=.78+.22*sin(time*1.91+seed*147.);
++  float mag=smoothstep(.69,1.,seed)*twinkle;
++  vec2 p=delta*scale/(.052+.077*mag);
++  float d=dot(p,p);
++  float halo=exp(-d*.57)+.22*exp(-2.7*d);
++  vec3 tint=mix(vec3(.19,.45,1.),vec3(1.,.52,.11),smoothstep(.25,.82,hash(cell-7.6)));
++  sky=mix(sky,tint,min(1.,.36*mag*halo));
++  float star=exp(-d*10.)+exp(-abs(p.x*p.y)*34.-d*.42)*.95;
++  return mix(sky,vec3(1.),min(1.,star*mag*1.9));
++}
++vec3 alloy(vec2 p,float l,float r){
++  float z=sqrt(max(0.,1.-dot(p,p)));
++  vec3 sphere=vec3(p,z);
++  float t=time*.25;
++  float lat=p.y+.18*p.x+.09*sin(3.*p.x+t)+.12*z;
++  float wave=sin(8.*lat-4.7*film.x+t+film.y*1.7);
++  float wave2=sin(10.*z-5.*film.x-2.*film.y+.85*p.x);
++  vec3 perturb=vec3(.024*cos(5.*p.y+t+film.y*2.)+.053*film.y*p.x,
++      (.028+.044*film.x)*wave+.041*wave2*film.y+.064*film.y,0.);
++  vec3 n=normalize(sphere+z*(perturb-sphere*dot(sphere,perturb)));
++  vec3 R=reflect(vec3(0.,0.,-1.),n);
++  float h=R.y+.095*R.x+.09*sin(2.7*R.x+t)+.09*film.x+.11*film.y;
++  float edge=pow(1.-z,2.8);
++  float top=1.-smoothstep(-.55,.03,h);
++  float reflected=smoothstep(.15,.96,h);
++  float value=.21+.52*top+.33*reflected+.14*z-.16*p.y;
++  value+=.135*exp(-sq((h+.32)*5.8))-.11*exp(-sq((h-.04)*5.));
++  float strip=exp(-sq(3.9*(R.x*.65+R.y*.25+.4*R.z+.035*sin(t))));
++  vec3 metal=vec3(.91,.96,1.)*value+strip*.12;
++  vec3 base=light?metal:metal*metal*.103+vec3(.006,.009,.018);
++  float left=exp(-sq((R.x+.81)*2.9)-sq((h+.22)*1.85));
++  float right=exp(-sq((R.x-.78)*2.86)-sq((h-.08)*2.1));
++  vec3 shine=vec3(.15,.48,1.)*left*(.42+.18*l)+vec3(1.,.37,.082)*right*(.4+.19*r);
++  float glint=exp(-sq((h+.22+.16*film.y)*15.));
++  base+=glint*vec3(.11,.135,.15)*(.45+.5*film.x);
++  float spec=pow(max(0.,dot(n,normalize(vec3(-.41+.06*sin(t),-.51,.82)))),24.);
++  float rim=pow(1.-z,1.65);
++  return base*(1.-.54*edge)+shine*(light?.26:.39)+spec*(light?.19:.105)+rim*mix(vec3(.3,.61,1.),vec3(1.,.52,.18),p.x*.5+.5)*.68;
++}
++float eddies(float lr,float a,float speed,float epoch,float dt){
++  float p=a-speed*dt;
++  vec2 pos=vec2(cos(p),sin(p));
++  float swirl=noise(pos*1.85+vec2(lr*3.2,epoch*5.2));
++  float u=lr*9.8+.46*swirl;
++  float flow=noise(vec2(u+cos(p)*.37,1.3*sin(p)+epoch*3.1));
++  float cells=noise(vec2(u*2.1+.19*sin(a),1.8*cos(p)+epoch*8.));
++  float fine=noise(vec2(u*4.6+swirl,1.7*sin(p*2.)+epoch*4.3));
++  return .14+.52*flow+.27*cells+.09*fine+.18*swirl;
++}
++float emissivity(float r,float a){
++  float lr=log(r);
++  float speed=2.75*pow(1.85/r,1.13);
++  float e=floor(flow*.78),f=fract(flow*.78);
++  float density=mix(eddies(lr,a,speed,e,f/.78),eddies(lr,a,speed,e+1.,(f-1.)/.78),smoothstep(.0,1.,f));
++  float lane=floor(lr*8.);
++  float head=a-flow*(.46+2.4*exp(-lane*.12));
++  float head2=a-flow*(.46+2.4*exp(-(lane+1.)*.12));
++  float k1=cos(5.*head+lane*3.4+.52*sin(9.*head+lane));
++  float k2=cos(5.*head2+(lane+1.)*3.4+.52*sin(9.*head2+lane));
++  float wave=mix(k1,k2,smoothstep(.0,1.,fract(lr*8.)));
++  float swirl=cloud(vec2(lr*17.+sin(a*5.-flow*2.)*.42,3.*sin(a-flow*.9)+flow*.4));
++  density*=.58+.71*swirl+.32*wave+.46*pow(max(wave,0.),6.);
++  float beam=pow(1.-.25*cos(a)*sqrt(1.85/r),2.);
++  float temp=pow(2./r,1.14)*smoothstep(1.65,2.42,r)*(1.-smoothstep(8.,15.,r));
++  return 2.6*density*density*temp*beam;
++}
++vec3 radiation(float e){
++  e=max(0.,e);
++  return vec3(1.-exp(-e*2.65),1.-exp(-e*e*.47),1.-exp(-e*e*e*.025));
++}
++vec3 orbit(vec2 q,vec2 v){
++  float x=q.x, y=q.y, d=length(q);
++  float ax=abs(x),ay=abs(y);
++  float lo=ax,hi=max(16.,ax+.001);
++  for(int i=0;i<11;i++){
++    float r=(hi+lo)*.5;
++    float depth=sqrt(max(0.,r*r-x*x));
++    float deflection=(1.14+.052*r)*exp(-x*x/(1.8+.59*r));
++    float height=depth*(.070+deflection/max(.01,r));
++    if(height<ay)lo=r;else hi=r;
++  }
++  float radius=(lo+hi)*.5;
++  float theta=-acos(clamp(x/radius,-1.,1.));
++  float rear=emissivity(radius,theta)*smoothstep(-.08,.02,-y);
++  float nearR=length(vec2(x,y/.070));
++  float front=emissivity(max(nearR,1.62),atan(ay,x*.070))*smoothstep(-.07,.03,y);
++  float center=1.02+.045*smoothstep(0.,.8,abs(y));
++  float ghost=exp(-abs(d-center)*16.)*(.14+.17*noise(vec2(atan(y,x)*3.,time*.35)));
++  float ring=exp(-abs(d-1.)*95.)*(.56-.24*x);
++  float close=exp(-sq((ay-.064)/.15))*smoothstep(1.2,2.75,ax)*exp(-ax*.23);
++  float secondary=exp(-abs(d-1.15)*14.)*smoothstep(.03,.8,y)*(.31-.11*x);
++  float haze=cloud(vec2(x*.95-time*.25,y*3.+.6*sin(x-time*.4)));
++  float glow=(exp(-abs(y)*1.68-.085*x*x)*.28+.19*exp(-abs(d-1.5)*2.))*(.24+1.55*haze);
++  float bridge=exp(-sq((y-.13)/.085)-.15*x*x)*.23;
++  float trails=0.;
++  for(int i=0;i<6;i++){
++    float j=float(i);
++    float rr=2.45+j*1.19;
++    float phi=flow*2.15*pow(2.45/rr,1.12)+j*4.31;
++    float da=atan(sin(atan(ay,x*.070)-phi),cos(atan(ay,x*.070)-phi));
++    float tail=exp(-sq(da/(da<0.?.52:.13)));
++    float body=exp(-sq((nearR-rr+.48*da)/.38));
++    trails+=body*tail*smoothstep(.01,.15,y)*1.95;
++    float arc=atan(sin(theta-phi),cos(theta-phi));
++    trails+=exp(-sq((radius-rr+.48*arc)/.47)-sq(arc/(arc<0.?.45:.16)))*smoothstep(.04,.19,-y)*1.6;
++  }
++  float e=trails+mix(rear,front,smoothstep(-.055,.055,y))+bridge+ghost+ring+secondary+close*.36+glow*smoothstep(.96,1.2,d);
++  e*=.94+.12*kick;
++  float side=smoothstep(-1.6,1.6,x+.18*sin(y*3.+time*.31));
++  vec3 deep=mix(vec3(.063,.17,.94),vec3(1.,.093,.038),side);
++  vec3 vivid=mix(vec3(.12,.68,1.),vec3(1.,.55,.085),side);
++  vec3 hot=mix(vec3(.67,.94,1.),vec3(1.,.902,.55),side);
++  float blend=exp(-x*x*.54);
++  deep+=vec3(.25,.0,.35)*blend;
++  vec3 sky=light?vec3(.983,.987,1.):vec3(.009,.008,.047);
++  vec2 frame=2.*gl_FragCoord.xy/res-1.;
++  float feather=smoothstep(.18,1.04,length(frame*vec2(1.,.74)));
++  feather*=feather;
++  vec2 skyPos=(gl_FragCoord.xy-res*.5)*vec2(1.,-1.)/min(res.x*.1,res.y*.175);
++  vec2 nearby=floatDust(skyPos,feather,1.,1.7);
++  vec2 distant=floatDust(skyPos,feather,.38,4.1);
++  float st=stars(nearby,2.52,.73)+.74*stars(distant+71.,4.86,.88);
++  if(light){
++    sky=mix(vec3(.84,.897,.996),vec3(1.,.936,.877),smoothstep(-7.,7.,x));
++    sky+=.05*cloud(v*.58);
++    sky=pearl(sky,floatDust(skyPos,feather,1.25,6.3),1.13,5.1);
++    sky=pearl(sky,distant+17.,2.18,3.5);
++    sky+=vec3(.3,.32,.35)*st;
++  }else sky+=st*vec3(.82,.88,1.35);
++  vec3 tint=mix(vec3(.19,.19,.83),vec3(.94,.12,.43),side);
++  float mist=exp(-.07*x*x-.54*y*y)*(.08+.45*haze*haze);
++  sky=light?mix(sky,tint,mist*.69):sky+tint*mist;
++  float leftLight=.5+.46*emissivity(2.42,-2.67);
++  float rightLight=.55+.72*emissivity(2.62,-.48);
++  vec3 core=alloy(q,leftLight,rightLight);
++  vec3 base=mix(core,sky,smoothstep(.988,1.018,d));
++  float inside=1.-smoothstep(.96,1.01,d);
++  float strength=(e+.09*sqrt(e))*(1.+.13*kick);
++  vec3 bright=mix(deep,vivid,smoothstep(.22,1.45,strength));
++  bright=mix(bright,hot,smoothstep(1.22,2.72,strength));
++  bright=mix(bright,vec3(1.),smoothstep(2.15,4.4,strength));
++  vec3 col=base+bright*(1.-exp(-strength*1.3))+.2*hot*smoothstep(1.,3.,strength);
++  if(light){
++    vec3 pigment=mix(vec3(.012,.26,.76),vec3(.99,.315,.018),side);
++    vec3 paint=mix(pigment,bright,smoothstep(.59,1.72,strength));
++    col=mix(base,paint,1.-exp(-3.4*strength));
++  }
++  float horizon=exp(-abs(d-1.)*68.);
++  col+=hot*horizon*.51;
++  return col;
++}
++void main(){
++  float radius=min(res.x*.1,res.y*.175);
++  vec2 v=(gl_FragCoord.xy-res*.5)*vec2(1.,-1.)/radius;
++  float dl=length(v);
++  v/=1.+power*max(0.,exp(-dl*dl/6.8)-.012);
++  vec2 q=mat2(cos(tilt),-sin(tilt),sin(tilt),cos(tilt))*v;
++  color=vec4(orbit(q,v),1.);
++}`;
++
++function createRenderer() {
++  const canvas = document.createElement("canvas");
++  const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, depth: false });
++  if (!gl) return null;
++  const prog = gl.createProgram();
++  if (!prog) return null;
++  for (const [kind, src] of [
++    [gl.VERTEX_SHADER, vertex],
++    [gl.FRAGMENT_SHADER, fragment],
++  ] as const) {
++    const shader = gl.createShader(kind);
++    if (!shader) return null;
++    gl.shaderSource(shader, src);
++    gl.compileShader(shader);
++    gl.attachShader(prog, shader);
++    gl.deleteShader(shader);
++  }
++  gl.linkProgram(prog);
++  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
++  gl.useProgram(prog);
++  let seed = 1847;
++  const tex = Uint8Array.from({ length: 65536 }, () => {
++    seed = (seed * 16807) % 2147483647;
++    return seed % 256;
++  });
++  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
++  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 256, 256, 0, gl.RED, gl.UNSIGNED_BYTE, tex);
++  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
++
++  const uniform = (name: string) => gl.getUniformLocation(prog, name);
++  const res = uniform("res"),
++    film = uniform("film"),
++    light = uniform("light"),
++    flow = uniform("flow"),
++    time = uniform("time"),
++    tilt = uniform("tilt"),
++    kick = uniform("kick"),
++    power = uniform("power");
++  return ({ ctx, width, height, isDark, sim }: VisualizerRenderContext) => {
++    if (gl.isContextLost()) return false;
++    const w = ctx.canvas.width,
++      h = ctx.canvas.height;
++    if (canvas.width !== w) canvas.width = w;
++    if (canvas.height !== h) canvas.height = h;
++    gl.viewport(0, 0, w, h);
++    gl.uniform2f(res, w, h);
++    gl.uniform2f(film, sim.filmHeight, sim.filmLag);
++    gl.uniform1i(light, isDark ? 0 : 1);
++    gl.uniform1f(time, sim.simTime);
++    gl.uniform1f(flow, sim.gasPhase);
++    gl.uniform1f(kick, sim.beatPulse);
++    gl.uniform1f(power, sim.lensPower);
++    gl.uniform1f(tilt, (Math.PI / 10) * Math.sin((sim.simTime * Math.PI) / 80 - 0.77));
++    gl.drawArrays(gl.TRIANGLES, 0, 3);
++    ctx.save();
++    ctx.globalAlpha *= 0.16 + 0.84 * sim.playMix;
++    ctx.drawImage(canvas, 0, 0, width, height);
++    ctx.restore();
++    return true;
++  };
++}
++
++const renderers = new WeakMap<MusicAudioSim, ReturnType<typeof createRenderer>>();
++export function renderEventHorizon(scene: VisualizerRenderContext) {
++  if (typeof document === "undefined" || !scene.ctx.canvas) return false;
++  if (!renderers.has(scene.sim)) renderers.set(scene.sim, createRenderer());
++  const render = renderers.get(scene.sim);
++  if (!render) return false;
++  if (render(scene)) return true;
++  renderers.delete(scene.sim);
++  return false;
++}
 diff --git a/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.test.ts b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..4091b21006f2ebd8b1cb6ae789c8b4b8e154bc9c
+index 0000000000000000000000000000000000000000..d9ef7d99df030843a9c825242c1783024fc29f19
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.test.ts
-@@ -0,0 +1,189 @@
+@@ -0,0 +1,205 @@
 +import { describe, expect, it, vi } from "vite-plus/test";
 +
 +import {
@@ -1788,6 +2054,22 @@ index 0000000000000000000000000000000000000000..4091b21006f2ebd8b1cb6ae789c8b4b8
 +    expect(sim.isSettled(true, true, 1)).toBe(true);
 +  });
 +
++  it("integrates disk speed independently of bass and freezes it for reduced motion", () => {
++    const sim = new MusicAudioSim();
++    const bands = new Float32Array(BANDS).fill(0.42);
++    sim.playMix = 1;
++    sim.estimatedBpm = 100;
++    for (let i = 0; i < 60; i++) sim.updateFromLiveFft(1 / 60, bands, 0.4, false);
++    expect(sim.gasPhase).toBeCloseTo(0.375, 5);
++    expect(sim.filmHeight).toBeGreaterThan(0);
++    sim.estimatedBpm = 150;
++    sim.updateFromLiveFft(0.04, bands, 0.4, false);
++    expect(sim.gasPhase).toBeCloseTo(0.3975, 5);
++    const phase = sim.gasPhase;
++    sim.updateFromLiveFft(0.04, bands, 0.4, true);
++    expect(sim.gasPhase).toEqual(phase);
++  });
++
 +  it("drives bands, spectral-flux beatPulse, shockwaves, and tempo estimation from live FFT frames", () => {
 +    const sim = new MusicAudioSim();
 +    const quiet = new Float32Array(BANDS);
@@ -1855,10 +2137,11 @@ index 0000000000000000000000000000000000000000..4091b21006f2ebd8b1cb6ae789c8b4b8
 +});
 diff --git a/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..e94ca1a06567aed5c17d3634372416c41103a1f3
+index 0000000000000000000000000000000000000000..cbbf641c70a3929f1f7c11b81507c0cbc4aa86f1
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts
-@@ -0,0 +1,1091 @@
+@@ -0,0 +1,1114 @@
++import { renderEventHorizon } from "./eventHorizon";
 +import type { MusicNowPlaying, MusicVisualizerMode } from "./musicVisualizerTypes";
 +
 +export type RgbTuple = readonly [number, number, number];
@@ -1964,6 +2247,14 @@ index 0000000000000000000000000000000000000000..e94ca1a06567aed5c17d3634372416c4
 +  vocalEnv = 0;
 +  flux = 0;
 +  estimatedBpm = DEFAULT_BPM;
++  gasPhase = 0;
++  filmHeight = 0;
++  filmLag = 0;
++  private filmVelocity = 0;
++
++  get lensPower() {
++    return 1.16 * this.beatEnergy + 0.31 * this.beatPulse;
++  }
 +
 +  private prevBassAvg = 0;
 +  private prevMidAvg = 0;
@@ -1999,6 +2290,7 @@ index 0000000000000000000000000000000000000000..e94ca1a06567aed5c17d3634372416c4
 +
 +    // Advance ambient phase only while real audio is audible.
 +    this.simTime += dt * this.playMix;
++    this.gasPhase += ((dt * this.playMix * this.estimatedBpm) / 60) * 0.225;
 +    this.onsetClockSec += dt;
 +
 +    // Gentle dynamic auto-gain so quiet verses stay lively and loud choruses keep full separation.
@@ -2088,6 +2380,10 @@ index 0000000000000000000000000000000000000000..e94ca1a06567aed5c17d3634372416c4
 +      targetPulse > this.beatPulse ? 0.018 : tempoReleaseTauSec(this.estimatedBpm) * 1.4;
 +    this.beatPulse += (targetPulse - this.beatPulse) * (1 - Math.exp(-dt / pulseTau));
 +    if (this.beatPulse < 0.001 && targetPulse === 0) this.beatPulse = 0;
++
++    this.filmVelocity += (235 * (this.lensPower - this.filmHeight) - 19 * this.filmVelocity) * dt;
++    this.filmHeight += this.filmVelocity * dt;
++    this.filmLag += (this.filmVelocity * 0.17 - this.filmLag) * (1 - Math.exp(-dt / 0.065));
 +
 +    const nextFlux = Math.min(1, bassFlux * 0.85 + midFlux * 0.9);
 +    this.flux = Math.max(this.flux * Math.exp(-dt / 0.11), nextFlux);
@@ -2465,7 +2761,8 @@ index 0000000000000000000000000000000000000000..e94ca1a06567aed5c17d3634372416c4
 +
 +function renderSpectrum({ ctx: c, width: w, height: h, sim, isDark }: VisualizerRenderContext) {
 +  const y = h * 0.694,
-+    b = w / BANDS;
++    count = Math.max(24, Math.min(64, Math.round(w / 13))),
++    b = w / count;
 +  glow(c, w * 0.46, y, w * 0.6, h, isDark ? "#073c60" : "#d4f3ed");
 +  function polygon(color: string | CanvasGradient, ...pts: number[]) {
 +    c.fillStyle = color;
@@ -2473,17 +2770,12 @@ index 0000000000000000000000000000000000000000..e94ca1a06567aed5c17d3634372416c4
 +    for (let i = 0; i < pts.length; i += 2) c.lineTo(pts[i] ?? 0, pts[i + 1] ?? 0);
 +    c.fill();
 +  }
-+  for (let i = 0; i < BANDS; i++) {
-+    const f = i / BANDS,
++  for (let i = 0; i < count; i++) {
++    const f = i / (count - 1),
 +      x = i * b;
-+    const energy = Math.sqrt(sim.levels[i] ?? 0);
-+    const v =
-+      (isDark
-+        ? 0.09 + 0.82 * energy
-+        : Math.min(
-+            0.97,
-+            0.14 + 0.76 * energy + 0.13 * (sim.peaks[i] ?? 0) + 0.07 * Math.sin(i * 2.3),
-+          )) * y;
++    const dist = Math.abs(f * 2 - 1);
++    const v = Math.max(2, sampleBand(sim.levels, dist) * y);
++    const peak = sampleBand(sim.peaks, dist) * y;
 +    const hue = isDark
 +      ? 164 + 113 * f + 12 * Math.sin(sim.simTime + i * 0.2)
 +      : 174 + 151 * f + 16 * Math.sin(sim.simTime * 1.6 + i * 0.2);
@@ -2533,6 +2825,10 @@ index 0000000000000000000000000000000000000000..e94ca1a06567aed5c17d3634372416c4
 +      polygon(color(23, 0.78), a, y, e, y - v * 0.29, d, y);
 +      if (shine > 0.93) glint(c, e, face, b * 1.4 * (shine - 0.93) * 14);
 +    }
++    if (peak > v + 1) {
++      c.fillStyle = color(isDark ? 85 : 35, 0.9);
++      c.fillRect(a, Math.max(0, y - peak - 2), d - a, 1.6);
++    }
 +    const reflection = c.createLinearGradient(0, y, 0, y + v * 0.48);
 +    reflection.addColorStop(0, color(isDark ? 55 : 35, isDark ? 0.64 : 0.73));
 +    reflection.addColorStop(1, color(20, 0));
@@ -2542,6 +2838,12 @@ index 0000000000000000000000000000000000000000..e94ca1a06567aed5c17d3634372416c4
 +    }
 +  }
 +  glow(c, w * 0.5, y, w * 0.65, 3, isDark ? "#89eeff" : "#ffffff");
++}
++
++function waveEnvelope(sim: MusicAudioSim, f: number) {
++  const x = Math.max(0, Math.min(1, f));
++  const band = sampleBand(sim.smoothedBands, Math.abs(2 * x - 1) * 0.88);
++  return Math.sin(x * Math.PI) ** 1.45 * (0.03 * sim.playMix + 0.98 * band + 0.24 * sim.flux);
 +}
 +
 +function renderSilk({ ctx: c, width: w, height: h, sim }: VisualizerRenderContext) {
@@ -2558,13 +2860,16 @@ index 0000000000000000000000000000000000000000..e94ca1a06567aed5c17d3634372416c4
 +      const wave =
 +        Math.sin(f * 7.5 + phase + u * 0.52) * (0.17 + 0.07 * sim.beatPulse) +
 +        0.09 * Math.cos(13 * f - phase * 0.83);
-+      const width = 0.12 + 0.054 * sim.vocalEnv + 0.075 * sampleBand(sim.smoothedBands, f);
++      const width =
++        0.12 + 0.054 * sim.vocalEnv + 0.075 * sampleBand(sim.smoothedBands, Math.abs(2 * f - 1));
 +      return (
 +        h *
 +        (0.51 +
-+          wave +
-+          u * width * Math.cos(f * 9 - phase + u * 0.65) +
-+          0.025 * Math.sin(f * 20 + t * 2 + u * 2))
++          1.55 *
++            waveEnvelope(sim, f) *
++            (wave +
++              u * width * Math.cos(f * 9 - phase + u * 0.65) +
++              0.025 * Math.sin(f * 20 + t * 2 + u * 2)))
 +      );
 +    };
 +    for (let n = 0; n < 42; n++) {
@@ -2620,12 +2925,14 @@ index 0000000000000000000000000000000000000000..e94ca1a06567aed5c17d3634372416c4
 +      return (
 +        h *
 +        (0.53 +
-+          (0.15 + 0.08 * sim.beatPulse) *
-+            Math.sin(7 * a + phase + u * 0.92) *
-+            Math.cos(a * 3.9 - u + phase * 0.21) +
-+          0.1 * Math.cos(12 * a - phase * 0.89 + u * 1.5) +
-+          u * (0.07 + 0.08 * sim.vocalEnv) * Math.sin(17 * a + phase) +
-+          0.024 * Math.sin(23 * a + t * 3 + u))
++          1.55 *
++            waveEnvelope(sim, a) *
++            ((0.15 + 0.08 * sim.beatPulse) *
++              Math.sin(7 * a + phase + u * 0.92) *
++              Math.cos(a * 3.9 - u + phase * 0.21) +
++              0.1 * Math.cos(12 * a - phase * 0.89 + u * 1.5) +
++              u * (0.07 + 0.08 * sim.vocalEnv) * Math.sin(17 * a + phase) +
++              0.024 * Math.sin(23 * a + t * 3 + u)))
 +      );
 +    };
 +    c.globalAlpha = 0.09;
@@ -2636,9 +2943,7 @@ index 0000000000000000000000000000000000000000..e94ca1a06567aed5c17d3634372416c4
 +      for (let x = -2; x < w + 5; x += 5)
 +        c.lineTo(
 +          x,
-+          y(x, u) +
-+            0.7 * Math.sin(x * 0.06 + n + t * 4) +
-+            h * 0.07 * sampleBand(sim.smoothedBands, x / w) * u,
++          y(x, u) + 0.7 * Math.sin(x * 0.06 + n + t * 4) + h * 0.07 * waveEnvelope(sim, x / w) * u,
 +        );
 +      c.strokeStyle = n % 16 === 0 ? "#ffeacd" : col;
 +      c.globalAlpha = n % 16 === 0 ? 0.54 : 0.17 + 0.11 * Math.cos(n * 0.36);
@@ -2938,7 +3243,7 @@ index 0000000000000000000000000000000000000000..e94ca1a06567aed5c17d3634372416c4
 +      renderScene(renderCtx, renderWaves);
 +      return;
 +    case "aura":
-+      renderScene(renderCtx, renderAura);
++      if (!renderEventHorizon(renderCtx)) renderScene(renderCtx, renderAura);
 +      return;
 +    case "matrix":
 +      renderMatrix(renderCtx);
