@@ -1,5 +1,6 @@
 // The CLI's words: its command line in, and the stack and runs as lines of text out.
-import type { LibraryView, RunReport, Step, UpdateItem } from "@app/contracts";
+import { companionNote } from "@app/companions";
+import type { Companion, CompanionResult, LibraryView, RunReport, Step, UpdateItem } from "@app/contracts";
 
 /** The command line: words that aren't options, each option's value, and the flags given. */
 export interface Line {
@@ -26,6 +27,7 @@ const valued = (word: string): boolean =>
     "--version-code",
     "--notes",
     "--apk",
+    "--id",
   ].includes(word);
 
 export const parse = (argv: ReadonlyArray<string>): Line => {
@@ -72,6 +74,22 @@ export const outcome = (report: RunReport): string => {
 /** "[<status>] <kind> <name> — <note>", without the note when there is none. */
 export const stepLine = (step: Step): string =>
   `[${step.status}] ${step.kind} ${step.name}${step.note === "" ? "" : ` — ${step.note}`}`;
+
+/** "[<status>] companion <id> — <note>", without the note when there is none (while it's pending). */
+export const companionLine = (result: CompanionResult): string => {
+  const note = companionNote(result);
+  return `[${result.status}] companion ${result.id}${note === "" ? "" : ` — ${note}`}`;
+};
+
+/** A word as the shell would need it: as it is when that's safe, else in single quotes. */
+const shellWord = (word: string): string => (/^[\w@%+=:,./-]+$/.test(word) ? word : quoted(word));
+
+/** "<id> [on|off] in <cwd>: <command> (timeout <n>s)" for each companion in settings, in order. */
+export const companionLines = (companions: ReadonlyArray<Companion>): ReadonlyArray<string> =>
+  companions.map(
+    (companion) =>
+      `${companion.id} [${companion.enabled ? "on" : "off"}] in ${companion.cwd}: ${companion.command.map(shellWord).join(" ")} (timeout ${companion.timeoutSeconds}s)`,
+  );
 
 /** "<name> <from> → <to>", or "<name> added, version <to>" for a patch the update adds. */
 const changeText = (item: UpdateItem): string =>

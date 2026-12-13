@@ -1,0 +1,11 @@
+id = "companions"
+summary = "Companion upgrades: other tools' upgrade commands (the `companions` in settings), run in order after an install passes, from the window, `apply --install` or `update`, and by hand with `companions run`. A companion failing or timing out never undoes the install or changes the run's outcome; each one's result is kept in the run's report and shown under the run."
+modules = ["companions"]
+
+[[journeys]]
+name = "companions_run_after_install"
+proves = "After an install that passes, the companions that are on run in order with their arguments as given (one that's off doesn't run); one failing leaves the run passed and the app installed, each result shows under the run, and they still show after a relaunch."
+
+[[journeys]]
+name = "companions_wait_for_an_install"
+proves = "A run that doesn't install passes without running any companion, and shows none."

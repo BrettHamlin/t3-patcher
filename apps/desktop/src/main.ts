@@ -29,6 +29,7 @@ import {
   capturePatch,
   changeStack,
   defaultUserdata,
+  lastRun,
   servicesFor,
   settingsIn,
   stackServices,
@@ -146,7 +147,14 @@ const serve = (window: BrowserWindow, userdata: string, running: Ref.Ref<boolean
   );
 
   ipcMain.handle(PatcherChannel.lastReport, () =>
-    respond(Schema.NullOr(RunReport), node(loadReport(userdata)).pipe(Effect.map(Option.getOrNull))),
+    respond(
+      Schema.NullOr(RunReport),
+      Effect.gen(function* () {
+        const found = yield* Effect.option(settings);
+        const last = Option.isSome(found) ? lastRun(userdata, found.value.work) : loadReport(userdata);
+        return Option.getOrNull(yield* node(last));
+      }),
+    ),
   );
 
   ipcMain.handle(PatcherChannel.workspace, (_event, id: unknown) =>
