@@ -55,6 +55,12 @@
       "version": 3
     },
     {
+      "id": "supernova-mobile",
+      "title": "Supernova mobile (tags & bookmarks)",
+      "summary": "Brings the Supernova · Parallax theme (First Light light & Afterglow dark with Prism arc previews and tinted status bands for Active, Working, Snoozed and Settled), the All / Needs you / Running + Tag filter bar, server-synced mobile thread tags (colored tag pills on rows and chat headers plus a tag editor sheet with 6-color picker), and server-synced mobile turn bookmarks (per-turn bookmark button and header jump sheet) to the native mobile app across folded and unfolded layouts.",
+      "version": 1
+    },
+    {
       "id": "supernova-workspace",
       "title": "Supernova workspace",
       "summary": "Adds a Studio / Focus switch beside the chat panel toggles (Focus hides the sidebar and the thread details and right panels and sets larger reading type; switching never remounts the conversation, so the draft and scroll position stay put, and opening the sidebar any other way reads as Studio), All / Needs you / Running filters with live counts under the sidebar search (Needs you: pending approvals or questions and failed runs; Running: working threads; the choice persists, search still reaches every thread), a 'Next · <thread>' link in the conversation footer that walks the open threads needing you while Needs you is on, and under each finished turn's answer the turn's real file edits inline with a toggle between the diff and the resulting code (copyable) plus each test command's result (XCTest, Swift Testing, Vitest/Jest, pytest, cargo, go) with expandable cases, read from the turn's file_change and command_execution items. Web and desktop only; includes the Supernova · Parallax theme with light and dark Appearance previews. Installing it keeps your current theme selected.",
