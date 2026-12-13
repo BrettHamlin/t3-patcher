@@ -345,7 +345,7 @@ describe("settings", () => {
           },
           mobile: {
             ios: {
-              checks: [{ name: "mobile typecheck", run: `. "$T3_PATCHER_ENV" && pnpm --dir apps/mobile run typecheck` }],
+              checks: [{ name: "mobile typecheck", run: `. "$T3_PATCHER_ENV" && pnpm --dir apps/mobile exec effect-tsgo tsc --noEmit` }],
               build: [
                 {
                   name: "ios build",
@@ -358,23 +358,31 @@ describe("settings", () => {
                   run: `. "$T3_PATCHER_ENV" && APP_VARIANT=production pnpm --dir apps/mobile exec expo run:ios --configuration Release --no-bundler \${T3_PATCHER_DEVICE:+--device "$T3_PATCHER_DEVICE"}`,
                 },
               ],
-              env: {},
+              env: {
+                T3CODE_RELAY_URL: "https://relay.t3.codes",
+                T3CODE_CLERK_PUBLISHABLE_KEY: "pk_live_Y2xlcmsudDMuY29kZXMk",
+                T3CODE_CLERK_JWT_TEMPLATE: "t3-relay",
+              },
             },
             android: {
-              checks: [{ name: "mobile typecheck", run: `. "$T3_PATCHER_ENV" && pnpm --dir apps/mobile run typecheck` }],
+              checks: [{ name: "mobile typecheck", run: `. "$T3_PATCHER_ENV" && pnpm --dir apps/mobile exec effect-tsgo tsc --noEmit` }],
               build: [
                 {
                   name: "android apk",
-                  run: `. "$T3_PATCHER_ENV" && APP_VARIANT=production EXPO_NO_GIT_STATUS=1 pnpm --dir apps/mobile exec expo prebuild --clean --platform android && (cd apps/mobile/android && ./gradlew --no-daemon -Dkotlin.compiler.execution.strategy=in-process assembleRelease)`,
+                  run: `. "$T3_PATCHER_ENV" && APP_VARIANT=production EXPO_NO_GIT_STATUS=1 pnpm --dir apps/mobile exec expo prebuild --clean --platform android && (cd apps/mobile/android && ./gradlew --no-daemon -Dkotlin.compiler.execution.strategy=in-process -Pkotlin.compiler.execution.strategy=in-process assembleRelease && i=0 && while [ "$i" -lt 50 ] && ps -Aww -o command= | grep -q '[G]radleDaemon'; do sleep 0.2; i=$((i + 1)); done)`,
                 },
               ],
               install: [
                 {
                   name: "android install",
-                  run: `. "$T3_PATCHER_ENV" && ADB="$(command -v adb || echo "\${ANDROID_HOME:-\${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}/platform-tools/adb")" && "$ADB" \${T3_PATCHER_DEVICE:+-s "$T3_PATCHER_DEVICE"} install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk`,
+                  run: `. "$T3_PATCHER_ENV" && if [ -x "$HOME/.local/bin/adb-install-safe" ]; then "$HOME/.local/bin/adb-install-safe" \${T3_PATCHER_DEVICE:+-s "$T3_PATCHER_DEVICE"} apps/mobile/android/app/build/outputs/apk/release/app-release.apk; else ADB="$(command -v adb || echo "\${ANDROID_HOME:-\${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}/platform-tools/adb")" && "$ADB" \${T3_PATCHER_DEVICE:+-s "$T3_PATCHER_DEVICE"} install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk; fi`,
                 },
               ],
-              env: {},
+              env: {
+                T3CODE_RELAY_URL: "https://relay.t3.codes",
+                T3CODE_CLERK_PUBLISHABLE_KEY: "pk_live_Y2xlcmsudDMuY29kZXMk",
+                T3CODE_CLERK_JWT_TEMPLATE: "t3-relay",
+              },
             },
           },
           env: { T3_PATCHER_ENV: `/w/build-env/env.sh` },
