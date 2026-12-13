@@ -1362,14 +1362,116 @@ index 7f8be6fa934c7776090420a590fcf618f0b73421..77648f18c8a8cb681699ea10b3866dd1
            "t3-grove",
            "t3-ocean",
 diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
-index 2ed4e087211d91566967532d9c0a6144a43e8256..f100579a384d2aeb00f90c607fd1ff2b00783e70 100644
+index 2ed4e087211d91566967532d9c0a6144a43e8256..bcb28c624e0a2f916dad0776a99f31fabbf561f0 100644
 --- a/apps/web/src/components/Sidebar.tsx
 +++ b/apps/web/src/components/Sidebar.tsx
-@@ -4034,6 +4034,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -403,6 +403,7 @@ const REVEAL_ROW_CLASS_NAME =
+ const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
+ const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
+ const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
++const ACTIVE_SHELF_EXPANDED_KEY = "t3code:sidebar:active-expanded";
+ 
+ const inboxReturns = createInboxReturnTracker();
+ 
+@@ -522,6 +523,11 @@ function useSidebarThreads(input: {
+     false,
+     Schema.Boolean,
+   );
++  const [activeShelfExpanded, setActiveShelfExpanded] = useLocalStorage(
++    ACTIVE_SHELF_EXPANDED_KEY,
++    true,
++    Schema.Boolean,
++  );
+   // Shared with the old per-project sidebar, so folders keep their open state.
+   const projectExpandedById = useUiStateStore((store) => store.projectExpandedById);
+   const setProjectExpanded = useUiStateStore((store) => store.setProjectExpanded);
+@@ -582,6 +588,9 @@ function useSidebarThreads(input: {
+     visibleSnoozedThreads,
+     visibleWorkingThreads,
+   } = shelves;
++  const visibleActiveThreads = activeShelfExpanded
++    ? activeThreads
++    : routeThreadOnly(activeThreads, routeRowThreadKey);
+   const projectFolders =
+     folderGroups === null
+       ? null
+@@ -612,7 +621,7 @@ function useSidebarThreads(input: {
+   const orderedThreads = [
+     ...pinnedThreads,
+     ...(projectFolders === null
+-      ? activeThreads
++      ? visibleActiveThreads
+       : projectFolders.flatMap((folder) => folder.threads)),
+     ...visibleWorkingThreads,
+     ...visibleSnoozedThreads,
+@@ -653,6 +662,8 @@ function useSidebarThreads(input: {
+     toggleSnoozedShelf: () => setSnoozedShelfExpanded((value) => !value),
+     workingShelfExpanded,
+     toggleWorkingShelf: () => setWorkingShelfExpanded((value) => !value),
++    activeShelfExpanded,
++    toggleActiveShelf: () => setActiveShelfExpanded((value) => !value),
+     projectFolders,
+     toggleProjectFolder: (group: SidebarProjectSnapshot) => {
+       const keys = sidebarFolderExpansionKeys(group);
+@@ -667,6 +678,7 @@ function useSidebarThreads(input: {
+     renderedSettledThreads,
+     visibleSnoozedThreads,
+     visibleWorkingThreads,
++    visibleActiveThreads,
+     orderedThreadKeys: orderedThreads.map(threadShellKey),
+     threadByKey: new Map(orderedThreads.map((thread) => [threadShellKey(thread), thread] as const)),
+     settledThreadKeys: new Set(settledThreads.map(threadShellKey)),
+@@ -1365,12 +1377,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+     toggleSnoozedShelf,
+     workingShelfExpanded,
+     toggleWorkingShelf,
++    activeShelfExpanded,
++    toggleActiveShelf,
+     projectFolders,
+     toggleProjectFolder,
+     toggleProjectFolderShowAll,
+     renderedSettledThreads,
+     visibleSnoozedThreads,
+     visibleWorkingThreads,
++    visibleActiveThreads,
+     orderedThreadKeys: allOrderedThreadKeys,
+     threadByKey,
+     settledThreadKeys,
+@@ -1405,7 +1420,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+     useSidebarOutlines({
+       sections: [
+         ["pinned", pinnedThreads],
+-        ["active", projectFolders === null ? activeThreads : []],
++        ["active", projectFolders === null && activeShelfExpanded ? visibleActiveThreads : []],
+         ["working", workingShelfExpanded ? visibleWorkingThreads : []],
+         ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
+         ["settled", settledShelfExpanded ? renderedSettledThreads : []],
+@@ -2325,7 +2340,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+     const pinnedRows = rowsOf(pinnedThreads, "pinned");
+     items.push(...pinnedRows);
+     items.push({ kind: "marker", marker: "pinned-divider" });
+-    const activeRows = rowsOf(activeThreads, "active");
++    const activeRows = rowsOf(visibleActiveThreads, "active");
+     items.push({ kind: "marker", marker: "active-placeholder" });
+     items.push(...activeRows);
+     if (workingThreads.length > 0) {
+@@ -2390,6 +2405,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+   // Cache on both fields so layout-key changes trigger the effect even when animate is unchanged.
+   const listMotionPass = { layoutKey: listMotionLayoutKey, animate: listMotionAnimate };
+   const shelfLayoutKey = [
++    activeShelfExpanded,
+     workingShelfExpanded,
+     snoozedShelfExpanded,
+     settledShelfExpanded,
+@@ -4034,6 +4050,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                label={gt({ context: "sidebar section" })`Active`}
                                visible={from !== null}
                                isDropTarget={dragTargetSection === "active"}
 +                              activeCount={activeThreads.length}
++                              activeToggle={{
++                                expanded: activeShelfExpanded,
++                                onToggle: toggleActiveShelf,
++                              }}
                              />,
                            );
                            break;
@@ -1496,10 +1598,10 @@ index 0000000000000000000000000000000000000000..ea7ccfb1fc63ad46ec18b054e72a9e4e
 +}
 diff --git a/apps/web/src/components/sidebar/SidebarListMarkers.browser.test.tsx b/apps/web/src/components/sidebar/SidebarListMarkers.browser.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..80fc85f07dae4a1fab2b92f422e3d4cf5eff9c97
+index 0000000000000000000000000000000000000000..a21274dab3e2d3aaa0308569416bb582d66d6cad
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/SidebarListMarkers.browser.test.tsx
-@@ -0,0 +1,383 @@
+@@ -0,0 +1,413 @@
 +import { DndContext } from "@dnd-kit/core";
 +import { SortableContext } from "@dnd-kit/sortable";
 +import { describe, expect, it } from "vite-plus/test";
@@ -1605,7 +1707,11 @@ index 0000000000000000000000000000000000000000..80fc85f07dae4a1fab2b92f422e3d4cf
 +}
 +`;
 +
-+function SidebarHeadersHarness(props: { dragging?: boolean; activeCount?: number }) {
++function SidebarHeadersHarness(props: {
++  dragging?: boolean;
++  activeCount?: number;
++  activeToggle?: { expanded: boolean; onToggle: () => void };
++}) {
 +  const dragging = props.dragging === true;
 +  const activeCount = props.activeCount ?? 5;
 +  return (
@@ -1631,6 +1737,7 @@ index 0000000000000000000000000000000000000000..80fc85f07dae4a1fab2b92f422e3d4cf
 +              visible={dragging}
 +              isDropTarget={false}
 +              activeCount={activeCount}
++              activeToggle={props.activeToggle}
 +            />
 +            <SidebarSectionHeader
 +              marker="working-header"
@@ -1669,6 +1776,31 @@ index 0000000000000000000000000000000000000000..80fc85f07dae4a1fab2b92f422e3d4cf
 +    );
 +    expect(activeDivider.textContent).toBe("Active7");
 +    expect(activeCount.textContent).toBe("7");
++  });
++
++  it("renders a collapsible button with aria-expanded when activeToggle is provided", async () => {
++    let toggled = 0;
++    await using screen = await render(
++      <SidebarHeadersHarness
++        activeCount={3}
++        activeToggle={{
++          expanded: true,
++          onToggle: () => {
++            toggled += 1;
++          },
++        }}
++      />,
++    );
++    const activeButton = screen.container.querySelector<HTMLButtonElement>(
++      'button[data-testid="sidebar-active-header-row"]',
++    );
++    expect(activeButton).not.toBeNull();
++    expect(activeButton?.getAttribute("aria-expanded")).toBe("true");
++    expect(activeButton?.querySelector('[data-testid="sidebar-active-count"]')?.textContent).toBe(
++      "3",
++    );
++    activeButton?.click();
++    expect(toggled).toBe(1);
 +  });
 +
 +  it("preserves .sidebar-drag-boundary-label geometry and shows the count while dragging", async () => {
@@ -1884,7 +2016,7 @@ index 0000000000000000000000000000000000000000..80fc85f07dae4a1fab2b92f422e3d4cf
 +  });
 +});
 diff --git a/apps/web/src/components/sidebar/SidebarListMarkers.tsx b/apps/web/src/components/sidebar/SidebarListMarkers.tsx
-index 7edcf34f724a742997759003d3e88b170aa44d0f..0f998cc8dfaf329f4a4b60ba1950c728844b5b3d 100644
+index 7edcf34f724a742997759003d3e88b170aa44d0f..1d191168151d89fd811260452a1c9748b97f209e 100644
 --- a/apps/web/src/components/sidebar/SidebarListMarkers.tsx
 +++ b/apps/web/src/components/sidebar/SidebarListMarkers.tsx
 @@ -8,6 +8,7 @@ import {
@@ -1911,11 +2043,12 @@ index 7edcf34f724a742997759003d3e88b170aa44d0f..0f998cc8dfaf329f4a4b60ba1950c728
        className={cn("list-none", props.className)}
        style={{
          transform: CSS.Translate.toString(transform),
-@@ -80,12 +83,18 @@ export function SidebarDragBoundary(props: {
+@@ -80,12 +83,23 @@ export function SidebarDragBoundary(props: {
    label: string;
    visible: boolean;
    isDropTarget: boolean;
 +  activeCount?: number | undefined;
++  activeToggle?: { expanded: boolean; onToggle: () => void } | undefined;
  }) {
 +  const showActiveHeader = !props.visible && props.activeCount !== undefined;
    return (
@@ -1925,13 +2058,17 @@ index 7edcf34f724a742997759003d3e88b170aa44d0f..0f998cc8dfaf329f4a4b60ba1950c728
 -      className={cn("pointer-events-none relative mx-0.5 -mb-px", props.visible ? "h-6" : "h-0")}
 +      data-active-count={props.activeCount}
 +      className={cn(
-+        "pointer-events-none relative mx-0.5",
-+        props.visible ? "-mb-px h-6" : showActiveHeader ? "h-8" : "-mb-px h-0",
++        "relative mx-0.5",
++        props.visible
++          ? "pointer-events-none -mb-px h-6"
++          : showActiveHeader
++            ? "h-8"
++            : "pointer-events-none -mb-px h-0",
 +      )}
      >
        {props.visible ? (
          <div className="sidebar-drag-boundary-label absolute inset-x-2 top-1 flex h-4 items-center gap-2">
-@@ -104,6 +113,28 @@ export function SidebarDragBoundary(props: {
+@@ -104,7 +118,46 @@ export function SidebarDragBoundary(props: {
                props.isDropTarget ? "bg-primary/50" : "bg-sidebar-foreground/25",
              )}
            />
@@ -1946,20 +2083,38 @@ index 7edcf34f724a742997759003d3e88b170aa44d0f..0f998cc8dfaf329f4a4b60ba1950c728
 +              {props.activeCount}
 +            </span>
 +          ) : null}
-+        </div>
-+      ) : showActiveHeader ? (
-+        <div
-+          data-testid="sidebar-active-header-row"
-+          className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs font-medium text-sidebar-muted-foreground"
-+        >
-+          <span className="min-w-0 truncate">{props.label}</span>
-+          <span aria-hidden className="invisible h-px min-w-2 flex-1 bg-sidebar-border/50" />
-+          <span data-testid="sidebar-active-count" className="font-normal tabular-nums">
-+            {props.activeCount}
-+          </span>
          </div>
++      ) : showActiveHeader ? (
++        props.activeToggle ? (
++          <CollapsibleSectionHeader
++            data-sidebar-row="shelf:active"
++            onClick={props.activeToggle.onToggle}
++            expanded={props.activeToggle.expanded}
++            tone={props.isDropTarget ? "accent" : "muted"}
++            data-testid="sidebar-active-header-row"
++            accessory={
++              <span data-testid="sidebar-active-count" className="font-normal tabular-nums">
++                {props.activeCount}
++              </span>
++            }
++          >
++            {props.label}
++          </CollapsibleSectionHeader>
++        ) : (
++          <div
++            data-testid="sidebar-active-header-row"
++            className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs font-medium text-sidebar-muted-foreground"
++          >
++            <span className="min-w-0 truncate">{props.label}</span>
++            <span aria-hidden className="invisible h-px min-w-2 flex-1 bg-sidebar-border/50" />
++            <span data-testid="sidebar-active-count" className="font-normal tabular-nums">
++              {props.activeCount}
++            </span>
++          </div>
++        )
        ) : null}
      </SortableSidebarMarker>
+   );
 diff --git a/apps/web/src/themeBoot.test.ts b/apps/web/src/themeBoot.test.ts
 index 1873825bdddf3b6a5d723e602c53f132b21fe762..9ece41b50c6345e8caf189d697a8c98e2510eb59 100644
 --- a/apps/web/src/themeBoot.test.ts
