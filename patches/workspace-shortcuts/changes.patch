@@ -1,0 +1,1852 @@
+diff --git a/apps/mobile/modules/t3-native-controls/android/src/main/java/expo/modules/t3nativecontrols/T3WorkspaceNavigationModule.kt b/apps/mobile/modules/t3-native-controls/android/src/main/java/expo/modules/t3nativecontrols/T3WorkspaceNavigationModule.kt
+index 0ed45c7a67007f71b02d0bf026da16f624ad7eeb..cb6b547ed366e7cc69c06068a962286171fe5fa8 100644
+--- a/apps/mobile/modules/t3-native-controls/android/src/main/java/expo/modules/t3nativecontrols/T3WorkspaceNavigationModule.kt
++++ b/apps/mobile/modules/t3-native-controls/android/src/main/java/expo/modules/t3nativecontrols/T3WorkspaceNavigationModule.kt
+@@ -477,6 +477,7 @@ class T3WorkspaceNavigationView(
+   @Composable
+   private fun tabIconPainter(tab: String) = painterResource(
+     when (tab) {
++      "more" -> R.drawable.t3_more
+       "threads" -> R.drawable.t3_chats
+       "picks" -> R.drawable.t3_picks
+       "pullRequests" -> R.drawable.t3_pull_requests
+diff --git a/apps/mobile/modules/t3-native-controls/android/src/main/res/drawable/t3_more.xml b/apps/mobile/modules/t3-native-controls/android/src/main/res/drawable/t3_more.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..380f8957d0a444eace9103a73241f92d38112694
+--- /dev/null
++++ b/apps/mobile/modules/t3-native-controls/android/src/main/res/drawable/t3_more.xml
+@@ -0,0 +1,6 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp" android:height="24dp"
++    android:viewportWidth="24" android:viewportHeight="24">
++    <path android:fillColor="#FF000000"
++        android:pathData="M3,12a2,2 0,1 0,4 0a2,2 0,1 0,-4 0M10,12a2,2 0,1 0,4 0a2,2 0,1 0,-4 0M17,12a2,2 0,1 0,4 0a2,2 0,1 0,-4 0"/>
++</vector>
+diff --git a/apps/mobile/modules/t3-native-controls/ios/T3SidebarTabBarView.swift b/apps/mobile/modules/t3-native-controls/ios/T3SidebarTabBarView.swift
+index 53f628f158ff32d7abe0003ab874f55d0e785fd9..26bd1c3382d1187adfe0a27e7e82cffed006d018 100644
+--- a/apps/mobile/modules/t3-native-controls/ios/T3SidebarTabBarView.swift
++++ b/apps/mobile/modules/t3-native-controls/ios/T3SidebarTabBarView.swift
+@@ -113,12 +113,13 @@ final class T3SidebarTabBarView: ExpoView, UITabBarDelegate {
+     let pullRequestIcon = UIImage(named: "pull-request", in: iconBundle, compatibleWith: nil)?.withRenderingMode(.alwaysTemplate)
+     let labels = [
+       "threads": "Chats", "pullRequests": "PRs", "issues": "Issues", "workflows": "Workflows",
+-      "usage": "Usage", "settings": "Settings",
++      "usage": "Usage", "settings": "Settings", "more": "More", "picks": "Picks",
+     ]
+     let issueIcon = UIImage(named: "issue", in: iconBundle, compatibleWith: nil)?.withRenderingMode(.alwaysTemplate)
+     let symbols = [
+       "threads": "text.bubble", "workflows": "point.3.connected.trianglepath.dotted",
+       "usage": "chart.bar.xaxis", "settings": "gearshape",
++      "more": "ellipsis", "picks": "square.split.2x1",
+     ]
+     for (tab, label) in labels {
+       let icon = tab == "pullRequests" ? pullRequestIcon : tab == "issues" ? issueIcon : UIImage(systemName: symbols[tab] ?? "circle")
+@@ -177,6 +178,7 @@ final class T3SidebarTabBarView: ExpoView, UITabBarDelegate {
+ 
+   func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
+     guard tabs.indices.contains(item.tag) else { return }
++    if tabs[item.tag] == "more" { updateSelection() }
+     onSelectionChange(["tab": tabs[item.tag]])
+   }
+ }
+diff --git a/apps/mobile/src/features/layout/workspace/AndroidWorkspaceNavigation.android.tsx b/apps/mobile/src/features/layout/workspace/AndroidWorkspaceNavigation.android.tsx
+index c16557fa0a6af87c73ff55a8757fa2dcdbde2201..f573824e91623b57772631e658de9c66f6d7d507 100644
+--- a/apps/mobile/src/features/layout/workspace/AndroidWorkspaceNavigation.android.tsx
++++ b/apps/mobile/src/features/layout/workspace/AndroidWorkspaceNavigation.android.tsx
+@@ -3,11 +3,8 @@ import {
+   useNotificationCenterOpen,
+   useNotificationCenterUnreadCount,
+ } from "../../notifications/notificationCenter";
+-import {
+-  NAVIGATION_TAB_LABELS,
+-  selectedNavigationTab,
+-  visibleNavigationTabs,
+-} from "./navigation-tab-order";
++import { ShortcutSheet, useSidebarBar } from "./SidebarShortcuts";
++import { NAVIGATION_TAB_LABELS } from "./navigation-tab-order";
+ import { requireNativeView } from "expo";
+ import { msg, useGT, useMessages } from "gt-react-native";
+ import { CommonActions, useNavigation } from "@react-navigation/native";
+@@ -35,7 +32,7 @@ import { useAppearancePreferences } from "../../settings/appearance/AppearancePr
+ import { useSoftKeyboardShowing } from "../../keyboard/useSoftKeyboardShowing";
+ import { useAdaptiveWorkspaceLayout } from "../adaptive-workspace-context";
+ import { useAndroidWorkspaceRoot } from "./AndroidWorkspaceTabsProvider";
+-import { useNavigationTabOrder, useHiddenNavigationTabs } from "./navigation-tabs";
++
+ import { useWorkspaceTabs } from "./WorkspaceTabsContext";
+ import {
+   FLOATING_TABS,
+@@ -54,7 +51,7 @@ interface NativeNavigationProps extends ViewProps {
+   readonly expandedTabTitles: Readonly<Record<string, string>>;
+   readonly tabBadges?: Readonly<Record<string, number>>;
+   readonly newThreadTitle: string;
+-  readonly selectedTab: AndroidWorkspaceNavigationTab;
++  readonly selectedTab: AndroidWorkspaceNavigationTab | "more";
+   readonly dark: boolean;
+   readonly textScale: number;
+   readonly newEnabled: boolean;
+@@ -71,7 +68,7 @@ interface NativeNavigationProps extends ViewProps {
+   readonly notificationsUnreadCount: number;
+   readonly notificationsSelected: boolean;
+   readonly onTabSelected: (
+-    event: NativeSyntheticEvent<{ readonly tab: AndroidWorkspaceNavigationTab }>,
++    event: NativeSyntheticEvent<{ readonly tab: AndroidWorkspaceNavigationTab | "more" }>,
+   ) => void;
+   readonly onNewThread: () => void;
+   readonly onOverlayChange: (event: NativeSyntheticEvent<{ readonly overlay: boolean }>) => void;
+@@ -82,6 +79,7 @@ const TAB_TITLES = {
+   ...NAVIGATION_TAB_LABELS,
+   threads: msg({ context: "navigation tab, list of chat threads" })`Chats`,
+   settings: msg("Settings"),
++  more: msg("More"),
+ };
+ 
+ const NativeNavigation = requireNativeView<NativeNavigationProps>("T3WorkspaceNavigation");
+@@ -104,8 +102,7 @@ export function AndroidWorkspaceNavigation(props: {
+   const workspace = useWorkspaceTabs()!;
+   const gt = useGT();
+   const m = useMessages();
+-  const order = useNavigationTabOrder();
+-  const hidden = useHiddenNavigationTabs();
++
+   const root = useAndroidWorkspaceRoot();
+   const navigation = useNavigation();
+   const insets = useSafeAreaInsets();
+@@ -121,19 +118,40 @@ export function AndroidWorkspaceNavigation(props: {
+   const window = useWindowDimensions();
+   const rail = Boolean(props.rail);
+   const floating = !rail && Boolean(props.floating);
+-  const tabs = [...visibleNavigationTabs(order, hidden, rail ? 5 : 4), "settings" as const];
++
+   const { containerColor, indicatorColor, selectedColor, unselectedColor } =
+     androidWorkspaceNavigationColors(colors, rail, floating);
+-  const selectedTab = selectedNavigationTab(
+-    order,
+-    workspace.state.selectedTab,
+-    root?.settingsOpen ?? false,
+-    hidden,
+-    rail ? 5 : 4,
+-  );
+   // FloatingWorkspaceTabs starts the bar at the left inset, so a cutout narrows the room.
+   const barWidth = floatingTabsBarWidth(props.paneWidth ?? window.width, insets.left);
++  const bar = useSidebarBar(
++    rail
++      ? window.height - toolbar.height - insets.bottom - 140
++      : (barWidth - (floating ? fabSize + 44 : 0)) / Math.max(1, scale),
++    root?.settingsOpen ? "settings" : workspace.state.selectedTab,
++  );
++  const { tabs, active: selectedTab } = bar;
+   const metrics = floatingTabsMetrics(tabs.length, scale, fabSize, barWidth, props.fillWidth);
++  function select(tab: AndroidWorkspaceNavigationTab) {
++    Keyboard.dismiss();
++    if (tab !== "settings") workspace.dispatch({ type: "select", tab });
++    // Reset the root stack even when a nested settings navigator has focus.
++    // The provider renders inside the root stack's layout, so the container's root state is
++    // that stack's current state.
++    const rootState = rootNavigationRef.getRootState();
++    // Between list tabs over Home alone the reset changes nothing, but its new state object
++    // still re-renders every screen that reads focus.
++    const alreadyHome =
++      tab !== "settings" && rootState?.routes.length === 1 && rootState.routes[0]?.name === "Home";
++    if (root && rootState && !alreadyHome) {
++      navigation.dispatch({
++        ...CommonActions.reset(
++          androidWorkspaceTabNavigationState(rootState, tab, layout.usesSplitView),
++        ),
++        target: root.key,
++      });
++    }
++    props.onSelect?.();
++  }
+   if (!rail && keyboardVisible) return null;
+ 
+   return (
+@@ -148,6 +166,9 @@ export function AndroidWorkspaceNavigation(props: {
+             : { backgroundColor: containerColor, paddingBottom: insets.bottom }
+       }
+     >
++      {bar.open ? (
++        <ShortcutSheet items={bar.overflow} close={() => bar.setOpen(false)} select={select} />
++      ) : null}
+       <NativeNavigation
+         rail={rail}
+         floating={floating}
+@@ -172,29 +193,9 @@ export function AndroidWorkspaceNavigation(props: {
+         notificationsTitle={gt`Notifications`}
+         notificationsUnreadCount={unreadNotificationCount}
+         notificationsSelected={notificationsOpen}
+-        onTabSelected={(event) => {
+-          Keyboard.dismiss();
+-          const tab = event.nativeEvent.tab;
+-          if (tab !== "settings") workspace.dispatch({ type: "select", tab });
+-          // Reset the root stack even when a nested settings navigator has focus.
+-          // The provider renders inside the root stack's layout, so the container's root state is
+-          // that stack's current state.
+-          const rootState = rootNavigationRef.getRootState();
+-          // Between list tabs over Home alone the reset changes nothing, but its new state object
+-          // still re-renders every screen that reads focus.
+-          const alreadyHome =
+-            tab !== "settings" &&
+-            rootState?.routes.length === 1 &&
+-            rootState.routes[0]?.name === "Home";
+-          if (root && rootState && !alreadyHome) {
+-            navigation.dispatch({
+-              ...CommonActions.reset(
+-                androidWorkspaceTabNavigationState(rootState, tab, layout.usesSplitView),
+-              ),
+-              target: root.key,
+-            });
+-          }
+-          props.onSelect?.();
++        onTabSelected={({ nativeEvent: { tab } }) => {
++          if (tab === "more") bar.setOpen(true);
++          else select(tab);
+         }}
+         onNewThread={() => {
+           Keyboard.dismiss();
+diff --git a/apps/mobile/src/features/layout/workspace/SidebarShortcuts.tsx b/apps/mobile/src/features/layout/workspace/SidebarShortcuts.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..1ddb0de8320976e22ac9f444c5026a41dfe8f5e6
+--- /dev/null
++++ b/apps/mobile/src/features/layout/workspace/SidebarShortcuts.tsx
+@@ -0,0 +1,86 @@
++import { useNavigation } from "@react-navigation/native";
++import { openSettings } from "../../settings/settings-navigation";
++import { useAtomValue } from "@effect/atom-react";
++import { layoutShortcuts } from "@t3tools/client-runtime/navigation-entries";
++import { AsyncResult } from "effect/reactivity";
++import { useGT, useMessages } from "gt-react-native";
++import { useState } from "react";
++import { ScrollView } from "react-native";
++import { Sheet } from "../../../components/ui/Sheet";
++import { mobilePreferencesAtom } from "../../../state/preferences";
++import { SettingsRow } from "../../settings/components/SettingsRow";
++import { NAVIGATION_TAB_ORDER } from "./navigation-tab-order";
++import { NAVIGATION_TAB_ICONS, WORKSPACE_TAB_LABELS } from "./navigation-tabs";
++
++const shortcuts = [...NAVIGATION_TAB_ORDER, "settings"] as const;
++export type Shortcut = (typeof shortcuts)[number];
++export const shortcutIcons = { ...NAVIGATION_TAB_ICONS, settings: "gearshape" } as const;
++export function useSidebarShortcuts() {
++  const prefs = useAtomValue(mobilePreferencesAtom);
++  const saved = AsyncResult.isSuccess(prefs) ? prefs.value : undefined;
++  const previous = saved?.navigationTabOrder ?? [];
++  const ids = previous.filter((id): id is Shortcut => shortcuts.some((item) => item === id));
++  const order = [...new Set([...ids, ...shortcuts])].filter(
++    (id) => !saved?.hiddenNavigationTabs?.includes(id),
++  );
++  const disabled = saved?.sidebarOverflow ?? [];
++  const gt = useGT();
++  const m = useMessages();
++  function label(id: Shortcut) {
++    return id === "settings" ? gt`Settings` : m(WORKSPACE_TAB_LABELS[id]);
++  }
++  return { order, disabled, label, ready: saved !== undefined };
++}
++
++export function useSidebarBar(width: number, selected: string) {
++  const { order, disabled, label } = useSidebarShortcuts();
++  const [open, setOpen] = useState(false);
++  const { visible, overflow } = layoutShortcuts(
++    order,
++    disabled,
++    Math.max(2, Math.floor(width / 52)),
++  );
++  const tabs: (Shortcut | "more")[] = [...visible];
++  if (overflow.length) tabs.push("more");
++  const active: Shortcut | "more" = visible.find((id) => id === selected) ?? "more";
++  return { tabs, visible, overflow, active, label, open, setOpen };
++}
++
++export function ShortcutSheet({
++  items,
++  close,
++  select,
++}: {
++  items: Shortcut[];
++  close: () => void;
++  select: (id: Shortcut) => void;
++}) {
++  const gt = useGT();
++  const navigation = useNavigation();
++  const { label } = useSidebarShortcuts();
++  return (
++    <Sheet title={gt`More`} onClose={close}>
++      <ScrollView contentInsetAdjustmentBehavior="automatic">
++        {items.map((id) => (
++          <SettingsRow
++            key={id}
++            icon={shortcutIcons[id]}
++            label={label(id)}
++            onPress={() => {
++              close();
++              select(id);
++            }}
++          />
++        ))}
++        <SettingsRow
++          icon="slider.horizontal.3"
++          label={gt`Customize sidebar`}
++          onPress={() => {
++            close();
++            openSettings(navigation, "SettingsAppearance");
++          }}
++        />
++      </ScrollView>
++    </Sheet>
++  );
++}
+diff --git a/apps/mobile/src/features/layout/workspace/WorkspaceSectionToolbar.tsx b/apps/mobile/src/features/layout/workspace/WorkspaceSectionToolbar.tsx
+index ee70b8c38bdc9f403680d3d450ff6ea0c7e51758..2e5a123e97042be723dc36e0ffc28932a20e960a 100644
+--- a/apps/mobile/src/features/layout/workspace/WorkspaceSectionToolbar.tsx
++++ b/apps/mobile/src/features/layout/workspace/WorkspaceSectionToolbar.tsx
+@@ -1,14 +1,13 @@
+-import { useGT, useMessages } from "gt-react-native";
++import { useGT } from "gt-react-native";
+ import { useActiveNewTask } from "../../../state/active-new-task";
+-import { selectedNavigationTab, visibleNavigationTabs } from "./navigation-tab-order";
++import { useWindowDimensions } from "react-native";
++import { useNavigation } from "@react-navigation/native";
++import { openSettings } from "../../settings/settings-navigation";
++import { nativeSidebarColumnWidth } from "../../../lib/layout";
++import { useAdaptiveWorkspaceLayout } from "../adaptive-workspace-context";
++import { useSidebarBar, shortcutIcons } from "./SidebarShortcuts";
+ import { Toolbar } from "../../../components/ui/Toolbar";
+ import { useControlTheme } from "../../../components/ui/useControlTheme";
+-import {
+-  NAVIGATION_TAB_ICONS,
+-  WORKSPACE_TAB_LABELS,
+-  useNavigationTabOrder,
+-  useHiddenNavigationTabs,
+-} from "./navigation-tabs";
+ import { useWorkspaceTabs } from "./WorkspaceTabsContext";
+ import { useSelectWorkspaceTab } from "./useSelectWorkspaceTab";
+ import { useFloatingWorkspaceTabs, useSidebarWorkspaceTabs } from "./useSystemWorkspaceTabBar";
+@@ -19,43 +18,55 @@ const ISSUE_ICON = require("../../../../assets/icons/issue.png");
+ 
+ export function WorkspaceTabToolbarButtons() {
+   const gt = useGT();
+-  const m = useMessages();
+-  const order = useNavigationTabOrder();
+-  const hidden = useHiddenNavigationTabs();
++  const navigation = useNavigation();
++  const { layout } = useAdaptiveWorkspaceLayout();
++  const { width } = useWindowDimensions();
+   const workspace = useWorkspaceTabs()!;
+   const selectTab = useSelectWorkspaceTab();
+-  const selected = selectedNavigationTab(
+-    order,
+-    workspace.state.selectedTab,
+-    workspace.settingsOpen,
+-    hidden,
++  const bar = useSidebarBar(
++    (layout.usesSplitView ? nativeSidebarColumnWidth(layout) : width) - 76,
++    workspace.settingsOpen ? "settings" : workspace.state.selectedTab,
+   );
++  const selected = bar.active;
+   const selectedTint = useControlTheme().colors["--color-primary"];
+   return (
+     <>
+-      {visibleNavigationTabs(order, hidden).map((tab) => (
++      {bar.visible.map((tab) => (
+         <Toolbar.Button
+           key={tab}
+           identifier={`workspace-tab-${tab}`}
+-          accessibilityLabel={m(WORKSPACE_TAB_LABELS[tab])}
++          accessibilityLabel={bar.label(tab)}
+           icon={
+             tab === "pullRequests"
+               ? { type: "image", source: PULL_REQUEST_ICON, tinted: true }
+               : tab === "issues"
+                 ? { type: "image", source: ISSUE_ICON, tinted: true }
+-                : NAVIGATION_TAB_ICONS[tab]
++                : shortcutIcons[tab]
+           }
+           tintColor={selected === tab ? selectedTint : undefined}
+           onPress={() => selectTab(tab)}
+         />
+       ))}
+-      <Toolbar.Button
+-        identifier="workspace-tab-settings"
+-        accessibilityLabel={gt`Settings`}
+-        icon="gearshape"
+-        tintColor={selected === "settings" ? selectedTint : undefined}
+-        onPress={() => selectTab("settings")}
+-      />
++      {bar.overflow.length ? (
++        <Toolbar.Menu
++          identifier="workspace-tab-more"
++          icon="ellipsis"
++          title={gt`More`}
++          accessibilityLabel={gt`More`}
++        >
++          {bar.overflow.map((tab) => (
++            <Toolbar.MenuAction key={tab} icon={shortcutIcons[tab]} onPress={() => selectTab(tab)}>
++              <Toolbar.Label>{bar.label(tab)}</Toolbar.Label>
++            </Toolbar.MenuAction>
++          ))}
++          <Toolbar.MenuAction
++            icon="slider.horizontal.3"
++            onPress={() => openSettings(navigation, "SettingsAppearance")}
++          >
++            <Toolbar.Label>{gt`Customize sidebar`}</Toolbar.Label>
++          </Toolbar.MenuAction>
++        </Toolbar.Menu>
++      ) : null}
+     </>
+   );
+ }
+diff --git a/apps/mobile/src/features/layout/workspace/WorkspaceTabDock.ios.tsx b/apps/mobile/src/features/layout/workspace/WorkspaceTabDock.ios.tsx
+index ad4e2b4785112be145d3a34a4da3d6099466bec0..0ee468cfd50ec818fb8f7fd75a8cf4bf7e6b93d6 100644
+--- a/apps/mobile/src/features/layout/workspace/WorkspaceTabDock.ios.tsx
++++ b/apps/mobile/src/features/layout/workspace/WorkspaceTabDock.ios.tsx
+@@ -1,10 +1,10 @@
+-import { selectedNavigationTab, visibleNavigationTabs } from "./navigation-tab-order";
++import { ShortcutSheet, useSidebarBar } from "./SidebarShortcuts";
+ import { requireNativeView } from "expo";
+ import { View, useWindowDimensions, type NativeSyntheticEvent, type ViewProps } from "react-native";
+ import { useControlTheme } from "../../../components/ui/useControlTheme";
+ import { nativeSidebarColumnWidth } from "../../../lib/layout";
+ import { useDeviceType } from "../../../native/native-layout-metrics";
+-import { useNavigationTabOrder, useHiddenNavigationTabs } from "./navigation-tabs";
++
+ import { useWorkspaceTabs } from "./WorkspaceTabsContext";
+ import { useSelectWorkspaceTab } from "./useSelectWorkspaceTab";
+ import { useFloatingWorkspaceTabs, useSidebarWorkspaceTabs } from "./useSystemWorkspaceTabBar";
+@@ -34,9 +34,6 @@ export function WorkspaceTabDock(props: { readonly placement: "column" | "window
+   const { layout } = useAdaptiveWorkspaceLayout();
+   const deviceType = useDeviceType();
+   const { width: windowWidth } = useWindowDimensions();
+-  const order = useNavigationTabOrder();
+-  const hidden = useHiddenNavigationTabs();
+-  const tabs = [...visibleNavigationTabs(order, hidden), "settings" as const];
+   const selectTab = useSelectWorkspaceTab();
+   const { colors, colorScheme } = useControlTheme();
+   const compose = useWorkspaceCompose();
+@@ -54,6 +51,15 @@ export function WorkspaceTabDock(props: { readonly placement: "column" | "window
+         : layout.usesSplitView
+           ? nativeSidebarColumnWidth(layout)
+           : windowWidth;
++  const available = width ?? nativeSidebarColumnWidth(layout);
++  const left = compact ? 8 : 0;
++  const right = compact ? 12 + (onCompose ? 0 : 64) : sidebarCompose && !onCompose ? 74 : 0;
++  const maxWidth = layout.variant === "medium" && !sidebarCompose ? 280 : undefined;
++  const bar = useSidebarBar(
++    Math.min(maxWidth ?? available, available - left - right) - (onCompose ? 64 : 0),
++    workspace.settingsOpen ? "settings" : workspace.state.selectedTab,
++  );
++  const { tabs } = bar;
+   // UIKit loses accessible names when updating nil-titled items in place.
+   const tabBarKey = tabs.join(":");
+   return (
+@@ -67,15 +73,13 @@ export function WorkspaceTabDock(props: { readonly placement: "column" | "window
+         ...(width === undefined ? { right: 0 } : { width }),
+       }}
+     >
++      {bar.open ? (
++        <ShortcutSheet items={bar.overflow} close={() => bar.setOpen(false)} select={selectTab} />
++      ) : null}
+       <NativeSidebarTabBar
+         key={tabBarKey}
+         tabs={tabs}
+-        selectedTab={selectedNavigationTab(
+-          order,
+-          workspace.state.selectedTab,
+-          workspace.settingsOpen,
+-          hidden,
+-        )}
++        selectedTab={bar.active}
+         selectedColor={colors["--color-primary"]}
+         appearance={colorScheme}
+         showsCompose={onCompose !== undefined}
+@@ -84,15 +88,16 @@ export function WorkspaceTabDock(props: { readonly placement: "column" | "window
+         onCompose={() => onCompose?.()}
+         onSelectionChange={({ nativeEvent }) => {
+           const tab = tabs.find((candidate) => candidate === nativeEvent.tab);
+-          if (tab) selectTab(tab);
++          if (tab === "more") bar.setOpen(true);
++          else if (tab) selectTab(tab);
+         }}
+         // Keep the host stable while UIKit updates the bars' intrinsic size and safe area together.
+         style={{
+           position: "absolute",
+           bottom: 0,
+-          left: compact ? 8 : 0,
+-          maxWidth: layout.variant === "medium" && !sidebarCompose ? 280 : undefined,
+-          right: compact ? 12 + (onCompose ? 0 : 64) : sidebarCompose && !onCompose ? 74 : 0,
++          left,
++          maxWidth,
++          right,
+           height: 128,
+         }}
+       />
+diff --git a/apps/mobile/src/features/settings/SettingsAppearanceRouteScreen.tsx b/apps/mobile/src/features/settings/SettingsAppearanceRouteScreen.tsx
+index 8065666e47d0278d3c7e706b6b2d5c43723753a8..0b1d1500531dae94e7cdb07191f87fe1ac1bf593 100644
+--- a/apps/mobile/src/features/settings/SettingsAppearanceRouteScreen.tsx
++++ b/apps/mobile/src/features/settings/SettingsAppearanceRouteScreen.tsx
+@@ -1,3 +1,4 @@
++import { SidebarShortcutSettings } from "./SidebarShortcutSettings";
+ import { useAtomValue } from "@effect/atom-react";
+ import { saveMobilePreferences, usageLimitsShowUsedAtom } from "../../state/preferences";
+ import { useAtomCommand } from "../../state/use-atom-command";
+@@ -35,6 +36,7 @@ export function SettingsAppearanceRouteScreen() {
+         }}
+       >
+         <ThemeAppearanceSection />
++        <SidebarShortcutSettings />
+         {Platform.OS === "android" ? <AndroidNavigationAppearanceSection /> : null}
+         <TextAppearanceSection />
+         <TerminalAppearanceSection />
+diff --git a/apps/mobile/src/features/settings/SidebarShortcutSettings.tsx b/apps/mobile/src/features/settings/SidebarShortcutSettings.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..a8ce26b7d7f832a3ec2ba319507ef40256e31af2
+--- /dev/null
++++ b/apps/mobile/src/features/settings/SidebarShortcutSettings.tsx
+@@ -0,0 +1,100 @@
++import { useGT } from "gt-react-native";
++import { useState, useRef } from "react";
++import { View } from "react-native";
++import { AppText } from "../../components/ui/AppText";
++import { SymbolView } from "../../components/ui/AppSymbol";
++import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
++import { saveMobilePreferences } from "../../state/preferences";
++import { useAtomCommand } from "../../state/use-atom-command";
++import { shortcutIcons, useSidebarShortcuts } from "../layout/workspace/SidebarShortcuts";
++import { SettingsSection } from "./components/SettingsSection";
++
++export function SidebarShortcutSettings() {
++  const gt = useGT();
++  const { order, disabled, label, ready } = useSidebarShortcuts();
++  const save = useAtomCommand(saveMobilePreferences);
++  const start = useRef(0);
++  const [drag, setDrag] = useState<{ from: number; offset: number } | null>(null);
++  function destination(from: number, offset: number) {
++    return Math.max(0, Math.min(order.length - 1, from + Math.round(offset / 52)));
++  }
++  function move(from: number, to: number) {
++    if (from === to || !ready) return;
++    const next = [...order];
++    const [id] = next.splice(from, 1);
++    if (!id) return;
++    next.splice(to, 0, id);
++    void save({ navigationTabOrder: next });
++  }
++  return (
++    <SettingsSection title={gt`Sidebar shortcuts`}>
++      {order.map((id, index) => {
++        const target = drag ? destination(drag.from, drag.offset) : index;
++        const offset = !drag
++          ? 0
++          : index === drag.from
++            ? drag.offset
++            : index > drag.from && index <= target
++              ? -52
++              : index < drag.from && index >= target
++                ? 52
++                : 0;
++        return (
++          <View
++            key={id}
++            style={{
++              height: 52,
++              transform: [{ translateY: offset }],
++              zIndex: drag?.from === index ? 1 : 0,
++            }}
++            className="flex-row items-center gap-3 pr-4"
++          >
++            <View
++              onStartShouldSetResponder={() => ready}
++              onResponderGrant={(event) => {
++                start.current = event.nativeEvent.pageY;
++                setDrag({ from: index, offset: 0 });
++              }}
++              onResponderMove={(event) =>
++                setDrag({ from: index, offset: event.nativeEvent.pageY - start.current })
++              }
++              onResponderRelease={(event) => {
++                setDrag(null);
++                move(index, destination(index, event.nativeEvent.pageY - start.current));
++              }}
++              onResponderTerminationRequest={() => false}
++              onResponderTerminate={() => setDrag(null)}
++              accessible
++              accessibilityRole="adjustable"
++              accessibilityLabel={gt`Reorder ${{ label: label(id) }}`}
++              accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
++              onAccessibilityAction={(event) =>
++                move(
++                  index,
++                  destination(index, event.nativeEvent.actionName === "increment" ? 52 : -52),
++                )
++              }
++              className="size-12 items-center justify-center"
++            >
++              <SymbolView name="line.3.horizontal" size={19} tintColorClassName="accent-icon" />
++            </View>
++            <SymbolView name={shortcutIcons[id]} size={21} tintColorClassName="accent-icon" />
++            <AppText className="flex-1 text-foreground">{label(id)}</AppText>
++            <ThemedSwitch
++              accessibilityLabel={label(id)}
++              disabled={!ready}
++              value={!disabled.includes(id)}
++              onValueChange={(checked) =>
++                void save({
++                  sidebarOverflow: checked
++                    ? disabled.filter((value) => value !== id)
++                    : [...disabled, id],
++                })
++              }
++            />
++          </View>
++        );
++      })}
++    </SettingsSection>
++  );
++}
+diff --git a/apps/mobile/src/i18n/translations/de.json b/apps/mobile/src/i18n/translations/de.json
+index b522c926eaf7ad0462799971ddf76b4e2133eadb..e33e6ecbf6cfa768974d5d10a4e51bd5933b9ade 100644
+--- a/apps/mobile/src/i18n/translations/de.json
++++ b/apps/mobile/src/i18n/translations/de.json
+@@ -14318,5 +14318,9 @@
+   "1ab119761e56e578": "Legt helle und dunkle Darstellung fest",
+   "24acaf6376f08666": ["Design ", ["theme"]],
+   "fc81bc22e1922b68": ["Darstellung ", ["mode"]],
+-  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt."
++  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt.",
++  "75a2102678d24e6e": "Seitenleistenkürzel",
++  "02885289aba67b14": "Seitenleiste anpassen",
++  "a2386644be4602f0": [["label"], " neu anordnen"],
++  "cbc8c349c33c0b8b": "Mehr"
+ }
+diff --git a/apps/mobile/src/i18n/translations/en.json b/apps/mobile/src/i18n/translations/en.json
+index 2e1a8ad562904c031055e361addd589b5cac43e3..ec6c14f788f01fc8671dcb99af23c31b7e109513 100644
+--- a/apps/mobile/src/i18n/translations/en.json
++++ b/apps/mobile/src/i18n/translations/en.json
+@@ -14057,5 +14057,9 @@
+   "1ab119761e56e578": "Sets both light and dark appearances",
+   "24acaf6376f08666": [["theme"], " theme"],
+   "fc81bc22e1922b68": [["mode"], " appearance"],
+-  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show."
++  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
++  "75a2102678d24e6e": "Sidebar shortcuts",
++  "02885289aba67b14": "Customize sidebar",
++  "a2386644be4602f0": ["Reorder ", ["label"]],
++  "cbc8c349c33c0b8b": "More"
+ }
+diff --git a/apps/mobile/src/i18n/translations/es.json b/apps/mobile/src/i18n/translations/es.json
+index b59217a75fab7298e5215d286821f8efa155984c..6b8d553061518d8fe1960f0996e14432b2aa5f02 100644
+--- a/apps/mobile/src/i18n/translations/es.json
++++ b/apps/mobile/src/i18n/translations/es.json
+@@ -14284,5 +14284,9 @@
+   "1ab119761e56e578": "Define las apariencias clara y oscura",
+   "24acaf6376f08666": ["Tema ", ["theme"]],
+   "fc81bc22e1922b68": ["Apariencia ", ["mode"]],
+-  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran."
++  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
++  "75a2102678d24e6e": "Accesos directos de la barra lateral",
++  "02885289aba67b14": "Personalizar barra lateral",
++  "a2386644be4602f0": ["Reordenar ", ["label"]],
++  "cbc8c349c33c0b8b": "Más"
+ }
+diff --git a/apps/mobile/src/i18n/translations/fr.json b/apps/mobile/src/i18n/translations/fr.json
+index a3a3e252d138a15f7e0b3b09bc25bddb256692e0..8f2067b96cb981b8dbc51044ebfe4dbc9e7eb181 100644
+--- a/apps/mobile/src/i18n/translations/fr.json
++++ b/apps/mobile/src/i18n/translations/fr.json
+@@ -14325,5 +14325,9 @@
+   "1ab119761e56e578": "Définit les apparences claire et sombre",
+   "24acaf6376f08666": ["Thème ", ["theme"]],
+   "fc81bc22e1922b68": ["Apparence ", ["mode"]],
+-  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours."
++  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
++  "75a2102678d24e6e": "Raccourcis de la barre latérale",
++  "02885289aba67b14": "Personnaliser la barre latérale",
++  "a2386644be4602f0": ["Réorganiser ", ["label"]],
++  "cbc8c349c33c0b8b": "Plus"
+ }
+diff --git a/apps/mobile/src/i18n/translations/ja.json b/apps/mobile/src/i18n/translations/ja.json
+index 0efedff2ebba550b56ab09924bdbc1ccc0d1bf39..fd6aab068c2ff9117df2cbeb232a24dadddcbff0 100644
+--- a/apps/mobile/src/i18n/translations/ja.json
++++ b/apps/mobile/src/i18n/translations/ja.json
+@@ -13516,5 +13516,9 @@
+   "1ab119761e56e578": "ライトとダークの両方の外観を設定します",
+   "24acaf6376f08666": [["theme"], " テーマ"],
+   "fc81bc22e1922b68": [["mode"], " の外観"],
+-  "8d545d54c0a9e950": "エージェントが実行するコマンド、編集、検索を非表示にします。「成功したものを非表示」では失敗は表示されます。Zen では最終的な回答だけを表示します。承認、質問、エラーは常に表示されます。"
++  "8d545d54c0a9e950": "エージェントが実行するコマンド、編集、検索を非表示にします。「成功したものを非表示」では失敗は表示されます。Zen では最終的な回答だけを表示します。承認、質問、エラーは常に表示されます。",
++  "75a2102678d24e6e": "サイドバーのショートカット",
++  "02885289aba67b14": "サイドバーをカスタマイズ",
++  "a2386644be4602f0": [["label"], "の順序を変更"],
++  "cbc8c349c33c0b8b": "その他"
+ }
+diff --git a/apps/mobile/src/i18n/translations/ko.json b/apps/mobile/src/i18n/translations/ko.json
+index ba8dcfe56c5f098f9b120b9499fbeafae12200fd..24690cebf06fcca47343a2784d69ac3a9ea646dc 100644
+--- a/apps/mobile/src/i18n/translations/ko.json
++++ b/apps/mobile/src/i18n/translations/ko.json
+@@ -13434,5 +13434,9 @@
+   "1ab119761e56e578": "밝은 모양과 어두운 모양 모두에 적용",
+   "24acaf6376f08666": [["theme"], " 테마"],
+   "fc81bc22e1922b68": [["mode"], " 모양"],
+-  "8d545d54c0a9e950": "에이전트가 실행하는 명령, 편집, 검색을 숨깁니다. 성공한 항목 숨기기는 실패를 남겨 둡니다. Zen은 최종 답변만 표시합니다. 승인, 질문, 오류는 항상 표시됩니다."
++  "8d545d54c0a9e950": "에이전트가 실행하는 명령, 편집, 검색을 숨깁니다. 성공한 항목 숨기기는 실패를 남겨 둡니다. Zen은 최종 답변만 표시합니다. 승인, 질문, 오류는 항상 표시됩니다.",
++  "75a2102678d24e6e": "사이드바 바로가기",
++  "02885289aba67b14": "사이드바 맞춤설정",
++  "a2386644be4602f0": [["label"], " 순서 변경"],
++  "cbc8c349c33c0b8b": "더 보기"
+ }
+diff --git a/apps/mobile/src/i18n/translations/pl.json b/apps/mobile/src/i18n/translations/pl.json
+index 462c819220ee7d1c2542ae7ac18d2739b19990f3..843a86843ad51a2d0420ee9d1f9d21e2e2bea965 100644
+--- a/apps/mobile/src/i18n/translations/pl.json
++++ b/apps/mobile/src/i18n/translations/pl.json
+@@ -15375,5 +15375,9 @@
+   "1ab119761e56e578": "Ustawia zarówno jasny, jak i ciemny wygląd",
+   "24acaf6376f08666": ["Motyw ", ["theme"]],
+   "fc81bc22e1922b68": ["Wygląd ", ["mode"]],
+-  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne."
++  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne.",
++  "75a2102678d24e6e": "Skróty na pasku bocznym",
++  "02885289aba67b14": "Dostosuj pasek boczny",
++  "a2386644be4602f0": ["Zmień kolejność: ", ["label"]],
++  "cbc8c349c33c0b8b": "Więcej"
+ }
+diff --git a/apps/mobile/src/i18n/translations/pt-BR.json b/apps/mobile/src/i18n/translations/pt-BR.json
+index 796ecf4d0503a2b0594b9804f1931e14fbe38d2a..1d98f1e403644643fa537e65da063c83220b5b16 100644
+--- a/apps/mobile/src/i18n/translations/pt-BR.json
++++ b/apps/mobile/src/i18n/translations/pt-BR.json
+@@ -14264,5 +14264,9 @@
+   "1ab119761e56e578": "Define as aparências clara e escura",
+   "24acaf6376f08666": ["Tema ", ["theme"]],
+   "fc81bc22e1922b68": ["Aparência ", ["mode"]],
+-  "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem."
++  "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem.",
++  "75a2102678d24e6e": "Atalhos da barra lateral",
++  "02885289aba67b14": "Personalizar barra lateral",
++  "a2386644be4602f0": ["Reordenar ", ["label"]],
++  "cbc8c349c33c0b8b": "Mais"
+ }
+diff --git a/apps/mobile/src/i18n/translations/ru.json b/apps/mobile/src/i18n/translations/ru.json
+index d8a6c39c694c027470bd695313c3281457c1c801..3ec4b0bdbb91d1eb02b048647609b040b0c357a0 100644
+--- a/apps/mobile/src/i18n/translations/ru.json
++++ b/apps/mobile/src/i18n/translations/ru.json
+@@ -15145,5 +15145,9 @@
+   "1ab119761e56e578": "Задаёт и светлое, и тёмное оформление",
+   "24acaf6376f08666": ["Тема ", ["theme"]],
+   "fc81bc22e1922b68": ["Оформление: ", ["mode"]],
+-  "8d545d54c0a9e950": "Скрывать команды, правки и поиски, которые выполняют агенты. «Скрывать успешные» оставляет ошибки. «Дзен» показывает только итоговые ответы. Запросы подтверждения, вопросы и ошибки показываются всегда."
++  "8d545d54c0a9e950": "Скрывать команды, правки и поиски, которые выполняют агенты. «Скрывать успешные» оставляет ошибки. «Дзен» показывает только итоговые ответы. Запросы подтверждения, вопросы и ошибки показываются всегда.",
++  "75a2102678d24e6e": "Ярлыки боковой панели",
++  "02885289aba67b14": "Настроить боковую панель",
++  "a2386644be4602f0": ["Изменить порядок: ", ["label"]],
++  "cbc8c349c33c0b8b": "Ещё"
+ }
+diff --git a/apps/mobile/src/i18n/translations/sv.json b/apps/mobile/src/i18n/translations/sv.json
+index 3dc287d292cd31b3576a3ec832805f3f1a52a2d6..7338becd5c38c36045ed68352388f398b11dac58 100644
+--- a/apps/mobile/src/i18n/translations/sv.json
++++ b/apps/mobile/src/i18n/translations/sv.json
+@@ -14138,5 +14138,9 @@
+   "1ab119761e56e578": "Anger både ljust och mörkt utseende",
+   "24acaf6376f08666": ["Temat ", ["theme"]],
+   "fc81bc22e1922b68": ["Utseende ", ["mode"]],
+-  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid."
++  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
++  "75a2102678d24e6e": "Genvägar i sidofältet",
++  "02885289aba67b14": "Anpassa sidofältet",
++  "a2386644be4602f0": ["Ändra ordning på ", ["label"]],
++  "cbc8c349c33c0b8b": "Mer"
+ }
+diff --git a/apps/mobile/src/i18n/translations/zh.json b/apps/mobile/src/i18n/translations/zh.json
+index 574b6751f343550c5ef4de79aded053291ef834a..9a028641d5b4f868583016b9b18c86bfc8b3d025 100644
+--- a/apps/mobile/src/i18n/translations/zh.json
++++ b/apps/mobile/src/i18n/translations/zh.json
+@@ -13127,5 +13127,9 @@
+   "1ab119761e56e578": "同时设置浅色和深色外观",
+   "24acaf6376f08666": [["theme"], " 主题"],
+   "fc81bc22e1922b68": [["mode"], " 外观"],
+-  "8d545d54c0a9e950": "隐藏智能体执行的命令、编辑和搜索。“隐藏成功的调用”仍保留失败项；“专注模式”仅显示最终回答。审批、提问和错误始终显示。"
++  "8d545d54c0a9e950": "隐藏智能体执行的命令、编辑和搜索。“隐藏成功的调用”仍保留失败项；“专注模式”仅显示最终回答。审批、提问和错误始终显示。",
++  "75a2102678d24e6e": "侧边栏快捷方式",
++  "02885289aba67b14": "自定义侧边栏",
++  "a2386644be4602f0": ["调整", ["label"], "的顺序"],
++  "cbc8c349c33c0b8b": "更多"
+ }
+diff --git a/apps/mobile/src/lib/storage.test.ts b/apps/mobile/src/lib/storage.test.ts
+index b1629e5bc649fb0ff742b6699fa9e8a721625089..80ee4ca6ab95bc29ea47cc7c7b2e541f8bcb0a0b 100644
+--- a/apps/mobile/src/lib/storage.test.ts
++++ b/apps/mobile/src/lib/storage.test.ts
+@@ -110,13 +110,15 @@ describe("mobile connection storage", () => {
+   });
+ 
+   it("persists tab order locally and retains it when another preference changes", async () => {
+-    const navigationTabOrder = ["usage", "threads", "pullRequests"];
++    const navigationTabOrder = ["usage", "settings", "threads", "pullRequests"];
++    const sidebarOverflow = ["usage", "settings"];
+     const hiddenNavigationTabs = ["issues", "home"];
+-    await savePreferencesPatch({ navigationTabOrder, hiddenNavigationTabs });
++    await savePreferencesPatch({ navigationTabOrder, hiddenNavigationTabs, sidebarOverflow });
+     await savePreferencesPatch({ baseFontSize: 19 });
+     await expect(loadPreferences()).resolves.toEqual({
+       navigationTabOrder,
+       hiddenNavigationTabs,
++      sidebarOverflow,
+       baseFontSize: 19,
+     });
+   });
+diff --git a/apps/mobile/src/persistence/mobile-preferences.ts b/apps/mobile/src/persistence/mobile-preferences.ts
+index 82d47b133da564db444d6c1165bf34692bc033ac..6d8e2ebcd50c671d8beed1263ebdd88d7437ccf2 100644
+--- a/apps/mobile/src/persistence/mobile-preferences.ts
++++ b/apps/mobile/src/persistence/mobile-preferences.ts
+@@ -132,6 +132,7 @@ const isThreadProject = Schema.is(ThreadProject);
+ 
+ export interface Preferences {
+   readonly readAloud?: ReadAloudSettings;
++  readonly sidebarOverflow?: readonly string[];
+   readonly navigationTabOrder?: readonly string[];
+   readonly hiddenNavigationTabs?: readonly string[];
+   /** Whether pull requests or issues last held the tab bar slot they share. */
+@@ -248,6 +249,7 @@ const isPullRequestMergeMethod = Schema.is(PullRequestMergeMethod);
+ function sanitizePreferences(parsed: Preferences): Preferences {
+   const preferences: {
+     readAloud?: ReadAloudSettings;
++    sidebarOverflow?: readonly string[];
+     navigationTabOrder?: readonly string[];
+     hiddenNavigationTabs?: readonly string[];
+     sharedSlotTab?: "pullRequests" | "issues";
+@@ -313,6 +315,11 @@ function sanitizePreferences(parsed: Preferences): Preferences {
+     );
+   }
+ 
++  if (Array.isArray(parsed.sidebarOverflow)) {
++    preferences.sidebarOverflow = parsed.sidebarOverflow.filter(
++      (id): id is string => typeof id === "string",
++    );
++  }
+   if (Array.isArray(parsed.navigationTabOrder)) {
+     preferences.navigationTabOrder = parsed.navigationTabOrder.filter(
+       (tab): tab is string => typeof tab === "string",
+diff --git a/apps/web/src/components/settings/AppearanceSettingsPanel.tsx b/apps/web/src/components/settings/AppearanceSettingsPanel.tsx
+index d7d39f7065de80e5214585c2cb9535f5a2c05cb5..f3aa9cb1050f8f70b3d1ab289886f87d91541bd9 100644
+--- a/apps/web/src/components/settings/AppearanceSettingsPanel.tsx
++++ b/apps/web/src/components/settings/AppearanceSettingsPanel.tsx
+@@ -1,3 +1,4 @@
++import { SidebarShortcutSettings } from "../sidebar/SidebarShortcuts";
+ import type { CSSProperties } from "react";
+ import { useState } from "react";
+ import { msg, useGT, useMessages, type Msg } from "gt-react";
+@@ -175,6 +176,7 @@ export function AppearanceSettingsPanel() {
+         </div>
+       </SettingsSection>
+ 
++      <SidebarShortcutSettings />
+       <SettingsSection id="appearance-interface" title={gt`Interface`}>
+         <SettingsRow
+           {...searchableSetting("setting-appearance-contrast")}
+diff --git a/apps/web/src/components/settings/SidebarNavigationSettings.tsx b/apps/web/src/components/settings/SidebarNavigationSettings.tsx
+index b8ac011caf764e15fca3b8486469c811063b059a..a5d42a99c4fbb8d2fe2ed6a07ab31935f9533f0c 100644
+--- a/apps/web/src/components/settings/SidebarNavigationSettings.tsx
++++ b/apps/web/src/components/settings/SidebarNavigationSettings.tsx
+@@ -30,12 +30,6 @@ export function SidebarNavigationSettings() {
+     <SettingsRow
+       {...setting("navigation-entries")}
+       devicePreference
+-      description={
+-        <T>
+-          Choose which links appear in the sidebar. Settings always stays visible. Saved on this
+-          device.
+-        </T>
+-      }
+       resetAction={
+         hidden.length > 0 ? (
+           <SettingResetButton
+diff --git a/apps/web/src/components/settings/settingsSearch.ts b/apps/web/src/components/settings/settingsSearch.ts
+index 4cc61f907ec137a49b03609a8402b608e41aef55..b7a0b32768e206da1830433c1520dfd2e6b9ca95 100644
+--- a/apps/web/src/components/settings/settingsSearch.ts
++++ b/apps/web/src/components/settings/settingsSearch.ts
+@@ -518,6 +518,11 @@ const SETTINGS_SEARCH_ITEMS = [
+     to: "/settings/general",
+     searchTerms: [msg("combine matching repositories environments sidebar")],
+   },
++  {
++    id: "sidebar-shortcuts",
++    title: msg("Sidebar shortcuts"),
++    to: "/settings/appearance",
++  },
+   {
+     id: "navigation-entries",
+     title: msg("Navigation entries"),
+diff --git a/apps/web/src/components/sidebar/SidebarChrome.tsx b/apps/web/src/components/sidebar/SidebarChrome.tsx
+index c7b8ed1a3bd0d6d25754e4cbd77c12459b615a31..eb64b0123ae040ef215c8d79939ddded91abc247 100644
+--- a/apps/web/src/components/sidebar/SidebarChrome.tsx
++++ b/apps/web/src/components/sidebar/SidebarChrome.tsx
+@@ -1,18 +1,11 @@
+-import {
+-  ArrowLeftIcon,
+-  ArrowRightIcon,
+-  ChartNoAxesColumnIcon,
+-  ScaleIcon,
+-  SettingsIcon,
+-} from "lucide-react";
+-import type { ReactNode } from "react";
++import { SidebarShortcuts } from "./SidebarShortcuts";
++import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
+ import { T, useGT } from "gt-react";
+ import { memo } from "react";
+ import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+ 
+ import { useAtomValue } from "@effect/atom-react";
+ import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
+-import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
+ import { shortcutLabelForCommand } from "../../keybindings";
+ import {
+   navigateHistory,
+@@ -44,7 +37,6 @@ import {
+ import { NotificationCenterButton } from "../NotificationCenterPopover";
+ import { readPullRequestListPreferences } from "../pullRequest/pullRequestListPreferences";
+ import { readIssueListPreferences } from "../issue/issueListPreferences";
+-import { IssueGlyph } from "../issue/issuePresentation";
+ import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
+ import { SidebarModelEvalsPill } from "./SidebarModelEvalsPill";
+ import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
+@@ -52,7 +44,6 @@ import { SidebarHostPressureWarning } from "./SidebarHostPressureWarning";
+ import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
+ import { SidebarTstackLoopsPill } from "./SidebarTstackLoopsPill";
+ import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUpdatePill";
+-import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
+ import { observeResize } from "~/lib/observeResize";
+ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+ 
+@@ -227,50 +218,15 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
+   );
+ }
+ 
+-function SidebarUtilityItem({
+-  icon,
+-  label,
+-  onClick,
+-  count,
+-}: {
+-  icon: ReactNode;
+-  label: string;
+-  onClick: () => void;
+-  count?: number;
+-}) {
+-  return (
+-    <SidebarMenuItem className="relative shrink-0">
+-      <SharedTooltipTrigger
+-        render={
+-          <SidebarMenuButton aria-label={label} onClick={onClick} size="icon">
+-            {icon}
+-          </SidebarMenuButton>
+-        }
+-        label={label}
+-      />
+-      {count === undefined || count === 0 ? null : (
+-        <span
+-          aria-hidden
+-          className="pointer-events-none absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-primary px-1 text-center text-3xs leading-4 font-medium text-primary-foreground tabular-nums"
+-        >
+-          {count}
+-        </span>
+-      )}
+-    </SidebarMenuItem>
+-  );
+-}
+-
+ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
+   const navigate = useNavigate();
+   const navigateToMainApp = useNavigateToMainApp();
+-  const gt = useGT();
+   const { isMobile, setOpenMobile } = useSidebarMobile();
+   const isOnUtilityPage = useLocation({
+     select: (location) => isSidebarUtilityPage(location.pathname),
+   });
+   const pullRequestsSupported = usePullRequestsSupported();
+   const issuesSupported = useIssuesSupported();
+-  const [hiddenEntries] = useHiddenNavigationEntries();
+   const openPicks = useOpenPicks().length;
+   const closeMobileSidebar = () => {
+     if (isMobile) {
+@@ -321,40 +277,21 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
+           </SidebarMenuButton>
+         </SidebarMenuItem>
+       ) : (
+-        <>
+-          <SidebarUtilityItem
+-            icon={<SettingsIcon />}
+-            label={gt`Settings`}
+-            onClick={handleSettingsClick}
+-          />
+-          {pullRequestsSupported && !hiddenEntries.includes("pullRequests") ? (
+-            <SidebarUtilityItem
+-              icon={<PullRequestGlyph.pullRequest />}
+-              label={gt`Pull requests`}
+-              onClick={handlePullRequestsClick}
+-            />
+-          ) : null}
+-          {issuesSupported && !hiddenEntries.includes("issues") ? (
+-            <SidebarUtilityItem
+-              icon={<IssueGlyph.issue />}
+-              label={gt({ context: "sidebar link to the list of issues" })`Issues`}
+-              onClick={handleIssuesClick}
+-            />
+-          ) : null}
+-          <SidebarUtilityItem
+-            icon={<ScaleIcon />}
+-            label={openPicks === 0 ? gt`Picks` : gt`Picks, ${{ count: openPicks }} waiting`}
+-            onClick={handlePicksClick}
+-            count={openPicks}
+-          />
+-          {!hiddenEntries.includes("usage") ? (
+-            <SidebarUtilityItem
+-              icon={<ChartNoAxesColumnIcon />}
+-              label={gt`Usage`}
+-              onClick={handleUsageClick}
+-            />
+-          ) : null}
+-        </>
++        <SidebarShortcuts
++          mobile={isMobile}
++          openPicks={openPicks}
++          actions={{
++            settings: handleSettingsClick,
++            pullRequests: pullRequestsSupported ? handlePullRequestsClick : undefined,
++            issues: issuesSupported ? handleIssuesClick : undefined,
++            picks: handlePicksClick,
++            usage: handleUsageClick,
++          }}
++          customize={() => {
++            closeMobileSidebar();
++            void navigate({ to: "/settings/appearance", hash: "sidebar-shortcuts" });
++          }}
++        />
+       )}
+       <SidebarTstackLoopsPill />
+       <SidebarThreadUndoNotice />
+diff --git a/apps/web/src/components/sidebar/SidebarShortcuts.browser.test.tsx b/apps/web/src/components/sidebar/SidebarShortcuts.browser.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..dcad8e63e400ffed1934009f24f50fc520ad4897
+--- /dev/null
++++ b/apps/web/src/components/sidebar/SidebarShortcuts.browser.test.tsx
+@@ -0,0 +1,86 @@
++import { expect, it, vi } from "vite-plus/test";
++import { page, userEvent } from "vite-plus/test/browser";
++import "~/index.css";
++import { render } from "../../../test/render";
++import { SidebarProvider } from "../ui/sidebar";
++import { SidebarShortcuts, SidebarShortcutSettings } from "./SidebarShortcuts";
++
++function clean(): Disposable {
++  return {
++    [Symbol.dispose]() {
++      for (const key of ["sidebarShortcutOrder", "sidebarOverflow", "hiddenNavigationEntries"])
++        localStorage.removeItem("t3code." + key);
++    },
++  };
++}
++function fixture(width: number, mobile = false) {
++  const run = vi.fn();
++  return (
++    <SidebarProvider>
++      <div style={{ width }}>
++        <ul>
++          <SidebarShortcuts
++            actions={{ settings: run, picks: run, usage: run, issues: run, pullRequests: run }}
++            openPicks={2}
++            mobile={mobile}
++            customize={run}
++          />
++        </ul>
++        <SidebarShortcutSettings />
++      </div>
++    </SidebarProvider>
++  );
++}
++it("moves actions to More on resize, and keeps switched-off actions there when widened", async () => {
++  using _cleanup = clean();
++  await page.viewport(900, 720);
++  await using screen = await render(fixture(300));
++  const more = page.getByRole("button", { name: "More", exact: true });
++  await expect.element(screen.getByRole("button", { name: "Usage", exact: true })).toBeVisible();
++  await screen.rerender(fixture(160));
++  await userEvent.click(more);
++  await expect.element(page.getByRole("menuitem", { name: "Picks, 2 waiting" })).toBeVisible();
++  await userEvent.keyboard("{Escape}");
++  await screen.rerender(fixture(300));
++  await userEvent.click(screen.getByRole("switch", { name: "Settings", exact: true }));
++  await userEvent.click(more);
++  await expect.element(page.getByRole("menuitem", { name: "Settings", exact: true })).toBeVisible();
++});
++it("keeps the same preference in the mobile sheet", async () => {
++  using _cleanup = clean();
++  await page.viewport(390, 760);
++  await using screen = await render(fixture(320, true));
++  await userEvent.click(screen.getByRole("switch", { name: "Usage", exact: true }));
++  await userEvent.click(screen.getByRole("button", { name: "More", exact: true }));
++  await expect
++    .element(page.getByRole("dialog").getByRole("button", { name: "Usage", exact: true }))
++    .toBeVisible();
++});
++it("shares the saved order between Appearance and the desktop footer", async () => {
++  using _cleanup = clean();
++  await page.viewport(960, 760);
++  await using screen = await render(fixture(300));
++  const names = () =>
++    Array.from(document.querySelectorAll("ul button[aria-label]"), (button) =>
++      button.getAttribute("aria-label"),
++    );
++  const grip = screen.getByRole("button", { name: "Reorder Settings", exact: true });
++  await userEvent.click(grip);
++  await userEvent.keyboard("[Space]");
++  await userEvent.keyboard("[ArrowDown]");
++  await userEvent.keyboard("[ArrowDown]");
++  await userEvent.keyboard("[Space]");
++  await expect
++    .poll(names)
++    .toEqual(["Pull requests", "Issues", "Settings", "Picks, 2 waiting", "Usage"]);
++  await userEvent.click(screen.getByRole("button", { name: "Usage", exact: true }));
++  await userEvent.keyboard("[Space]");
++  await userEvent.keyboard("[ArrowLeft]");
++  await userEvent.keyboard("[ArrowLeft]");
++  await userEvent.keyboard("[Space]");
++  await expect
++    .poll(names)
++    .toEqual(["Pull requests", "Issues", "Usage", "Settings", "Picks, 2 waiting"]);
++  await screen.rerender(fixture(160));
++  await expect.poll(names).toEqual(["Pull requests", "Issues", "Usage", "More"]);
++});
+diff --git a/apps/web/src/components/sidebar/SidebarShortcuts.tsx b/apps/web/src/components/sidebar/SidebarShortcuts.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..9862492c3004cda0532df0e26ecd98f5f2fe8a9c
+--- /dev/null
++++ b/apps/web/src/components/sidebar/SidebarShortcuts.tsx
+@@ -0,0 +1,332 @@
++import {
++  DndContext,
++  KeyboardSensor,
++  PointerSensor,
++  closestCenter,
++  useSensor,
++  useSensors,
++} from "@dnd-kit/core";
++import {
++  arrayMove,
++  horizontalListSortingStrategy,
++  SortableContext,
++  sortableKeyboardCoordinates,
++  useSortable,
++  verticalListSortingStrategy,
++} from "@dnd-kit/sortable";
++import { CSS } from "@dnd-kit/utilities";
++import { useGT } from "gt-react";
++import {
++  ChartNoAxesColumnIcon,
++  EllipsisIcon,
++  GripVerticalIcon,
++  ScaleIcon,
++  SettingsIcon,
++  SlidersHorizontalIcon,
++} from "lucide-react";
++import { useState, type ReactNode } from "react";
++import { observeResize } from "~/lib/observeResize";
++import { IssueGlyph } from "../issue/issuePresentation";
++import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
++import { SettingsSection } from "../settings/settingsLayout";
++import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
++import { SharedTooltipTrigger } from "../ui/shared-tooltip";
++import { Sheet, SheetPopup, SheetTitle } from "../ui/sheet";
++import { SidebarMenuButton, SidebarMenuItem } from "../ui/sidebar";
++import { Switch } from "../ui/switch";
++import { layoutShortcuts } from "@t3tools/client-runtime/navigation-entries";
++import { useShortcuts, type Shortcut } from "./shortcutLayout";
++
++const icons = {
++  settings: SettingsIcon,
++  pullRequests: PullRequestGlyph.pullRequest,
++  issues: IssueGlyph.issue,
++  picks: ScaleIcon,
++  usage: ChartNoAxesColumnIcon,
++};
++function useLabels(openPicks = 0) {
++  const gt = useGT();
++  return {
++    settings: gt`Settings`,
++    pullRequests: gt`Pull requests`,
++    issues: gt({ context: "sidebar link to the list of issues" })`Issues`,
++    picks: openPicks > 0 ? gt`Picks, ${{ count: openPicks }} waiting` : gt`Picks`,
++    usage: gt`Usage`,
++  };
++}
++
++function SortableShortcuts({
++  ids,
++  order,
++  setOrder,
++  vertical = false,
++  children,
++}: {
++  ids: Shortcut[];
++  order: Shortcut[];
++  setOrder: (order: Shortcut[]) => void;
++  vertical?: boolean;
++  children: ReactNode;
++}) {
++  const sensors = useSensors(
++    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
++    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
++  );
++  return (
++    <DndContext
++      sensors={sensors}
++      collisionDetection={closestCenter}
++      onDragEnd={({ active, over }) => {
++        const from = order.findIndex((id) => id === active.id);
++        const to = order.findIndex((id) => id === over?.id);
++        if (from >= 0 && to >= 0 && from !== to) setOrder(arrayMove(order, from, to));
++      }}
++    >
++      <SortableContext
++        items={ids}
++        strategy={vertical ? verticalListSortingStrategy : horizontalListSortingStrategy}
++      >
++        {children}
++      </SortableContext>
++    </DndContext>
++  );
++}
++
++function ShortcutRow({
++  id,
++  label,
++  checked,
++  toggle,
++}: {
++  id: Shortcut;
++  label: string;
++  checked: boolean;
++  toggle: (id: Shortcut, checked: boolean) => void;
++}) {
++  const gt = useGT();
++  const {
++    setNodeRef,
++    setActivatorNodeRef,
++    attributes,
++    listeners,
++    transform,
++    transition,
++    isDragging,
++  } = useSortable({ id });
++  const Icon = icons[id];
++  return (
++    <div
++      ref={setNodeRef}
++      style={{ transform: CSS.Translate.toString(transform), transition }}
++      className="relative flex items-center gap-3 bg-background pr-4 text-sm data-dragging:z-10"
++      data-dragging={isDragging || undefined}
++    >
++      <button
++        type="button"
++        className="flex size-11 touch-none cursor-grab items-center justify-center text-muted-foreground active:cursor-grabbing"
++        ref={setActivatorNodeRef}
++        {...attributes}
++        {...listeners}
++        aria-label={gt`Reorder ${{ label }}`}
++      >
++        <GripVerticalIcon className="size-4" />
++      </button>
++      <Icon className="size-4" />
++      <span className="flex-1">{label}</span>
++      <Switch
++        aria-label={label}
++        checked={checked}
++        onCheckedChange={(checked) => toggle(id, checked)}
++      />
++    </div>
++  );
++}
++export function SidebarShortcutSettings() {
++  const gt = useGT();
++  const labels = useLabels();
++  const { order, setOrder, disabled, toggle } = useShortcuts();
++  return (
++    <SettingsSection id="sidebar-shortcuts" title={gt`Sidebar shortcuts`}>
++      <SortableShortcuts vertical ids={order} order={order} setOrder={setOrder}>
++        {order.map((id) => (
++          <ShortcutRow
++            key={id}
++            id={id}
++            label={labels[id]}
++            checked={!disabled.includes(id)}
++            toggle={toggle}
++          />
++        ))}
++      </SortableShortcuts>
++    </SettingsSection>
++  );
++}
++
++function ShortcutButton({
++  id,
++  label,
++  activate,
++  mobile,
++  count,
++}: {
++  id: Shortcut;
++  label: string;
++  activate: () => void;
++  mobile: boolean;
++  count: number;
++}) {
++  const { setNodeRef, setActivatorNodeRef, attributes, listeners, transform, transition } =
++    useSortable({ id, disabled: mobile });
++  const Icon = icons[id];
++  return (
++    <SidebarMenuItem
++      ref={setNodeRef}
++      style={{ transform: CSS.Translate.toString(transform), transition }}
++      className="relative shrink-0"
++    >
++      <SharedTooltipTrigger
++        render={
++          <SidebarMenuButton
++            ref={setActivatorNodeRef}
++            {...attributes}
++            {...listeners}
++            aria-disabled={undefined}
++            aria-label={label}
++            onClick={activate}
++            size="icon"
++            className={mobile ? "size-11" : "size-9 cursor-grab active:cursor-grabbing"}
++          >
++            <Icon />
++          </SidebarMenuButton>
++        }
++        label={label}
++      />
++      {count > 0 ? (
++        <span
++          aria-hidden
++          className="pointer-events-none absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-primary px-1 text-center text-3xs leading-4 font-medium text-primary-foreground tabular-nums"
++        >
++          {count}
++        </span>
++      ) : null}
++    </SidebarMenuItem>
++  );
++}
++
++export function SidebarShortcuts({
++  mobile,
++  actions,
++  openPicks,
++  customize,
++}: {
++  mobile: boolean;
++  actions: Record<Shortcut, (() => void) | undefined>;
++  openPicks: number;
++  customize: () => void;
++}) {
++  const gt = useGT();
++  const labels = useLabels(openPicks);
++  const { order, setOrder, disabled } = useShortcuts();
++  const [sheet, setSheet] = useState(false);
++
++  const [width, setWidth] = useState(0);
++  function ref(list: HTMLUListElement | null) {
++    if (!list) return;
++    setWidth(list.clientWidth);
++    return observeResize(list, ([entry]) => {
++      if (entry) setWidth(entry.contentRect.width);
++    });
++  }
++  const { visible, overflow } = layoutShortcuts(
++    order.filter((id) => actions[id]),
++    disabled,
++    Math.floor((width + 4) / (mobile ? 48 : 40)),
++  );
++  const items = overflow.map((id) => ({
++    id,
++    Icon: icons[id],
++    label: labels[id],
++    run: actions[id],
++  }));
++  const edit = {
++    id: "customize",
++    Icon: SlidersHorizontalIcon,
++    label: gt`Customize sidebar`,
++    run: customize,
++  };
++  const more = gt`More`;
++  return (
++    <SidebarMenuItem className="min-w-0 flex-1">
++      <SortableShortcuts ids={visible} order={order} setOrder={setOrder}>
++        <ul className="flex items-center gap-1" ref={ref}>
++          {visible.map((id) => (
++            <ShortcutButton
++              key={id}
++              id={id}
++              mobile={mobile}
++              label={labels[id]}
++              count={id === "picks" ? openPicks : 0}
++              activate={() => actions[id]?.()}
++            />
++          ))}
++          {overflow.length > 0 ? (
++            <SidebarMenuItem className="ml-auto shrink-0">
++              {mobile ? (
++                <Sheet open={sheet} onOpenChange={setSheet}>
++                  <SidebarMenuButton
++                    size="icon"
++                    className="size-11"
++                    aria-label={more}
++                    onClick={() => setSheet(true)}
++                  >
++                    <EllipsisIcon />
++                  </SidebarMenuButton>
++                  <SheetPopup side="bottom">
++                    <div className="flex flex-col gap-1 overflow-y-auto p-4">
++                      <SheetTitle>{more}</SheetTitle>
++                      {[...items, edit].map(({ id, Icon, label, run }) => (
++                        <button
++                          type="button"
++                          key={id}
++                          className="flex min-h-12 items-center gap-3 rounded-md px-3 text-sm hover:bg-accent last:border-t"
++                          onClick={() => {
++                            setSheet(false);
++                            run?.();
++                          }}
++                        >
++                          <Icon className="size-5" />
++                          {label}
++                        </button>
++                      ))}
++                    </div>
++                  </SheetPopup>
++                </Sheet>
++              ) : (
++                <Menu>
++                  <MenuTrigger
++                    render={<SidebarMenuButton size="icon" className="size-9" aria-label={more} />}
++                  >
++                    <EllipsisIcon />
++                  </MenuTrigger>
++                  <MenuPopup side="top" align="end">
++                    {items.map(({ id, Icon, label, run }) => (
++                      <MenuItem key={id} onClick={run}>
++                        <Icon />
++                        {label}
++                      </MenuItem>
++                    ))}
++                    <MenuSeparator />
++                    <MenuItem onClick={edit.run}>
++                      <SlidersHorizontalIcon />
++                      {edit.label}
++                    </MenuItem>
++                  </MenuPopup>
++                </Menu>
++              )}
++            </SidebarMenuItem>
++          ) : null}
++        </ul>
++      </SortableShortcuts>
++    </SidebarMenuItem>
++  );
++}
+diff --git a/apps/web/src/components/sidebar/shortcutLayout.ts b/apps/web/src/components/sidebar/shortcutLayout.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..cac67f6eec6a3d33ab9bc05686efe7376c302f62
+--- /dev/null
++++ b/apps/web/src/components/sidebar/shortcutLayout.ts
+@@ -0,0 +1,27 @@
++import * as Schema from "effect/Schema";
++import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
++import { useLocalStorage } from "../../hooks/useLocalStorage";
++
++const shortcutIds = ["settings", "pullRequests", "issues", "picks", "usage"] as const;
++export type Shortcut = (typeof shortcutIds)[number];
++const shortcutList = Schema.Array(Schema.Literals(shortcutIds));
++
++export function useShortcuts() {
++  const [saved, setOrder] = useLocalStorage(
++    "t3code.sidebarShortcutOrder",
++    shortcutIds,
++    shortcutList,
++  );
++  const [extra, setExtra] = useLocalStorage("t3code.sidebarOverflow", [], shortcutList);
++  const [hidden, setHidden] = useHiddenNavigationEntries();
++  const order = [...new Set([...saved, ...shortcutIds])];
++  const disabled = [...hidden, ...extra];
++  function toggle(id: Shortcut, checked: boolean) {
++    if (id === "settings" || id === "picks") {
++      setExtra((current) => (checked ? current.filter((key) => key !== id) : [...current, id]));
++    } else {
++      setHidden((current) => (checked ? current.filter((key) => key !== id) : [...current, id]));
++    }
++  }
++  return { order, setOrder, disabled, toggle };
++}
+diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
+index 882191bd173e80ca0c4e988b679e8680dfd1bd16..5064ccdb7fdaa2ead387de2eacd6eca01e7c7dd8 100644
+--- a/apps/web/src/i18n/translations/de.json
++++ b/apps/web/src/i18n/translations/de.json
+@@ -19596,7 +19596,6 @@
+   "be82bbfef472ab44": "Keine Einstellungen gefunden",
+   "6dc60d2bf74253b3": "Alle Navigationseinträge anzeigen",
+   "4ffc7bec32e0b867": ["Navigationseinträge: ", ["enabled"], " von ", ["total"], " an"],
+-  "e164e8883d084536": "Wähle die Links für die Seitenleiste. Einstellungen bleibt immer sichtbar. Auf diesem Gerät gespeichert.",
+   "7d79f3ae32610465": [
+     {
+       "i": 1,
+@@ -24088,5 +24087,8 @@
+       "v": "v"
+     },
+     " Tests bestanden"
+-  ]
++  ],
++  "75a2102678d24e6e": "Seitenleistenkürzel",
++  "02885289aba67b14": "Seitenleiste anpassen",
++  "a2386644be4602f0": [["label"], " neu anordnen"]
+ }
+diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
+index d9eb095aec201d6999307672befea4f34cce0c5c..1ec1e620eebfbf2f982dd6384716fbc879d79151 100644
+--- a/apps/web/src/i18n/translations/en.json
++++ b/apps/web/src/i18n/translations/en.json
+@@ -19312,7 +19312,6 @@
+   "be82bbfef472ab44": "No settings found",
+   "6dc60d2bf74253b3": "Show all navigation entries",
+   "4ffc7bec32e0b867": ["Navigation entries: ", ["enabled"], " of ", ["total"], " on"],
+-  "e164e8883d084536": "Choose which links appear in the sidebar. Settings always stays visible. Saved on this device.",
+   "7d79f3ae32610465": [
+     {
+       "i": 1,
+@@ -23708,5 +23707,8 @@
+       "v": "v"
+     },
+     " tests passed"
+-  ]
++  ],
++  "75a2102678d24e6e": "Sidebar shortcuts",
++  "02885289aba67b14": "Customize sidebar",
++  "a2386644be4602f0": ["Reorder ", ["label"]]
+ }
+diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
+index 5862942ec34562fe2448b21f85be1b3ef87814f6..2b356f70be0c20219b73f19453a87fc366f5a08f 100644
+--- a/apps/web/src/i18n/translations/es.json
++++ b/apps/web/src/i18n/translations/es.json
+@@ -19535,7 +19535,6 @@
+   "be82bbfef472ab44": "No se encontraron ajustes",
+   "6dc60d2bf74253b3": "Mostrar todos los elementos de navegación",
+   "4ffc7bec32e0b867": ["Elementos de navegación: ", ["enabled"], " de ", ["total"], " activados"],
+-  "e164e8883d084536": "Elige qué enlaces aparecen en la barra lateral. Ajustes siempre permanece visible. Se guarda en este dispositivo.",
+   "7d79f3ae32610465": [
+     {
+       "i": 1,
+@@ -24014,5 +24013,8 @@
+       "v": "v"
+     },
+     " pruebas superadas"
+-  ]
++  ],
++  "75a2102678d24e6e": "Accesos directos de la barra lateral",
++  "02885289aba67b14": "Personalizar barra lateral",
++  "a2386644be4602f0": ["Reordenar ", ["label"]]
+ }
+diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
+index 5ddbc2de3c5709b51fbfb8c576d63857374c500c..55763a3aef87d3b2820ec3d933823ab1e4818c5b 100644
+--- a/apps/web/src/i18n/translations/fr.json
++++ b/apps/web/src/i18n/translations/fr.json
+@@ -19631,7 +19631,6 @@
+   "be82bbfef472ab44": "Aucun paramètre trouvé",
+   "6dc60d2bf74253b3": "Afficher tous les éléments de navigation",
+   "4ffc7bec32e0b867": ["Éléments de navigation : ", ["enabled"], " sur ", ["total"], " activés"],
+-  "e164e8883d084536": "Choisissez les liens de la barre latérale. Les paramètres restent toujours visibles. Enregistré sur cet appareil.",
+   "7d79f3ae32610465": [
+     {
+       "i": 1,
+@@ -24122,5 +24121,8 @@
+       "v": "v"
+     },
+     " tests réussis"
+-  ]
++  ],
++  "75a2102678d24e6e": "Raccourcis de la barre latérale",
++  "02885289aba67b14": "Personnaliser la barre latérale",
++  "a2386644be4602f0": ["Réorganiser ", ["label"]]
+ }
+diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
+index 8bea1df2596b16cd07e7efdd4a4e73aa538c60fa..f0c808c1c17b445d59f8d1cd8c48457f535dda21 100644
+--- a/apps/web/src/i18n/translations/ja.json
++++ b/apps/web/src/i18n/translations/ja.json
+@@ -18651,7 +18651,6 @@
+   "be82bbfef472ab44": "一致する設定はありません",
+   "6dc60d2bf74253b3": "すべてのナビゲーション項目を表示",
+   "4ffc7bec32e0b867": ["ナビゲーション項目: ", ["total"], " 個中 ", ["enabled"], " 個がオン"],
+-  "e164e8883d084536": "サイドバーに表示するリンクを選択します。設定は常に表示されます。このデバイスに保存されます。",
+   "7d79f3ae32610465": [
+     {
+       "i": 2,
+@@ -22970,5 +22969,8 @@
+       "v": "v"
+     },
+     " 件のテストに成功"
+-  ]
++  ],
++  "75a2102678d24e6e": "サイドバーのショートカット",
++  "02885289aba67b14": "サイドバーをカスタマイズ",
++  "a2386644be4602f0": [["label"], "の順序を変更"]
+ }
+diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
+index 3cfa3fd9ad9424b6395cc9292dfd69f2f5ff07d9..75f02b3096456fc7c0f06c47075bed23e13f14d5 100644
+--- a/apps/web/src/i18n/translations/ko.json
++++ b/apps/web/src/i18n/translations/ko.json
+@@ -18534,7 +18534,6 @@
+   "be82bbfef472ab44": "일치하는 설정이 없습니다",
+   "6dc60d2bf74253b3": "모든 탐색 항목 표시",
+   "4ffc7bec32e0b867": ["탐색 항목: ", ["total"], "개 중 ", ["enabled"], "개 켜짐"],
+-  "e164e8883d084536": "사이드바에 표시할 링크를 선택하세요. 설정은 항상 표시됩니다. 이 기기에 저장됩니다.",
+   "7d79f3ae32610465": [
+     {
+       "i": 1,
+@@ -22794,5 +22793,8 @@
+       "v": "v"
+     },
+     "개 테스트 통과"
+-  ]
++  ],
++  "75a2102678d24e6e": "사이드바 바로가기",
++  "02885289aba67b14": "사이드바 맞춤설정",
++  "a2386644be4602f0": [["label"], " 순서 변경"]
+ }
+diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
+index 54d13f865847d34f4e3b25ba7ea505b7d425ae1f..6bf6cb329fcc03e8ee2c353b6b753239fa9e9394 100644
+--- a/apps/web/src/i18n/translations/pl.json
++++ b/apps/web/src/i18n/translations/pl.json
+@@ -20960,7 +20960,6 @@
+   "be82bbfef472ab44": "Nie znaleziono ustawień",
+   "6dc60d2bf74253b3": "Pokaż wszystkie elementy nawigacji",
+   "4ffc7bec32e0b867": ["Elementy nawigacji: włączone ", ["enabled"], " z ", ["total"]],
+-  "e164e8883d084536": "Wybierz linki widoczne na pasku bocznym. Ustawienia są zawsze widoczne. Zapisano na tym urządzeniu.",
+   "7d79f3ae32610465": [
+     {
+       "i": 1,
+@@ -25664,5 +25663,8 @@
+   "fa2ff3f89b54b6e4": ["Zakładki w wątku (", ["count"], ")"],
+   "7492f887eef9f219": ["Zatrzymano po ", ["duration"], " · ", ["time"]],
+   "8c04dca53da3db24": ["Pracowano przez ", ["duration"], " · ", ["time"]],
+-  "d498c5f4f2ce78dc": ["Kontynuowano przez ", ["duration"], " · ", ["time"]]
++  "d498c5f4f2ce78dc": ["Kontynuowano przez ", ["duration"], " · ", ["time"]],
++  "75a2102678d24e6e": "Skróty na pasku bocznym",
++  "02885289aba67b14": "Dostosuj pasek boczny",
++  "a2386644be4602f0": ["Zmień kolejność: ", ["label"]]
+ }
+diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
+index 24f9b8d3b4fdaeccc069071e35d18692f1355479..7e232e4b6d8139646a936c2abbe85e692f604d5d 100644
+--- a/apps/web/src/i18n/translations/pt-BR.json
++++ b/apps/web/src/i18n/translations/pt-BR.json
+@@ -19561,7 +19561,6 @@
+   "be82bbfef472ab44": "Nenhuma configuração encontrada",
+   "6dc60d2bf74253b3": "Mostrar todos os itens de navegação",
+   "4ffc7bec32e0b867": ["Itens de navegação: ", ["enabled"], " de ", ["total"], " ativados"],
+-  "e164e8883d084536": "Escolha os links da barra lateral. Configurações fica sempre visível. Salvo neste dispositivo.",
+   "7d79f3ae32610465": [
+     {
+       "i": 1,
+@@ -24018,5 +24017,8 @@
+       "v": "v"
+     },
+     " testes aprovados"
+-  ]
++  ],
++  "75a2102678d24e6e": "Atalhos da barra lateral",
++  "02885289aba67b14": "Personalizar barra lateral",
++  "a2386644be4602f0": ["Reordenar ", ["label"]]
+ }
+diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
+index ae312c071135d831f9bcd9fd01486cac1cf0617b..042d2f3e9e44fee96bd0cf0d0deb1b26af8d29f2 100644
+--- a/apps/web/src/i18n/translations/ru.json
++++ b/apps/web/src/i18n/translations/ru.json
+@@ -20779,7 +20779,6 @@
+   "be82bbfef472ab44": "Настройки не найдены",
+   "6dc60d2bf74253b3": "Показать все элементы навигации",
+   "4ffc7bec32e0b867": ["Элементы навигации: включено ", ["enabled"], " из ", ["total"]],
+-  "e164e8883d084536": "Выберите ссылки для боковой панели. Настройки всегда видны. Сохраняется на этом устройстве.",
+   "7d79f3ae32610465": [
+     "Включено ",
+     {
+@@ -25495,5 +25494,8 @@
+   "fa2ff3f89b54b6e4": ["Закладки в ветке (", ["count"], ")"],
+   "7492f887eef9f219": ["Вы остановили через ", ["duration"], " · ", ["time"]],
+   "8c04dca53da3db24": ["Работал ", ["duration"], " · ", ["time"]],
+-  "d498c5f4f2ce78dc": ["Продолжал ", ["duration"], " · ", ["time"]]
++  "d498c5f4f2ce78dc": ["Продолжал ", ["duration"], " · ", ["time"]],
++  "75a2102678d24e6e": "Ярлыки боковой панели",
++  "02885289aba67b14": "Настроить боковую панель",
++  "a2386644be4602f0": ["Изменить порядок: ", ["label"]]
+ }
+diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
+index 5592a8318186a0dcf0f7a0a0bd7a9969166a28cf..3beefd1fbd24d8b403d0c6e4f2f176c961d04ad3 100644
+--- a/apps/web/src/i18n/translations/sv.json
++++ b/apps/web/src/i18n/translations/sv.json
+@@ -19426,7 +19426,6 @@
+   "be82bbfef472ab44": "Inga inställningar hittades",
+   "6dc60d2bf74253b3": "Visa alla navigeringsposter",
+   "4ffc7bec32e0b867": ["Navigeringsposter: ", ["enabled"], " av ", ["total"], " på"],
+-  "e164e8883d084536": "Välj länkarna i sidofältet. Inställningar visas alltid. Sparas på den här enheten.",
+   "7d79f3ae32610465": [
+     {
+       "i": 1,
+@@ -23845,5 +23844,8 @@
+       "v": "v"
+     },
+     " tester godkända"
+-  ]
++  ],
++  "75a2102678d24e6e": "Genvägar i sidofältet",
++  "02885289aba67b14": "Anpassa sidofältet",
++  "a2386644be4602f0": ["Ändra ordning på ", ["label"]]
+ }
+diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
+index 4ceb8f326b8614fca59d0b3a842a6128ec99da17..c763f948848838fb97f780d751b550f18906f4c9 100644
+--- a/apps/web/src/i18n/translations/zh.json
++++ b/apps/web/src/i18n/translations/zh.json
+@@ -18205,7 +18205,6 @@
+   "be82bbfef472ab44": "未找到设置",
+   "6dc60d2bf74253b3": "显示所有导航项",
+   "4ffc7bec32e0b867": ["导航项：已启用 ", ["enabled"], "/", ["total"], " 项"],
+-  "e164e8883d084536": "选择侧边栏中显示的链接。设置始终可见。保存在此设备上。",
+   "7d79f3ae32610465": [
+     "已开启 ",
+     {
+@@ -22398,5 +22397,8 @@
+   "fa2ff3f89b54b6e4": ["对话中的书签（", ["count"], "）"],
+   "7492f887eef9f219": ["你在 ", ["duration"], " 后停止了 · ", ["time"]],
+   "8c04dca53da3db24": ["工作了 ", ["duration"], " · ", ["time"]],
+-  "d498c5f4f2ce78dc": ["继续工作了 ", ["duration"], " · ", ["time"]]
++  "d498c5f4f2ce78dc": ["继续工作了 ", ["duration"], " · ", ["time"]],
++  "75a2102678d24e6e": "侧边栏快捷方式",
++  "02885289aba67b14": "自定义侧边栏",
++  "a2386644be4602f0": ["调整", ["label"], "的顺序"]
+ }
+diff --git a/packages/client-runtime/src/navigationEntries.test.ts b/packages/client-runtime/src/navigationEntries.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..bcfd402355eda1d8fa3658457b4474246a4934b3
+--- /dev/null
++++ b/packages/client-runtime/src/navigationEntries.test.ts
+@@ -0,0 +1,28 @@
++import { describe, expect, it } from "vite-plus/test";
++import { layoutShortcuts } from "./navigationEntries.ts";
++
++describe("sidebar capacity", () => {
++  const ids = ["usage", "issues", "settings", "picks"];
++  it("reclaims the last slot when all fit", () => {
++    expect(layoutShortcuts(ids, [], 4)).toEqual({ visible: ids, overflow: [] });
++    expect(layoutShortcuts(ids, [], 3)).toEqual({
++      visible: ["usage", "issues"],
++      overflow: ["settings", "picks"],
++    });
++  });
++  it("preserves priority and every destination at all widths", () => {
++    for (let capacity = 0; capacity <= 7; capacity++) {
++      for (let mask = 0; mask < 16; mask++) {
++        const disabled = ids.filter((_, i) => mask & (1 << i));
++        const { visible, overflow } = layoutShortcuts(ids, disabled, capacity);
++        expect([...visible, ...overflow].sort()).toEqual([...ids].sort());
++        expect(visible).toEqual(
++          ids
++            .filter((id) => !disabled.includes(id))
++            .slice(0, Math.max(0, capacity - Number(overflow.length > 0))),
++        );
++        expect(overflow).toEqual(ids.filter((id) => !visible.includes(id)));
++      }
++    }
++  });
++});
+diff --git a/packages/client-runtime/src/navigationEntries.ts b/packages/client-runtime/src/navigationEntries.ts
+index c7fa72943c50ad3093bbdc33fb4919787be4cc49..b3bfc3289e415348e55abba9e00a268eb472feda 100644
+--- a/packages/client-runtime/src/navigationEntries.ts
++++ b/packages/client-runtime/src/navigationEntries.ts
+@@ -7,3 +7,17 @@ export const NAVIGATION_ENTRY_LABELS = {
+   issues: msg({ context: "sidebar link to the list of issues" })`Issues`,
+   usage: msg("Usage"),
+ };
++
++export function layoutShortcuts<T extends string>(
++  order: readonly T[],
++  disabled: readonly string[],
++  capacity: number,
++) {
++  const enabled = order.filter((id) => !disabled.includes(id));
++  const limit =
++    enabled.length === order.length && order.length <= capacity
++      ? capacity
++      : Math.max(0, capacity - 1);
++  const visible = enabled.slice(0, limit);
++  return { visible, overflow: order.filter((id) => !visible.includes(id)) };
++}
+diff --git a/patcher/journeys/workspace-shortcuts.mjs b/patcher/journeys/workspace-shortcuts.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..f47bc204f6139e349197fc496df9b47a8f5d613c
+--- /dev/null
++++ b/patcher/journeys/workspace-shortcuts.mjs
+@@ -0,0 +1,63 @@
++import { journey } from "./support.mjs";
++
++await journey("workspace-shortcuts", async ({ page, screenshot }, step) => {
++  const button = (name) => page.getByRole("button", { name, exact: true });
++  async function drag(from, to) {
++    const start = await button(from).boundingBox();
++    const end = await button(to).boundingBox();
++    if (!start || !end) throw new Error("Missing shortcut");
++    await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
++    await page.mouse.down();
++    await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 18 });
++    await page.mouse.up();
++  }
++  await page.setViewportSize({ width: 1280, height: 900 });
++  step("Reorder visible shortcuts");
++  await button("Settings").waitFor();
++  await drag("Settings", "Picks");
++  await page.waitForFunction(() => {
++    const names = Array.from(
++      document.querySelectorAll('[data-sidebar="footer"] ul ul button'),
++      (b) => b.getAttribute("aria-label"),
++    );
++    return names.indexOf("Picks") >= 0 && names.indexOf("Settings") === names.indexOf("Picks") + 1;
++  });
++  await screenshot("01-footer");
++  await button("Settings").click();
++  await page.locator('[data-settings-section="/settings/appearance"]').click();
++  const panel = page.locator("#sidebar-shortcuts");
++  await panel.scrollIntoViewIfNeeded();
++  step("Reorder and switch off shortcuts in Appearance");
++  const toggle = panel.getByRole("switch", { name: "Picks", exact: true });
++  await toggle.click();
++  await panel.locator('[role="switch"][aria-checked="false"][aria-label="Picks"]').waitFor();
++  await drag("Reorder Usage", "Reorder Settings");
++  await page.waitForFunction(() => {
++    const labels = Array.from(
++      document.querySelectorAll('#sidebar-shortcuts [role="switch"]'),
++      (item) => item.getAttribute("aria-label"),
++    );
++    return labels.indexOf("Usage") >= 0 && labels.indexOf("Usage") < labels.indexOf("Settings");
++  });
++  await screenshot("02-appearance");
++  await page.reload();
++  await panel.locator('[role="switch"][aria-checked="false"][aria-label="Picks"]').waitFor();
++  const order = await panel
++    .getByRole("switch")
++    .evaluateAll((rows) => rows.map((row) => row.getAttribute("aria-label")));
++  if (order.indexOf("Usage") < 0 || order.indexOf("Usage") >= order.indexOf("Settings"))
++    throw new Error(JSON.stringify(order));
++  step("Open a disabled shortcut from More after reload");
++  await page.keyboard.press("Escape");
++  await page
++    .locator('[data-sidebar="footer"]')
++    .getByRole("button", { name: "More", exact: true })
++    .click();
++  const picks = page.getByRole("menuitem", { name: "Picks", exact: true });
++  await picks.waitFor();
++  await screenshot("03-more");
++  await picks.click();
++  await page.waitForFunction(
++    () => location.hash.includes("picks") || location.pathname.includes("picks"),
++  );
++});
