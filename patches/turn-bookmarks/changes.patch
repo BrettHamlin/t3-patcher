@@ -1,3 +1,642 @@
+diff --git a/apps/server/src/auth/RpcAuthorization.ts b/apps/server/src/auth/RpcAuthorization.ts
+index 4c66c6435eb7abb6f6d825d3f55e013fae5ebe96..3e2458063722b1699f1a35aff2dd1e08076f06e8 100644
+--- a/apps/server/src/auth/RpcAuthorization.ts
++++ b/apps/server/src/auth/RpcAuthorization.ts
+@@ -144,6 +144,7 @@ export const RPC_REQUIRED_SCOPES = {
+   [WS_METHODS.serverSignalProcess]: AuthEnvironmentMaintainScope,
+   [WS_METHODS.serverReportClientActivity]: AuthOrchestrationReadScope,
+   [WS_METHODS.scheduledTasksSubscribe]: AuthOrchestrationReadScope,
++  [WS_METHODS.turnBookmarksSubscribe]: AuthOrchestrationReadScope,
+   [WS_METHODS.workflowsSubscribe]: AuthOrchestrationReadScope,
+   [WS_METHODS.workflowsCounts]: AuthOrchestrationReadScope,
+   [WS_METHODS.workflowsGet]: AuthOrchestrationReadScope,
+diff --git a/apps/server/src/observability/RpcInstrumentation.ts b/apps/server/src/observability/RpcInstrumentation.ts
+index beb045a21a1395a1f3813a20f652345ab5170906..43675801d75cd4f4433b2494e6767dbbe21d3e29 100644
+--- a/apps/server/src/observability/RpcInstrumentation.ts
++++ b/apps/server/src/observability/RpcInstrumentation.ts
+@@ -138,6 +138,10 @@ const RPC_AGGREGATES = {
+   [WS_METHODS.scheduledTasksDelete]: "scheduledTasks",
+   [WS_METHODS.scheduledTasksRunNow]: "scheduledTasks",
+   [WS_METHODS.scheduledTasksRotateWebhookToken]: "scheduledTasks",
++  [WS_METHODS.turnBookmarksSubscribe]: "turnBookmarks",
++  [WS_METHODS.turnBookmarksUpsert]: "turnBookmarks",
++  [WS_METHODS.turnBookmarksRemove]: "turnBookmarks",
++  [WS_METHODS.turnBookmarksClearThread]: "turnBookmarks",
+   [WS_METHODS.scheduledTasksListWebhookDeliveries]: "scheduledTasks",
+   [WS_METHODS.scheduledTasksGetWebhookDelivery]: "scheduledTasks",
+   [WS_METHODS.secretsAnswerRequest]: "secrets",
+diff --git a/apps/server/src/turnBookmarks/TurnBookmarks.test.ts b/apps/server/src/turnBookmarks/TurnBookmarks.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..47aaa4b0e4f5ec6925b5eed56f0e7e340934c963
+--- /dev/null
++++ b/apps/server/src/turnBookmarks/TurnBookmarks.test.ts
+@@ -0,0 +1,195 @@
++import * as NodeServices from "@effect/platform-node/NodeServices";
++import { expect, it } from "@effect/vitest";
++import { MessageId, ThreadId, type TurnBookmarksSnapshot } from "@t3tools/contracts";
++import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
++import * as Deferred from "effect/Deferred";
++import * as Effect from "effect/Effect";
++import * as FileSystem from "effect/FileSystem";
++import * as Layer from "effect/Layer";
++import * as Ref from "effect/Ref";
++import * as Stream from "effect/Stream";
++
++import * as TurnBookmarks from "./TurnBookmarks.ts";
++
++const THREAD_A = ThreadId.make("thread-a");
++const THREAD_B = ThreadId.make("thread-b");
++const MSG_1 = MessageId.make("msg-1");
++const MSG_2 = MessageId.make("msg-2");
++
++const makeTestLayer = (dbPath: string) =>
++  TurnBookmarks.layer.pipe(Layer.provide(NodeSqliteClient.layer({ filename: dbPath })));
++
++it.layer(NodeServices.layer)("TurnBookmarks", (it) => {
++  it.effect("persists bookmarks in SQLite across restarts and honors preserveExisting", () =>
++    Effect.gen(function* () {
++      const fs = yield* FileSystem.FileSystem;
++      const tempDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-turn-bookmarks-test-" });
++      const dbPath = `${tempDir}/statev2.sqlite`;
++
++      const initialSnapshot = yield* Effect.gen(function* () {
++        const service = yield* TurnBookmarks.TurnBookmarks;
++        return yield* service.upsert({
++          threadId: THREAD_A,
++          bookmarks: [
++            {
++              messageId: MSG_1,
++              createdAt: "2026-12-10T10:00:00.000Z",
++              updatedAt: "2026-12-10T10:01:00.000Z",
++              userPrompt: "  First prompt  ",
++              assistantPreview: "  First answer  ",
++            },
++          ],
++        });
++      }).pipe(Effect.provide(makeTestLayer(dbPath)));
++
++      expect(initialSnapshot).toEqual({
++        threadId: THREAD_A,
++        revision: 1,
++        bookmarks: [
++          {
++            messageId: MSG_1,
++            createdAt: "2026-12-10T10:00:00.000Z",
++            updatedAt: "2026-12-10T10:01:00.000Z",
++            userPrompt: "First prompt",
++            assistantPreview: "First answer",
++          },
++        ],
++      });
++
++      const afterRestartRead = yield* Effect.gen(function* () {
++        const service = yield* TurnBookmarks.TurnBookmarks;
++        return yield* service.list(THREAD_A);
++      }).pipe(Effect.provide(makeTestLayer(dbPath)));
++
++      expect(afterRestartRead.revision).toEqual(1);
++
++      const afterRestartAndMigration = yield* Effect.gen(function* () {
++        const service = yield* TurnBookmarks.TurnBookmarks;
++        return yield* service.upsert({
++          threadId: THREAD_A,
++          preserveExisting: true,
++          bookmarks: [
++            {
++              messageId: MSG_1,
++              createdAt: "2026-12-10T09:00:00.000Z",
++              updatedAt: "2026-12-10T09:00:00.000Z",
++              userPrompt: "Stale local v1 prompt",
++              assistantPreview: "Stale local v1 preview",
++            },
++            {
++              messageId: MSG_2,
++              createdAt: "2026-12-10T10:05:00.000Z",
++              updatedAt: "2026-12-10T10:06:00.000Z",
++              userPrompt: "Migrated second prompt",
++              assistantPreview: "Migrated second answer",
++            },
++          ],
++        });
++      }).pipe(Effect.provide(makeTestLayer(dbPath)));
++
++      expect(afterRestartAndMigration).toEqual({
++        threadId: THREAD_A,
++        revision: 2,
++        bookmarks: [
++          {
++            messageId: MSG_1,
++            createdAt: "2026-12-10T10:00:00.000Z",
++            updatedAt: "2026-12-10T10:01:00.000Z",
++            userPrompt: "First prompt",
++            assistantPreview: "First answer",
++          },
++          {
++            messageId: MSG_2,
++            createdAt: "2026-12-10T10:05:00.000Z",
++            updatedAt: "2026-12-10T10:06:00.000Z",
++            userPrompt: "Migrated second prompt",
++            assistantPreview: "Migrated second answer",
++          },
++        ],
++      });
++    }),
++  );
++
++  it.effect("streams monotonic per-thread updates across subscribed clients", () =>
++    Effect.gen(function* () {
++      const fs = yield* FileSystem.FileSystem;
++      const tempDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-turn-bookmarks-stream-" });
++      const dbPath = `${tempDir}/statev2.sqlite`;
++
++      yield* Effect.gen(function* () {
++        const service = yield* TurnBookmarks.TurnBookmarks;
++        const received = yield* Ref.make<ReadonlyArray<TurnBookmarksSnapshot>>([]);
++        const initialReady = yield* Deferred.make<void>();
++        const allReady = yield* Deferred.make<void>();
++
++        yield* service.subscribe({ threadId: THREAD_A }).pipe(
++          Stream.runForEach((snapshot) =>
++            Effect.gen(function* () {
++              const next = yield* Ref.updateAndGet(received, (items) => [...items, snapshot]);
++              if (next.length === 1) {
++                yield* Deferred.succeed(initialReady, undefined);
++              }
++              if (next.length === 4) {
++                yield* Deferred.succeed(allReady, undefined);
++              }
++            }),
++          ),
++          Effect.forkScoped,
++        );
++
++        yield* Deferred.await(initialReady);
++
++        // Mutations on another thread must not emit on THREAD_A's subscriber.
++        yield* service.upsert({
++          threadId: THREAD_B,
++          bookmarks: [
++            {
++              messageId: MSG_2,
++              createdAt: "2026-12-10T10:00:00.000Z",
++              updatedAt: "2026-12-10T10:00:00.000Z",
++              userPrompt: "Other thread",
++              assistantPreview: "Other thread answer",
++            },
++          ],
++        });
++
++        yield* service.upsert({
++          threadId: THREAD_A,
++          bookmarks: [
++            {
++              messageId: MSG_1,
++              createdAt: "2026-12-10T10:01:00.000Z",
++              updatedAt: "2026-12-10T10:02:00.000Z",
++              userPrompt: "Mini prompt",
++              assistantPreview: "Bookmarked on Mini, visible on Air",
++            },
++            {
++              messageId: MSG_2,
++              createdAt: "2026-12-10T10:03:00.000Z",
++              updatedAt: "2026-12-10T10:04:00.000Z",
++              userPrompt: "Second prompt",
++              assistantPreview: "Second answer",
++            },
++          ],
++        });
++
++        yield* service.remove({ threadId: THREAD_A, messageId: MSG_1 });
++        yield* service.clearThread({ threadId: THREAD_A });
++
++        yield* Deferred.await(allReady);
++        const snapshots = yield* Ref.get(received);
++        expect(
++          snapshots.map((item) => ({
++            revision: item.revision,
++            ids: item.bookmarks.map((b) => b.messageId),
++          })),
++        ).toEqual([
++          { revision: 0, ids: [] },
++          { revision: 1, ids: [MSG_1, MSG_2] },
++          { revision: 2, ids: [MSG_2] },
++          { revision: 3, ids: [] },
++        ]);
++      }).pipe(Effect.provide(makeTestLayer(dbPath)));
++    }),
++  );
++});
+diff --git a/apps/server/src/turnBookmarks/TurnBookmarks.ts b/apps/server/src/turnBookmarks/TurnBookmarks.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3ca46126f33d25b17dce425973ba24caaf9c1e3f
+--- /dev/null
++++ b/apps/server/src/turnBookmarks/TurnBookmarks.ts
+@@ -0,0 +1,343 @@
++import {
++  MAX_TURN_BOOKMARKS_PER_THREAD,
++  MAX_TURN_BOOKMARK_TEXT_LENGTH,
++  MessageId,
++  type ThreadId,
++  type TurnBookmarkRecord,
++  type TurnBookmarksClearThreadInput,
++  TurnBookmarksError,
++  type TurnBookmarksRemoveInput,
++  type TurnBookmarksSnapshot,
++  type TurnBookmarksSubscribeInput,
++  type TurnBookmarksUpsertInput,
++} from "@t3tools/contracts";
++import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
++import * as KeyedLock from "@t3tools/shared/KeyedLock";
++import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
++import * as Context from "effect/Context";
++import * as Effect from "effect/Effect";
++import * as Layer from "effect/Layer";
++import * as Option from "effect/Option";
++import * as PubSub from "effect/PubSub";
++import * as SqlClient from "effect/sql/SqlClient";
++import * as Stream from "effect/Stream";
++
++interface TurnBookmarkSqlRow {
++  readonly message_id: string;
++  readonly created_at: string;
++  readonly updated_at: string;
++  readonly user_prompt: string | null;
++  readonly assistant_preview: string | null;
++}
++
++interface TurnBookmarkRevisionSqlRow {
++  readonly revision: number;
++}
++
++function sanitizeStoredText(value: string | null | undefined): string | null {
++  if (typeof value !== "string") return null;
++  const trimmed = value.trim();
++  if (trimmed.length === 0) return null;
++  if (trimmed.length <= MAX_TURN_BOOKMARK_TEXT_LENGTH) return trimmed;
++  const cut = splitsSurrogatePair(trimmed, MAX_TURN_BOOKMARK_TEXT_LENGTH)
++    ? MAX_TURN_BOOKMARK_TEXT_LENGTH - 1
++    : MAX_TURN_BOOKMARK_TEXT_LENGTH;
++  return trimmed.slice(0, cut).trimEnd();
++}
++
++function rowToRecord(row: TurnBookmarkSqlRow): TurnBookmarkRecord {
++  return {
++    messageId: MessageId.make(row.message_id),
++    createdAt: row.created_at,
++    updatedAt: row.updated_at,
++    userPrompt: row.user_prompt,
++    assistantPreview: row.assistant_preview,
++  };
++}
++
++function toTurnBookmarksError(message: string) {
++  return (cause: unknown): TurnBookmarksError => new TurnBookmarksError({ message, cause });
++}
++
++export interface TurnBookmarksService {
++  readonly list: (threadId: ThreadId) => Effect.Effect<TurnBookmarksSnapshot, TurnBookmarksError>;
++  readonly subscribe: (
++    input: TurnBookmarksSubscribeInput,
++  ) => Stream.Stream<TurnBookmarksSnapshot, TurnBookmarksError>;
++  readonly upsert: (
++    input: TurnBookmarksUpsertInput,
++  ) => Effect.Effect<TurnBookmarksSnapshot, TurnBookmarksError>;
++  readonly remove: (
++    input: TurnBookmarksRemoveInput,
++  ) => Effect.Effect<TurnBookmarksSnapshot, TurnBookmarksError>;
++  readonly clearThread: (
++    input: TurnBookmarksClearThreadInput,
++  ) => Effect.Effect<TurnBookmarksSnapshot, TurnBookmarksError>;
++}
++
++export class TurnBookmarks extends Context.Service<TurnBookmarks, TurnBookmarksService>()(
++  "t3/turnBookmarks/TurnBookmarks",
++) {}
++
++const fallbackTurnBookmarksService: TurnBookmarksService = {
++  list: (threadId) => Effect.succeed({ threadId, revision: 0, bookmarks: [] }),
++  subscribe: ({ threadId }) => Stream.make({ threadId, revision: 0, bookmarks: [] }),
++  upsert: ({ threadId, bookmarks }) => Effect.succeed({ threadId, revision: 1, bookmarks }),
++  remove: ({ threadId }) => Effect.succeed({ threadId, revision: 1, bookmarks: [] }),
++  clearThread: ({ threadId }) => Effect.succeed({ threadId, revision: 1, bookmarks: [] }),
++};
++
++export const serviceOrFallback: Effect.Effect<TurnBookmarksService> = Effect.serviceOption(
++  TurnBookmarks,
++).pipe(
++  Effect.map((option) =>
++    Option.match(option, {
++      onNone: () => fallbackTurnBookmarksService,
++      onSome: (service) => service,
++    }),
++  ),
++);
++
++export const make: Effect.Effect<TurnBookmarksService, never, SqlClient.SqlClient> = Effect.gen(
++  function* () {
++    const sql = yield* SqlClient.SqlClient;
++    const threadLocks = yield* KeyedLock.make<ThreadId>();
++    const changesPubSub = yield* PubSub.unbounded<TurnBookmarksSnapshot>();
++
++    yield* sql`
++      CREATE TABLE IF NOT EXISTS turn_bookmarks (
++        thread_id TEXT NOT NULL,
++        message_id TEXT NOT NULL,
++        created_at TEXT NOT NULL,
++        updated_at TEXT NOT NULL,
++        user_prompt TEXT,
++        assistant_preview TEXT,
++        PRIMARY KEY (thread_id, message_id)
++      )
++    `.pipe(Effect.orDie);
++
++    yield* sql`
++      CREATE INDEX IF NOT EXISTS idx_turn_bookmarks_thread_created
++      ON turn_bookmarks (thread_id, created_at ASC)
++    `.pipe(Effect.orDie);
++
++    yield* sql`
++      CREATE TABLE IF NOT EXISTS turn_bookmark_revisions (
++        thread_id TEXT PRIMARY KEY,
++        revision INTEGER NOT NULL
++      )
++    `.pipe(Effect.orDie);
++
++    const bumpThreadRevision = (threadId: ThreadId) =>
++      sql`
++        INSERT INTO turn_bookmark_revisions (thread_id, revision)
++        VALUES (${threadId}, 1)
++        ON CONFLICT (thread_id) DO UPDATE SET
++          revision = turn_bookmark_revisions.revision + 1
++      `;
++
++    const readThreadSnapshot = Effect.fn("TurnBookmarks.readThreadSnapshot")(
++      function* (threadId: ThreadId) {
++        const revisionRows = yield* sql<TurnBookmarkRevisionSqlRow>`
++          SELECT revision
++          FROM turn_bookmark_revisions
++          WHERE thread_id = ${threadId}
++        `.pipe(NodeSqliteClient.readOnly);
++        const rows = yield* sql<TurnBookmarkSqlRow>`
++          SELECT
++            message_id,
++            created_at,
++            updated_at,
++            user_prompt,
++            assistant_preview
++          FROM turn_bookmarks
++          WHERE thread_id = ${threadId}
++          ORDER BY created_at ASC, rowid ASC
++          LIMIT ${MAX_TURN_BOOKMARKS_PER_THREAD}
++        `.pipe(NodeSqliteClient.readOnly);
++        const rawRevision = revisionRows[0]?.revision ?? 0;
++        const revision = Number.isInteger(rawRevision) && rawRevision >= 0 ? rawRevision : 0;
++        return {
++          threadId,
++          revision,
++          bookmarks: rows.map(rowToRecord),
++        } satisfies TurnBookmarksSnapshot;
++      },
++      Effect.mapError(toTurnBookmarksError("Could not read thread turn bookmarks.")),
++    );
++
++    const list: TurnBookmarksService["list"] = Effect.fn("TurnBookmarks.list")(
++      function* (threadId) {
++        return yield* threadLocks.withLock(threadId, readThreadSnapshot(threadId));
++      },
++    );
++
++    const subscribe: TurnBookmarksService["subscribe"] = ({ threadId }) =>
++      Stream.unwrap(
++        Effect.gen(function* () {
++          const { subscription, initial } = yield* threadLocks.withLock(
++            threadId,
++            Effect.gen(function* () {
++              const sub = yield* PubSub.subscribe(changesPubSub);
++              const snap = yield* readThreadSnapshot(threadId);
++              return { subscription: sub, initial: snap };
++            }),
++          );
++          return Stream.concat(
++            Stream.make(initial),
++            Stream.fromSubscription(subscription).pipe(
++              Stream.filter(
++                (snapshot) =>
++                  snapshot.threadId === threadId && snapshot.revision > initial.revision,
++              ),
++            ),
++          );
++        }),
++      );
++
++    const upsert: TurnBookmarksService["upsert"] = Effect.fn("TurnBookmarks.upsert")(
++      function* (input) {
++        return yield* threadLocks.withLock(
++          input.threadId,
++          Effect.gen(function* () {
++            if (input.bookmarks.length === 0) {
++              return yield* readThreadSnapshot(input.threadId);
++            }
++            yield* sql
++              .withTransaction(
++                Effect.gen(function* () {
++                  for (const bookmark of input.bookmarks) {
++                    const userPrompt = sanitizeStoredText(bookmark.userPrompt);
++                    const assistantPreview = sanitizeStoredText(bookmark.assistantPreview);
++                    if (input.preserveExisting === true) {
++                      yield* sql`
++                      INSERT INTO turn_bookmarks (
++                        thread_id,
++                        message_id,
++                        created_at,
++                        updated_at,
++                        user_prompt,
++                        assistant_preview
++                      )
++                      VALUES (
++                        ${input.threadId},
++                        ${bookmark.messageId},
++                        ${bookmark.createdAt},
++                        ${bookmark.updatedAt},
++                        ${userPrompt},
++                        ${assistantPreview}
++                      )
++                      ON CONFLICT (thread_id, message_id) DO NOTHING
++                    `;
++                    } else {
++                      yield* sql`
++                      INSERT INTO turn_bookmarks (
++                        thread_id,
++                        message_id,
++                        created_at,
++                        updated_at,
++                        user_prompt,
++                        assistant_preview
++                      )
++                      VALUES (
++                        ${input.threadId},
++                        ${bookmark.messageId},
++                        ${bookmark.createdAt},
++                        ${bookmark.updatedAt},
++                        ${userPrompt},
++                        ${assistantPreview}
++                      )
++                      ON CONFLICT (thread_id, message_id) DO UPDATE SET
++                        updated_at = excluded.updated_at,
++                        user_prompt = excluded.user_prompt,
++                        assistant_preview = excluded.assistant_preview
++                    `;
++                    }
++                  }
++                  yield* sql`
++                  DELETE FROM turn_bookmarks
++                  WHERE thread_id = ${input.threadId}
++                    AND rowid NOT IN (
++                      SELECT rowid
++                      FROM turn_bookmarks
++                      WHERE thread_id = ${input.threadId}
++                      ORDER BY created_at DESC, rowid DESC
++                      LIMIT ${MAX_TURN_BOOKMARKS_PER_THREAD}
++                    )
++                `;
++                  yield* bumpThreadRevision(input.threadId);
++                }),
++              )
++              .pipe(Effect.mapError(toTurnBookmarksError("Could not save thread turn bookmarks.")));
++            const snapshot = yield* readThreadSnapshot(input.threadId);
++            yield* PubSub.publish(changesPubSub, snapshot);
++            return snapshot;
++          }),
++        );
++      },
++    );
++
++    const remove: TurnBookmarksService["remove"] = Effect.fn("TurnBookmarks.remove")(
++      function* (input) {
++        return yield* threadLocks.withLock(
++          input.threadId,
++          Effect.gen(function* () {
++            yield* sql
++              .withTransaction(
++                Effect.gen(function* () {
++                  yield* sql`
++                  DELETE FROM turn_bookmarks
++                  WHERE thread_id = ${input.threadId}
++                    AND message_id = ${input.messageId}
++                `;
++                  yield* bumpThreadRevision(input.threadId);
++                }),
++              )
++              .pipe(
++                Effect.mapError(toTurnBookmarksError("Could not remove thread turn bookmark.")),
++              );
++            const snapshot = yield* readThreadSnapshot(input.threadId);
++            yield* PubSub.publish(changesPubSub, snapshot);
++            return snapshot;
++          }),
++        );
++      },
++    );
++
++    const clearThread: TurnBookmarksService["clearThread"] = Effect.fn("TurnBookmarks.clearThread")(
++      function* (input) {
++        return yield* threadLocks.withLock(
++          input.threadId,
++          Effect.gen(function* () {
++            yield* sql
++              .withTransaction(
++                Effect.gen(function* () {
++                  yield* sql`
++                  DELETE FROM turn_bookmarks
++                  WHERE thread_id = ${input.threadId}
++                `;
++                  yield* bumpThreadRevision(input.threadId);
++                }),
++              )
++              .pipe(
++                Effect.mapError(toTurnBookmarksError("Could not clear thread turn bookmarks.")),
++              );
++            const snapshot = yield* readThreadSnapshot(input.threadId);
++            yield* PubSub.publish(changesPubSub, snapshot);
++            return snapshot;
++          }),
++        );
++      },
++    );
++
++    return TurnBookmarks.of({
++      list,
++      subscribe,
++      upsert,
++      remove,
++      clearThread,
++    });
++  },
++);
++
++export const layer = Layer.effect(TurnBookmarks, make);
+diff --git a/apps/server/src/ws.ts b/apps/server/src/ws.ts
+index 302e387fd968ee36537bbfe91bf9c89f478c4ca9..8557e4d19dc8228ae3da8d7df08d5dbfba21ee48 100644
+--- a/apps/server/src/ws.ts
++++ b/apps/server/src/ws.ts
+@@ -40,6 +40,7 @@ import * as Schema from "effect/Schema";
+ import * as Stream from "effect/Stream";
+ import { rpcInitialItems } from "./rpcInitialItems.ts";
+ import { subscribeChatGptHandoff } from "./provider/CodexChatGptHandoff.ts";
++import * as TurnBookmarks from "./turnBookmarks/TurnBookmarks.ts";
+ import {
+   AcpRegistryOperationError,
+   CommandId,
+@@ -2193,6 +2194,7 @@ export const layerWsRpc = (
+       const openedPullRequestRead = Effect.provideService(SourceControlRateLimit.Interactive, true);
+       const bootstrapCredentials = yield* PairingGrantStore.PairingGrantStore;
+       const sessions = yield* SessionStore.SessionStore;
++      const turnBookmarks = yield* TurnBookmarks.serviceOrFallback;
+       const processDiagnostics = yield* ProcessDiagnostics.ProcessDiagnostics;
+       const triage = yield* TriageService.TriageService;
+       const hostResources = yield* HostResources.HostResources;
+@@ -3218,6 +3220,19 @@ export const layerWsRpc = (
+           Effect.annotateCurrentSpan({ "scheduled_task.id": input.id }).pipe(
+             Effect.andThen(scheduledTasks.rotateWebhookToken(input)),
+           ),
++        [WS_METHODS.turnBookmarksSubscribe]: (input) => turnBookmarks.subscribe(input),
++        [WS_METHODS.turnBookmarksUpsert]: (input) =>
++          Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
++            Effect.andThen(turnBookmarks.upsert(input)),
++          ),
++        [WS_METHODS.turnBookmarksRemove]: (input) =>
++          Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
++            Effect.andThen(turnBookmarks.remove(input)),
++          ),
++        [WS_METHODS.turnBookmarksClearThread]: (input) =>
++          Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
++            Effect.andThen(turnBookmarks.clearThread(input)),
++          ),
+         [WS_METHODS.guestShareCreate]: (input) =>
+           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
+             Effect.andThen(guestShares.create(input)),
+@@ -4737,6 +4752,7 @@ export const WS_RPC_SERVER_OPTIONS = {
+ 
+ export const layer = Layer.unwrap(
+   Effect.gen(function* () {
++    const turnBookmarks = yield* TurnBookmarks.make;
+     const serverBrowser = yield* ServerBrowser.ServerBrowser;
+     const serverSelfUpdate = yield* ServerSelfUpdate.ServerSelfUpdate;
+     const providerMaintenanceRunner = yield* ProviderMaintenanceRunner.ProviderMaintenanceRunner;
+@@ -4842,7 +4858,12 @@ export const layer = Layer.unwrap(
+               // Handler-context reporters see only request defects, not server-wide defects.
+               Layer.provide(DefectReporter.layer),
+               Layer.provide(AcpRegistrySessions.layer),
+-              Layer.provide(Layer.succeed(SqlClient.SqlClient, sql)),
++              Layer.provide(
++                Layer.merge(
++                  Layer.succeed(SqlClient.SqlClient, sql),
++                  Layer.succeed(TurnBookmarks.TurnBookmarks, turnBookmarks),
++                ),
++              ),
+               // Installs outlive the connection that started them and lock across clients.
+               Layer.provide(
+                 Layer.succeed(
 diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
 index ba0673167847a9895b98fe84d14edc91c7cd74d4..42cf30750ef8efbe07dfca61d28176d78f4ace8a 100644
 --- a/apps/web/src/components/ChatView.tsx
@@ -88,7 +727,7 @@ index ba0673167847a9895b98fe84d14edc91c7cd74d4..42cf30750ef8efbe07dfca61d28176d7
                    onOpenToolDiff={parentPanel?.openToolDiff ?? onOpenToolDiffStable}
                    // A fork would promote the side chat.
 diff --git a/apps/web/src/components/chat/ChatHeader.tsx b/apps/web/src/components/chat/ChatHeader.tsx
-index 43e6221f5f35e173b472d6310330d0ac3e24b510..727de98f404063bcb06d20e7d2941063d26dc30e 100644
+index 323eba307f56218a37350c29a86aac0c1490612b..5c8a43eac2acb63f058c0eab29ba6ca6dcb8b0f0 100644
 --- a/apps/web/src/components/chat/ChatHeader.tsx
 +++ b/apps/web/src/components/chat/ChatHeader.tsx
 @@ -5,7 +5,7 @@ import {
@@ -100,7 +739,7 @@ index 43e6221f5f35e173b472d6310330d0ac3e24b510..727de98f404063bcb06d20e7d2941063
  import {
    resolveProjectDisplayTitle,
    selectProjectGroupingSettings,
-@@ -52,6 +52,7 @@ import { cn } from "~/lib/utils";
+@@ -53,6 +53,7 @@ import { cn } from "~/lib/utils";
  import { textDirection } from "~/textDirection";
  import { useClientSettings } from "../../hooks/useSettings";
  import { GuestShareIndicator } from "./GuestShareControls";
@@ -108,7 +747,7 @@ index 43e6221f5f35e173b472d6310330d0ac3e24b510..727de98f404063bcb06d20e7d2941063
  import { SharedTooltipTrigger } from "../ui/shared-tooltip";
  
  interface ChatHeaderProps {
-@@ -448,6 +449,12 @@ export const ChatHeader = memo(function ChatHeader({
+@@ -455,6 +456,12 @@ export const ChatHeader = memo(function ChatHeader({
            ) : null}
          </WorkspaceBreadcrumbItem>
        </WorkspaceBreadcrumb>
@@ -122,21 +761,22 @@ index 43e6221f5f35e173b472d6310330d0ac3e24b510..727de98f404063bcb06d20e7d2941063
      </div>
    );
 diff --git a/apps/web/src/components/chat/MessagesTimeline.tsx b/apps/web/src/components/chat/MessagesTimeline.tsx
-index 8a41dba0a529e2ac355c9ab13310834d6e7fcb48..f0126ee8cf6d6bb609a269fdabcc137c83831155 100644
+index 8a41dba0a529e2ac355c9ab13310834d6e7fcb48..1f1037720192687d756c67284bff490a47852d04 100644
 --- a/apps/web/src/components/chat/MessagesTimeline.tsx
 +++ b/apps/web/src/components/chat/MessagesTimeline.tsx
-@@ -131,6 +131,15 @@ import { TimelineSystemDivider } from "./TimelineSystemDivider";
+@@ -130,7 +130,16 @@ import { type HandoffTimelineRun } from "./V2LifecycleRow";
+ import { TimelineSystemDivider } from "./TimelineSystemDivider";
  
  import { forwardWheelToTimeline } from "./timelineMinimapWheel";
++import "~/state/turnBookmarks";
  import { TimelineMinimap } from "./TimelineMinimap";
 +import {
 +  consumeTurnBookmarkReveal,
 +  peekTurnBookmarkReveal,
 +  refreshTurnBookmarkHighlight,
-+  selectThreadBookmarks,
 +  triggerTurnBookmarkHighlight,
 +  usePendingTurnBookmarkReveal,
-+  useTurnBookmarkStore,
++  useThreadTurnBookmarks,
 +} from "~/turnBookmarkStore";
  import {
    type TimelineRowSharedState,
@@ -157,14 +797,12 @@ index 8a41dba0a529e2ac355c9ab13310834d6e7fcb48..f0126ee8cf6d6bb609a269fdabcc137c
    announceTurnStatus = true,
    onOpenToolDiff,
    onOpenThread,
-@@ -829,7 +840,14 @@ const ConversationTimeline = memo(function ConversationTimeline({
+@@ -829,7 +840,12 @@ const ConversationTimeline = memo(function ConversationTimeline({
    );
    // Run status/timestamps change per stream event; keep them out of shared row context.
    const runs = useStableHandoffRuns(runsProp);
 -  const minimapItems = deriveTimelineMinimapItems(rows);
-+  const threadBookmarks = useTurnBookmarkStore((state) =>
-+    selectThreadBookmarks(state.byThreadKey, citationThreadRef),
-+  );
++  const threadBookmarks = useThreadTurnBookmarks(citationThreadRef);
 +  const bookmarkedMessageIds =
 +    threadBookmarks.length === 0
 +      ? undefined
@@ -173,7 +811,7 @@ index 8a41dba0a529e2ac355c9ab13310834d6e7fcb48..f0126ee8cf6d6bb609a269fdabcc137c
    const minimapRowIndices = minimapItems.map((item) => item.rowIndex);
    const restoreRowIndex =
      restoringThreadPosition && rememberedPosition?.atEnd === false
-@@ -852,6 +870,74 @@ const ConversationTimeline = memo(function ConversationTimeline({
+@@ -852,6 +868,74 @@ const ConversationTimeline = memo(function ConversationTimeline({
    const listOpenedOn = nextOpening.mounted ? nextOpening.identity : null;
    const viewportRef = useRef<TimelineViewport | null>(null);
    const navigateTimeline = () => viewportRef.current?.navigate({ releasesFollow: true });
@@ -248,7 +886,7 @@ index 8a41dba0a529e2ac355c9ab13310834d6e7fcb48..f0126ee8cf6d6bb609a269fdabcc137c
    const restoreReady = restoringThreadPosition && rows.length > 0;
    // Z: syncs LegendList's scroll position with which thread it shows. The list
    // is not keyed per thread and reports no "new data" event, and the restore
-@@ -1395,6 +1481,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
+@@ -1395,6 +1479,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
      onRevertToTurnCount,
      onRunShellCommand,
      findActive,
@@ -256,7 +894,7 @@ index 8a41dba0a529e2ac355c9ab13310834d6e7fcb48..f0126ee8cf6d6bb609a269fdabcc137c
      onImageExpand,
      onFileOpen,
      onUseArtifactTemplate,
-@@ -1844,6 +1931,35 @@ const ConversationTimeline = memo(function ConversationTimeline({
+@@ -1844,6 +1929,35 @@ const ConversationTimeline = memo(function ConversationTimeline({
                ListHeaderComponent={listHeader}
                ListFooterComponent={timelineListFooter}
              />
@@ -294,12 +932,13 @@ index 8a41dba0a529e2ac355c9ab13310834d6e7fcb48..f0126ee8cf6d6bb609a269fdabcc137c
                hasPersistentGutter={minimapHasPersistentGutter}
 diff --git a/apps/web/src/components/chat/ThreadBookmarksControl.browser.test.tsx b/apps/web/src/components/chat/ThreadBookmarksControl.browser.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..43567d37911c387f93db040380c763a9d1b552f3
+index 0000000000000000000000000000000000000000..bf528e761ddd39bed1bfbaeea3455dcaf58b7fae
 --- /dev/null
 +++ b/apps/web/src/components/chat/ThreadBookmarksControl.browser.test.tsx
-@@ -0,0 +1,132 @@
+@@ -0,0 +1,208 @@
 +import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 +import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
++import { Activity, StrictMode } from "react";
 +import { describe, expect, it, vi } from "vite-plus/test";
 +import { userEvent } from "vite-plus/test/browser";
 +
@@ -307,6 +946,7 @@ index 0000000000000000000000000000000000000000..43567d37911c387f93db040380c763a9
 +import {
 +  clearTurnBookmarkReveals,
 +  peekTurnBookmarkReveal,
++  setTurnBookmarkRemoteTransport,
 +  useTurnBookmarkStore,
 +} from "../../turnBookmarkStore";
 +import { ThreadBookmarksControl } from "./ThreadBookmarksControl";
@@ -317,21 +957,84 @@ index 0000000000000000000000000000000000000000..43567d37911c387f93db040380c763a9
 +const MSG_B = MessageId.make("msg-b");
 +
 +function resetBookmarkState(): Disposable {
-+  useTurnBookmarkStore.setState({ byThreadKey: {} });
++  setTurnBookmarkRemoteTransport(null);
++  useTurnBookmarkStore.setState({ byThreadKey: {}, serverSyncedThreads: {} });
 +  clearTurnBookmarkReveals();
 +  return {
 +    [Symbol.dispose]() {
-+      useTurnBookmarkStore.setState({ byThreadKey: {} });
++      setTurnBookmarkRemoteTransport(null);
++      useTurnBookmarkStore.setState({ byThreadKey: {}, serverSyncedThreads: {} });
 +      clearTurnBookmarkReveals();
 +    },
 +  };
 +}
 +
 +describe("ThreadBookmarksControl", () => {
-+  it("renders zero chrome when empty, opens the Theo popover, closes on select, and stays closed after emptying and re-bookmarking", async () => {
++  it("renders a disabled top-right bookmark button when empty, enables and opens the Theo popover when bookmarked, closes on select, and disables again when emptied", async () => {
 +    using _cleanup = resetBookmarkState();
-+    await using screen = await render(<ThreadBookmarksControl threadRef={THREAD_REF} />);
-+    await expect.element(screen.getByTestId("thread-bookmarks-pill")).not.toBeInTheDocument();
++    let subscribeCalls = 0;
++    let unsubscribeCalls = 0;
++    let mockRevision = 0;
++    let mockRows: ReadonlyArray<import("../../turnBookmarkStore").TurnBookmark> = [];
++    setTurnBookmarkRemoteTransport({
++      subscribe: (_threadRef, onSnapshot) => {
++        subscribeCalls += 1;
++        onSnapshot({ revision: mockRevision, bookmarks: mockRows });
++        return () => {
++          unsubscribeCalls += 1;
++        };
++      },
++      upsert: async (_threadRef, bookmarks) => {
++        mockRows = [
++          ...mockRows.filter((row) => !bookmarks.some((b) => b.messageId === row.messageId)),
++          ...bookmarks,
++        ];
++        mockRevision += 1;
++        return { revision: mockRevision, bookmarks: mockRows };
++      },
++      remove: async (_threadRef, messageId) => {
++        mockRows = mockRows.filter((row) => row.messageId !== messageId);
++        mockRevision += 1;
++        return { revision: mockRevision, bookmarks: mockRows };
++      },
++      clearThread: async () => {
++        mockRows = [];
++        mockRevision += 1;
++        return { revision: mockRevision, bookmarks: [] };
++      },
++    });
++    await using screen = await render(
++      <StrictMode>
++        <Activity mode="visible">
++          <ThreadBookmarksControl threadRef={THREAD_REF} />
++        </Activity>
++      </StrictMode>,
++    );
++    const emptyButton = screen.getByTestId("thread-bookmarks-pill");
++    await expect.element(emptyButton).toBeVisible();
++    await expect.element(emptyButton).toBeDisabled();
++    await expect.element(emptyButton).toHaveAttribute("aria-label", "No bookmarks in thread");
++
++    // Exercise subscribe -> cleanup -> subscribe on the exact same binding without re-rendering first
++    // (the React <Activity> hide/show and StrictMode effect-replay lifecycle).
++    await screen.rerender(
++      <StrictMode>
++        <Activity mode="hidden">
++          <ThreadBookmarksControl threadRef={THREAD_REF} />
++        </Activity>
++      </StrictMode>,
++    );
++    await screen.rerender(
++      <StrictMode>
++        <Activity mode="visible">
++          <ThreadBookmarksControl threadRef={THREAD_REF} />
++        </Activity>
++      </StrictMode>,
++    );
++    expect({ subscribeCalls, unsubscribeCalls }).toEqual({
++      subscribeCalls: 2,
++      unsubscribeCalls: 1,
++    });
 +
 +    useTurnBookmarkStore.getState().toggle(THREAD_REF, {
 +      messageId: MSG_A,
@@ -348,6 +1051,7 @@ index 0000000000000000000000000000000000000000..43567d37911c387f93db040380c763a9
 +
 +    const pill = screen.getByTestId("thread-bookmarks-pill");
 +    await expect.element(pill).toBeVisible();
++    await expect.element(pill).not.toBeDisabled();
 +    await expect.element(pill).toHaveTextContent("2");
 +
 +    await userEvent.click(pill);
@@ -361,10 +1065,11 @@ index 0000000000000000000000000000000000000000..43567d37911c387f93db040380c763a9
 +    await expect.element(screen.getByTestId("thread-bookmarks-popover")).not.toBeInTheDocument();
 +    const reveal = peekTurnBookmarkReveal("env-1:thread-1");
 +    expect(reveal).toEqual({
-+      requestId: reveal?.requestId ?? 0,
++      requestId: expect.any(Number),
 +      threadKey: "env-1:thread-1",
 +      messageId: MSG_A,
 +    });
++    expect((reveal?.requestId ?? 0) > 0).toEqual(true);
 +
 +    await userEvent.click(pill);
 +    await expect.element(screen.getByTestId("thread-bookmarks-popover")).toBeVisible();
@@ -372,7 +1077,9 @@ index 0000000000000000000000000000000000000000..43567d37911c387f93db040380c763a9
 +    await expect.element(pill).toHaveTextContent("1");
 +
 +    await userEvent.click(screen.getByTestId("thread-bookmark-remove").first());
-+    await expect.element(screen.getByTestId("thread-bookmarks-pill")).not.toBeInTheDocument();
++    await expect.element(screen.getByTestId("thread-bookmarks-pill")).toBeVisible();
++    await expect.element(screen.getByTestId("thread-bookmarks-pill")).toBeDisabled();
++    await expect.element(screen.getByTestId("thread-bookmarks-popover")).not.toBeInTheDocument();
 +
 +    // Adding a bookmark again after emptying while open must mount closed, never spontaneously open.
 +    useTurnBookmarkStore.getState().toggle(THREAD_REF, {
@@ -382,7 +1089,14 @@ index 0000000000000000000000000000000000000000..43567d37911c387f93db040380c763a9
 +      assistantPreview: "Stays closed until clicked.",
 +    });
 +    await expect.element(screen.getByTestId("thread-bookmarks-pill")).toBeVisible();
++    await expect.element(screen.getByTestId("thread-bookmarks-pill")).not.toBeDisabled();
 +    await expect.element(screen.getByTestId("thread-bookmarks-popover")).not.toBeInTheDocument();
++    // Across every render, popover open/close, and bookmark toggle after subscribe-cleanup-subscribe replay,
++    // the remote subscription lease must never churn.
++    expect({ subscribeCalls, unsubscribeCalls }).toEqual({
++      subscribeCalls: 2,
++      unsubscribeCalls: 1,
++    });
 +  });
 +
 +  it("highlights bookmarked strips and displays the Bookmarked badge on TimelineMinimap hover", async () => {
@@ -432,27 +1146,29 @@ index 0000000000000000000000000000000000000000..43567d37911c387f93db040380c763a9
 +});
 diff --git a/apps/web/src/components/chat/ThreadBookmarksControl.tsx b/apps/web/src/components/chat/ThreadBookmarksControl.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..fec08eb37497720c9a1ac843643ddf3f8b94d58d
+index 0000000000000000000000000000000000000000..888b6ded8b659e9ef833257f0315c149f99ec488
 --- /dev/null
 +++ b/apps/web/src/components/chat/ThreadBookmarksControl.tsx
-@@ -0,0 +1,233 @@
+@@ -0,0 +1,256 @@
 +import { useAtomValue } from "@effect/atom-react";
 +import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-+import type { ScopedThreadRef } from "@t3tools/contracts";
++import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
 +import { T, useGT, useMessages } from "gt-react";
 +import { BookmarkIcon, XIcon } from "lucide-react";
 +import { memo, useState } from "react";
 +
++import "../../state/turnBookmarks";
 +import { useClientSettings } from "../../hooks/useSettings";
 +import { shortcutLabelForCommand } from "../../keybindings";
 +import { useTimelineVisibleTurnItems } from "../../state/entities";
 +import { primaryServerKeybindingsAtom } from "../../state/server";
++import { useEnvironmentScopeDenied } from "../../state/session";
 +import { formatDayAwareTimestamp } from "../../timestampFormat";
 +import {
 +  requestTurnBookmarkReveal,
 +  resolveOrderedThreadBookmarks,
-+  selectThreadBookmarks,
 +  type TurnBookmark,
++  useThreadTurnBookmarks,
 +  useTurnBookmarkStore,
 +} from "../../turnBookmarkStore";
 +import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "../ui/popover";
@@ -508,6 +1224,10 @@ index 0000000000000000000000000000000000000000..fec08eb37497720c9a1ac843643ddf3f
 +  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
 +  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
 +  const visibleTurnItems = useTimelineVisibleTurnItems(threadRef);
++  const operateDenied = useEnvironmentScopeDenied(
++    threadRef.environmentId,
++    AuthOrchestrationOperateScope,
++  );
 +  const orderedBookmarks = resolveOrderedThreadBookmarks(bookmarks, visibleTurnItems);
 +
 +  const prevShortcut = shortcutLabelForCommand(keybindings, "chat.previousBookmark");
@@ -587,17 +1307,19 @@ index 0000000000000000000000000000000000000000..fec08eb37497720c9a1ac843643ddf3f
 +                  ) : null}
 +                </span>
 +              </button>
-+              <button
-+                type="button"
-+                aria-label={gt`Remove bookmark`}
-+                data-testid="thread-bookmark-remove"
-+                className="mt-0.5 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground opacity-70 transition-colors hover:bg-secondary hover:text-foreground hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-+                onClick={() => {
-+                  useTurnBookmarkStore.getState().remove(threadRef, item.messageId);
-+                }}
-+              >
-+                <XIcon className="size-3" />
-+              </button>
++              {operateDenied ? null : (
++                <button
++                  type="button"
++                  aria-label={gt`Remove bookmark`}
++                  data-testid="thread-bookmark-remove"
++                  className="mt-0.5 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground opacity-70 transition-colors hover:bg-secondary hover:text-foreground hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
++                  onClick={() => {
++                    useTurnBookmarkStore.getState().remove(threadRef, item.messageId);
++                  }}
++                >
++                  <XIcon className="size-3" />
++                </button>
++              )}
 +            </div>
 +          );
 +        })}
@@ -612,9 +1334,7 @@ index 0000000000000000000000000000000000000000..fec08eb37497720c9a1ac843643ddf3f
 +  readonly threadRef: ScopedThreadRef;
 +}) {
 +  const gt = useGT();
-+  const bookmarks = useTurnBookmarkStore((state) =>
-+    selectThreadBookmarks(state.byThreadKey, threadRef),
-+  );
++  const bookmarks = useThreadTurnBookmarks(threadRef);
 +  const [open, setOpen] = useState(false);
 +
 +  if (open && bookmarks.length === 0) {
@@ -622,7 +1342,24 @@ index 0000000000000000000000000000000000000000..fec08eb37497720c9a1ac843643ddf3f
 +  }
 +
 +  if (bookmarks.length === 0) {
-+    return null;
++    const emptyLabel = gt`No bookmarks in thread`;
++    return (
++      <SharedTooltipTrigger
++        render={<span className="inline-flex shrink-0 [-webkit-app-region:no-drag]" />}
++        label={emptyLabel}
++        side="bottom"
++      >
++        <button
++          type="button"
++          disabled
++          aria-label={emptyLabel}
++          data-testid="thread-bookmarks-pill"
++          className="inline-flex h-8 min-w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground opacity-45 disabled:pointer-events-none sm:h-7 sm:min-w-7"
++        >
++          <BookmarkIcon aria-hidden="true" className="size-4 shrink-0" />
++        </button>
++      </SharedTooltipTrigger>
++    );
 +  }
 +
 +  const isOpen = open && bookmarks.length > 0;
@@ -670,15 +1407,20 @@ index 0000000000000000000000000000000000000000..fec08eb37497720c9a1ac843643ddf3f
 +  );
 +});
 diff --git a/apps/web/src/components/chat/TimelineAssistantRows.tsx b/apps/web/src/components/chat/TimelineAssistantRows.tsx
-index 589e6fad12eda3259b73a6ee8572de0cad0711f9..c73ef8eefea60cec9308ebd814b9197d130976cc 100644
+index 589e6fad12eda3259b73a6ee8572de0cad0711f9..3bc0dec3c549054a69ed2adbb2a05f2b2da69993 100644
 --- a/apps/web/src/components/chat/TimelineAssistantRows.tsx
 +++ b/apps/web/src/components/chat/TimelineAssistantRows.tsx
-@@ -6,14 +6,14 @@ import {
+@@ -6,14 +6,19 @@ import {
    readAloudHighlightRoot,
  } from "../../speech/readAloudHighlight";
  import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
 -import { MessageId, type TurnItemId } from "@t3tools/contracts";
-+import { MessageId, type ScopedThreadRef, type TurnItemId } from "@t3tools/contracts";
++import {
++  AuthOrchestrationOperateScope,
++  MessageId,
++  type ScopedThreadRef,
++  type TurnItemId,
++} from "@t3tools/contracts";
  import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
  import { agentWorkingDirectories } from "@t3tools/client-runtime/workspace-basename-lookup";
  import { T, useGT, useMessages } from "gt-react";
@@ -690,7 +1432,12 @@ index 589e6fad12eda3259b73a6ee8572de0cad0711f9..c73ef8eefea60cec9308ebd814b9197d
  import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
  import { responseContextRecord } from "~/lib/composerContextRecords";
  import { Button } from "../ui/button";
-@@ -32,6 +32,13 @@ import { useV2ItemSupport } from "../../state/v2ItemSupport";
+@@ -28,10 +33,18 @@ import { resolveAssistantMessageCopyState } from "./MessagesTimeline.logic";
+ import { cn } from "~/lib/utils";
+ import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
+ import { readThreadTurnItems } from "../../state/entities";
++import { useEnvironmentScopeDenied } from "../../state/session";
+ import { useV2ItemSupport } from "../../state/v2ItemSupport";
  import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./timelineRowContext";
  import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
  import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -704,7 +1451,7 @@ index 589e6fad12eda3259b73a6ee8572de0cad0711f9..c73ef8eefea60cec9308ebd814b9197d
  
  export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
    const ctx = use(TimelineRowCtx);
-@@ -47,10 +54,21 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
+@@ -47,10 +60,21 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
      !row.message.streaming && !row.suppressEmptyResponse && text.trim().length === 0
        ? gt`(empty response)`
        : text;
@@ -727,7 +1474,7 @@ index 589e6fad12eda3259b73a6ee8572de0cad0711f9..c73ef8eefea60cec9308ebd814b9197d
          <MessageAuthorHeading>T3 Code</MessageAuthorHeading>
          <div
            data-thread-find-text="true"
-@@ -240,12 +258,15 @@ function AssistantMessageMeta({
+@@ -240,12 +264,15 @@ function AssistantMessageMeta({
  }) {
    const ctx = use(TimelineRowCtx);
    const m = useMessages();
@@ -744,7 +1491,7 @@ index 589e6fad12eda3259b73a6ee8572de0cad0711f9..c73ef8eefea60cec9308ebd814b9197d
            ? "opacity-100"
            : "opacity-0 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100",
          className,
-@@ -268,6 +289,13 @@ function AssistantMessageMeta({
+@@ -268,6 +295,13 @@ function AssistantMessageMeta({
        {!copyStreaming && message.text?.trim() && (
          <ReadAloudButton id={`${ctx.routeThreadKey}:${message.id}`} text={message.text} />
        )}
@@ -758,7 +1505,7 @@ index 589e6fad12eda3259b73a6ee8572de0cad0711f9..c73ef8eefea60cec9308ebd814b9197d
        {!message.streaming && (
          <SharedTooltipTrigger
            render={<p className="text-muted-foreground text-xs tabular-nums" />}
-@@ -280,6 +308,47 @@ function AssistantMessageMeta({
+@@ -280,6 +314,74 @@ function AssistantMessageMeta({
    );
  }
  
@@ -772,6 +1519,33 @@ index 589e6fad12eda3259b73a6ee8572de0cad0711f9..c73ef8eefea60cec9308ebd814b9197d
 +  readonly bookmarked: boolean;
 +}) {
 +  const gt = useGT();
++  const operateDenied = useEnvironmentScopeDenied(
++    threadRef.environmentId,
++    AuthOrchestrationOperateScope,
++  );
++  if (operateDenied && !bookmarked) {
++    return null;
++  }
++
++  if (operateDenied) {
++    return (
++      <SharedTooltipTrigger
++        render={
++          <span
++            className="inline-flex h-6 items-center px-1.5"
++            data-testid="turn-bookmark-button"
++          />
++        }
++        label={<T>Bookmarked</T>}
++      >
++        <BookmarkIcon className="size-3 fill-warning text-warning" />
++        <span className="sr-only">
++          <T>Bookmarked</T>
++        </span>
++      </SharedTooltipTrigger>
++    );
++  }
++
 +  const label = bookmarked ? gt`Remove bookmark` : gt`Bookmark this response`;
 +
 +  return (
@@ -1003,18 +1777,19 @@ index 2edfef4b3999c5ece00ae8e59c75919a0aa4bb1c..3c9bda848af69c642522aef0fcb53c1e
    "modelPicker.toggle": msg("Model Picker: Toggle"),
    "modelPicker.previousProvider": msg("Model Picker: Previous Provider"),
 diff --git a/apps/web/src/hooks/useThreadActions.ts b/apps/web/src/hooks/useThreadActions.ts
-index 8a9fdbb92ed99473a02b950b8323b7b1ac604b26..96d966856e6377eeaa7a410ac149f257091d205f 100644
+index 8a9fdbb92ed99473a02b950b8323b7b1ac604b26..95bb59c50870a05e174b63f821ab724861a0df0a 100644
 --- a/apps/web/src/hooks/useThreadActions.ts
 +++ b/apps/web/src/hooks/useThreadActions.ts
-@@ -62,6 +62,7 @@ import { useDiffPanelStore } from "../diffPanelStore";
+@@ -62,6 +62,8 @@ import { useDiffPanelStore } from "../diffPanelStore";
  import { usePreviewMiniPlayerStore } from "../previewMiniPlayerStore";
  import { clearThreadPreviewState } from "../previewStateStore";
  import { useRightPanelStore } from "../rightPanelStore";
++import "../state/turnBookmarks";
 +import { useTurnBookmarkStore } from "../turnBookmarkStore";
  import { useTerminalUiStateStore } from "../terminalUiStateStore";
  import { removeThreadDetailsExpanded } from "../threadDetailsExpandedStore";
  import { buildThreadRouteParams, resolveThreadRouteRef } from "../threadRoutes";
-@@ -271,6 +272,7 @@ function clearDeletedThreadPanelState(ref: ScopedThreadRef) {
+@@ -271,6 +273,7 @@ function clearDeletedThreadPanelState(ref: ScopedThreadRef) {
    useRightPanelStore.getState().removeThread(ref);
    useDiffPanelStore.getState().removeThread(ref);
    usePreviewMiniPlayerStore.getState().removeThread(ref);
@@ -1022,18 +1797,35 @@ index 8a9fdbb92ed99473a02b950b8323b7b1ac604b26..96d966856e6377eeaa7a410ac149f257
    removeThreadDetailsExpanded(ref);
  }
  
+@@ -530,6 +533,9 @@ export function useThreadActions() {
+           releaseComposerDraftUploads(ref);
+           clearComposerDraftForThread(ref);
+           removeThreadDetailsExpanded(ref);
++          if (ref !== target) {
++            useTurnBookmarkStore.getState().clearThread(ref);
++          }
+         }
+         expireThreadUndos(target, [...LIST_PLACEMENT_UNDO_KINDS, "archive"]);
+         refreshArchivedThreadsForEnvironment(target.environmentId);
+@@ -753,6 +759,7 @@ export function useThreadActions() {
+       releaseComposerDraftUploads(sideChatRef);
+       clearComposerDraftForThread(sideChatRef);
+       removeThreadDetailsExpanded(sideChatRef);
++      useTurnBookmarkStore.getState().clearThread(sideChatRef);
+     }
+     clearProjectDraftThreadById(
+       scopeProjectRef(threadRef.environmentId, thread.projectId),
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index 906b801cc7daf43fd36781e72d5940ecce92a58b..45d0dbda57491341403fb644e2c640a56d0ee0c0 100644
+index 06e2c6e0cc2f189a66b600632e3c637de0c1c2d1..cdf9e99b1ec6ce0aa3bb8932dc52f3f7f13a753a 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
-@@ -23993,5 +23993,15 @@
-       "v": "v"
-     },
-     " Tests bestanden"
--  ]
-+  ],
+@@ -17487,6 +17487,17 @@
+   "ea0324bb5ddefc34": "Chat: Neu lokal",
+   "a12ba346e38de964": "Chat: Neu ohne Projekt",
+   "9885c51393e9dc11": "Chat: Suchen",
 +  "1b6fed2104d88e7f": "Antwort des Assistenten",
 +  "3a21ea671d654b64": "Chat: Vorheriges Lesezeichen",
++  "51d2e2240d7d2b6a": "Keine Lesezeichen im Thread",
 +  "53d744758c1f3824": "Lesezeichen für diese Antwort setzen",
 +  "75993ddfac8f884b": "Mit Lesezeichen versehen",
 +  "79be84f09370531d": ["Runde ", ["turn"]],
@@ -1041,20 +1833,21 @@ index 906b801cc7daf43fd36781e72d5940ecce92a58b..45d0dbda57491341403fb644e2c640a5
 +  "dded58272f20fa02": "Chat: Nächstes Lesezeichen",
 +  "e0f01dbe6af93284": ["Runde ", ["turn"], " · ", ["time"]],
 +  "e4cadc6a8a6245da": "Lesezeichen entfernen",
-+  "fa2ff3f89b54b6e4": ["Lesezeichen im Thread (", ["count"], ")"]
- }
++  "fa2ff3f89b54b6e4": ["Lesezeichen im Thread (", ["count"], ")"],
+   "5e8bbccb58ddd7fe": "Chat: Auswahl zitieren",
+   "8d71d280ab32e12a": "Editor: Favoriten öffnen",
+   "7966c09e415a4f70": "Modellauswahl: Umschalten",
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index baeb7f4ceafc0f75dca976d735c95f5d03ae4b0e..2c5661bd9f0c54960ae8e59535f5ad592d5b7d7c 100644
+index 160babcead71dc03db9ea0b7603786a6cd03f98c..1a384f2912a0b29386554349294004113bd1484c 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
-@@ -23613,5 +23613,15 @@
-       "v": "v"
-     },
-     " tests passed"
--  ]
-+  ],
+@@ -17201,6 +17201,17 @@
+   "ea0324bb5ddefc34": "Chat: New Local",
+   "a12ba346e38de964": "Chat: New Without Project",
+   "9885c51393e9dc11": "Chat: Find",
 +  "1b6fed2104d88e7f": "Assistant response",
 +  "3a21ea671d654b64": "Chat: Previous Bookmark",
++  "51d2e2240d7d2b6a": "No bookmarks in thread",
 +  "53d744758c1f3824": "Bookmark this response",
 +  "75993ddfac8f884b": "Bookmarked",
 +  "79be84f09370531d": ["Turn ", ["turn"]],
@@ -1062,20 +1855,21 @@ index baeb7f4ceafc0f75dca976d735c95f5d03ae4b0e..2c5661bd9f0c54960ae8e59535f5ad59
 +  "dded58272f20fa02": "Chat: Next Bookmark",
 +  "e0f01dbe6af93284": ["Turn ", ["turn"], " · ", ["time"]],
 +  "e4cadc6a8a6245da": "Remove bookmark",
-+  "fa2ff3f89b54b6e4": ["Bookmarks in thread (", ["count"], ")"]
- }
++  "fa2ff3f89b54b6e4": ["Bookmarks in thread (", ["count"], ")"],
+   "5e8bbccb58ddd7fe": "Chat: Cite Selection",
+   "8d71d280ab32e12a": "Editor: Open Favorite",
+   "7966c09e415a4f70": "Model Picker: Toggle",
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index 2e60c9b4ba545c036515096b619ec34d305f4ce3..428a75ff16fcc2e115920db52a559ced41babfc6 100644
+index 8431f7f42e23fc720926b9af5895aae27655eb4f..edb6a7d3a4de7b3d2d44930fc49c157923096729 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
-@@ -23915,5 +23915,15 @@
-       "v": "v"
-     },
-     " pruebas superadas"
--  ]
-+  ],
+@@ -17396,6 +17396,17 @@
+   "ea0324bb5ddefc34": "Chat: nuevo local",
+   "a12ba346e38de964": "Chat: nuevo sin proyecto",
+   "9885c51393e9dc11": "Chat: buscar",
 +  "1b6fed2104d88e7f": "Respuesta del asistente",
 +  "3a21ea671d654b64": "Chat: marcador anterior",
++  "51d2e2240d7d2b6a": "No hay marcadores en el hilo",
 +  "53d744758c1f3824": "Guardar esta respuesta en marcadores",
 +  "75993ddfac8f884b": "En marcadores",
 +  "79be84f09370531d": ["Turno ", ["turn"]],
@@ -1083,20 +1877,21 @@ index 2e60c9b4ba545c036515096b619ec34d305f4ce3..428a75ff16fcc2e115920db52a559ced
 +  "dded58272f20fa02": "Chat: siguiente marcador",
 +  "e0f01dbe6af93284": ["Turno ", ["turn"], " · ", ["time"]],
 +  "e4cadc6a8a6245da": "Quitar marcador",
-+  "fa2ff3f89b54b6e4": ["Marcadores en el hilo (", ["count"], ")"]
- }
++  "fa2ff3f89b54b6e4": ["Marcadores en el hilo (", ["count"], ")"],
+   "5e8bbccb58ddd7fe": "Chat: citar selección",
+   "8d71d280ab32e12a": "Editor: abrir favorito",
+   "7966c09e415a4f70": "Selector de modelos: alternar",
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index aa9eb859429f407f061b39619a9ba4f67a188ed4..6d3cb9c6c1c6bfe5912b6387db7bb6ca3ea97599 100644
+index 3ec3ff8c7b7158915fa1b62dc532f8f2a7961ee0..0c569da7bc91dcb2887a7700424db63d20b7de49 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
-@@ -24027,5 +24027,15 @@
-       "v": "v"
-     },
-     " tests réussis"
--  ]
-+  ],
+@@ -17488,6 +17488,17 @@
+   "ea0324bb5ddefc34": "Discussion : nouvelle en local",
+   "a12ba346e38de964": "Discussion : nouvelle sans projet",
+   "9885c51393e9dc11": "Discussion : rechercher",
 +  "1b6fed2104d88e7f": "Réponse de l'assistant",
 +  "3a21ea671d654b64": "Discussion : signet précédent",
++  "51d2e2240d7d2b6a": "Aucun signet dans le fil",
 +  "53d744758c1f3824": "Ajouter un signet à cette réponse",
 +  "75993ddfac8f884b": "Mis en signet",
 +  "79be84f09370531d": ["Tour ", ["turn"]],
@@ -1104,20 +1899,21 @@ index aa9eb859429f407f061b39619a9ba4f67a188ed4..6d3cb9c6c1c6bfe5912b6387db7bb6ca
 +  "dded58272f20fa02": "Discussion : signet suivant",
 +  "e0f01dbe6af93284": ["Tour ", ["turn"], " · ", ["time"]],
 +  "e4cadc6a8a6245da": "Retirer le signet",
-+  "fa2ff3f89b54b6e4": ["Signets dans le fil (", ["count"], ")"]
- }
++  "fa2ff3f89b54b6e4": ["Signets dans le fil (", ["count"], ")"],
+   "5e8bbccb58ddd7fe": "Discussion : citer la sélection",
+   "8d71d280ab32e12a": "Éditeur : ouvrir le favori",
+   "7966c09e415a4f70": "Sélecteur de modèle : afficher/masquer",
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index 61f84f6403085ba9ca3d53792285280cfe6fc051..4ab41e7de19465519bfcb08f282d81c104c88477 100644
+index b4f4663846972a43b8b5eb617f3f1250da96c1e2..84ef2e7f0a96e242582c714e4e8edc1bc1fb6b3b 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
-@@ -22875,5 +22875,15 @@
-       "v": "v"
-     },
-     " 件のテストに成功"
--  ]
-+  ],
+@@ -16565,6 +16565,17 @@
+   "ea0324bb5ddefc34": "チャット: ローカルで新規",
+   "a12ba346e38de964": "チャット: プロジェクトなしで新規",
+   "9885c51393e9dc11": "チャット: 検索",
 +  "1b6fed2104d88e7f": "アシスタントの応答",
 +  "3a21ea671d654b64": "チャット: 前のブックマーク",
++  "51d2e2240d7d2b6a": "スレッドにブックマークはありません",
 +  "53d744758c1f3824": "この応答をブックマーク",
 +  "75993ddfac8f884b": "ブックマーク済み",
 +  "79be84f09370531d": ["ターン ", ["turn"]],
@@ -1125,20 +1921,21 @@ index 61f84f6403085ba9ca3d53792285280cfe6fc051..4ab41e7de19465519bfcb08f282d81c1
 +  "dded58272f20fa02": "チャット: 次のブックマーク",
 +  "e0f01dbe6af93284": ["ターン ", ["turn"], " · ", ["time"]],
 +  "e4cadc6a8a6245da": "ブックマークを解除",
-+  "fa2ff3f89b54b6e4": ["スレッド内のブックマーク (", ["count"], ")"]
- }
++  "fa2ff3f89b54b6e4": ["スレッド内のブックマーク (", ["count"], ")"],
+   "5e8bbccb58ddd7fe": "チャット: 選択範囲を引用",
+   "8d71d280ab32e12a": "エディター: お気に入りを開く",
+   "7966c09e415a4f70": "モデルピッカー: 切り替え",
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index 4dd747671a3e3f6bdb4df8a9828680202a80391d..effe0c653b6cf4ed09b5fc3e6f70b46d3b74e898 100644
+index 36c16facb6a7420ebc7ccfdfea92c8fd6ecb67a3..305adb580a8d0e068a6a57ccaa0a637fcdcd8bf4 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
-@@ -22699,5 +22699,15 @@
-       "v": "v"
-     },
-     "개 테스트 통과"
--  ]
-+  ],
+@@ -16462,6 +16462,17 @@
+   "ea0324bb5ddefc34": "채팅: 새 로컬 채팅",
+   "a12ba346e38de964": "채팅: 프로젝트 없이 새로 만들기",
+   "9885c51393e9dc11": "채팅: 찾기",
 +  "1b6fed2104d88e7f": "어시스턴트 응답",
 +  "3a21ea671d654b64": "채팅: 이전 북마크",
++  "51d2e2240d7d2b6a": "스레드에 북마크가 없습니다",
 +  "53d744758c1f3824": "이 응답 북마크",
 +  "75993ddfac8f884b": "북마크됨",
 +  "79be84f09370531d": ["턴 ", ["turn"]],
@@ -1146,13 +1943,15 @@ index 4dd747671a3e3f6bdb4df8a9828680202a80391d..effe0c653b6cf4ed09b5fc3e6f70b46d
 +  "dded58272f20fa02": "채팅: 다음 북마크",
 +  "e0f01dbe6af93284": ["턴 ", ["turn"], " · ", ["time"]],
 +  "e4cadc6a8a6245da": "북마크 해제",
-+  "fa2ff3f89b54b6e4": ["스레드의 북마크 (", ["count"], ")"]
- }
++  "fa2ff3f89b54b6e4": ["스레드의 북마크 (", ["count"], ")"],
+   "5e8bbccb58ddd7fe": "채팅: 선택 영역 인용",
+   "8d71d280ab32e12a": "편집기: 즐겨찾기 열기",
+   "7966c09e415a4f70": "모델 선택기: 전환",
 diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
-index 41268c379695628d4d90f59ea10246480a7e6dd5..26118126d32d123239ad32e627b36f9ddb9d18ef 100644
+index a1a093e02ed2df1da64d216e3c7c3cdc5d9ab69d..4cbf6f18e5f79588a039a760b720854bb8332260 100644
 --- a/apps/web/src/i18n/translations/pl.json
 +++ b/apps/web/src/i18n/translations/pl.json
-@@ -25569,5 +25569,15 @@
+@@ -25592,5 +25592,16 @@
        "v": "v"
      },
      " testów zaliczonych"
@@ -1160,6 +1959,7 @@ index 41268c379695628d4d90f59ea10246480a7e6dd5..26118126d32d123239ad32e627b36f9d
 +  ],
 +  "1b6fed2104d88e7f": "Odpowiedź asystenta",
 +  "3a21ea671d654b64": "Czat: Poprzednia zakładka",
++  "51d2e2240d7d2b6a": "Brak zakładek w wątku",
 +  "53d744758c1f3824": "Dodaj tę odpowiedź do zakładek",
 +  "75993ddfac8f884b": "W zakładkach",
 +  "79be84f09370531d": ["Tura ", ["turn"]],
@@ -1170,17 +1970,16 @@ index 41268c379695628d4d90f59ea10246480a7e6dd5..26118126d32d123239ad32e627b36f9d
 +  "fa2ff3f89b54b6e4": ["Zakładki w wątku (", ["count"], ")"]
  }
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index 524a57cab01f197a9dedf3bac4721670a91bd382..0b481a572df7f51fb4d9a0854abf9c03dca531e7 100644
+index 88424ed06cbdb03c9f08fd4eb9a4eb161e0e0925..f16367500cf002022c3debd6faf9ab106f5fe7bc 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
-@@ -23923,5 +23923,15 @@
-       "v": "v"
-     },
-     " testes aprovados"
--  ]
-+  ],
+@@ -17439,6 +17439,17 @@
+   "ea0324bb5ddefc34": "Chat: novo local",
+   "a12ba346e38de964": "Chat: novo sem projeto",
+   "9885c51393e9dc11": "Chat: localizar",
 +  "1b6fed2104d88e7f": "Resposta do assistente",
 +  "3a21ea671d654b64": "Chat: favorito anterior",
++  "51d2e2240d7d2b6a": "Nenhum favorito na conversa",
 +  "53d744758c1f3824": "Salvar esta resposta nos favoritos",
 +  "75993ddfac8f884b": "Nos favoritos",
 +  "79be84f09370531d": ["Turno ", ["turn"]],
@@ -1188,13 +1987,15 @@ index 524a57cab01f197a9dedf3bac4721670a91bd382..0b481a572df7f51fb4d9a0854abf9c03
 +  "dded58272f20fa02": "Chat: próximo favorito",
 +  "e0f01dbe6af93284": ["Turno ", ["turn"], " · ", ["time"]],
 +  "e4cadc6a8a6245da": "Remover favorito",
-+  "fa2ff3f89b54b6e4": ["Favoritos na conversa (", ["count"], ")"]
- }
++  "fa2ff3f89b54b6e4": ["Favoritos na conversa (", ["count"], ")"],
+   "5e8bbccb58ddd7fe": "Chat: citar seleção",
+   "8d71d280ab32e12a": "Editor: abrir favorito",
+   "7966c09e415a4f70": "Seletor de modelos: alternar",
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index 41812daab5fd9659dbd0da61213ef21669db6adb..aa25b438f711664372aad352c639a6aca70f8dcf 100644
+index 847d8993c42cc85a8d7e6bfd5c20f4e261b89c0d..4ef4c77efa3c094828a1a0a1e89c8f1726a0b5a0 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
-@@ -25400,5 +25400,15 @@
+@@ -25423,5 +25423,16 @@
        "v": "v"
      },
      " тестов пройдено"
@@ -1202,6 +2003,7 @@ index 41812daab5fd9659dbd0da61213ef21669db6adb..aa25b438f711664372aad352c639a6ac
 +  ],
 +  "1b6fed2104d88e7f": "Ответ ассистента",
 +  "3a21ea671d654b64": "Чат: предыдущая закладка",
++  "51d2e2240d7d2b6a": "В ветке нет закладок",
 +  "53d744758c1f3824": "Добавить ответ в закладки",
 +  "75993ddfac8f884b": "В закладках",
 +  "79be84f09370531d": ["Ход ", ["turn"]],
@@ -1212,17 +2014,16 @@ index 41812daab5fd9659dbd0da61213ef21669db6adb..aa25b438f711664372aad352c639a6ac
 +  "fa2ff3f89b54b6e4": ["Закладки в ветке (", ["count"], ")"]
  }
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index d42a1ad99ee0377e6cc521e2947356d217570c05..f40c51ca10657b2c2b146b18ec82adce64fd5faf 100644
+index bb49a3c42f8292ff566e93d7eccec496d6f7e2ec..89c256ca7f476ebc14d3b01065eba4dbe7bd10ba 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
-@@ -23750,5 +23750,15 @@
-       "v": "v"
-     },
-     " tester godkända"
--  ]
-+  ],
+@@ -17312,6 +17312,17 @@
+   "ea0324bb5ddefc34": "Chatt: ny lokal",
+   "a12ba346e38de964": "Chatt: ny utan projekt",
+   "9885c51393e9dc11": "Chatt: sök",
 +  "1b6fed2104d88e7f": "Assistentsvar",
 +  "3a21ea671d654b64": "Chatt: föregående bokmärke",
++  "51d2e2240d7d2b6a": "Inga bokmärken i tråden",
 +  "53d744758c1f3824": "Bokmärk det här svaret",
 +  "75993ddfac8f884b": "Bokmärkt",
 +  "79be84f09370531d": ["Omgång ", ["turn"]],
@@ -1230,13 +2031,15 @@ index d42a1ad99ee0377e6cc521e2947356d217570c05..f40c51ca10657b2c2b146b18ec82adce
 +  "dded58272f20fa02": "Chatt: nästa bokmärke",
 +  "e0f01dbe6af93284": ["Omgång ", ["turn"], " · ", ["time"]],
 +  "e4cadc6a8a6245da": "Ta bort bokmärke",
-+  "fa2ff3f89b54b6e4": ["Bokmärken i tråden (", ["count"], ")"]
- }
++  "fa2ff3f89b54b6e4": ["Bokmärken i tråden (", ["count"], ")"],
+   "5e8bbccb58ddd7fe": "Chatt: citera markering",
+   "8d71d280ab32e12a": "Redigerare: öppna favorit",
+   "7966c09e415a4f70": "Modellväljare: växla",
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index d8eaeeb9d65c4d43033e89a598dd95c036985fc9..8c3351620875953458c386d81ea839b30be43be9 100644
+index 6380c55d45bd28ecf648b56e05dd249cd63b15bb..eb6ce8ae8d84ef62d21c4b10245ff61d79d56bac 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
-@@ -22303,5 +22303,15 @@
+@@ -22326,5 +22326,16 @@
        "v": "v"
      },
      " 个测试通过"
@@ -1244,6 +2047,7 @@ index d8eaeeb9d65c4d43033e89a598dd95c036985fc9..8c3351620875953458c386d81ea839b3
 +  ],
 +  "1b6fed2104d88e7f": "助手回答",
 +  "3a21ea671d654b64": "聊天：上一个书签",
++  "51d2e2240d7d2b6a": "对话中暂无书签",
 +  "53d744758c1f3824": "将此回答添加为书签",
 +  "75993ddfac8f884b": "已添加书签",
 +  "79be84f09370531d": ["第 ", ["turn"], " 轮"],
@@ -1253,12 +2057,133 @@ index d8eaeeb9d65c4d43033e89a598dd95c036985fc9..8c3351620875953458c386d81ea839b3
 +  "e4cadc6a8a6245da": "移除书签",
 +  "fa2ff3f89b54b6e4": ["对话中的书签（", ["count"], "）"]
  }
+diff --git a/apps/web/src/state/turnBookmarks.ts b/apps/web/src/state/turnBookmarks.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a1a2dd79e92071228f65d4e7eebe5b0eae44539e
+--- /dev/null
++++ b/apps/web/src/state/turnBookmarks.ts
+@@ -0,0 +1,115 @@
++import {
++  createEnvironmentRpcCommand,
++  createEnvironmentRpcSubscriptionAtomFamily,
++  runAtomCommand,
++} from "@t3tools/client-runtime/state/runtime";
++import { WS_METHODS } from "@t3tools/contracts";
++import { AsyncResult } from "effect/reactivity";
++
++import { connectionAtomRuntime } from "../connection/runtime";
++import { appAtomRegistry } from "../rpc/atomRegistry";
++import {
++  setTurnBookmarkRemoteTransport,
++  type TurnBookmarkRemoteTransport,
++} from "../turnBookmarkStore";
++
++const turnBookmarksLive = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRuntime, {
++  label: "environment-data:turn-bookmarks:live",
++  tag: WS_METHODS.turnBookmarksSubscribe,
++  idleTtlMs: 30_000,
++});
++
++const turnBookmarksUpsert = createEnvironmentRpcCommand(connectionAtomRuntime, {
++  label: "environment-data:turn-bookmarks:upsert",
++  tag: WS_METHODS.turnBookmarksUpsert,
++});
++
++const turnBookmarksRemove = createEnvironmentRpcCommand(connectionAtomRuntime, {
++  label: "environment-data:turn-bookmarks:remove",
++  tag: WS_METHODS.turnBookmarksRemove,
++});
++
++const turnBookmarksClearThread = createEnvironmentRpcCommand(connectionAtomRuntime, {
++  label: "environment-data:turn-bookmarks:clear-thread",
++  tag: WS_METHODS.turnBookmarksClearThread,
++});
++
++const silentCommandReporter = {
++  error: () => {},
++  warn: () => {},
++};
++
++const webTurnBookmarkRemoteTransport: TurnBookmarkRemoteTransport = {
++  subscribe: (threadRef, onSnapshot) =>
++    appAtomRegistry.subscribe(
++      turnBookmarksLive({
++        environmentId: threadRef.environmentId,
++        input: { threadId: threadRef.threadId },
++      }),
++      (result) => {
++        if (AsyncResult.isSuccess(result)) {
++          onSnapshot({
++            revision: result.value.revision,
++            bookmarks: result.value.bookmarks,
++          });
++        }
++      },
++      { immediate: true },
++    ),
++  upsert: async (threadRef, bookmarks, options) => {
++    const result = await runAtomCommand(
++      appAtomRegistry,
++      turnBookmarksUpsert,
++      {
++        environmentId: threadRef.environmentId,
++        input: {
++          threadId: threadRef.threadId,
++          bookmarks,
++          ...(options?.preserveExisting === true ? { preserveExisting: true } : {}),
++        },
++      },
++      { label: "save turn bookmark" },
++      silentCommandReporter,
++    );
++    return AsyncResult.isSuccess(result)
++      ? { revision: result.value.revision, bookmarks: result.value.bookmarks }
++      : null;
++  },
++  remove: async (threadRef, messageId) => {
++    const result = await runAtomCommand(
++      appAtomRegistry,
++      turnBookmarksRemove,
++      {
++        environmentId: threadRef.environmentId,
++        input: {
++          threadId: threadRef.threadId,
++          messageId,
++        },
++      },
++      { label: "remove turn bookmark" },
++      silentCommandReporter,
++    );
++    return AsyncResult.isSuccess(result)
++      ? { revision: result.value.revision, bookmarks: result.value.bookmarks }
++      : null;
++  },
++  clearThread: async (threadRef) => {
++    const result = await runAtomCommand(
++      appAtomRegistry,
++      turnBookmarksClearThread,
++      {
++        environmentId: threadRef.environmentId,
++        input: {
++          threadId: threadRef.threadId,
++        },
++      },
++      { label: "clear thread turn bookmarks" },
++      silentCommandReporter,
++    );
++    return AsyncResult.isSuccess(result)
++      ? { revision: result.value.revision, bookmarks: result.value.bookmarks }
++      : null;
++  },
++};
++
++setTurnBookmarkRemoteTransport(webTurnBookmarkRemoteTransport);
 diff --git a/apps/web/src/turnBookmarkStore.test.ts b/apps/web/src/turnBookmarkStore.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..34197e143886758fd2162b81923119f1bbff0330
+index 0000000000000000000000000000000000000000..6fed530037b974c7a09ead4268f4add7c1c13a95
 --- /dev/null
 +++ b/apps/web/src/turnBookmarkStore.test.ts
-@@ -0,0 +1,466 @@
+@@ -0,0 +1,851 @@
 +import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 +import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
 +import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
@@ -1280,6 +2205,7 @@ index 0000000000000000000000000000000000000000..34197e143886758fd2162b81923119f1
 +import {
 +  clearTurnBookmarkReveals,
 +  consumeTurnBookmarkReveal,
++  flushTurnBookmarkRemoteMutations,
 +  formatTurnBookmarkAssistantPreview,
 +  formatTurnBookmarkUserPrompt,
 +  isTurnMessageBookmarked,
@@ -1290,9 +2216,14 @@ index 0000000000000000000000000000000000000000..34197e143886758fd2162b81923119f1
 +  resolveAdjacentTurnBookmark,
 +  resolveOrderedThreadBookmarks,
 +  resolveUserPromptForAssistantMessage,
++  retainTurnBookmarkThreadSync,
 +  selectThreadBookmarks,
++  setTurnBookmarkRemoteTransport,
 +  stepTurnBookmark,
 +  triggerTurnBookmarkHighlight,
++  type TurnBookmark,
++  type TurnBookmarkRemoteTransport,
++  type TurnBookmarkServerSnapshot,
 +  type TurnBookmarkTurnItem,
 +  useTurnBookmarkStore,
 +} from "./turnBookmarkStore";
@@ -1352,7 +2283,8 @@ index 0000000000000000000000000000000000000000..34197e143886758fd2162b81923119f1
 +
 +describe("turnBookmarkStore", () => {
 +  beforeEach(() => {
-+    useTurnBookmarkStore.setState({ byThreadKey: {} });
++    setTurnBookmarkRemoteTransport(null);
++    useTurnBookmarkStore.setState({ byThreadKey: {}, serverSyncedThreads: {} });
 +    clearTurnBookmarkReveals();
 +  });
 +
@@ -1555,7 +2487,7 @@ index 0000000000000000000000000000000000000000..34197e143886758fd2162b81923119f1
 +    expect(stepTurnBookmark(THREAD_A, "next", turnItems)).toEqual(true);
 +    const firstReveal = peekTurnBookmarkReveal("env-1:thread-a");
 +    expect(firstReveal).toEqual({
-+      requestId: firstReveal?.requestId ?? 0,
++      requestId: expect.any(Number),
 +      threadKey: "env-1:thread-a",
 +      messageId: MSG_1,
 +    });
@@ -1563,7 +2495,7 @@ index 0000000000000000000000000000000000000000..34197e143886758fd2162b81923119f1
 +    expect(stepTurnBookmark(THREAD_A, "next", turnItems, "duplicate:env-1:thread-a")).toEqual(true);
 +    const dupReveal = peekTurnBookmarkReveal("duplicate:env-1:thread-a");
 +    expect(dupReveal).toEqual({
-+      requestId: dupReveal?.requestId ?? 0,
++      requestId: expect.any(Number),
 +      threadKey: "duplicate:env-1:thread-a",
 +      messageId: MSG_1,
 +    });
@@ -1571,10 +2503,11 @@ index 0000000000000000000000000000000000000000..34197e143886758fd2162b81923119f1
 +    expect(stepTurnBookmark(THREAD_A, "next", turnItems)).toEqual(true);
 +    const secondReveal = peekTurnBookmarkReveal("env-1:thread-a");
 +    expect(secondReveal).toEqual({
-+      requestId: secondReveal?.requestId ?? 0,
++      requestId: expect.any(Number),
 +      threadKey: "env-1:thread-a",
 +      messageId: MSG_2,
 +    });
++    expect((secondReveal?.requestId ?? 0) > (firstReveal?.requestId ?? 0)).toEqual(true);
 +
 +    expect(stepTurnBookmark(THREAD_A, "next", turnItems)).toEqual(true);
 +    expect(peekTurnBookmarkReveal("env-1:thread-a")?.messageId).toEqual(MSG_1);
@@ -1582,10 +2515,11 @@ index 0000000000000000000000000000000000000000..34197e143886758fd2162b81923119f1
 +    expect(stepTurnBookmark(THREAD_A, "previous", turnItems)).toEqual(true);
 +    const latest = peekTurnBookmarkReveal("env-1:thread-a");
 +    expect(latest).toEqual({
-+      requestId: latest?.requestId ?? 0,
++      requestId: expect.any(Number),
 +      threadKey: "env-1:thread-a",
 +      messageId: MSG_2,
 +    });
++    expect((latest?.requestId ?? 0) > (secondReveal?.requestId ?? 0)).toEqual(true);
 +
 +    consumeTurnBookmarkReveal("env-1:thread-a", latest?.requestId ?? -1);
 +    expect(peekTurnBookmarkReveal("env-1:thread-a")).toEqual(null);
@@ -1614,6 +2548,11 @@ index 0000000000000000000000000000000000000000..34197e143886758fd2162b81923119f1
 +          },
 +        ],
 +      },
++      serverSyncedThreads: {
++        invalid_unscoped: true,
++        "env-1:thread-a": true,
++        "env-1:thread-b": "yes",
++      },
 +    };
 +
 +    expect(migratePersistedTurnBookmarkState(corruptPayload)).toEqual({
@@ -1627,6 +2566,9 @@ index 0000000000000000000000000000000000000000..34197e143886758fd2162b81923119f1
 +            assistantPreview: "Clean answer",
 +          },
 +        ],
++      },
++      serverSyncedThreads: {
++        "env-1:thread-a": true,
 +      },
 +    });
 +
@@ -1713,6 +2655,374 @@ index 0000000000000000000000000000000000000000..34197e143886758fd2162b81923119f1
 +    }
 +  });
 +
++  it("syncs monotonic server snapshots, preserves v1 local bookmarks on failed migration, ignores stale RPC revisions, and clears serverSyncedThreads on delete", async () => {
++    const listeners = new Set<(snapshot: TurnBookmarkServerSnapshot) => void>();
++    const upserts: Array<{
++      readonly bookmarks: ReadonlyArray<TurnBookmark>;
++      readonly preserveExisting: boolean | undefined;
++    }> = [];
++    let rejectWrites = true;
++    let revision = 0;
++    let serverRows: ReadonlyArray<TurnBookmark> = [];
++
++    let delayedUpsertPromise: Promise<TurnBookmarkServerSnapshot | null> | null = null;
++
++    const transport: TurnBookmarkRemoteTransport = {
++      subscribe: (_threadRef, onSnapshot) => {
++        listeners.add(onSnapshot);
++        onSnapshot({ revision, bookmarks: serverRows });
++        return () => {
++          listeners.delete(onSnapshot);
++        };
++      },
++      upsert: async (_threadRef, bookmarks, options) => {
++        upserts.push({ bookmarks, preserveExisting: options?.preserveExisting });
++        if (rejectWrites) return null;
++        if (delayedUpsertPromise !== null) {
++          const pending = delayedUpsertPromise;
++          delayedUpsertPromise = null;
++          return await pending;
++        }
++        const existingIds = new Set(serverRows.map((entry) => entry.messageId));
++        serverRows =
++          options?.preserveExisting === true
++            ? [...serverRows, ...bookmarks.filter((entry) => !existingIds.has(entry.messageId))]
++            : [
++                ...serverRows.filter(
++                  (entry) => !bookmarks.some((b) => b.messageId === entry.messageId),
++                ),
++                ...bookmarks,
++              ];
++        revision += 1;
++        return { revision, bookmarks: serverRows };
++      },
++      remove: async (_threadRef, messageId) => {
++        if (rejectWrites) return null;
++        serverRows = serverRows.filter((entry) => entry.messageId !== messageId);
++        revision += 1;
++        return { revision, bookmarks: serverRows };
++      },
++      clearThread: async () => {
++        if (rejectWrites) return null;
++        serverRows = [];
++        revision += 1;
++        return { revision, bookmarks: serverRows };
++      },
++    };
++
++    // 1. Failed migration upsert (e.g. read-only or transient drop) must NOT wipe local v1 bookmarks or mark serverSyncedThreads.
++    useTurnBookmarkStore.setState({
++      byThreadKey: {
++        "env-1:thread-a": [
++          {
++            messageId: MSG_OLD,
++            createdAt: "2026-12-10T09:00:00.000Z",
++            updatedAt: "2026-12-10T09:01:00.000Z",
++            userPrompt: "Legacy local prompt",
++            assistantPreview: "Legacy local preview",
++          },
++        ],
++      },
++      serverSyncedThreads: {},
++    });
++
++    setTurnBookmarkRemoteTransport(transport);
++    const release = retainTurnBookmarkThreadSync(THREAD_A);
++    await flushTurnBookmarkRemoteMutations(THREAD_A);
++
++    expect(
++      selectThreadBookmarks(useTurnBookmarkStore.getState().byThreadKey, THREAD_A).map(
++        (entry) => entry.messageId,
++      ),
++    ).toEqual([MSG_OLD]);
++    expect(useTurnBookmarkStore.getState().serverSyncedThreads).toEqual({});
++
++    // 2. Once writes succeed, retry snapshot migrates v1 bookmark cleanly and marks serverSyncedThreads.
++    rejectWrites = false;
++    for (const notify of listeners) notify({ revision, bookmarks: serverRows });
++    await flushTurnBookmarkRemoteMutations(THREAD_A);
++
++    expect(useTurnBookmarkStore.getState().serverSyncedThreads).toEqual({
++      "env-1:thread-a": true,
++    });
++    expect(
++      selectThreadBookmarks(useTurnBookmarkStore.getState().byThreadKey, THREAD_A).map(
++        (entry) => entry.messageId,
++      ),
++    ).toEqual([MSG_OLD]);
++
++    // 3. Stale RPC reply (revision 2) arriving AFTER a newer PubSub snapshot (revision 3) must NOT drop MSG_2.
++    const delayedResolvers: Array<(value: TurnBookmarkServerSnapshot | null) => void> = [];
++    delayedUpsertPromise = new Promise<TurnBookmarkServerSnapshot | null>((resolve) => {
++      delayedResolvers.push(resolve);
++    });
++    useTurnBookmarkStore.getState().toggle(THREAD_A, {
++      messageId: MSG_1,
++      updatedAt: "2026-12-10T10:02:00.000Z",
++      userPrompt: "Client A bookmark",
++      assistantPreview: "Answer A",
++      nowIso: "2026-12-10T10:02:00.000Z",
++    });
++    const entry1: TurnBookmark = {
++      messageId: MSG_1,
++      createdAt: "2026-12-10T10:02:00.000Z",
++      updatedAt: "2026-12-10T10:02:00.000Z",
++      userPrompt: "Client A bookmark",
++      assistantPreview: "Answer A",
++    };
++    const entry2: TurnBookmark = {
++      messageId: MSG_2,
++      createdAt: "2026-12-10T10:03:00.000Z",
++      updatedAt: "2026-12-10T10:03:00.000Z",
++      userPrompt: "Client B bookmark",
++      assistantPreview: "Answer B",
++    };
++    const legacyEntry = serverRows[0];
++    if (!legacyEntry) {
++      throw new Error("Expected migrated legacy bookmark");
++    }
++    serverRows = [legacyEntry, entry1, entry2];
++    revision = 3;
++    for (const notify of listeners) notify({ revision: 3, bookmarks: serverRows });
++    delayedResolvers.shift()?.({ revision: 2, bookmarks: [legacyEntry, entry1] });
++    await flushTurnBookmarkRemoteMutations(THREAD_A);
++
++    expect(
++      selectThreadBookmarks(useTurnBookmarkStore.getState().byThreadKey, THREAD_A).map(
++        (entry) => entry.messageId,
++      ),
++    ).toEqual([MSG_OLD, MSG_1, MSG_2]);
++
++    // 4. Remote removal prunes active highlight state and does not re-upload MSG_OLD.
++    triggerTurnBookmarkHighlight("env-1:thread-a", MSG_OLD);
++    serverRows = [entry1, entry2];
++    revision = 4;
++    for (const notify of listeners) notify({ revision, bookmarks: serverRows });
++    expect(peekTurnBookmarkHighlight("env-1:thread-a")).toEqual(null);
++    expect(
++      selectThreadBookmarks(useTurnBookmarkStore.getState().byThreadKey, THREAD_A).map(
++        (entry) => entry.messageId,
++      ),
++    ).toEqual([MSG_1, MSG_2]);
++
++    // 5. clearThread leaves both byThreadKey and serverSyncedThreads empty even if PubSub broadcasts the cleared snapshot after the unary RPC settles.
++    useTurnBookmarkStore.getState().clearThread(THREAD_A);
++    await flushTurnBookmarkRemoteMutations(THREAD_A);
++    for (const notify of listeners) notify({ revision, bookmarks: [] });
++    expect(useTurnBookmarkStore.getState().byThreadKey).toEqual({});
++    expect(useTurnBookmarkStore.getState().serverSyncedThreads).toEqual({});
++    expect(
++      upserts.map((call) => ({
++        ids: call.bookmarks.map((entry) => entry.messageId),
++        preserveExisting: call.preserveExisting,
++      })),
++    ).toEqual([
++      { ids: [MSG_OLD], preserveExisting: true },
++      { ids: [MSG_OLD], preserveExisting: true },
++      { ids: [MSG_1], preserveExisting: undefined },
++    ]);
++
++    release();
++    expect(listeners.size).toEqual(0);
++  });
++
++  it("handles evicted migration rows without re-looping, does not re-upload remotely deleted server rows after failed migration, rejects stale cached revisions across lease re-acquire, and isolates transport generations", async () => {
++    const listeners = new Set<(snapshot: TurnBookmarkServerSnapshot) => void>();
++    const migratedBatches: Array<ReadonlyArray<MessageId>> = [];
++    let rejectWrites = true;
++    let revision = 1;
++    const serverInitial: TurnBookmark = {
++      messageId: MSG_2,
++      createdAt: "2026-12-10T09:30:00.000Z",
++      updatedAt: "2026-12-10T09:30:00.000Z",
++      userPrompt: "Server bookmark",
++      assistantPreview: "Server preview",
++    };
++    let serverRows: ReadonlyArray<TurnBookmark> = [serverInitial];
++
++    const transportA: TurnBookmarkRemoteTransport = {
++      subscribe: (_threadRef, onSnapshot) => {
++        listeners.add(onSnapshot);
++        onSnapshot({ revision, bookmarks: serverRows });
++        return () => {
++          listeners.delete(onSnapshot);
++        };
++      },
++      upsert: async (_threadRef, bookmarks, options) => {
++        if (options?.preserveExisting === true) {
++          migratedBatches.push(bookmarks.map((entry) => entry.messageId));
++        }
++        if (rejectWrites) return null;
++        // Simulate concurrent deletion/eviction on the server: upsert succeeds,
++        // returning an empty authoritative snapshot at a higher revision.
++        serverRows = [];
++        revision += 1;
++        return { revision, bookmarks: serverRows };
++      },
++      remove: async () => null,
++      clearThread: async () => null,
++    };
++
++    // Start with local v1 bookmark MSG_OLD while server starts with MSG_2.
++    useTurnBookmarkStore.setState({
++      byThreadKey: {
++        "env-1:thread-a": [
++          {
++            messageId: MSG_OLD,
++            createdAt: "2026-12-10T09:00:00.000Z",
++            updatedAt: "2026-12-10T09:00:00.000Z",
++            userPrompt: "Local v1",
++            assistantPreview: "Local v1 preview",
++          },
++        ],
++      },
++      serverSyncedThreads: {},
++    });
++
++    setTurnBookmarkRemoteTransport(transportA);
++    const releaseFirst = retainTurnBookmarkThreadSync(THREAD_A);
++    await flushTurnBookmarkRemoteMutations(THREAD_A);
++    // Initial failed migration saw [MSG_2, MSG_OLD], attempting only [MSG_OLD].
++    expect(migratedBatches).toEqual([[MSG_OLD]]);
++    expect(
++      selectThreadBookmarks(useTurnBookmarkStore.getState().byThreadKey, THREAD_A).map(
++        (entry) => entry.messageId,
++      ),
++    ).toEqual([MSG_2, MSG_OLD]);
++
++    // Another client deletes MSG_2 while migration is still failing; MSG_2 must NOT be mistaken for an unmigrated v1 row.
++    serverRows = [];
++    revision = 2;
++    for (const notify of listeners) notify({ revision, bookmarks: serverRows });
++    await flushTurnBookmarkRemoteMutations(THREAD_A);
++    expect(migratedBatches).toEqual([[MSG_OLD], [MSG_OLD]]);
++    expect(
++      selectThreadBookmarks(useTurnBookmarkStore.getState().byThreadKey, THREAD_A).map(
++        (entry) => entry.messageId,
++      ),
++    ).toEqual([MSG_OLD]);
++
++    // Now allow writes, and have the server evict/concurrently delete MSG_OLD during migration:
++    // migration must terminate after ONE upsert instead of infinite-looping.
++    rejectWrites = false;
++    revision = 3;
++    for (const notify of listeners) notify({ revision, bookmarks: serverRows });
++    await flushTurnBookmarkRemoteMutations(THREAD_A);
++    expect(migratedBatches).toEqual([[MSG_OLD], [MSG_OLD], [MSG_OLD]]);
++    expect(selectThreadBookmarks(useTurnBookmarkStore.getState().byThreadKey, THREAD_A)).toEqual(
++      [],
++    );
++    expect(useTurnBookmarkStore.getState().serverSyncedThreads).toEqual({});
++
++    releaseFirst();
++
++    // Transport generation isolation + stale cached revision rejection after lease release/re-acquire.
++    let resolveStaleWrite: ((value: TurnBookmarkServerSnapshot | null) => void) | undefined;
++    let markStaleWriteStarted: (() => void) | undefined;
++    const staleWriteStarted = new Promise<void>((resolve) => {
++      markStaleWriteStarted = resolve;
++    });
++    const transportStale: TurnBookmarkRemoteTransport = {
++      subscribe: () => () => {},
++      upsert: () =>
++        new Promise<TurnBookmarkServerSnapshot | null>((resolve) => {
++          resolveStaleWrite = resolve;
++          markStaleWriteStarted?.();
++        }),
++      remove: async () => null,
++      clearThread: async () => null,
++    };
++    setTurnBookmarkRemoteTransport(transportStale);
++    useTurnBookmarkStore.getState().toggle(THREAD_A, {
++      messageId: MSG_1,
++      updatedAt: "2026-12-10T10:10:00.000Z",
++      nowIso: "2026-12-10T10:10:00.000Z",
++    });
++    await staleWriteStarted;
++    if (!resolveStaleWrite) {
++      throw new Error("Expected transportStale.upsert to be in flight before switching transports");
++    }
++
++    let allowCurrentWrites = false;
++    let cachedReplayRevision = 5;
++    let cachedReplayRows: ReadonlyArray<TurnBookmark> = [];
++    const currentListeners = new Set<(snapshot: TurnBookmarkServerSnapshot) => void>();
++    const currentMigrationCalls: Array<ReadonlyArray<MessageId>> = [];
++    const transportCurrent: TurnBookmarkRemoteTransport = {
++      subscribe: (_threadRef, onSnapshot) => {
++        currentListeners.add(onSnapshot);
++        onSnapshot({ revision: cachedReplayRevision, bookmarks: cachedReplayRows });
++        return () => {
++          currentListeners.delete(onSnapshot);
++        };
++      },
++      upsert: async (_threadRef, bookmarks, options) => {
++        if (options?.preserveExisting === true) {
++          currentMigrationCalls.push(bookmarks.map((entry) => entry.messageId));
++        }
++        if (!allowCurrentWrites) {
++          return null;
++        }
++        cachedReplayRows = [
++          ...cachedReplayRows.filter(
++            (row) => !bookmarks.some((b) => b.messageId === row.messageId),
++          ),
++          ...bookmarks,
++        ];
++        cachedReplayRevision += 1;
++        return {
++          revision: cachedReplayRevision,
++          bookmarks: cachedReplayRows,
++        };
++      },
++      remove: async () => null,
++      clearThread: async () => null,
++    };
++    setTurnBookmarkRemoteTransport(transportCurrent);
++
++    // Subscribe on the new generation while writes initially fail so unmigratedLocalByThread holds [MSG_1].
++    const releaseCurrent = retainTurnBookmarkThreadSync(THREAD_A);
++    await flushTurnBookmarkRemoteMutations(THREAD_A);
++    expect(currentMigrationCalls).toEqual([[MSG_1]]);
++
++    // Resolving the old transport's in-flight MSG_1 write NOW must hit the post-await generation guard
++    // without stripping MSG_1 from unmigratedLocalByThread or poisoning minRevisionByThread to 99.
++    resolveStaleWrite({ revision: 99, bookmarks: [serverInitial] });
++    await Promise.resolve();
++    await Promise.resolve();
++
++    allowCurrentWrites = true;
++    for (const notify of currentListeners) {
++      notify({ revision: cachedReplayRevision, bookmarks: cachedReplayRows });
++    }
++    await flushTurnBookmarkRemoteMutations(THREAD_A);
++    expect(currentMigrationCalls).toEqual([[MSG_1], [MSG_1]]);
++    useTurnBookmarkStore.getState().toggle(THREAD_A, {
++      messageId: MSG_2,
++      updatedAt: "2026-12-10T10:12:00.000Z",
++      nowIso: "2026-12-10T10:12:00.000Z",
++    });
++    await flushTurnBookmarkRemoteMutations(THREAD_A);
++    expect(
++      selectThreadBookmarks(useTurnBookmarkStore.getState().byThreadKey, THREAD_A).map(
++        (entry) => entry.messageId,
++      ),
++    ).toEqual([MSG_1, MSG_2]);
++
++    // Unmount (release lease) and immediately remount while subscription cache still replays revision 5 (< 7):
++    // stale revision 5 must be ignored so [MSG_1, MSG_2] are not rolled back.
++    releaseCurrent();
++    cachedReplayRevision = 5;
++    cachedReplayRows = [];
++    const releaseRemount = retainTurnBookmarkThreadSync(THREAD_A);
++    expect(
++      selectThreadBookmarks(useTurnBookmarkStore.getState().byThreadKey, THREAD_A).map(
++        (entry) => entry.messageId,
++      ),
++    ).toEqual([MSG_1, MSG_2]);
++    releaseRemount();
++  });
++
 +  it("exposes chat.previousBookmark and chat.nextBookmark in the Threads keybindings group", () => {
 +    const rows = buildKeybindingRows(DEFAULT_RESOLVED_KEYBINDINGS, "MacIntel");
 +    const matching = filterKeybindingRows(rows, "Bookmark", undefined, "MacIntel");
@@ -1727,12 +3037,17 @@ index 0000000000000000000000000000000000000000..34197e143886758fd2162b81923119f1
 +});
 diff --git a/apps/web/src/turnBookmarkStore.ts b/apps/web/src/turnBookmarkStore.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..6ea7b9fd4df15bb86183e1451d339f84a943eccd
+index 0000000000000000000000000000000000000000..191d13f31f3c37ce9c877fe16802a5e51c3e93b9
 --- /dev/null
 +++ b/apps/web/src/turnBookmarkStore.ts
-@@ -0,0 +1,582 @@
+@@ -0,0 +1,1086 @@
 +import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
-+import { MessageId, type OrchestrationV2TurnItem, type ScopedThreadRef } from "@t3tools/contracts";
++import {
++  MAX_TURN_BOOKMARKS_PER_THREAD,
++  MessageId,
++  type OrchestrationV2TurnItem,
++  type ScopedThreadRef,
++} from "@t3tools/contracts";
 +import {
 +  assistantCitationsToPlainText,
 +  splitsSurrogatePair,
@@ -1773,8 +3088,31 @@ index 0000000000000000000000000000000000000000..6ea7b9fd4df15bb86183e1451d339f84
 +  readonly nowIso?: string | undefined;
 +}
 +
++export interface TurnBookmarkServerSnapshot {
++  readonly revision: number;
++  readonly bookmarks: ReadonlyArray<TurnBookmark>;
++}
++
++export interface TurnBookmarkRemoteTransport {
++  readonly subscribe: (
++    threadRef: ScopedThreadRef,
++    onSnapshot: (snapshot: TurnBookmarkServerSnapshot) => void,
++  ) => () => void;
++  readonly upsert: (
++    threadRef: ScopedThreadRef,
++    bookmarks: ReadonlyArray<TurnBookmark>,
++    options?: { readonly preserveExisting?: boolean },
++  ) => Promise<TurnBookmarkServerSnapshot | null>;
++  readonly remove: (
++    threadRef: ScopedThreadRef,
++    messageId: MessageId,
++  ) => Promise<TurnBookmarkServerSnapshot | null>;
++  readonly clearThread: (threadRef: ScopedThreadRef) => Promise<TurnBookmarkServerSnapshot | null>;
++}
++
 +interface PersistedTurnBookmarkState {
 +  byThreadKey: Record<string, ReadonlyArray<TurnBookmark>>;
++  serverSyncedThreads: Record<string, true>;
 +}
 +
 +export interface TurnBookmarkStoreState extends PersistedTurnBookmarkState {
@@ -1796,6 +3134,62 @@ index 0000000000000000000000000000000000000000..6ea7b9fd4df15bb86183e1451d339f84
 +  const compact = value.replace(/\s+/g, " ").trim();
 +  if (compact.length === 0) return null;
 +  return sliceSafeCodePoints(compact, MAX_BOOKMARK_PREVIEW_LENGTH);
++}
++
++function sanitizeBookmarkList(rawEntries: ReadonlyArray<unknown>): TurnBookmark[] {
++  const seen = new Set<string>();
++  const validEntries: TurnBookmark[] = [];
++  for (const rawEntry of rawEntries) {
++    if (!rawEntry || typeof rawEntry !== "object") continue;
++    const candidate = new Map(Object.entries(rawEntry));
++    const rawIdValue = candidate.get("messageId");
++    const rawMessageId = typeof rawIdValue === "string" ? rawIdValue.trim() : "";
++    if (rawMessageId.length === 0 || seen.has(rawMessageId)) continue;
++    seen.add(rawMessageId);
++    const rawCreatedAt = candidate.get("createdAt");
++    const createdAt =
++      typeof rawCreatedAt === "string" && rawCreatedAt.trim().length > 0
++        ? rawCreatedAt
++        : new Date(0).toISOString();
++    const rawUpdatedAt = candidate.get("updatedAt");
++    const updatedAt =
++      typeof rawUpdatedAt === "string" && rawUpdatedAt.trim().length > 0 ? rawUpdatedAt : createdAt;
++    const rawUserPrompt = candidate.get("userPrompt");
++    const rawAssistantPreview = candidate.get("assistantPreview");
++    validEntries.push({
++      messageId: MessageId.make(rawMessageId),
++      createdAt,
++      updatedAt,
++      userPrompt: normalizeStoredPreview(typeof rawUserPrompt === "string" ? rawUserPrompt : null),
++      assistantPreview: normalizeStoredPreview(
++        typeof rawAssistantPreview === "string" ? rawAssistantPreview : null,
++      ),
++    });
++  }
++  return validEntries;
++}
++
++function areBookmarkListsEqual(
++  left: ReadonlyArray<TurnBookmark>,
++  right: ReadonlyArray<TurnBookmark>,
++): boolean {
++  if (left.length !== right.length) return false;
++  for (let index = 0; index < left.length; index += 1) {
++    const a = left[index];
++    const b = right[index];
++    if (
++      !a ||
++      !b ||
++      a.messageId !== b.messageId ||
++      a.createdAt !== b.createdAt ||
++      a.updatedAt !== b.updatedAt ||
++      a.userPrompt !== b.userPrompt ||
++      a.assistantPreview !== b.assistantPreview
++    ) {
++      return false;
++    }
++  }
++  return true;
 +}
 +
 +export function formatTurnBookmarkUserPrompt(rawPrompt: string | null | undefined): string | null {
@@ -1985,52 +3379,35 @@ index 0000000000000000000000000000000000000000..6ea7b9fd4df15bb86183e1451d339f84
 +
 +export function migratePersistedTurnBookmarkState(persisted: unknown): PersistedTurnBookmarkState {
 +  if (!persisted || typeof persisted !== "object") {
-+    return { byThreadKey: {} };
++    return { byThreadKey: {}, serverSyncedThreads: {} };
 +  }
-+  const rawByThread = (persisted as { byThreadKey?: unknown }).byThreadKey;
-+  if (!rawByThread || typeof rawByThread !== "object" || Array.isArray(rawByThread)) {
-+    return { byThreadKey: {} };
-+  }
++  const persistedFields = new Map(Object.entries(persisted));
++  const rawByThread = persistedFields.get("byThreadKey");
++  const rawServerSynced = persistedFields.get("serverSyncedThreads");
 +
 +  const byThreadKey: Record<string, ReadonlyArray<TurnBookmark>> = {};
-+  for (const [threadKey, rawEntries] of Object.entries(rawByThread)) {
-+    if (parseScopedThreadKey(threadKey) === null || !Array.isArray(rawEntries)) {
-+      continue;
-+    }
-+    const seen = new Set<string>();
-+    const validEntries: TurnBookmark[] = [];
-+    for (const rawEntry of rawEntries) {
-+      if (!rawEntry || typeof rawEntry !== "object") continue;
-+      const candidate = rawEntry as Record<string, unknown>;
-+      const rawMessageId =
-+        typeof candidate.messageId === "string" ? candidate.messageId.trim() : "";
-+      if (rawMessageId.length === 0 || seen.has(rawMessageId)) continue;
-+      seen.add(rawMessageId);
-+      const createdAt =
-+        typeof candidate.createdAt === "string" && candidate.createdAt.trim().length > 0
-+          ? candidate.createdAt
-+          : new Date(0).toISOString();
-+      const updatedAt =
-+        typeof candidate.updatedAt === "string" && candidate.updatedAt.trim().length > 0
-+          ? candidate.updatedAt
-+          : createdAt;
-+      validEntries.push({
-+        messageId: MessageId.make(rawMessageId),
-+        createdAt,
-+        updatedAt,
-+        userPrompt: normalizeStoredPreview(
-+          typeof candidate.userPrompt === "string" ? candidate.userPrompt : null,
-+        ),
-+        assistantPreview: normalizeStoredPreview(
-+          typeof candidate.assistantPreview === "string" ? candidate.assistantPreview : null,
-+        ),
-+      });
-+    }
-+    if (validEntries.length > 0) {
-+      byThreadKey[threadKey] = validEntries;
++  if (rawByThread && typeof rawByThread === "object" && !Array.isArray(rawByThread)) {
++    for (const [threadKey, rawEntries] of Object.entries(rawByThread)) {
++      if (parseScopedThreadKey(threadKey) === null || !Array.isArray(rawEntries)) {
++        continue;
++      }
++      const validEntries = sanitizeBookmarkList(rawEntries);
++      if (validEntries.length > 0) {
++        byThreadKey[threadKey] = validEntries;
++      }
 +    }
 +  }
-+  return { byThreadKey };
++
++  const serverSyncedThreads: Record<string, true> = {};
++  if (rawServerSynced && typeof rawServerSynced === "object" && !Array.isArray(rawServerSynced)) {
++    for (const [threadKey, flag] of Object.entries(rawServerSynced)) {
++      if (parseScopedThreadKey(threadKey) !== null && flag === true) {
++        serverSyncedThreads[threadKey] = true;
++      }
++    }
++  }
++
++  return { byThreadKey, serverSyncedThreads };
 +}
 +
 +export interface TurnBookmarkRevealRequest {
@@ -2047,6 +3424,24 @@ index 0000000000000000000000000000000000000000..6ea7b9fd4df15bb86183e1451d339f84
 +const highlightedBookmarkByThread = new Map<string, MessageId>();
 +const highlightTimersByThread = new Map<string, ReturnType<typeof setTimeout>>();
 +const highlightListeners = new Set<() => void>();
++
++const MAX_TRACKED_THREAD_REVISIONS = 256;
++
++let remoteTransport: TurnBookmarkRemoteTransport | null = null;
++let transportGeneration = 0;
++interface ThreadSyncLease {
++  readonly threadRef: ScopedThreadRef;
++  count: number;
++  unsubscribe: (() => void) | null;
++}
++type RemoteMutationMode = "write" | "migrate" | "clear";
++
++const syncLeasesByThread = new Map<string, ThreadSyncLease>();
++const inFlightMutationsByThread = new Map<string, number>();
++const mutationQueueByThread = new Map<string, Promise<void>>();
++const latestServerSnapshotByThread = new Map<string, TurnBookmarkServerSnapshot>();
++const minRevisionByThread = new Map<string, number>();
++const unmigratedLocalByThread = new Map<string, ReadonlyArray<TurnBookmark>>();
 +
 +function emitRevealChange(): void {
 +  for (const listener of bookmarkRevealListeners) listener();
@@ -2092,15 +3487,332 @@ index 0000000000000000000000000000000000000000..6ea7b9fd4df15bb86183e1451d339f84
 +  }
 +}
 +
++function rememberMinThreadRevision(key: string, revision: number): void {
++  const current = minRevisionByThread.get(key);
++  const next = current !== undefined && current > revision ? current : revision;
++  minRevisionByThread.delete(key);
++  minRevisionByThread.set(key, next);
++  while (minRevisionByThread.size > MAX_TRACKED_THREAD_REVISIONS) {
++    const oldestKey = minRevisionByThread.keys().next().value;
++    if (oldestKey === undefined) break;
++    minRevisionByThread.delete(oldestKey);
++  }
++}
++
++function recordServerSnapshot(
++  key: string,
++  incoming: TurnBookmarkServerSnapshot,
++): TurnBookmarkServerSnapshot | null {
++  const minRevision = minRevisionByThread.get(key);
++  if (minRevision !== undefined && incoming.revision < minRevision) {
++    return latestServerSnapshotByThread.get(key) ?? null;
++  }
++  const sanitized: TurnBookmarkServerSnapshot = {
++    revision: incoming.revision,
++    bookmarks: sanitizeBookmarkList(incoming.bookmarks),
++  };
++  rememberMinThreadRevision(key, sanitized.revision);
++  latestServerSnapshotByThread.set(key, sanitized);
++  return sanitized;
++}
++
++function commitThreadBookmarksState(
++  threadRef: ScopedThreadRef,
++  nextBookmarks: ReadonlyArray<TurnBookmark>,
++  markServerSynced: boolean,
++): void {
++  const key = scopedThreadKey(threadRef);
++  const previous = selectThreadBookmarks(useTurnBookmarkStore.getState().byThreadKey, threadRef);
++  const nextIds = new Set(nextBookmarks.map((item) => item.messageId));
++  for (const oldEntry of previous) {
++    if (!nextIds.has(oldEntry.messageId)) {
++      pruneBookmarkRuntimeState(key, oldEntry.messageId);
++    }
++  }
++
++  useTurnBookmarkStore.setState((state) => {
++    const currentEntries = selectThreadBookmarks(state.byThreadKey, threadRef);
++    const alreadySynced = state.serverSyncedThreads[key] === true;
++    const shouldHaveSyncedFlag = markServerSynced ? nextBookmarks.length > 0 : alreadySynced;
++    if (
++      areBookmarkListsEqual(currentEntries, nextBookmarks) &&
++      alreadySynced === shouldHaveSyncedFlag
++    ) {
++      return state;
++    }
++    let nextByThreadKey = state.byThreadKey;
++    if (!areBookmarkListsEqual(currentEntries, nextBookmarks)) {
++      if (nextBookmarks.length === 0) {
++        if (key in state.byThreadKey) {
++          const { [key]: _removed, ...rest } = state.byThreadKey;
++          nextByThreadKey = rest;
++        }
++      } else {
++        nextByThreadKey = { ...state.byThreadKey, [key]: nextBookmarks };
++      }
++    }
++    let nextServerSyncedThreads: Record<string, true> = state.serverSyncedThreads;
++    if (shouldHaveSyncedFlag && !alreadySynced) {
++      nextServerSyncedThreads = { ...state.serverSyncedThreads, [key]: true };
++    } else if (!shouldHaveSyncedFlag && alreadySynced) {
++      const { [key]: _removedSync, ...restSynced } = state.serverSyncedThreads;
++      nextServerSyncedThreads = restSynced;
++    }
++    return {
++      byThreadKey: nextByThreadKey,
++      serverSyncedThreads: nextServerSyncedThreads,
++    };
++  });
++}
++
++function clearThreadLocalAndSyncedState(key: string): void {
++  latestServerSnapshotByThread.delete(key);
++  unmigratedLocalByThread.delete(key);
++  useTurnBookmarkStore.setState((state) => {
++    const hasEntries = Boolean(state.byThreadKey && key in state.byThreadKey);
++    const hasSynced = Boolean(state.serverSyncedThreads && key in state.serverSyncedThreads);
++    if (!hasEntries && !hasSynced) return state;
++    const { [key]: _removedEntries, ...restByThread } = state.byThreadKey;
++    const { [key]: _removedSync, ...restSynced } = state.serverSyncedThreads;
++    return {
++      byThreadKey: restByThread,
++      serverSyncedThreads: restSynced,
++    };
++  });
++}
++
++function seedUnmigratedLocalIfNeeded(threadRef: ScopedThreadRef): void {
++  const key = scopedThreadKey(threadRef);
++  const state = useTurnBookmarkStore.getState();
++  if (state.serverSyncedThreads[key] === true) {
++    unmigratedLocalByThread.delete(key);
++    return;
++  }
++  if (!unmigratedLocalByThread.has(key)) {
++    const existingLocal = selectThreadBookmarks(state.byThreadKey, threadRef);
++    if (existingLocal.length > 0) {
++      unmigratedLocalByThread.set(key, existingLocal);
++    }
++  }
++}
++
++function removeUnmigratedLocalEntry(key: string, messageId: MessageId): void {
++  const current = unmigratedLocalByThread.get(key);
++  if (!current) return;
++  const filtered = current.filter((entry) => entry.messageId !== messageId);
++  if (filtered.length === 0) {
++    unmigratedLocalByThread.delete(key);
++  } else {
++    unmigratedLocalByThread.set(key, filtered);
++  }
++}
++
++function maybeScheduleUnmigratedLocalUpload(
++  threadRef: ScopedThreadRef,
++  serverSnapshot: TurnBookmarkServerSnapshot,
++): boolean {
++  const key = scopedThreadKey(threadRef);
++  const state = useTurnBookmarkStore.getState();
++  if (state.serverSyncedThreads[key] === true) {
++    unmigratedLocalByThread.delete(key);
++    return false;
++  }
++  seedUnmigratedLocalIfNeeded(threadRef);
++  const pendingLocal = unmigratedLocalByThread.get(key);
++  if (!pendingLocal || pendingLocal.length === 0) {
++    unmigratedLocalByThread.delete(key);
++    return false;
++  }
++  const serverIds = new Set(serverSnapshot.bookmarks.map((item) => item.messageId));
++  const unmigratedLocal = pendingLocal
++    .filter((entry) => !serverIds.has(entry.messageId))
++    .slice(-MAX_TURN_BOOKMARKS_PER_THREAD);
++  if (unmigratedLocal.length === 0) {
++    unmigratedLocalByThread.delete(key);
++    return false;
++  }
++  const consideredIds = new Set(pendingLocal.map((entry) => entry.messageId));
++  const merged = [...serverSnapshot.bookmarks, ...unmigratedLocal];
++  commitThreadBookmarksState(threadRef, merged, false);
++  enqueueRemoteThreadMutation(
++    threadRef,
++    "migrate",
++    (transport) => transport.upsert(threadRef, unmigratedLocal, { preserveExisting: true }),
++    () => {
++      const remainingLocal = (unmigratedLocalByThread.get(key) ?? []).filter(
++        (entry) => !consideredIds.has(entry.messageId),
++      );
++      if (remainingLocal.length === 0) {
++        unmigratedLocalByThread.delete(key);
++      } else {
++        unmigratedLocalByThread.set(key, remainingLocal);
++      }
++    },
++  );
++  return true;
++}
++
++function enqueueRemoteThreadMutation(
++  threadRef: ScopedThreadRef,
++  mode: RemoteMutationMode,
++  task: (transport: TurnBookmarkRemoteTransport) => Promise<TurnBookmarkServerSnapshot | null>,
++  onSuccess?: () => void,
++): void {
++  const transport = remoteTransport;
++  if (!transport) return;
++  const generation = transportGeneration;
++  const key = scopedThreadKey(threadRef);
++  inFlightMutationsByThread.set(key, (inFlightMutationsByThread.get(key) ?? 0) + 1);
++  let succeeded = false;
++  const previousQueue = mutationQueueByThread.get(key) ?? Promise.resolve();
++  const nextQueue = previousQueue
++    .catch(() => {})
++    .then(async () => {
++      const currentTransport = remoteTransport;
++      if (generation !== transportGeneration || currentTransport !== transport) return;
++      const snapshot = await task(currentTransport).catch(() => null);
++      if (generation !== transportGeneration || remoteTransport !== transport) return;
++      if (snapshot !== null) {
++        succeeded = true;
++        onSuccess?.();
++        if (mode === "clear") {
++          rememberMinThreadRevision(key, snapshot.revision);
++        } else {
++          recordServerSnapshot(key, snapshot);
++        }
++      }
++    })
++    .finally(() => {
++      if (generation !== transportGeneration) return;
++      const remaining = (inFlightMutationsByThread.get(key) ?? 1) - 1;
++      if (remaining > 0) {
++        inFlightMutationsByThread.set(key, remaining);
++        return;
++      }
++      inFlightMutationsByThread.delete(key);
++      if (mutationQueueByThread.get(key) === nextQueue) {
++        mutationQueueByThread.delete(key);
++      }
++
++      if (mode === "clear") {
++        clearThreadLocalAndSyncedState(key);
++        return;
++      }
++
++      if (mode === "migrate" && !succeeded) {
++        // Keep unmigrated local v1 bookmarks intact when migration fails (offline or read-only).
++        if (!syncLeasesByThread.has(key)) {
++          latestServerSnapshotByThread.delete(key);
++        }
++        return;
++      }
++
++      const serverKnown = latestServerSnapshotByThread.get(key);
++      if (serverKnown !== undefined) {
++        if (mode !== "migrate" && maybeScheduleUnmigratedLocalUpload(threadRef, serverKnown)) {
++          return;
++        }
++        commitThreadBookmarksState(threadRef, serverKnown.bookmarks, true);
++      }
++      if (!syncLeasesByThread.has(key)) {
++        latestServerSnapshotByThread.delete(key);
++      }
++    });
++  mutationQueueByThread.set(key, nextQueue);
++}
++
++function applyServerTurnBookmarksSnapshot(
++  threadRef: ScopedThreadRef,
++  incoming: TurnBookmarkServerSnapshot,
++): void {
++  const key = scopedThreadKey(threadRef);
++  seedUnmigratedLocalIfNeeded(threadRef);
++  const authoritative = recordServerSnapshot(key, incoming);
++  if (authoritative === null) {
++    return;
++  }
++  if ((inFlightMutationsByThread.get(key) ?? 0) > 0) {
++    return;
++  }
++  if (maybeScheduleUnmigratedLocalUpload(threadRef, authoritative)) {
++    return;
++  }
++  commitThreadBookmarksState(threadRef, authoritative.bookmarks, true);
++}
++
++export function setTurnBookmarkRemoteTransport(
++  transport: TurnBookmarkRemoteTransport | null,
++): void {
++  if (remoteTransport === transport) return;
++  transportGeneration += 1;
++  for (const lease of syncLeasesByThread.values()) {
++    lease.unsubscribe?.();
++    lease.unsubscribe = null;
++  }
++  inFlightMutationsByThread.clear();
++  mutationQueueByThread.clear();
++  latestServerSnapshotByThread.clear();
++  minRevisionByThread.clear();
++  unmigratedLocalByThread.clear();
++  remoteTransport = transport;
++  if (transport) {
++    for (const lease of syncLeasesByThread.values()) {
++      lease.unsubscribe = transport.subscribe(lease.threadRef, (snapshot) => {
++        applyServerTurnBookmarksSnapshot(lease.threadRef, snapshot);
++      });
++    }
++  }
++}
++
++export function retainTurnBookmarkThreadSync(threadRef: ScopedThreadRef): () => void {
++  const key = scopedThreadKey(threadRef);
++  const existing = syncLeasesByThread.get(key);
++  if (existing) {
++    existing.count += 1;
++  } else {
++    const lease: ThreadSyncLease = {
++      threadRef,
++      count: 1,
++      unsubscribe: null,
++    };
++    syncLeasesByThread.set(key, lease);
++    if (remoteTransport) {
++      lease.unsubscribe = remoteTransport.subscribe(threadRef, (snapshot) => {
++        applyServerTurnBookmarksSnapshot(threadRef, snapshot);
++      });
++    }
++  }
++
++  let released = false;
++  return () => {
++    if (released) return;
++    released = true;
++    const current = syncLeasesByThread.get(key);
++    if (!current) return;
++    current.count -= 1;
++    if (current.count <= 0) {
++      current.unsubscribe?.();
++      current.unsubscribe = null;
++      syncLeasesByThread.delete(key);
++      if ((inFlightMutationsByThread.get(key) ?? 0) === 0) {
++        latestServerSnapshotByThread.delete(key);
++      }
++    }
++  };
++}
++
 +export const useTurnBookmarkStore = create<TurnBookmarkStoreState>()(
 +  persist(
 +    (set, get) => ({
 +      byThreadKey: {},
++      serverSyncedThreads: {},
 +      toggle: (threadRef, input) => {
 +        const key = scopedThreadKey(threadRef);
++        seedUnmigratedLocalIfNeeded(threadRef);
 +        const existing = selectThreadBookmarks(get().byThreadKey, threadRef);
 +        const alreadyBookmarked = existing.some((entry) => entry.messageId === input.messageId);
 +        if (alreadyBookmarked) {
++          removeUnmigratedLocalEntry(key, input.messageId);
 +          const remaining = existing.filter((entry) => entry.messageId !== input.messageId);
 +          set((state) => {
 +            if (remaining.length === 0) {
@@ -2110,6 +3822,9 @@ index 0000000000000000000000000000000000000000..6ea7b9fd4df15bb86183e1451d339f84
 +            return { byThreadKey: { ...state.byThreadKey, [key]: remaining } };
 +          });
 +          pruneBookmarkRuntimeState(key, input.messageId);
++          enqueueRemoteThreadMutation(threadRef, "write", (transport) =>
++            transport.remove(threadRef, input.messageId),
++          );
 +          return false;
 +        }
 +        const createdAt = input.nowIso ?? new Date().toISOString();
@@ -2120,16 +3835,31 @@ index 0000000000000000000000000000000000000000..6ea7b9fd4df15bb86183e1451d339f84
 +          userPrompt: normalizeStoredPreview(input.userPrompt),
 +          assistantPreview: normalizeStoredPreview(input.assistantPreview),
 +        };
++        if (get().serverSyncedThreads[key] !== true) {
++          const pendingLocal = unmigratedLocalByThread.get(key) ?? [];
++          if (!pendingLocal.some((entry) => entry.messageId === nextEntry.messageId)) {
++            unmigratedLocalByThread.set(key, [...pendingLocal, nextEntry]);
++          }
++        }
 +        set((state) => ({
 +          byThreadKey: {
 +            ...state.byThreadKey,
 +            [key]: [...selectThreadBookmarks(state.byThreadKey, threadRef), nextEntry],
 +          },
 +        }));
++        enqueueRemoteThreadMutation(
++          threadRef,
++          "write",
++          (transport) => transport.upsert(threadRef, [nextEntry]),
++          () => {
++            removeUnmigratedLocalEntry(key, nextEntry.messageId);
++          },
++        );
 +        return true;
 +      },
 +      remove: (threadRef, messageId) => {
 +        const key = scopedThreadKey(threadRef);
++        seedUnmigratedLocalIfNeeded(threadRef);
 +        let removed = false;
 +        set((state) => {
 +          const existing = selectThreadBookmarks(state.byThreadKey, threadRef);
@@ -2144,17 +3874,20 @@ index 0000000000000000000000000000000000000000..6ea7b9fd4df15bb86183e1451d339f84
 +          return { byThreadKey: { ...state.byThreadKey, [key]: remaining } };
 +        });
 +        if (removed) {
++          removeUnmigratedLocalEntry(key, messageId);
 +          pruneBookmarkRuntimeState(key, messageId);
++          enqueueRemoteThreadMutation(threadRef, "write", (transport) =>
++            transport.remove(threadRef, messageId),
++          );
 +        }
 +      },
 +      clearThread: (threadRef) => {
 +        const key = scopedThreadKey(threadRef);
-+        set((state) => {
-+          if (!state.byThreadKey || !(key in state.byThreadKey)) return state;
-+          const { [key]: _removed, ...rest } = state.byThreadKey;
-+          return { byThreadKey: rest };
-+        });
++        clearThreadLocalAndSyncedState(key);
 +        pruneBookmarkRuntimeState(key);
++        enqueueRemoteThreadMutation(threadRef, "clear", (transport) =>
++          transport.clearThread(threadRef),
++        );
 +      },
 +    }),
 +    {
@@ -2163,7 +3896,10 @@ index 0000000000000000000000000000000000000000..6ea7b9fd4df15bb86183e1451d339f84
 +      storage: createJSONStorage(() =>
 +        resolveStorage(typeof window !== "undefined" ? window.localStorage : undefined),
 +      ),
-+      partialize: (state) => ({ byThreadKey: state.byThreadKey }),
++      partialize: (state) => ({
++        byThreadKey: state.byThreadKey,
++        serverSyncedThreads: state.serverSyncedThreads,
++      }),
 +      migrate: (persisted) => migratePersistedTurnBookmarkState(persisted),
 +      merge: (persisted, current) => ({
 +        ...current,
@@ -2180,6 +3916,74 @@ index 0000000000000000000000000000000000000000..6ea7b9fd4df15bb86183e1451d339f84
 +  if (!ref || !byThreadKey || typeof byThreadKey !== "object") return EMPTY_TURN_BOOKMARKS;
 +  const candidate = byThreadKey[scopedThreadKey(ref)];
 +  return Array.isArray(candidate) ? candidate : EMPTY_TURN_BOOKMARKS;
++}
++
++interface ThreadStoreBinding {
++  activeConsumers: number;
++  readonly subscribe: (onStoreChange: () => void) => () => void;
++  readonly getSnapshot: () => ReadonlyArray<TurnBookmark>;
++}
++
++const EMPTY_THREAD_STORE_BINDING: ThreadStoreBinding = {
++  activeConsumers: 0,
++  subscribe: (onStoreChange) => useTurnBookmarkStore.subscribe(onStoreChange),
++  getSnapshot: () => EMPTY_TURN_BOOKMARKS,
++};
++
++const threadStoreBindingsByKey = new Map<string, ThreadStoreBinding>();
++
++function getThreadStoreBinding(
++  environmentId: ScopedThreadRef["environmentId"] | null,
++  threadId: ScopedThreadRef["threadId"] | null,
++): ThreadStoreBinding {
++  if (environmentId === null || threadId === null) {
++    return EMPTY_THREAD_STORE_BINDING;
++  }
++  const threadRef: ScopedThreadRef = { environmentId, threadId };
++  const key = scopedThreadKey(threadRef);
++  const existing = threadStoreBindingsByKey.get(key);
++  if (existing) {
++    return existing;
++  }
++  const binding: ThreadStoreBinding = {
++    activeConsumers: 0,
++    subscribe: (onStoreChange) => {
++      if (!threadStoreBindingsByKey.has(key)) {
++        threadStoreBindingsByKey.set(key, binding);
++      }
++      binding.activeConsumers += 1;
++      const unsubscribeStore = useTurnBookmarkStore.subscribe(onStoreChange);
++      const releaseSync = retainTurnBookmarkThreadSync(threadRef);
++      let disposed = false;
++      return () => {
++        if (disposed) return;
++        disposed = true;
++        releaseSync();
++        unsubscribeStore();
++        binding.activeConsumers -= 1;
++        if (binding.activeConsumers <= 0 && threadStoreBindingsByKey.get(key) === binding) {
++          threadStoreBindingsByKey.delete(key);
++        }
++      };
++    },
++    getSnapshot: () =>
++      selectThreadBookmarks(useTurnBookmarkStore.getState().byThreadKey, threadRef),
++  };
++  return binding;
++}
++
++function getEmptyServerTurnBookmarks(): ReadonlyArray<TurnBookmark> {
++  return EMPTY_TURN_BOOKMARKS;
++}
++
++export function useThreadTurnBookmarks(
++  threadRef: ScopedThreadRef | null | undefined,
++): ReadonlyArray<TurnBookmark> {
++  const binding = getThreadStoreBinding(
++    threadRef?.environmentId ?? null,
++    threadRef?.threadId ?? null,
++  );
++  return useSyncExternalStore(binding.subscribe, binding.getSnapshot, getEmptyServerTurnBookmarks);
 +}
 +
 +export function isTurnMessageBookmarked(
@@ -2297,10 +4101,20 @@ index 0000000000000000000000000000000000000000..6ea7b9fd4df15bb86183e1451d339f84
 +  );
 +}
 +
++export async function flushTurnBookmarkRemoteMutations(threadRef: ScopedThreadRef): Promise<void> {
++  await (mutationQueueByThread.get(scopedThreadKey(threadRef)) ?? Promise.resolve());
++}
++
 +export function clearTurnBookmarkReveals(): void {
 +  const hadReveals = pendingBookmarkReveals.size > 0;
++  transportGeneration += 1;
 +  pendingBookmarkReveals.clear();
 +  lastRevealedBookmarkByThread.clear();
++  latestServerSnapshotByThread.clear();
++  minRevisionByThread.clear();
++  unmigratedLocalByThread.clear();
++  inFlightMutationsByThread.clear();
++  mutationQueueByThread.clear();
 +  if (hadReveals) {
 +    emitRevealChange();
 +  }
@@ -2313,6 +4127,44 @@ index 0000000000000000000000000000000000000000..6ea7b9fd4df15bb86183e1451d339f84
 +    emitHighlightChange();
 +  }
 +}
+diff --git a/packages/client-runtime/src/rpc/client.ts b/packages/client-runtime/src/rpc/client.ts
+index 04b000cb68d727b3f7f0237b7c8bff5d8354e61f..8cf80ab27564a6084cf455130c193172e3509e54 100644
+--- a/packages/client-runtime/src/rpc/client.ts
++++ b/packages/client-runtime/src/rpc/client.ts
+@@ -72,6 +72,7 @@ export type EnvironmentSubscriptionRpcTag =
+   | typeof WS_METHODS.subscribeServerConfig
+   | typeof WS_METHODS.subscribeServerLifecycle
+   | typeof WS_METHODS.scheduledTasksSubscribe
++  | typeof WS_METHODS.turnBookmarksSubscribe
+   | typeof WS_METHODS.workflowsSubscribe
+   | typeof WS_METHODS.workflowsCounts
+   | typeof WS_METHODS.serverGetStorageCleanupReport
+diff --git a/packages/contracts/src/clientRpcPermissions.ts b/packages/contracts/src/clientRpcPermissions.ts
+index 1df8f25fb3f591a47cbcc57a4cb810d442267640..058bb9a8d294cc628b83d4d0f638cdfcefc15a33 100644
+--- a/packages/contracts/src/clientRpcPermissions.ts
++++ b/packages/contracts/src/clientRpcPermissions.ts
+@@ -89,6 +89,9 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
+   [WS_METHODS.scheduledTasksDelete]: AuthOrchestrationOperateScope,
+   [WS_METHODS.scheduledTasksRunNow]: AuthOrchestrationOperateScope,
+   [WS_METHODS.scheduledTasksRotateWebhookToken]: AuthOrchestrationOperateScope,
++  [WS_METHODS.turnBookmarksUpsert]: AuthOrchestrationOperateScope,
++  [WS_METHODS.turnBookmarksRemove]: AuthOrchestrationOperateScope,
++  [WS_METHODS.turnBookmarksClearThread]: AuthOrchestrationOperateScope,
+   [ORCHESTRATION_V2_WS_METHODS.stopWorkflow]: AuthOrchestrationOperateScope,
+   // An answer, a resume and a cancel each decide what a run's agents do next.
+   [WS_METHODS.workflowsAnswer]: AuthOrchestrationOperateScope,
+diff --git a/packages/contracts/src/index.ts b/packages/contracts/src/index.ts
+index 258573c37644680801fa2bf33bb3d45b688866bc..9e4baeaf4d50be3dc8c5720a646a7ecfca7cfc9e 100644
+--- a/packages/contracts/src/index.ts
++++ b/packages/contracts/src/index.ts
+@@ -54,6 +54,7 @@ export * from "./threadPullRequest.ts";
+ export * from "./threadSearch.ts";
+ export * from "./threadTags.ts";
+ export * from "./threadTitle.ts";
++export * from "./turnBookmarks.ts";
+ export * from "./t3ProjectFile.ts";
+ export * from "./editor.ts";
+ export * from "./project.ts";
 diff --git a/packages/contracts/src/keybindings.ts b/packages/contracts/src/keybindings.ts
 index e99ee167b1256d99871fe216bc8dfed6fe4e480b..137d3e35d4d6736255c1e68966a46119e6908edf 100644
 --- a/packages/contracts/src/keybindings.ts
@@ -2326,6 +4178,144 @@ index e99ee167b1256d99871fe216bc8dfed6fe4e480b..137d3e35d4d6736255c1e68966a46119
    "editor.openFavorite",
    "usage.cost",
    "usage.tokens",
+diff --git a/packages/contracts/src/rpc.ts b/packages/contracts/src/rpc.ts
+index 44f1921dcf2572dd6daa97cf13fdb5b1241dc70d..b6e109f233879de35c04438476df1c29f2cae6ee 100644
+--- a/packages/contracts/src/rpc.ts
++++ b/packages/contracts/src/rpc.ts
+@@ -170,6 +170,14 @@ import {
+   WorktreeSetupStreamEvent,
+   WorktreeSetupSubscribeInput,
+ } from "./worktreeSetup.ts";
++import {
++  TurnBookmarksClearThreadInput,
++  TurnBookmarksError,
++  TurnBookmarksRemoveInput,
++  TurnBookmarksSnapshot,
++  TurnBookmarksSubscribeInput,
++  TurnBookmarksUpsertInput,
++} from "./turnBookmarks.ts";
+ import {
+   GitActionProgressEvent,
+   VcsSwitchRefInput,
+@@ -710,6 +718,10 @@ export const WS_METHODS = {
+   scheduledTasksDelete: "scheduledTasks.delete",
+   scheduledTasksRunNow: "scheduledTasks.runNow",
+   scheduledTasksRotateWebhookToken: "scheduledTasks.rotateWebhookToken",
++  turnBookmarksSubscribe: "turnBookmarks.subscribe",
++  turnBookmarksUpsert: "turnBookmarks.upsert",
++  turnBookmarksRemove: "turnBookmarks.remove",
++  turnBookmarksClearThread: "turnBookmarks.clearThread",
+   secretsAnswerRequest: "secrets.answerRequest",
+   agentFeedbackAnswerRequest: "agentFeedback.answerRequest",
+   guestShareCreate: "guestShare.create",
+@@ -2681,6 +2693,31 @@ const WsScheduledTasksRotateWebhookTokenRpc = Rpc.make(
+   },
+ );
+ 
++const WsTurnBookmarksSubscribeRpc = Rpc.make(WS_METHODS.turnBookmarksSubscribe, {
++  payload: TurnBookmarksSubscribeInput,
++  success: TurnBookmarksSnapshot,
++  error: Schema.Union([TurnBookmarksError, EnvironmentAuthorizationError]),
++  stream: true,
++});
++
++const WsTurnBookmarksUpsertRpc = Rpc.make(WS_METHODS.turnBookmarksUpsert, {
++  payload: TurnBookmarksUpsertInput,
++  success: TurnBookmarksSnapshot,
++  error: Schema.Union([TurnBookmarksError, EnvironmentAuthorizationError]),
++});
++
++const WsTurnBookmarksRemoveRpc = Rpc.make(WS_METHODS.turnBookmarksRemove, {
++  payload: TurnBookmarksRemoveInput,
++  success: TurnBookmarksSnapshot,
++  error: Schema.Union([TurnBookmarksError, EnvironmentAuthorizationError]),
++});
++
++const WsTurnBookmarksClearThreadRpc = Rpc.make(WS_METHODS.turnBookmarksClearThread, {
++  payload: TurnBookmarksClearThreadInput,
++  success: TurnBookmarksSnapshot,
++  error: Schema.Union([TurnBookmarksError, EnvironmentAuthorizationError]),
++});
++
+ const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
+   payload: GuestShareCreateInput,
+   success: GuestShareCreateResult,
+@@ -2991,6 +3028,10 @@ export const WsRpcGroup = RpcGroup.make(
+   WsSubscribeServerLifecycleRpc,
+   WsSubscribeAuthAccessRpc,
+   WsSubscribeResourceTelemetryRpc,
++  WsTurnBookmarksSubscribeRpc,
++  WsTurnBookmarksUpsertRpc,
++  WsTurnBookmarksRemoveRpc,
++  WsTurnBookmarksClearThreadRpc,
+   WsOrchestrationV2DispatchCommandRpc,
+   WsOrchestrationV2GetWorkflowScriptRpc,
+   WsOrchestrationV2GetNativeChildWorkRpc,
+diff --git a/packages/contracts/src/turnBookmarks.ts b/packages/contracts/src/turnBookmarks.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..cba5fed7f828330abee12b84919545cb320fb529
+--- /dev/null
++++ b/packages/contracts/src/turnBookmarks.ts
+@@ -0,0 +1,59 @@
++import * as Schema from "effect/Schema";
++
++import { IsoDateTime, MessageId, NonNegativeInt, ThreadId } from "./baseSchemas.ts";
++
++export const MAX_TURN_BOOKMARKS_PER_THREAD = 500;
++export const MAX_TURN_BOOKMARK_TEXT_LENGTH = 500;
++
++const TurnBookmarkPreviewText = Schema.NullOr(
++  Schema.String.check(Schema.isMaxLength(MAX_TURN_BOOKMARK_TEXT_LENGTH)),
++);
++
++export const TurnBookmarkRecord = Schema.Struct({
++  messageId: MessageId,
++  createdAt: IsoDateTime,
++  updatedAt: IsoDateTime,
++  userPrompt: TurnBookmarkPreviewText,
++  assistantPreview: TurnBookmarkPreviewText,
++});
++export type TurnBookmarkRecord = typeof TurnBookmarkRecord.Type;
++
++export const TurnBookmarksSubscribeInput = Schema.Struct({
++  threadId: ThreadId,
++});
++export type TurnBookmarksSubscribeInput = typeof TurnBookmarksSubscribeInput.Type;
++
++export const TurnBookmarksSnapshot = Schema.Struct({
++  threadId: ThreadId,
++  revision: NonNegativeInt,
++  bookmarks: Schema.Array(TurnBookmarkRecord),
++});
++export type TurnBookmarksSnapshot = typeof TurnBookmarksSnapshot.Type;
++
++export const TurnBookmarksUpsertInput = Schema.Struct({
++  threadId: ThreadId,
++  bookmarks: Schema.Array(TurnBookmarkRecord).check(
++    Schema.isMaxLength(MAX_TURN_BOOKMARKS_PER_THREAD),
++  ),
++  preserveExisting: Schema.optionalKey(Schema.Boolean),
++});
++export type TurnBookmarksUpsertInput = typeof TurnBookmarksUpsertInput.Type;
++
++export const TurnBookmarksRemoveInput = Schema.Struct({
++  threadId: ThreadId,
++  messageId: MessageId,
++});
++export type TurnBookmarksRemoveInput = typeof TurnBookmarksRemoveInput.Type;
++
++export const TurnBookmarksClearThreadInput = Schema.Struct({
++  threadId: ThreadId,
++});
++export type TurnBookmarksClearThreadInput = typeof TurnBookmarksClearThreadInput.Type;
++
++export class TurnBookmarksError extends Schema.TaggedError<
++  TurnBookmarksError,
++  { readonly brand: unique symbol }
++>()("TurnBookmarksError", {
++  message: Schema.String,
++  cause: Schema.optionalKey(Schema.Defect()),
++}) {}
 diff --git a/packages/shared/src/keybindings.ts b/packages/shared/src/keybindings.ts
 index 31b6b4ce6fa338b5c27a92bafd98b3ac10728337..6dc06152c66e9a278c17de02ffb439f021b1775e 100644
 --- a/packages/shared/src/keybindings.ts
@@ -2429,16 +4419,17 @@ index 0000000000000000000000000000000000000000..e672a47876f2a200f816891983f7ecb2
 +});
 diff --git a/patcher/journeys/turn-bookmarks.mjs b/patcher/journeys/turn-bookmarks.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..1045380580b130f5befc77a57c488713362f918a
+index 0000000000000000000000000000000000000000..25f1613b184cc061450b57db299151ace0768b0c
 --- /dev/null
 +++ b/patcher/journeys/turn-bookmarks.mjs
-@@ -0,0 +1,248 @@
-+// Journey: turn bookmark toggle, minimap highlights, Theo header popover jump, and keybindings.
+@@ -0,0 +1,300 @@
++// Journey: disabled empty header bookmark button, turn toggle, server SQLite sync across clients, minimap, Theo popover jump, and keybindings.
 +//   T3_PATCHER_APP=<built .app> T3_PATCHER_EVIDENCE=<dir> node patcher/journeys/turn-bookmarks.mjs
 +import * as NodeChildProcess from "node:child_process";
 +import * as NodeFS from "node:fs";
 +import * as NodeOS from "node:os";
 +import * as NodePath from "node:path";
++import * as NodeSqlite from "node:sqlite";
 +
 +import { FIXTURE_DB, STEP_TIMEOUT_MS, journey, journeyCliEnv, serverBinPath } from "./support.mjs";
 +
@@ -2532,16 +4523,22 @@ index 0000000000000000000000000000000000000000..1045380580b130f5befc77a57c488713
 +      cli("thread", "send", threadId, "Check compiler and architecture gates.", "--wait", "--json");
 +      cli("thread", "send", threadId, "Summarize the final release checklist.", "--wait", "--json");
 +
-+      step("opening the thread and verifying zero bookmark chrome initially");
++      step(
++        "opening the thread and verifying the top-right bookmark button is visible and disabled when empty",
++      );
 +      const thread = page.getByTestId("sidebar-row-card").filter({ hasText: THREAD_TITLE });
 +      await thread.waitFor({ timeout: STEP_TIMEOUT_MS });
 +      await thread.press("Enter");
 +      await page.getByText("Milestone 3 complete.").first().waitFor({ timeout: STEP_TIMEOUT_MS });
 +
 +      const headerPill = page.getByTestId("thread-bookmarks-pill");
-+      if ((await headerPill.count()) !== 0) {
-+        throw new Error("Expected thread-bookmarks-pill to be hidden when 0 turns are bookmarked");
++      await headerPill.waitFor({ state: "visible", timeout: STEP_TIMEOUT_MS });
++      if (!(await headerPill.isDisabled())) {
++        throw new Error(
++          "Expected thread-bookmarks-pill to be disabled when 0 turns are bookmarked",
++        );
 +      }
++      await screenshot("00-empty-disabled-bookmark");
 +
 +      step("bookmarking Turn 3 and Turn 1 from their finished-turn action bars");
 +      const turn3Row = page
@@ -2550,12 +4547,14 @@ index 0000000000000000000000000000000000000000..1045380580b130f5befc77a57c488713
 +      await turn3Row.waitFor({ state: "visible", timeout: STEP_TIMEOUT_MS });
 +      await turn3Row.hover();
 +      await turn3Row.getByTestId("turn-bookmark-button").click();
-+      await headerPill.waitFor({ state: "visible", timeout: STEP_TIMEOUT_MS });
-+      if ((await headerPill.textContent())?.trim() !== "1") {
-+        throw new Error(
-+          `Expected header bookmark pill count '1', got '${await headerPill.textContent()}'`,
-+        );
-+      }
++      await page.waitForFunction(
++        () => {
++          const el = document.querySelector('[data-testid="thread-bookmarks-pill"]');
++          return el instanceof HTMLButtonElement && !el.disabled && el.textContent?.trim() === "1";
++        },
++        null,
++        { timeout: STEP_TIMEOUT_MS },
++      );
 +
 +      await page.evaluate(() => {
 +        const scroller = document.querySelector(".messages-timeline-scroll");
@@ -2657,6 +4656,49 @@ index 0000000000000000000000000000000000000000..1045380580b130f5befc77a57c488713
 +        .locator('[data-bookmark-highlighted="true"]')
 +        .filter({ hasText: "Milestone 3 complete." });
 +      await highlightedTurn3.waitFor({ state: "attached", timeout: STEP_TIMEOUT_MS });
++
++      step(
++        "verifying server SQLite persistence and fresh-client hydration after wiping localStorage",
++      );
++      const dbPath = NodePath.join(t3Home, "userdata/statev2.sqlite");
++      const deadline = Date.now() + STEP_TIMEOUT_MS;
++      let persistedCount = 0;
++      while (Date.now() < deadline) {
++        const db = new NodeSqlite.DatabaseSync(dbPath, { readOnly: true });
++        try {
++          const row = db
++            .prepare("SELECT COUNT(*) AS count FROM turn_bookmarks WHERE thread_id = ?")
++            .get(threadId);
++          persistedCount = Number(row?.count ?? 0);
++        } catch {
++          persistedCount = 0;
++        } finally {
++          db.close();
++        }
++        if (persistedCount === 2) break;
++        await new Promise((resolve) => setTimeout(resolve, 100));
++      }
++      if (persistedCount !== 2) {
++        throw new Error(
++          `Expected 2 server-persisted turn_bookmarks rows in statev2.sqlite, got ${persistedCount}`,
++        );
++      }
++
++      await page.evaluate(() => {
++        window.localStorage.removeItem("t3code:turn-bookmarks:v1");
++      });
++      await page.reload();
++      const reloadedThread = page.getByTestId("sidebar-row-card").filter({ hasText: THREAD_TITLE });
++      await reloadedThread.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await reloadedThread.press("Enter");
++      await page.waitForFunction(
++        () => {
++          const el = document.querySelector('[data-testid="thread-bookmarks-pill"]');
++          return el instanceof HTMLButtonElement && !el.disabled && el.textContent?.trim() === "2";
++        },
++        null,
++        { timeout: STEP_TIMEOUT_MS },
++      );
 +
 +      step("verifying Chat: Previous/Next Bookmark in Settings -> Keybindings");
 +      const settingsButton = page.getByRole("button", { name: /Settings/i }).first();
