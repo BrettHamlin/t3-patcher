@@ -24,6 +24,10 @@ Never suppress, disable, weaken or bypass a check. That includes `// oxlint-disa
 
 **If the right fix isn't possible within the rules, stop and report:** what you were trying to do, which rule blocks it, and what you'd change. A clear report is a successful outcome.
 
+## Mobile (Android / iOS) builds
+
+- Always build, install, and publish mobile builds through `python3 scripts/patcher.py publish-android` or `python3 scripts/patcher.py apply --platform android|ios [--install]`. Never run `expo prebuild` or `./gradlew assembleRelease` directly inside a raw git or patch worktree without `t3-patcher`: `t3-patcher` injects `target.mobile.<platform>.env` (`T3CODE_RELAY_URL`, `T3CODE_CLERK_PUBLISHABLE_KEY`, `T3CODE_CLERK_JWT_TEMPLATE`) and `T3ApkUpdater` metadata, verifies `assets/app.config` inside the built APK, and installs via `adb-install-safe`.
+
 ## Don't write unrequested docs
 
 No new markdown files, rule files or explanatory comments unless asked. Comments are for what code can't express.

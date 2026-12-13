@@ -449,6 +449,21 @@ const phases = (
   ];
 };
 
+const REQUIRED_MOBILE_CONNECT_ENV_KEYS = [
+  "T3CODE_RELAY_URL",
+  "T3CODE_CLERK_PUBLISHABLE_KEY",
+  "T3CODE_CLERK_JWT_TEMPLATE",
+] as const;
+
+const missingMobileConnectEnvKeys = (
+  targetEnv: Readonly<Record<string, string>>,
+  mobileEnv: Readonly<Record<string, string>>,
+): ReadonlyArray<string> => {
+  const combined = { ...targetEnv, ...mobileEnv };
+  if (combined["T3CODE_ALLOW_UNCONFIGURED_MOBILE"] === "1") return [];
+  return REQUIRED_MOBILE_CONNECT_ENV_KEYS.filter((key) => (combined[key]?.trim() ?? "") === "");
+};
+
 const planned = (kind: StepKind, name: string): Step => ({ kind, name, status: "pending", note: "" });
 
 const changed = (report: RunReport, index: number, change: (step: Step, at: number) => Step): RunReport => ({
@@ -476,6 +491,8 @@ export const run: (
     yield* runLog.reset;
     const platform = options.platform ?? "desktop";
     const mobileTarget = platform === "desktop" ? undefined : target.mobile?.[platform];
+    const missingConnectEnv =
+      mobileTarget === undefined ? [] : missingMobileConnectEnvKeys(target.env, mobileTarget.env);
     const mobileError =
       platform === "desktop"
         ? undefined
@@ -485,7 +502,9 @@ export const run: (
             ? `no ${platform} build commands configured in settings.json`
             : install && mobileTarget.install.length === 0
               ? `no ${platform} install commands configured in settings.json`
-              : undefined;
+              : missingConnectEnv.length > 0
+                ? `missing T3 Connect config in target.mobile.${platform}.env: ${missingConnectEnv.join(", ")}`
+                : undefined;
     if (platform !== "desktop" && mobileError !== undefined) {
       const failedReport: RunReport = {
         version: "",

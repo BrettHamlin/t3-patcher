@@ -38,6 +38,7 @@ import {
   publishAndroidReleaseToGitHub,
   sha256File,
   stageAndroidReleaseAssets,
+  verifyAndroidApkConnectConfig,
   withAndroidReleaseEnv,
 } from "./androidRelease.ts";
 import {
@@ -452,6 +453,9 @@ export const command = Effect.fn("command")(function* (
       }
       if (!(yield* fs.exists(apkPath))) {
         return yield* new Refused({ why: `Android APK not found at ${apkPath}` });
+      }
+      if (!line.flags.has("allow-unconfigured-connect")) {
+        yield* verifyAndroidApkConnectConfig(apkPath);
       }
       const metadataPath = path.join(path.dirname(apkPath), "output-metadata.json");
       const metadata = (yield* fs.exists(metadataPath))

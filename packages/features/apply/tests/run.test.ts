@@ -871,7 +871,12 @@ describe("run", () => {
             checks: [{ name: "mobile typecheck", run: "bun mobile:typecheck" }],
             build: [{ name: "android release", run: "gradle --no-daemon assembleRelease {version}" }],
             install: [{ name: "adb install", run: `adb -s "$T3_PATCHER_DEVICE" install -r app.apk` }],
-            env: { ANDROID_BUILD: "1" },
+            env: {
+              ANDROID_BUILD: "1",
+              T3CODE_RELAY_URL: "https://relay.t3.codes",
+              T3CODE_CLERK_PUBLISHABLE_KEY: "pk_live_Y2xlcmsudDMuY29kZXMk",
+              T3CODE_CLERK_JWT_TEMPLATE: "t3-relay",
+            },
           },
         },
       });
@@ -897,6 +902,9 @@ describe("run", () => {
       const env = {
         CI: "1",
         ANDROID_BUILD: "1",
+        T3CODE_RELAY_URL: "https://relay.t3.codes",
+        T3CODE_CLERK_PUBLISHABLE_KEY: "pk_live_Y2xlcmsudDMuY29kZXMk",
+        T3CODE_CLERK_JWT_TEMPLATE: "t3-relay",
         T3_PATCHER_VERSION: "0.1.11",
         T3_PATCHER_SOURCE: "/work/stack",
         T3_PATCHER_PATCHES: JSON.stringify([
@@ -936,7 +944,20 @@ describe("run", () => {
       const emptyInstallReport = yield* run(emptyInstallTarget, patches, true, folders, { platform: "ios" }).pipe(
         Effect.provide(fake.layer),
       );
-      expect([missingReport, emptyBuildReport, emptyInstallReport]).toEqual([
+      const missingConnectEnvTarget = target({
+        mobile: {
+          ios: {
+            checks: [],
+            build: [{ name: "b", run: "true" }],
+            install: [{ name: "i", run: "true" }],
+            env: { T3CODE_RELAY_URL: "https://relay.t3.codes" },
+          },
+        },
+      });
+      const missingConnectEnvReport = yield* run(missingConnectEnvTarget, patches, true, folders, { platform: "ios" }).pipe(
+        Effect.provide(fake.layer),
+      );
+      expect([missingReport, emptyBuildReport, emptyInstallReport, missingConnectEnvReport]).toEqual([
         {
           version: "",
           install: false,
@@ -959,6 +980,19 @@ describe("run", () => {
           platform: "ios",
           steps: [
             { kind: "build", name: "ios target", status: "failed", note: "no ios install commands configured in settings.json" },
+          ],
+        },
+        {
+          version: "",
+          install: true,
+          platform: "ios",
+          steps: [
+            {
+              kind: "build",
+              name: "ios target",
+              status: "failed",
+              note: "missing T3 Connect config in target.mobile.ios.env: T3CODE_CLERK_PUBLISHABLE_KEY, T3CODE_CLERK_JWT_TEMPLATE",
+            },
           ],
         },
       ]);
