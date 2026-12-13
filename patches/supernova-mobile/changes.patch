@@ -748,7 +748,7 @@ index 0000000000000000000000000000000000000000..12ec3c97a5975a3f78ad8b6a82ab5461
 +              active={selectedTag !== null}
 +              actions={[
 +                {
-+                  id: "all",
++                  id: "__supernova_all_tags__",
 +                  title: gt`All tags`,
 +                  state: selectedTag === null ? "on" : "off",
 +                },
@@ -759,7 +759,7 @@ index 0000000000000000000000000000000000000000..12ec3c97a5975a3f78ad8b6a82ab5461
 +                })),
 +              ]}
 +              onSelect={(id) => {
-+                props.onTagChange(id === "all" ? null : id);
++                props.onTagChange(id === "__supernova_all_tags__" ? null : id);
 +              }}
 +            />
 +          </View>
@@ -1114,7 +1114,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..20dcbe90e7a3cf0ad4313d9253fa9cf60260b1e6
 --- /dev/null
 +++ b/apps/mobile/src/features/supernova/ThreadTagsSheet.tsx
-@@ -0,0 +1,211 @@
+@@ -0,0 +1,210 @@
 +import { THREAD_TAG_COLORS, type ScopedThreadRef, type ThreadTagColor } from "@t3tools/contracts";
 +import * as Haptics from "expo-haptics";
 +import { useGT } from "gt-react-native";
@@ -1174,14 +1174,13 @@ index 0000000000000000000000000000000000000000..20dcbe90e7a3cf0ad4313d9253fa9cf6
 +  const handleCreateTag = async () => {
 +    if (!props.threadRef || !normalizedDraft || !editingSupported || busy) return;
 +    setBusy(true);
-+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-+    await createTag(props.threadRef, normalizedDraft, selectedColor)
-+      .then(() => {
-+        setDraftName("");
-+      })
-+      .finally(() => {
-+        setBusy(false);
-+      });
++    const created = await createTag(props.threadRef, normalizedDraft, selectedColor).finally(() => {
++      setBusy(false);
++    });
++    if (created) {
++      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
++      setDraftName("");
++    }
 +  };
 +
 +  return (
@@ -31844,7 +31843,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..3c0f532a7bb9bcbb24c02f1e82c3f413b0828222
 --- /dev/null
 +++ b/apps/mobile/src/state/thread-tags.ts
-@@ -0,0 +1,80 @@
+@@ -0,0 +1,84 @@
 +import { useAtomValue } from "@effect/atom-react";
 +import {
 +  ThreadTagName,
@@ -31855,7 +31854,7 @@ index 0000000000000000000000000000000000000000..3c0f532a7bb9bcbb24c02f1e82c3f413
 +  type ThreadTagColors,
 +} from "@t3tools/contracts";
 +import * as Equal from "effect/Equal";
-+import { Atom } from "effect/reactivity";
++import { AsyncResult, Atom } from "effect/reactivity";
 +
 +import { environmentCatalog } from "../connection/catalog";
 +import {
@@ -31899,7 +31898,7 @@ index 0000000000000000000000000000000000000000..3c0f532a7bb9bcbb24c02f1e82c3f413
 +export function useMobileThreadTagCommands() {
 +  const setTagCommand = useAtomCommand(threadEnvironment.setTag, { reportFailure: true });
 +  const updateSettingsCommand = useAtomCommand(serverEnvironment.updateSettings, {
-+    reportFailure: false,
++    reportFailure: true,
 +  });
 +
 +  return {
@@ -31914,14 +31913,18 @@ index 0000000000000000000000000000000000000000..3c0f532a7bb9bcbb24c02f1e82c3f413
 +      const trimmed = tag.trim();
 +      const brandedTag = ThreadTagName.make(trimmed);
 +      const tagColorPatch = Object.fromEntries([[threadTagKey(trimmed), color]]);
-+      await updateSettingsCommand({
++      const colorResult = await updateSettingsCommand({
 +        environmentId: threadRef.environmentId,
 +        input: { patch: { threadTagColors: tagColorPatch } },
 +      });
-+      return setTagCommand({
++      if (!AsyncResult.isSuccess(colorResult)) {
++        return false;
++      }
++      const tagResult = await setTagCommand({
 +        environmentId: threadRef.environmentId,
 +        input: { threadId: threadRef.threadId, tag: brandedTag, tagged: true },
 +      });
++      return AsyncResult.isSuccess(tagResult);
 +    },
 +  };
 +}
@@ -32006,9 +32009,9 @@ index 0000000000000000000000000000000000000000..cd9262ac0a65c39fc6268ba2f6b22ca1
 +    [bookmarks],
 +  );
 +
-+  const upsertCommand = useAtomCommand(turnBookmarksUpsert, { reportFailure: false });
-+  const removeCommand = useAtomCommand(turnBookmarksRemove, { reportFailure: false });
-+  const clearCommand = useAtomCommand(turnBookmarksClearThread, { reportFailure: false });
++  const upsertCommand = useAtomCommand(turnBookmarksUpsert, { reportFailure: true });
++  const removeCommand = useAtomCommand(turnBookmarksRemove, { reportFailure: true });
++  const clearCommand = useAtomCommand(turnBookmarksClearThread, { reportFailure: true });
 +
 +  const toggleBookmark = useCallback(
 +    async (input: {
