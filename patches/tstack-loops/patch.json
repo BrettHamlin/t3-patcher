@@ -1,0 +1,31 @@
+{
+  "id": "tstack-loops",
+  "title": "TStack loops",
+  "summary": "Shows live TStack 3-loop status (Outer Correction, Middle Full-Send, Inner Build) inside Thread Details with an in-place This thread / All toggle, a collapsed Thread Details loop badge, and a sidebar fleet popover when full-send runs are active.",
+  "version": 1,
+  "base": {
+    "version": "0.1.16",
+    "commit": "64fe9a63cd58b36bf61ef950796c1a2f7fcfcbff"
+  },
+  "checks": [
+    {
+      "name": "tstack loops journal parser, HTTP auth scope, and fleet radar logic",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest apps/server/src/tstackLoops/parser.test.ts apps/web/src/tstackLoops/tstackLoops.logic.test.ts"
+    },
+    {
+      "name": "Thread Details TStack Loop card, collapsed toggle badge, and sidebar fleet popover UI",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest apps/web/src/components/chat/ThreadDetailsTstackLoopsPanel.browser.test.tsx"
+    },
+    {
+      "name": "translations",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs i18n"
+    }
+  ],
+  "journeys": [
+    {
+      "name": "tstack_loops",
+      "proves": "Opens a non-loop thread in the built desktop app and verifies zero loop chrome when no runs exist; writes two live full-send journal runs (an active run retrying Proof & Grade on Inner step 5/6 Journeys, and a paused run stopped on an ambiguous key question), opens the sidebar TStack Loops fleet popover to jump to the active loop thread, verifies the 3-ring dial, retry pill, inner step, and 10-stage stepper inside the floating Thread Details card, collapses Thread Details to verify the live loop badge beside the panel toggle, switches in-place to All (2) to jump to the paused thread and verify the stop question + Copy resume helper, and appends merge + outer correction Rule PR completion events to verify live updates.",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/journeys/tstack-loops.mjs"
+    }
+  ]
+}
