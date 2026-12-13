@@ -81,8 +81,8 @@
     {
       "id": "turn-bookmarks",
       "title": "Turn bookmarks",
-      "summary": "Bookmark important assistant responses per thread with minimap highlights, a header jump popover, and previous/next shortcuts.",
-      "version": 2
+      "summary": "Server-synced per-thread assistant turn bookmarks across linked environments, with a top-right header bookmark button (disabled when empty), Theo jump popover, minimap highlights, and previous/next shortcuts.",
+      "version": 3
     },
     {
       "id": "work-timestamps",

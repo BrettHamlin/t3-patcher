@@ -1,19 +1,23 @@
 {
   "id": "turn-bookmarks",
   "title": "Turn bookmarks",
-  "summary": "Bookmark important assistant responses per thread with minimap highlights, a header jump popover, and previous/next shortcuts.",
-  "version": 2,
+  "summary": "Server-synced per-thread assistant turn bookmarks across linked environments, with a top-right header bookmark button (disabled when empty), Theo jump popover, minimap highlights, and previous/next shortcuts.",
+  "version": 3,
   "base": {
     "version": "0.1.16",
     "commit": "64fe9a63cd58b36bf61ef950796c1a2f7fcfcbff"
   },
   "checks": [
     {
-      "name": "turn bookmark store, minimap items, and keybindings",
+      "name": "server turn bookmarks SQLite persistence and live stream",
+      "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest apps/server/src/turnBookmarks/TurnBookmarks.test.ts"
+    },
+    {
+      "name": "turn bookmark store, cross-machine sync, minimap items, and keybindings",
       "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest apps/web/src/turnBookmarkStore.test.ts apps/web/src/components/chat/timelineMinimapItems.test.ts"
     },
     {
-      "name": "turn bookmarks header popover and minimap UI",
+      "name": "turn bookmarks header button, popover, and minimap UI",
       "run": ". \"$T3_PATCHER_ENV\" && node patcher/check.mjs vitest apps/web/src/components/chat/ThreadBookmarksControl.browser.test.tsx"
     },
     {
@@ -24,7 +28,7 @@
   "journeys": [
     {
       "name": "turn_bookmarks",
-      "proves": "Runs a 3-turn thread in the built app, verifies zero header bookmark chrome when empty, bookmarks finished turns from the response action bar, verifies highlighted strips on the left-gutter TimelineMinimap, opens the header bookmark count pill popover with the Theo emblem to jump to and highlight a bookmarked turn, steps between bookmarks with Mod+Alt+Down, and verifies Chat: Previous/Next Bookmark in Settings -> Keybindings.",
+      "proves": "Runs a 3-turn thread in the built app, verifies the top-right bookmark button is visible and disabled when empty, bookmarks finished turns from the response action bar, verifies highlighted strips on the left-gutter TimelineMinimap, opens the header bookmark count pill popover with the Theo emblem to jump to and highlight a bookmarked turn, steps between bookmarks with Mod+Alt+Down, verifies server SQLite persistence and fresh-client rehydration after clearing localStorage, and verifies Chat: Previous/Next Bookmark in Settings -> Keybindings.",
       "run": ". \"$T3_PATCHER_ENV\" && node patcher/journeys/turn-bookmarks.mjs"
     }
   ]
