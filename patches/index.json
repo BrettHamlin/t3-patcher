@@ -79,6 +79,12 @@
       "version": 3
     },
     {
+      "id": "tstack-loops",
+      "title": "TStack loops",
+      "summary": "Shows live TStack 3-loop status (Outer Correction, Middle Full-Send, Inner Build) inside Thread Details with an in-place This thread / All toggle, a collapsed Thread Details loop badge, and a sidebar fleet popover when full-send runs are active.",
+      "version": 1
+    },
+    {
       "id": "turn-bookmarks",
       "title": "Turn bookmarks",
       "summary": "Server-synced per-thread assistant turn bookmarks across linked environments, with a top-right header bookmark button (disabled when empty), Theo jump popover, minimap highlights, and previous/next shortcuts.",
