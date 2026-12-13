@@ -2160,11 +2160,80 @@ index 6a59e4443b4d01708e95478986de181351c5282a..de0053247b6a7dea9c9a22de8901753f
      getState: Effect.die("unexpected getState"),
      isActionActive: Effect.succeed(false),
      isInstallActive: Effect.succeed(false),
+diff --git a/apps/mobile/app.config.test.ts b/apps/mobile/app.config.test.ts
+index 518875bc2dc384370461328f97910f03a4179fb9..4642f53790006a24e9022d17666df1581c36d115 100644
+--- a/apps/mobile/app.config.test.ts
++++ b/apps/mobile/app.config.test.ts
+@@ -6,7 +6,13 @@ import assetLinks from "../web/public/.well-known/assetlinks.json";
+ 
+ // Keep config parsing independent of local env files and build credentials.
+ vi.mock("../../scripts/lib/public-config.ts", () => ({
+-  loadRepoEnv: () => ({ APP_VARIANT: process.env.APP_VARIANT }),
++  loadRepoEnv: () => ({
++    APP_VARIANT: process.env.APP_VARIANT,
++    T3CODE_ALLOW_UNCONFIGURED_MOBILE: process.env.T3CODE_ALLOW_UNCONFIGURED_MOBILE,
++    T3CODE_RELAY_URL: process.env.T3CODE_RELAY_URL,
++    EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY,
++    EXPO_PUBLIC_CLERK_JWT_TEMPLATE: process.env.EXPO_PUBLIC_CLERK_JWT_TEMPLATE,
++  }),
+ }));
+ 
+ afterEach(() => {
+@@ -43,3 +49,30 @@ it.each([
+   ]);
+   expect(assetLinks.map((link) => link.target.package_name)).toContain(identifier);
+ });
++
++it("fails closed on unconfigured production builds outside Vitest unless T3 Connect public config or override is provided", async () => {
++  vi.resetModules();
++  const prevVitest = process.env.VITEST;
++  delete process.env.VITEST;
++  try {
++    vi.stubEnv("APP_VARIANT", "production");
++    await expect(import("./app.config.ts")).rejects.toThrow(
++      "Production mobile builds require T3 Connect public configuration",
++    );
++
++    vi.resetModules();
++    vi.stubEnv("T3CODE_RELAY_URL", "https://relay.t3.codes");
++    vi.stubEnv("EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY", "pk_live_Y2xlcmsudDMuY29kZXMk");
++    vi.stubEnv("EXPO_PUBLIC_CLERK_JWT_TEMPLATE", "t3-relay");
++    const configured = (await import("./app.config.ts")).default;
++    expect(configured.extra?.relay).toEqual({ url: "https://relay.t3.codes" });
++    expect(configured.extra?.clerk).toEqual({
++      publishableKey: "pk_live_Y2xlcmsudDMuY29kZXMk",
++      jwtTemplate: "t3-relay",
++    });
++  } finally {
++    if (prevVitest !== undefined) {
++      process.env.VITEST = prevVitest;
++    }
++  }
++});
 diff --git a/apps/mobile/app.config.ts b/apps/mobile/app.config.ts
-index 21768cc7bbe72c63d3f9a05bc7a4e714bf76685e..4c1ade358d72ff5162f2d4f2d6fe7e9f1d622efe 100644
+index 21768cc7bbe72c63d3f9a05bc7a4e714bf76685e..6e46a6bb5783428774132a368ce5e07dfd9ed802 100644
 --- a/apps/mobile/app.config.ts
 +++ b/apps/mobile/app.config.ts
-@@ -301,6 +301,9 @@ const config: ExpoConfig = {
+@@ -11,6 +11,18 @@ Object.assign(process.env, repoEnv);
+ process.env.EXPO_NO_TYPESCRIPT_SETUP = "1";
+ 
+ const APP_VARIANT = resolveAppVariant(repoEnv.APP_VARIANT);
++if (
++  APP_VARIANT === "production" &&
++  process.env.VITEST === undefined &&
++  repoEnv.T3CODE_ALLOW_UNCONFIGURED_MOBILE !== "1" &&
++  (!repoEnv.T3CODE_RELAY_URL?.trim() ||
++    !repoEnv.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY?.trim() ||
++    !repoEnv.EXPO_PUBLIC_CLERK_JWT_TEMPLATE?.trim())
++) {
++  throw new Error(
++    "Production mobile builds require T3 Connect public configuration (T3CODE_RELAY_URL, T3CODE_CLERK_PUBLISHABLE_KEY, T3CODE_CLERK_JWT_TEMPLATE). Build via t3-patcher (`python3 scripts/patcher.py publish-android` or `apply --platform android|ios`), or set T3CODE_ALLOW_UNCONFIGURED_MOBILE=1.",
++  );
++}
+ const isIosPersonalTeamBuild = repoEnv.T3CODE_IOS_PERSONAL_TEAM === "1";
+ const runtimeVersionPolicy =
+   process.env.MOBILE_VERSION_POLICY ??
+@@ -301,6 +313,9 @@ const config: ExpoConfig = {
    android: {
      icon: variant.assets.appIcon,
      package: variant.androidPackage,
@@ -2174,7 +2243,7 @@ index 21768cc7bbe72c63d3f9a05bc7a4e714bf76685e..4c1ade358d72ff5162f2d4f2d6fe7e9f
      ...(repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE
        ? { googleServicesFile: repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE }
        : {}),
-@@ -501,6 +504,11 @@ const config: ExpoConfig = {
+@@ -501,6 +516,11 @@ const config: ExpoConfig = {
        projectId: "d763fcb8-d37c-41ea-a773-b54a0ab4a454",
        observe: { endpointUrl: observeEndpointUrl },
      },
@@ -2186,7 +2255,7 @@ index 21768cc7bbe72c63d3f9a05bc7a4e714bf76685e..4c1ade358d72ff5162f2d4f2d6fe7e9f
    },
    owner: "pingdotgg",
    experiments: {
-@@ -509,4 +517,12 @@ const config: ExpoConfig = {
+@@ -509,4 +529,12 @@ const config: ExpoConfig = {
    },
  };
  

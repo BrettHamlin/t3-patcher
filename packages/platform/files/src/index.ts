@@ -265,6 +265,13 @@ export const loadFeeds = (
 const desktopArtifact =
   "node scripts/build-desktop-artifact.ts --platform mac --target dir --arch arm64 --build-version {version}";
 const splitBuild = `grep -q '"bundles-only"' scripts/build-desktop-artifact.ts`;
+const androidSafeInstall =
+  `. "$T3_PATCHER_ENV" && if [ -x "$HOME/.local/bin/adb-install-safe" ]; then "$HOME/.local/bin/adb-install-safe" \${T3_PATCHER_DEVICE:+-s "$T3_PATCHER_DEVICE"} apps/mobile/android/app/build/outputs/apk/release/app-release.apk; else ADB="$(command -v adb || echo "\${ANDROID_HOME:-\${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}/platform-tools/adb")" && "$ADB" \${T3_PATCHER_DEVICE:+-s "$T3_PATCHER_DEVICE"} install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk; fi`;
+const defaultMobileConnectEnv = () => ({
+  T3CODE_RELAY_URL: "https://relay.t3.codes",
+  T3CODE_CLERK_PUBLISHABLE_KEY: "pk_live_Y2xlcmsudDMuY29kZXMk",
+  T3CODE_CLERK_JWT_TEMPLATE: "t3-relay",
+});
 
 export const defaultSettings = (input: { readonly patches: string; readonly work: string }): Settings => ({
   patches: input.patches,
@@ -316,7 +323,7 @@ export const defaultSettings = (input: { readonly patches: string; readonly work
             run: `. "$T3_PATCHER_ENV" && APP_VARIANT=production pnpm --dir apps/mobile exec expo run:ios --configuration Release --no-bundler \${T3_PATCHER_DEVICE:+--device "$T3_PATCHER_DEVICE"}`,
           },
         ],
-        env: {},
+        env: defaultMobileConnectEnv(),
       },
       android: {
         checks: [{ name: "mobile typecheck", run: `. "$T3_PATCHER_ENV" && pnpm --dir apps/mobile run typecheck` }],
@@ -329,10 +336,10 @@ export const defaultSettings = (input: { readonly patches: string; readonly work
         install: [
           {
             name: "android install",
-            run: `. "$T3_PATCHER_ENV" && ADB="$(command -v adb || echo "\${ANDROID_HOME:-\${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}/platform-tools/adb")" && "$ADB" \${T3_PATCHER_DEVICE:+-s "$T3_PATCHER_DEVICE"} install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk`,
+            run: androidSafeInstall,
           },
         ],
-        env: {},
+        env: defaultMobileConnectEnv(),
       },
     },
     env: { T3_PATCHER_ENV: `${input.work}/build-env/env.sh` },

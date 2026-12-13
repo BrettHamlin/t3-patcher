@@ -180,6 +180,75 @@ export const sha256File = Effect.fn("sha256File")(function* (filePath: string) {
   return digest;
 });
 
+const ApkAppConfigSchema = Schema.Struct({
+  extra: Schema.Struct({
+    relay: Schema.Struct({
+      url: Schema.String,
+    }),
+    clerk: Schema.Struct({
+      publishableKey: Schema.String,
+      jwtTemplate: Schema.String,
+    }),
+  }),
+});
+
+export const verifyAndroidAppConfigJson = (rawJson: string, apkPath: string): Effect.Effect<void, AndroidReleaseError> => {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    return Effect.fail(new AndroidReleaseError({ why: `${apkPath} has malformed assets/app.config` }));
+  }
+  const decoded = Schema.decodeUnknownOption(ApkAppConfigSchema)(parsed);
+  if (Option.isNone(decoded)) {
+    return Effect.fail(
+      new AndroidReleaseError({
+        why: `${apkPath} is missing T3 Connect / Clerk configuration in assets/app.config (build via t3-patcher with T3CODE_RELAY_URL, T3CODE_CLERK_PUBLISHABLE_KEY, and T3CODE_CLERK_JWT_TEMPLATE)`,
+      }),
+    );
+  }
+  const { relay, clerk } = decoded.value.extra;
+  if (
+    !relay.url.trim().startsWith("https://") ||
+    clerk.publishableKey.trim() === "" ||
+    clerk.jwtTemplate.trim() === ""
+  ) {
+    return Effect.fail(
+      new AndroidReleaseError({
+        why: `${apkPath} has empty or insecure T3 Connect / Clerk configuration in assets/app.config`,
+      }),
+    );
+  }
+  return Effect.void;
+};
+
+export const verifyAndroidApkConnectConfig = Effect.fn("verifyAndroidApkConnectConfig")(function* (apkPath: string) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const result = yield* Effect.scoped(
+    Effect.gen(function* () {
+      const handle = yield* spawner.spawn(
+        ChildProcess.make("unzip", ["-p", apkPath, "assets/app.config"], { stdin: "ignore" }),
+      );
+      const [stdout, stderr, code] = yield* Effect.all(
+        [
+          Stream.mkString(Stream.decodeText(handle.stdout)),
+          Stream.mkString(Stream.decodeText(handle.stderr)),
+          handle.exitCode,
+        ],
+        { concurrency: "unbounded" },
+      );
+      return { code, stdout: stdout.trim(), stderr: stderr.trim() };
+    }),
+  ).pipe(
+    Effect.mapError((error) => new AndroidReleaseError({ why: `could not inspect ${apkPath}: ${error.message}` })),
+  );
+  if (result.code !== 0 || result.stdout === "") {
+    const detail = result.stderr || `exit code ${result.code}`;
+    return yield* new AndroidReleaseError({ why: `could not read assets/app.config from ${apkPath}: ${detail}` });
+  }
+  yield* verifyAndroidAppConfigJson(result.stdout, apkPath);
+});
+
 export interface StagedAndroidRelease {
   readonly stagingDir: string;
   readonly stagedApkPath: string;
