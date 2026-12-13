@@ -348,7 +348,7 @@ index 68714a890c..dc30e8d875 100644
    }
  }
 diff --git a/apps/mobile/src/components/ComposerSurface.tsx b/apps/mobile/src/components/ComposerSurface.tsx
-index 5500c2d15d..67a50ea3b8 100644
+index 5500c2d15d..b28ffb4264 100644
 --- a/apps/mobile/src/components/ComposerSurface.tsx
 +++ b/apps/mobile/src/components/ComposerSurface.tsx
 @@ -14,7 +14,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -385,18 +385,30 @@ index 5500c2d15d..67a50ea3b8 100644
    const targetBorderRadius =
      typeof props.style.borderRadius === "number" ? props.style.borderRadius : 0;
    const shouldAnimate = props.animateLayout !== false && Platform.OS !== "android";
-@@ -215,8 +226,8 @@ export function ComposerSurface(props: {
+@@ -215,13 +226,17 @@ export function ComposerSurface(props: {
      >
        <AnimatedGlassSurface
          chrome="none"
 -        fallbackColor={colors["--color-composer-surface"]}
 -        fallbackClassName="border border-composer-border"
+-        glassEffectStyle="regular"
 +        fallbackColor={composerSurfaceColor}
 +        fallbackClassName={isSupernova ? undefined : "border border-composer-border"}
-         glassEffectStyle="regular"
++        glassEffectStyle={isSupernova ? "none" : "regular"}
          pointerEvents="none"
-         tintColor="transparent"
-@@ -233,6 +244,7 @@ export function ComposerSurface(props: {
+-        tintColor="transparent"
++        tintColor={isSupernova ? composerSurfaceColor : "transparent"}
+         layout={layoutTransition}
+-        style={[{ position: "absolute", inset: 0 }, animatedShapeStyle]}
++        style={[
++          { position: "absolute", inset: 0 },
++          isSupernova ? { backgroundColor: composerSurfaceColor } : undefined,
++          animatedShapeStyle,
++        ]}
+       >
+         {null}
+       </AnimatedGlassSurface>
+@@ -233,6 +248,7 @@ export function ComposerSurface(props: {
        >
          {props.children}
        </Animated.View>
