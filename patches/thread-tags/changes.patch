@@ -1,3 +1,572 @@
+diff --git a/apps/mobile/src/features/supernova/ThreadTagsSheet.tsx b/apps/mobile/src/features/supernova/ThreadTagsSheet.tsx
+index f6522e2f54d525ed26c328212c3d0eeb5941125b..196bb7d1c7f373062179dd0cda1922f988c8c9a4 100644
+--- a/apps/mobile/src/features/supernova/ThreadTagsSheet.tsx
++++ b/apps/mobile/src/features/supernova/ThreadTagsSheet.tsx
+@@ -1,8 +1,14 @@
+-import { THREAD_TAG_COLORS, type ScopedThreadRef, type ThreadTagColor } from "@t3tools/contracts";
++import {
++  THREAD_TAG_COLORS,
++  threadTagKey,
++  type ScopedThreadRef,
++  type ThreadTagColor,
++} from "@t3tools/contracts";
+ import * as Haptics from "expo-haptics";
+ import { useGT } from "gt-react-native";
+ import { useState } from "react";
+ import {
++  ActivityIndicator,
+   KeyboardAvoidingView,
+   Modal,
+   Platform,
+@@ -19,6 +25,7 @@ import {
+   useMobileThreadTagCatalog,
+   useMobileThreadTagCommands,
+   useMobileThreadTagEditingSupported,
++  useMobileThreadTagSuggestions,
+ } from "../../state/thread-tags";
+ import {
+   MOBILE_TAG_CHIP_PALETTES,
+@@ -40,8 +47,37 @@ export function ThreadTagsSheet(props: {
+   const [draftName, setDraftName] = useState("");
+   const [selectedColor, setSelectedColor] = useState<ThreadTagColor>("violet");
+   const [busy, setBusy] = useState(false);
++  const sheetSessionKey =
++    props.visible && props.threadRef
++      ? `${props.threadRef.environmentId}:${props.threadRef.threadId}`
++      : "";
++  const [dismissedState, setDismissedState] = useState<{
++    readonly key: string;
++    readonly keys: ReadonlySet<string>;
++  }>({ key: "", keys: new Set() });
++  const dismissedKeys =
++    dismissedState.key === sheetSessionKey ? dismissedState.keys : new Set<string>();
++
++  const { loading: suggestionsLoading, suggestions } = useMobileThreadTagSuggestions(
++    props.visible && editingSupported,
++    props.threadRef,
++    catalog,
++    props.threadTags,
++  );
+ 
+   const normalizedDraft = normalizeMobileTagInput(draftName);
++  const queryKey = threadTagKey(draftName);
++  const visibleSuggestions =
++    queryKey === "" ? suggestions.filter((entry) => !dismissedKeys.has(entry.key)) : [];
++  const visibleSuggestionKeys = new Set(visibleSuggestions.map((entry) => entry.key));
++  const unappliedSuggestions = visibleSuggestions.filter(
++    (entry) => !threadHasTag(props.threadTags, entry.label),
++  );
++  const filteredCatalog = catalog.filter(
++    (entry) =>
++      (queryKey === "" && !visibleSuggestionKeys.has(entry.key)) ||
++      (queryKey !== "" && entry.key.includes(queryKey)),
++  );
+   const canCreate = Boolean(props.threadRef && editingSupported && normalizedDraft && !busy);
+ 
+   const handleToggleTag = async (tagLabel: string) => {
+@@ -54,6 +90,26 @@ export function ThreadTagsSheet(props: {
+     });
+   };
+ 
++  const handleApplyAllSuggested = async () => {
++    const threadRef = props.threadRef;
++    if (!threadRef || !editingSupported || busy || unappliedSuggestions.length === 0) return;
++    setBusy(true);
++    void Haptics.selectionAsync();
++    await Promise.all(
++      unappliedSuggestions.map((entry) => setTag(threadRef, entry.label, true)),
++    ).finally(() => {
++      setBusy(false);
++    });
++  };
++
++  const handleDismissSuggestion = (key: string) => {
++    setDismissedState((current) => {
++      const next = new Set(current.key === sheetSessionKey ? current.keys : []);
++      next.add(key);
++      return { key: sheetSessionKey, keys: next };
++    });
++  };
++
+   const handleCreateTag = async () => {
+     if (!props.threadRef || !normalizedDraft || !editingSupported || busy) return;
+     setBusy(true);
+@@ -150,13 +206,101 @@ export function ThreadTagsSheet(props: {
+           )}
+ 
+           <ScrollView showsVerticalScrollIndicator={false}>
++            {queryKey === "" &&
++            editingSupported &&
++            (suggestionsLoading || visibleSuggestions.length > 0) ? (
++              <View className="mb-3 gap-2 rounded-2xl border border-border bg-subtle p-3">
++                <View className="flex-row items-center justify-between">
++                  <View className="flex-row items-center gap-1.5">
++                    <SymbolView name="tag" size={14} tintColorClassName="accent-primary" />
++                    <Text className="text-xs font-t3-semibold uppercase tracking-wide text-foreground-muted">
++                      {suggestionsLoading ? gt`Suggesting tags…` : gt`Suggested`}
++                    </Text>
++                  </View>
++                  {!suggestionsLoading && unappliedSuggestions.length > 1 ? (
++                    <Pressable
++                      accessibilityRole="button"
++                      disabled={busy}
++                      onPress={() => void handleApplyAllSuggested()}
++                    >
++                      <Text className="text-xs font-t3-semibold text-primary">{gt`Add all`}</Text>
++                    </Pressable>
++                  ) : null}
++                </View>
++                {suggestionsLoading ? (
++                  <View className="flex-row items-center gap-2 py-2">
++                    <ActivityIndicator size="small" />
++                    <Text className="text-xs text-foreground-muted">{gt`Suggesting tags…`}</Text>
++                  </View>
++                ) : (
++                  <View className="gap-1.5">
++                    {visibleSuggestions.map((entry) => {
++                      const active = threadHasTag(props.threadTags, entry.label);
++                      const palette = MOBILE_TAG_CHIP_PALETTES[themeAppearance][entry.color];
++                      return (
++                        <View
++                          key={entry.key}
++                          className="flex-row items-center justify-between rounded-xl border bg-card px-3 py-2"
++                          style={{
++                            backgroundColor: active ? palette.background : undefined,
++                            borderColor: active
++                              ? palette.border
++                              : themeAppearance === "dark"
++                                ? "rgba(168,184,237,0.16)"
++                                : "rgba(82,97,124,0.18)",
++                          }}
++                        >
++                          <Pressable
++                            accessibilityRole="checkbox"
++                            accessibilityState={{ checked: active, disabled: busy }}
++                            className="flex-1 flex-row items-center gap-2.5"
++                            disabled={busy}
++                            onPress={() => void handleToggleTag(entry.label)}
++                          >
++                            <View
++                              className="h-3 w-3 rounded-full"
++                              style={{ backgroundColor: palette.dot }}
++                            />
++                            <Text
++                              className="flex-1 text-sm font-t3-medium text-foreground"
++                              style={active ? { color: palette.text } : undefined}
++                            >
++                              {entry.label}
++                            </Text>
++                            <View className="rounded-md bg-subtle px-2 py-0.5">
++                              <Text className="text-xs font-t3-semibold text-foreground">
++                                {active ? gt`Added` : gt`Add`}
++                              </Text>
++                            </View>
++                          </Pressable>
++                          {!active ? (
++                            <Pressable
++                              accessibilityLabel={gt`Dismiss suggestion`}
++                              accessibilityRole="button"
++                              className="ml-1.5 h-6 w-6 items-center justify-center rounded-full"
++                              onPress={() => handleDismissSuggestion(entry.key)}
++                            >
++                              <SymbolView
++                                name="xmark"
++                                size={12}
++                                tintColorClassName="accent-foreground-secondary"
++                              />
++                            </Pressable>
++                          ) : null}
++                        </View>
++                      );
++                    })}
++                  </View>
++                )}
++              </View>
++            ) : null}
+             {catalog.length === 0 ? (
+               <Text className="py-6 text-center text-sm text-foreground-muted">
+                 {gt`No tags yet. Create one above.`}
+               </Text>
+             ) : (
+               <View className="gap-2 pb-2">
+-                {catalog.map((entry) => {
++                {filteredCatalog.map((entry) => {
+                   const active = threadHasTag(props.threadTags, entry.label);
+                   const palette = MOBILE_TAG_CHIP_PALETTES[themeAppearance][entry.color];
+                   return (
+diff --git a/apps/mobile/src/i18n/translations/de.json b/apps/mobile/src/i18n/translations/de.json
+index b522c926eaf7ad0462799971ddf76b4e2133eadb..6c6e304537a1f54ef9e9224fed413dc1869c2135 100644
+--- a/apps/mobile/src/i18n/translations/de.json
++++ b/apps/mobile/src/i18n/translations/de.json
+@@ -12978,6 +12978,11 @@
+   "364160e03211da03": "Bookmarked reply",
+   "e4cadc6a8a6245da": "Remove bookmark",
+   "03b2c76d954826ef": "Thread tags",
++  "f34c9c4419d3c2c0": "Tags werden vorgeschlagen…",
++  "e7c5095532619ab5": "Vorgeschlagen",
++  "148fcf561d690127": "Alle hinzufügen",
++  "5ada4dd68270c9ff": "Hinzugefügt",
++  "3604c9ce839f4fe5": "Vorschlag verwerfen",
+   "4ddd1e3ea96a8df1": "Close tags",
+   "0f53cc4187dc1b7e": "New tag name",
+   "002767d5ebcdf56a": "Add a tag…",
+diff --git a/apps/mobile/src/i18n/translations/en.json b/apps/mobile/src/i18n/translations/en.json
+index 2e1a8ad562904c031055e361addd589b5cac43e3..e254165fc7fcb2bfe6672016e76de136ba359137 100644
+--- a/apps/mobile/src/i18n/translations/en.json
++++ b/apps/mobile/src/i18n/translations/en.json
+@@ -12748,6 +12748,11 @@
+   "364160e03211da03": "Bookmarked reply",
+   "e4cadc6a8a6245da": "Remove bookmark",
+   "03b2c76d954826ef": "Thread tags",
++  "f34c9c4419d3c2c0": "Suggesting tags…",
++  "e7c5095532619ab5": "Suggested",
++  "148fcf561d690127": "Add all",
++  "5ada4dd68270c9ff": "Added",
++  "3604c9ce839f4fe5": "Dismiss suggestion",
+   "4ddd1e3ea96a8df1": "Close tags",
+   "0f53cc4187dc1b7e": "New tag name",
+   "002767d5ebcdf56a": "Add a tag…",
+diff --git a/apps/mobile/src/i18n/translations/es.json b/apps/mobile/src/i18n/translations/es.json
+index b59217a75fab7298e5215d286821f8efa155984c..24d4e8bbad6f7d77be1dedfdc3259dee4c2f177c 100644
+--- a/apps/mobile/src/i18n/translations/es.json
++++ b/apps/mobile/src/i18n/translations/es.json
+@@ -12961,6 +12961,11 @@
+   "364160e03211da03": "Bookmarked reply",
+   "e4cadc6a8a6245da": "Remove bookmark",
+   "03b2c76d954826ef": "Thread tags",
++  "f34c9c4419d3c2c0": "Sugiriendo etiquetas…",
++  "e7c5095532619ab5": "Sugeridas",
++  "148fcf561d690127": "Añadir todas",
++  "5ada4dd68270c9ff": "Añadida",
++  "3604c9ce839f4fe5": "Descartar sugerencia",
+   "4ddd1e3ea96a8df1": "Close tags",
+   "0f53cc4187dc1b7e": "New tag name",
+   "002767d5ebcdf56a": "Add a tag…",
+diff --git a/apps/mobile/src/i18n/translations/fr.json b/apps/mobile/src/i18n/translations/fr.json
+index a3a3e252d138a15f7e0b3b09bc25bddb256692e0..85cbadc916f7c19b4b8c3bb17f67bfd1c26725fb 100644
+--- a/apps/mobile/src/i18n/translations/fr.json
++++ b/apps/mobile/src/i18n/translations/fr.json
+@@ -13003,6 +13003,11 @@
+   "364160e03211da03": "Bookmarked reply",
+   "e4cadc6a8a6245da": "Remove bookmark",
+   "03b2c76d954826ef": "Thread tags",
++  "f34c9c4419d3c2c0": "Suggestion de tags…",
++  "e7c5095532619ab5": "Suggérés",
++  "148fcf561d690127": "Tout ajouter",
++  "5ada4dd68270c9ff": "Ajouté",
++  "3604c9ce839f4fe5": "Ignorer la suggestion",
+   "4ddd1e3ea96a8df1": "Close tags",
+   "0f53cc4187dc1b7e": "New tag name",
+   "002767d5ebcdf56a": "Add a tag…",
+diff --git a/apps/mobile/src/i18n/translations/ja.json b/apps/mobile/src/i18n/translations/ja.json
+index 0efedff2ebba550b56ab09924bdbc1ccc0d1bf39..96f919ebd9b2ae03980f58ae6e49fd911ebd1180 100644
+--- a/apps/mobile/src/i18n/translations/ja.json
++++ b/apps/mobile/src/i18n/translations/ja.json
+@@ -12254,6 +12254,11 @@
+   "364160e03211da03": "Bookmarked reply",
+   "e4cadc6a8a6245da": "Remove bookmark",
+   "03b2c76d954826ef": "Thread tags",
++  "f34c9c4419d3c2c0": "タグを提案中…",
++  "e7c5095532619ab5": "提案",
++  "148fcf561d690127": "すべて追加",
++  "5ada4dd68270c9ff": "追加済み",
++  "3604c9ce839f4fe5": "提案を閉じる",
+   "4ddd1e3ea96a8df1": "Close tags",
+   "0f53cc4187dc1b7e": "New tag name",
+   "002767d5ebcdf56a": "Add a tag…",
+diff --git a/apps/mobile/src/i18n/translations/ko.json b/apps/mobile/src/i18n/translations/ko.json
+index ba8dcfe56c5f098f9b120b9499fbeafae12200fd..d5515d2c53b20bf5542cca337bb077e3dd449ab9 100644
+--- a/apps/mobile/src/i18n/translations/ko.json
++++ b/apps/mobile/src/i18n/translations/ko.json
+@@ -12169,6 +12169,11 @@
+   "364160e03211da03": "Bookmarked reply",
+   "e4cadc6a8a6245da": "Remove bookmark",
+   "03b2c76d954826ef": "Thread tags",
++  "f34c9c4419d3c2c0": "태그 추천 중…",
++  "e7c5095532619ab5": "추천",
++  "148fcf561d690127": "모두 추가",
++  "5ada4dd68270c9ff": "추가됨",
++  "3604c9ce839f4fe5": "추천 닫기",
+   "4ddd1e3ea96a8df1": "Close tags",
+   "0f53cc4187dc1b7e": "New tag name",
+   "002767d5ebcdf56a": "Add a tag…",
+diff --git a/apps/mobile/src/i18n/translations/pl.json b/apps/mobile/src/i18n/translations/pl.json
+index 462c819220ee7d1c2542ae7ac18d2739b19990f3..3e1b42434d63a8068c0d8638fba5949ed810cfdd 100644
+--- a/apps/mobile/src/i18n/translations/pl.json
++++ b/apps/mobile/src/i18n/translations/pl.json
+@@ -13997,6 +13997,11 @@
+   "364160e03211da03": "Bookmarked reply",
+   "e4cadc6a8a6245da": "Remove bookmark",
+   "03b2c76d954826ef": "Thread tags",
++  "f34c9c4419d3c2c0": "Sugerowanie tagów…",
++  "e7c5095532619ab5": "Sugerowane",
++  "148fcf561d690127": "Dodaj wszystkie",
++  "5ada4dd68270c9ff": "Dodano",
++  "3604c9ce839f4fe5": "Odrzuć sugestię",
+   "4ddd1e3ea96a8df1": "Close tags",
+   "0f53cc4187dc1b7e": "New tag name",
+   "002767d5ebcdf56a": "Add a tag…",
+diff --git a/apps/mobile/src/i18n/translations/pt-BR.json b/apps/mobile/src/i18n/translations/pt-BR.json
+index 796ecf4d0503a2b0594b9804f1931e14fbe38d2a..b814279b3dd595e527aa71fd0fcd6f8663c74f2c 100644
+--- a/apps/mobile/src/i18n/translations/pt-BR.json
++++ b/apps/mobile/src/i18n/translations/pt-BR.json
+@@ -12932,6 +12932,11 @@
+   "364160e03211da03": "Bookmarked reply",
+   "e4cadc6a8a6245da": "Remove bookmark",
+   "03b2c76d954826ef": "Thread tags",
++  "f34c9c4419d3c2c0": "Sugerindo tags…",
++  "e7c5095532619ab5": "Sugeridas",
++  "148fcf561d690127": "Adicionar todas",
++  "5ada4dd68270c9ff": "Adicionada",
++  "3604c9ce839f4fe5": "Dispensar sugestão",
+   "4ddd1e3ea96a8df1": "Close tags",
+   "0f53cc4187dc1b7e": "New tag name",
+   "002767d5ebcdf56a": "Add a tag…",
+diff --git a/apps/mobile/src/i18n/translations/ru.json b/apps/mobile/src/i18n/translations/ru.json
+index d8a6c39c694c027470bd695313c3281457c1c801..432427bb98932603da3407a21a0a8b7e1638ec89 100644
+--- a/apps/mobile/src/i18n/translations/ru.json
++++ b/apps/mobile/src/i18n/translations/ru.json
+@@ -13760,6 +13760,11 @@
+   "364160e03211da03": "Bookmarked reply",
+   "e4cadc6a8a6245da": "Remove bookmark",
+   "03b2c76d954826ef": "Thread tags",
++  "f34c9c4419d3c2c0": "Подбор тегов…",
++  "e7c5095532619ab5": "Предложенные",
++  "148fcf561d690127": "Добавить все",
++  "5ada4dd68270c9ff": "Добавлено",
++  "3604c9ce839f4fe5": "Скрыть предложение",
+   "4ddd1e3ea96a8df1": "Close tags",
+   "0f53cc4187dc1b7e": "New tag name",
+   "002767d5ebcdf56a": "Add a tag…",
+diff --git a/apps/mobile/src/i18n/translations/sv.json b/apps/mobile/src/i18n/translations/sv.json
+index 3dc287d292cd31b3576a3ec832805f3f1a52a2d6..ae05711132b896266be0bf60b42cd58e5573efb3 100644
+--- a/apps/mobile/src/i18n/translations/sv.json
++++ b/apps/mobile/src/i18n/translations/sv.json
+@@ -12828,6 +12828,11 @@
+   "364160e03211da03": "Bookmarked reply",
+   "e4cadc6a8a6245da": "Remove bookmark",
+   "03b2c76d954826ef": "Thread tags",
++  "f34c9c4419d3c2c0": "Föreslår taggar…",
++  "e7c5095532619ab5": "Föreslagna",
++  "148fcf561d690127": "Lägg till alla",
++  "5ada4dd68270c9ff": "Tillagd",
++  "3604c9ce839f4fe5": "Avfärda förslag",
+   "4ddd1e3ea96a8df1": "Close tags",
+   "0f53cc4187dc1b7e": "New tag name",
+   "002767d5ebcdf56a": "Add a tag…",
+diff --git a/apps/mobile/src/i18n/translations/zh.json b/apps/mobile/src/i18n/translations/zh.json
+index 574b6751f343550c5ef4de79aded053291ef834a..b35e031c995cef03ec8ca5f6adf9ec9816c75d54 100644
+--- a/apps/mobile/src/i18n/translations/zh.json
++++ b/apps/mobile/src/i18n/translations/zh.json
+@@ -11873,6 +11873,11 @@
+   "364160e03211da03": "Bookmarked reply",
+   "e4cadc6a8a6245da": "Remove bookmark",
+   "03b2c76d954826ef": "Thread tags",
++  "f34c9c4419d3c2c0": "正在推荐标签…",
++  "e7c5095532619ab5": "推荐",
++  "148fcf561d690127": "全部添加",
++  "5ada4dd68270c9ff": "已添加",
++  "3604c9ce839f4fe5": "忽略推荐",
+   "4ddd1e3ea96a8df1": "Close tags",
+   "0f53cc4187dc1b7e": "New tag name",
+   "002767d5ebcdf56a": "Add a tag…",
+diff --git a/apps/mobile/src/state/thread-tags.ts b/apps/mobile/src/state/thread-tags.ts
+index aaa89e2a5c6324586f33a67f749be7b74a269ee6..56fc7039fe9e979a4039e90c6dc16391278ad286 100644
+--- a/apps/mobile/src/state/thread-tags.ts
++++ b/apps/mobile/src/state/thread-tags.ts
+@@ -6,9 +6,14 @@ import {
+   type ScopedThreadRef,
+   type ThreadTagColor,
+   type ThreadTagColors,
++  type ThreadTagSuggestResult,
++  type ThreadTagSuggestion,
++  type ThreadTagSuggestionCandidate,
+ } from "@t3tools/contracts";
+ import * as Equal from "effect/Equal";
++import * as Schema from "effect/Schema";
+ import { AsyncResult, Atom } from "effect/reactivity";
++import { useState, useSyncExternalStore } from "react";
+ 
+ import { environmentCatalog } from "../connection/catalog";
+ import {
+@@ -49,6 +54,165 @@ export function useMobileThreadTagCatalog(): ReadonlyArray<MobileThreadTagEntry>
+   return collectMobileThreadTags(shells, colorRegistries);
+ }
+ 
++const decodeMobileTagName = Schema.decodeUnknownOption(ThreadTagName);
++
++interface MobileTagSuggestionStoreEntry {
++  readonly loading: boolean;
++  readonly suggestions: ReadonlyArray<ThreadTagSuggestion>;
++}
++
++const EMPTY_MOBILE_SUGGESTION_ENTRY: MobileTagSuggestionStoreEntry = {
++  loading: false,
++  suggestions: [],
++};
++const LOADING_MOBILE_SUGGESTION_ENTRY: MobileTagSuggestionStoreEntry = {
++  loading: true,
++  suggestions: [],
++};
++const mobileTagSuggestionsEntries = new Map<string, MobileTagSuggestionStoreEntry>();
++const mobileTagSuggestionsInFlight = new Set<string>();
++const mobileTagSuggestionsListeners = new Set<() => void>();
++
++function notifyMobileTagSuggestions() {
++  for (const listener of mobileTagSuggestionsListeners) {
++    listener();
++  }
++}
++
++function subscribeMobileTagSuggestions(listener: () => void) {
++  mobileTagSuggestionsListeners.add(listener);
++  return () => {
++    mobileTagSuggestionsListeners.delete(listener);
++  };
++}
++
++type MobileSuggestTagsRunner = (target: {
++  readonly environmentId: EnvironmentId;
++  readonly input: {
++    readonly threadId: ScopedThreadRef["threadId"];
++    readonly availableTags: ReadonlyArray<ThreadTagSuggestionCandidate>;
++  };
++}) => Promise<AsyncResult.AsyncResult<ThreadTagSuggestResult, unknown>>;
++
++function requestMobileTagSuggestions(
++  cacheKey: string,
++  threadRef: ScopedThreadRef,
++  candidates: ReadonlyArray<ThreadTagSuggestionCandidate>,
++  runSuggest: MobileSuggestTagsRunner,
++) {
++  if (mobileTagSuggestionsEntries.has(cacheKey) || mobileTagSuggestionsInFlight.has(cacheKey)) {
++    return;
++  }
++  mobileTagSuggestionsInFlight.add(cacheKey);
++  void runSuggest({
++    environmentId: threadRef.environmentId,
++    input: {
++      threadId: threadRef.threadId,
++      availableTags: candidates,
++    },
++  })
++    .then((result) => {
++      mobileTagSuggestionsInFlight.delete(cacheKey);
++      const next = AsyncResult.isSuccess(result) ? result.value.suggestions : [];
++      mobileTagSuggestionsEntries.set(cacheKey, { loading: false, suggestions: next });
++      notifyMobileTagSuggestions();
++    })
++    .catch(() => {
++      mobileTagSuggestionsInFlight.delete(cacheKey);
++      mobileTagSuggestionsEntries.set(cacheKey, EMPTY_MOBILE_SUGGESTION_ENTRY);
++      notifyMobileTagSuggestions();
++    });
++}
++
++export interface ResolvedMobileThreadTagSuggestion extends MobileThreadTagEntry {
++  readonly score: number;
++}
++
++export function useMobileThreadTagSuggestions(
++  visible: boolean,
++  threadRef: ScopedThreadRef | null,
++  catalog: ReadonlyArray<MobileThreadTagEntry>,
++  threadTags: ReadonlyArray<string>,
++): {
++  readonly loading: boolean;
++  readonly suggestions: ReadonlyArray<ResolvedMobileThreadTagSuggestion>;
++} {
++  const shells = useAtomValue(environmentThreadShells.threadShellsAtom);
++  const suggestCommand = useAtomCommand(threadEnvironment.suggestTags, { reportFailure: false });
++
++  const sessionKey = visible && threadRef ? `${threadRef.environmentId}:${threadRef.threadId}` : "";
++  const [appliedSnapshot, setAppliedSnapshot] = useState<{
++    readonly key: string;
++    readonly applied: ReadonlySet<string>;
++  }>({ key: "", applied: new Set() });
++
++  const appliedKeys =
++    sessionKey === ""
++      ? new Set<string>()
++      : appliedSnapshot.key === sessionKey
++        ? appliedSnapshot.applied
++        : new Set(threadTags.map(threadTagKey));
++
++  if (sessionKey !== "" && appliedSnapshot.key !== sessionKey) {
++    setAppliedSnapshot({ key: sessionKey, applied: appliedKeys });
++  }
++
++  const exampleTitlesByKey = new Map<string, Array<string>>();
++  for (const shell of shells) {
++    for (const rawTag of shell.tags ?? []) {
++      const key = threadTagKey(rawTag);
++      const list = exampleTitlesByKey.get(key) ?? [];
++      if (list.length < 3 && shell.title && !list.includes(shell.title)) {
++        list.push(shell.title);
++      }
++      exampleTitlesByKey.set(key, list);
++    }
++  }
++
++  const candidates =
++    !visible || !threadRef
++      ? []
++      : catalog.flatMap((entry) => {
++          if (appliedKeys.has(entry.key)) return [];
++          const parsed = decodeMobileTagName(entry.label);
++          if (parsed._tag === "None") return [];
++          return [
++            {
++              label: parsed.value,
++              exampleTitles: exampleTitlesByKey.get(entry.key) ?? [],
++            },
++          ];
++        });
++
++  const cacheKey =
++    sessionKey !== ""
++      ? `${sessionKey}:${candidates.map((candidate) => threadTagKey(candidate.label)).join(",")}`
++      : "";
++
++  const entry = useSyncExternalStore(
++    (listener) => {
++      const unsubscribe = subscribeMobileTagSuggestions(listener);
++      if (visible && threadRef && candidates.length > 0 && cacheKey) {
++        requestMobileTagSuggestions(cacheKey, threadRef, candidates, suggestCommand);
++      }
++      return unsubscribe;
++    },
++    () =>
++      !visible || !threadRef || candidates.length === 0 || !cacheKey
++        ? EMPTY_MOBILE_SUGGESTION_ENTRY
++        : (mobileTagSuggestionsEntries.get(cacheKey) ?? LOADING_MOBILE_SUGGESTION_ENTRY),
++    () => EMPTY_MOBILE_SUGGESTION_ENTRY,
++  );
++
++  const byKey = new Map(catalog.map((item) => [item.key, item] as const));
++  const suggestions = entry.suggestions.flatMap((suggestion) => {
++    const matched = byKey.get(threadTagKey(suggestion.tag));
++    return matched ? [{ ...matched, score: suggestion.score }] : [];
++  });
++
++  return { loading: entry.loading, suggestions };
++}
++
+ export function useMobileThreadTagCommands() {
+   const setTagCommand = useAtomCommand(threadEnvironment.setTag, { reportFailure: true });
+   const updateSettingsCommand = useAtomCommand(serverEnvironment.updateSettings, {
+diff --git a/apps/server/src/auth/RpcAuthorization.ts b/apps/server/src/auth/RpcAuthorization.ts
+index 4c66c6435eb7abb6f6d825d3f55e013fae5ebe96..355c66a84ba13138e116434f87bc091937d5ab2d 100644
+--- a/apps/server/src/auth/RpcAuthorization.ts
++++ b/apps/server/src/auth/RpcAuthorization.ts
+@@ -118,6 +118,7 @@ export const RPC_REQUIRED_SCOPES = {
+   [WS_METHODS.threadHandoffStart]: AuthOrchestrationOperateScope,
+   [WS_METHODS.threadHandoffCancel]: AuthOrchestrationOperateScope,
+   [WS_METHODS.threadHandoffAdopt]: AuthOrchestrationOperateScope,
++  [WS_METHODS.threadTagsSuggest]: AuthOrchestrationReadScope,
+   [WS_METHODS.serverUpdateSettings]: AuthSettingsWriteScope,
+   [WS_METHODS.serverSearchAcpRegistry]: AuthOrchestrationReadScope,
+   [WS_METHODS.serverPrepareAcpRegistryAgent]: AuthProvidersManageScope,
 diff --git a/apps/server/src/environment/ServerEnvironment.ts b/apps/server/src/environment/ServerEnvironment.ts
 index 47fb2c4e2536ec7c8a1d978fd4fa5ac62eb126b1..e8e8e1594fb7908f5620feb1a1e07d509d8d3d68 100644
 --- a/apps/server/src/environment/ServerEnvironment.ts
@@ -10,6 +579,18 @@ index 47fb2c4e2536ec7c8a1d978fd4fa5ac62eb126b1..e8e8e1594fb7908f5620feb1a1e07d50
        threadProjectFromScratch: true,
        threadTitleRegeneration: true,
        commandOutputStreaming: true,
+diff --git a/apps/server/src/observability/RpcInstrumentation.ts b/apps/server/src/observability/RpcInstrumentation.ts
+index beb045a21a1395a1f3813a20f652345ab5170906..665c6e9ce96dc56d383e1157bd2661e845ae26fb 100644
+--- a/apps/server/src/observability/RpcInstrumentation.ts
++++ b/apps/server/src/observability/RpcInstrumentation.ts
+@@ -94,6 +94,7 @@ const RPC_AGGREGATES = {
+   [WS_METHODS.threadHandoffStart]: "threadHandoff",
+   [WS_METHODS.threadHandoffCancel]: "threadHandoff",
+   [WS_METHODS.threadHandoffAdopt]: "threadHandoff",
++  [WS_METHODS.threadTagsSuggest]: "threadTags",
+   [WS_METHODS.serverUpdateSettings]: "server",
+   [WS_METHODS.serverSearchAcpRegistry]: "server",
+   [WS_METHODS.serverPrepareAcpRegistryAgent]: "server",
 diff --git a/apps/server/src/orchestration-v2/Orchestrator.ts b/apps/server/src/orchestration-v2/Orchestrator.ts
 index a81de7a8e8cd5d59e456787a91e38e9e77c33188..69566f2ae5df9bdba9c2891675ac7fed4e986363 100644
 --- a/apps/server/src/orchestration-v2/Orchestrator.ts
@@ -86,6 +667,451 @@ index 5d3f12c505434f901d621a1e19b45c256cce3462..063a724b29e02b040fceac1d68419225
        );
  
        const group = { id: "handoff", name: "Remote work" };
+diff --git a/apps/server/src/threadTags/ThreadTagSuggester.test.ts b/apps/server/src/threadTags/ThreadTagSuggester.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..025db87bc434114cc3077903caa68321d397a145
+--- /dev/null
++++ b/apps/server/src/threadTags/ThreadTagSuggester.test.ts
+@@ -0,0 +1,121 @@
++import { ThreadTagName } from "@t3tools/contracts";
++import { describe, expect, it } from "@effect/vitest";
++
++import {
++  buildJevTagSuggestionRequest,
++  parseEnvFile,
++  rankJevTagSuggestions,
++  resolveTypeSafeConnectionFromValues,
++} from "./ThreadTagSuggester.ts";
++
++describe("ThreadTagSuggester", () => {
++  it("parses fleet-client.env lines with export and quotes", () => {
++    expect(
++      parseEnvFile(`
++        # comment
++        export TYPESAFE_BASE_URL="http://omarchy:8686/typesafe/"
++        TYPESAFE_API_KEY='secret-key'
++        OMARCHY_TELEMETRY_URL=http://omarchy:8686
++      `),
++    ).toEqual({
++      TYPESAFE_BASE_URL: "http://omarchy:8686/typesafe/",
++      TYPESAFE_API_KEY: "secret-key",
++      OMARCHY_TELEMETRY_URL: "http://omarchy:8686",
++    });
++  });
++
++  it("resolves connection from process env first, then fleet-client.env fallbacks", () => {
++    expect(
++      resolveTypeSafeConnectionFromValues(
++        { TYPESAFE_BASE_URL: "http://omarchy:8686/typesafe/", TYPESAFE_API_KEY: "env-key" },
++        { TYPESAFE_BASE_URL: "http://other", TYPESAFE_API_KEY: "file-key" },
++      ),
++    ).toEqual({
++      baseUrl: "http://omarchy:8686/typesafe",
++      apiKey: "env-key",
++    });
++
++    expect(
++      resolveTypeSafeConnectionFromValues(
++        {},
++        { OMARCHY_TELEMETRY_URL: "http://omarchy:8686/", PROXY_CLIENT_KEY: "proxy-key" },
++      ),
++    ).toEqual({
++      baseUrl: "http://omarchy:8686/typesafe",
++      apiKey: "proxy-key",
++    });
++
++    expect(resolveTypeSafeConnectionFromValues({}, {})).toBeNull();
++  });
++
++  it("builds a single batched Jev noul request skipping applied and duplicate tags", () => {
++    const prepared = buildJevTagSuggestionRequest(
++      {
++        title: "Cut v0.1.17 release notes",
++        projectName: "t3-code",
++        branch: "release/0.1.17",
++        existingTags: ["Desktop"],
++        recentMessages: [
++          { role: "system", text: "ignored" },
++          { role: "user", text: "Prepare changelog and DMG signing" },
++        ],
++      },
++      [
++        { label: ThreadTagName.make("desktop") },
++        { label: ThreadTagName.make("Release"), exampleTitles: ["Cut v0.1.16"] },
++        { label: ThreadTagName.make("RELEASE") },
++        { label: ThreadTagName.make("Perf") },
++      ],
++    );
++
++    expect(prepared?.candidates).toEqual([
++      { id: "tag_0", label: "Release" },
++      { id: "tag_1", label: "Perf" },
++    ]);
++    expect(prepared?.body).toMatchObject({
++      model: "jev-latest",
++      state: {
++        thread: {
++          title: "Cut v0.1.17 release notes",
++          project: "t3-code",
++          branch: "release/0.1.17",
++          existingTags: ["Desktop"],
++          recentMessages: [{ role: "user", text: "Prepare changelog and DMG signing" }],
++        },
++        existingTagExamples: {
++          Release: ["Cut v0.1.16"],
++        },
++      },
++    });
++  });
++
++  it("ranks noul answers above threshold, sorted descending, capped at 3", () => {
++    const result = rankJevTagSuggestions(
++      [
++        { id: "tag_0", label: "Release" },
++        { id: "tag_1", label: "Desktop" },
++        { id: "tag_2", label: "Perf" },
++        { id: "tag_3", label: "Mobile" },
++        { id: "tag_4", label: "Auth" },
++      ],
++      {
++        answers: {
++          tag_0: { type: "noul", noul: 0.91 },
++          tag_1: { type: "noul", noul: 0.72 },
++          tag_2: { type: "noul", noul: 0.84 },
++          tag_3: { type: "noul", noul: 0.61 },
++          tag_4: { type: "noul", noul: 0.21 },
++        },
++      },
++    );
++
++    expect(result).toEqual({
++      source: "jev",
++      suggestions: [
++        { tag: "Release", score: 0.91 },
++        { tag: "Perf", score: 0.84 },
++        { tag: "Desktop", score: 0.72 },
++      ],
++    });
++  });
++});
+diff --git a/apps/server/src/threadTags/ThreadTagSuggester.ts b/apps/server/src/threadTags/ThreadTagSuggester.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..958ead27038b4bb91b9e9016b43bb1301f77948a
+--- /dev/null
++++ b/apps/server/src/threadTags/ThreadTagSuggester.ts
+@@ -0,0 +1,257 @@
++import {
++  type ThreadTagSuggestResult,
++  type ThreadTagSuggestion,
++  type ThreadTagSuggestionCandidate,
++  threadTagKey,
++} from "@t3tools/contracts";
++import * as HostProcess from "@t3tools/shared/HostProcess";
++import * as Duration from "effect/Duration";
++import * as Effect from "effect/Effect";
++import * as FileSystem from "effect/FileSystem";
++import * as Option from "effect/Option";
++import * as Path from "effect/Path";
++import * as Schema from "effect/Schema";
++import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
++
++const JEV_MODEL = "jev-latest";
++const TAG_SUGGESTION_MIN_SCORE = 0.55;
++const MAX_TAG_SUGGESTIONS = 3;
++const MAX_CANDIDATE_TAGS = 40;
++const MAX_RECENT_MESSAGES = 6;
++const MAX_MESSAGE_SNIPPET_LENGTH = 320;
++const MAX_EXAMPLE_TITLES = 3;
++const SUGGEST_TIMEOUT = Duration.millis(3_500);
++
++export interface TypeSafeConnection {
++  readonly baseUrl: string;
++  readonly apiKey: string;
++}
++
++export interface ThreadTagSuggestionContext {
++  readonly title: string;
++  readonly projectName: string | null;
++  readonly branch: string | null;
++  readonly existingTags: ReadonlyArray<string>;
++  readonly recentMessages: ReadonlyArray<{
++    readonly role: "user" | "assistant" | "system";
++    readonly text: string;
++  }>;
++}
++
++const SystemOneAnswer = Schema.Struct({
++  type: Schema.String,
++  noul: Schema.optional(Schema.Number),
++});
++
++const SystemOneResponse = Schema.Struct({
++  answers: Schema.Record(Schema.String, SystemOneAnswer),
++});
++
++const decodeSystemOneResponse = Schema.decodeUnknownOption(SystemOneResponse);
++
++const UNAVAILABLE_RESULT: ThreadTagSuggestResult = {
++  suggestions: [],
++  source: "unavailable",
++};
++
++/** Parse KEY=VALUE lines from an env file (stripping optional `export ` and quotes). */
++export function parseEnvFile(content: string): Record<string, string> {
++  const entries: Record<string, string> = {};
++  for (const rawLine of content.split(/\r?\n/u)) {
++    const line = rawLine.trim();
++    if (!line || line.startsWith("#")) continue;
++    const withoutExport = line.startsWith("export ") ? line.slice("export ".length).trim() : line;
++    const eqIndex = withoutExport.indexOf("=");
++    if (eqIndex <= 0) continue;
++    const key = withoutExport.slice(0, eqIndex).trim();
++    let value = withoutExport.slice(eqIndex + 1).trim();
++    if (
++      (value.startsWith('"') && value.endsWith('"') && value.length >= 2) ||
++      (value.startsWith("'") && value.endsWith("'") && value.length >= 2)
++    ) {
++      value = value.slice(1, -1);
++    }
++    if (key) entries[key] = value;
++  }
++  return entries;
++}
++
++/** Resolve TypeSafe baseUrl + apiKey from process env with fallback to fleet-client.env values. */
++export function resolveTypeSafeConnectionFromValues(
++  env: Readonly<Record<string, string | undefined>>,
++  fileEnv: Readonly<Record<string, string | undefined>>,
++): TypeSafeConnection | null {
++  const read = (key: string): string | undefined => {
++    const direct = env[key]?.trim();
++    if (direct) return direct;
++    const fallback = fileEnv[key]?.trim();
++    return fallback || undefined;
++  };
++  const apiKey = read("TYPESAFE_API_KEY") ?? read("PROXY_CLIENT_KEY");
++  const explicitBaseUrl = read("TYPESAFE_BASE_URL");
++  const telemetryBaseUrl = read("OMARCHY_TELEMETRY_URL");
++  const baseUrl =
++    explicitBaseUrl ??
++    (telemetryBaseUrl ? `${telemetryBaseUrl.replace(/\/+$/u, "")}/typesafe` : undefined);
++  if (!apiKey || !baseUrl) return null;
++  return { baseUrl: baseUrl.replace(/\/+$/u, ""), apiKey };
++}
++
++/**
++ * Filter candidate tags to unique, unapplied tags (case-insensitive) and build the
++ * `POST /v1/systemone` payload for Jev.
++ */
++export function buildJevTagSuggestionRequest(
++  context: ThreadTagSuggestionContext,
++  availableTags: ReadonlyArray<ThreadTagSuggestionCandidate>,
++): {
++  readonly candidates: ReadonlyArray<{ readonly id: string; readonly label: string }>;
++  readonly body: Record<string, unknown>;
++} | null {
++  const appliedKeys = new Set(context.existingTags.map(threadTagKey));
++  const seenKeys = new Set<string>();
++  const deduped: Array<ThreadTagSuggestionCandidate> = [];
++
++  for (const candidate of availableTags) {
++    const key = threadTagKey(candidate.label);
++    if (!key || appliedKeys.has(key) || seenKeys.has(key)) continue;
++    seenKeys.add(key);
++    deduped.push(candidate);
++    if (deduped.length >= MAX_CANDIDATE_TAGS) break;
++  }
++
++  if (deduped.length === 0) return null;
++
++  const recentMessages = context.recentMessages
++    .filter((message) => message.role !== "system" && message.text.trim().length > 0)
++    .slice(-MAX_RECENT_MESSAGES)
++    .map((message) => ({
++      role: message.role,
++      text: message.text.trim().slice(0, MAX_MESSAGE_SNIPPET_LENGTH),
++    }));
++
++  const existingTagExamples: Record<string, ReadonlyArray<string>> = {};
++  for (const candidate of deduped) {
++    const examples = (candidate.exampleTitles ?? [])
++      .map((title) => title.trim())
++      .filter((title) => title.length > 0 && title !== context.title.trim())
++      .slice(0, MAX_EXAMPLE_TITLES);
++    if (examples.length > 0) {
++      existingTagExamples[candidate.label] = examples;
++    }
++  }
++
++  const candidates = deduped.map((candidate, index) => ({
++    id: `tag_${index}`,
++    label: candidate.label,
++  }));
++
++  const questions: Record<
++    string,
++    {
++      readonly type: "noul";
++      readonly instructions: string;
++      readonly criteria: { readonly true: string; readonly false: string };
++    }
++  > = {};
++  for (const candidate of candidates) {
++    questions[candidate.id] = {
++      type: "noul",
++      instructions: `Does the existing workspace tag "${candidate.label}" apply to this thread? Consider \`thread.title\`, \`thread.project\`, \`thread.branch\`, \`thread.recentMessages\`, and sibling thread titles under \`existingTagExamples\`.`,
++      criteria: {
++        true: `The thread clearly belongs under the "${candidate.label}" tag based on its subject, work, project, or similarity to sibling threads with that tag.`,
++        false: `The "${candidate.label}" tag is unrelated, too tenuous, or only matches an incidental word.`,
++      },
++    };
++  }
++
++  return {
++    candidates,
++    body: {
++      model: JEV_MODEL,
++      state: {
++        thread: {
++          title: context.title,
++          ...(context.projectName ? { project: context.projectName } : {}),
++          ...(context.branch ? { branch: context.branch } : {}),
++          ...(context.existingTags.length > 0 ? { existingTags: context.existingTags } : {}),
++          ...(recentMessages.length > 0 ? { recentMessages } : {}),
++        },
++        ...(Object.keys(existingTagExamples).length > 0 ? { existingTagExamples } : {}),
++      },
++      questions,
++    },
++  };
++}
++
++export function rankJevTagSuggestions(
++  candidates: ReadonlyArray<{ readonly id: string; readonly label: string }>,
++  responseBody: unknown,
++): ThreadTagSuggestResult {
++  const decoded = decodeSystemOneResponse(responseBody);
++  if (Option.isNone(decoded)) return UNAVAILABLE_RESULT;
++  const answers = decoded.value.answers;
++  const ranked: Array<ThreadTagSuggestion> = [];
++  for (const candidate of candidates) {
++    const answer = answers[candidate.id];
++    const score = answer?.noul;
++    if (typeof score === "number" && Number.isFinite(score) && score >= TAG_SUGGESTION_MIN_SCORE) {
++      ranked.push({ tag: candidate.label, score });
++    }
++  }
++  ranked.sort((left, right) => right.score - left.score);
++  return {
++    suggestions: ranked.slice(0, MAX_TAG_SUGGESTIONS),
++    source: "jev",
++  };
++}
++
++const resolveTypeSafeConnection = Effect.fn("ThreadTagSuggester.resolveConnection")(function* () {
++  const env = yield* HostProcess.Environment;
++  const direct = resolveTypeSafeConnectionFromValues(env, {});
++  if (direct !== null) return direct;
++
++  const homeDir = yield* HostProcess.HomeDirectory;
++  const fileSystem = yield* FileSystem.FileSystem;
++  const path = yield* Path.Path;
++  const envFilePath = path.join(homeDir, ".config", "ai-stack", "fleet-client.env");
++  const content = yield* fileSystem
++    .readFileString(envFilePath)
++    .pipe(Effect.orElseSucceed(() => ""));
++  const fileEnv = content ? parseEnvFile(content) : {};
++  return resolveTypeSafeConnectionFromValues(env, fileEnv);
++});
++
++export const suggestThreadTags = Effect.fn("ThreadTagSuggester.suggest")(function* (
++  context: ThreadTagSuggestionContext,
++  availableTags: ReadonlyArray<ThreadTagSuggestionCandidate>,
++): Effect.fn.Return<ThreadTagSuggestResult, never, FileSystem.FileSystem | Path.Path> {
++  const prepared = buildJevTagSuggestionRequest(context, availableTags);
++  if (prepared === null) return { suggestions: [], source: "jev" };
++
++  const connection = yield* resolveTypeSafeConnection();
++  if (connection === null) return UNAVAILABLE_RESULT;
++
++  const execute = Effect.gen(function* () {
++    const http = yield* HttpClient.HttpClient;
++    const request = HttpClientRequest.post(`${connection.baseUrl}/v1/systemone`).pipe(
++      HttpClientRequest.bearerToken(connection.apiKey),
++      HttpClientRequest.bodyJsonUnsafe(prepared.body),
++    );
++    const response = yield* http.execute(request);
++    if (response.status < 200 || response.status >= 300) {
++      return UNAVAILABLE_RESULT;
++    }
++    const json = yield* response.json;
++    return rankJevTagSuggestions(prepared.candidates, json);
++  }).pipe(
++    Effect.timeout(SUGGEST_TIMEOUT),
++    Effect.orElseSucceed(() => UNAVAILABLE_RESULT),
++  );
++
++  const existingClient = yield* Effect.serviceOption(HttpClient.HttpClient);
++  if (Option.isSome(existingClient)) {
++    return yield* execute.pipe(Effect.provideService(HttpClient.HttpClient, existingClient.value));
++  }
++  return yield* execute.pipe(Effect.provide(FetchHttpClient.layer));
++});
+diff --git a/apps/server/src/ws.ts b/apps/server/src/ws.ts
+index 6c90bd5d71bbf2b45896a547ae7f03f74a8e50da..c108fe6e61ee08a0535cf1a06e07f15bcd043555 100644
+--- a/apps/server/src/ws.ts
++++ b/apps/server/src/ws.ts
+@@ -24,6 +24,7 @@ import * as PickRequests from "./picks/PickRequests.ts";
+ import * as PeerLinks from "./peer/PeerLinks.ts";
+ import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
+ import * as ThreadHandoff from "./peer/handoff/ThreadHandoff.ts";
++import { suggestThreadTags } from "./threadTags/ThreadTagSuggester.ts";
+ 
+ import * as DateTime from "effect/DateTime";
+ import * as Duration from "effect/Duration";
+@@ -3695,6 +3696,42 @@ export const layerWsRpc = (
+             Effect.andThen(threadHandoff.cancel(input)),
+             Effect.as({}),
+           ),
++        [WS_METHODS.threadTagsSuggest]: (input) =>
++          Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
++            Effect.andThen(
++              Effect.gen(function* () {
++                const threadSnapshot = yield* threadManagement
++                  .getThreadSnapshotWindow(input.threadId, {
++                    rowLimit: 24,
++                    userTurnLimit: 6,
++                  })
++                  .pipe(Effect.orElseSucceed(() => null));
++                if (threadSnapshot === null) {
++                  return { suggestions: [], source: "unavailable" as const };
++                }
++                const { thread, messages } = threadSnapshot.projection;
++                const projectShells = yield* projectStore
++                  .listShells()
++                  .pipe(Effect.orElseSucceed(() => []));
++                const project = projectShells.find(
++                  (candidate) => candidate.id === thread.projectId,
++                );
++                return yield* suggestThreadTags(
++                  {
++                    title: thread.title,
++                    projectName: project?.title ?? null,
++                    branch: thread.branch,
++                    existingTags: thread.tags ?? [],
++                    recentMessages: messages.map((message) => ({
++                      role: message.role,
++                      text: message.text,
++                    })),
++                  },
++                  input.availableTags,
++                );
++              }),
++            ),
++          ),
+         [WS_METHODS.picksList]: (_input) => pickRequests.list,
+         [WS_METHODS.picksGet]: (input) => pickRequests.get(input),
+         [WS_METHODS.picksAnswer]: (input) => pickRequests.answer(input),
 diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
 index cd5e7eb30de7ab7514d066b67c08825e1e8f0e3d..ade3eeb22dcf714192b65fe82b06b02b0df38880 100644
 --- a/apps/web/src/components/Sidebar.tsx
@@ -363,10 +1389,10 @@ index cd5e7eb30de7ab7514d066b67c08825e1e8f0e3d..ade3eeb22dcf714192b65fe82b06b02b
  }
 diff --git a/apps/web/src/components/ThreadTagsPopover.tsx b/apps/web/src/components/ThreadTagsPopover.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..94cdb0bf97919b92ed4f16be1e3da9dc255127fb
+index 0000000000000000000000000000000000000000..d4469115796952f15078fb343127b82fe34fe9ea
 --- /dev/null
 +++ b/apps/web/src/components/ThreadTagsPopover.tsx
-@@ -0,0 +1,187 @@
+@@ -0,0 +1,309 @@
 +import {
 +  type ScopedThreadRef,
 +  THREAD_TAG_COLORS,
@@ -378,12 +1404,16 @@ index 0000000000000000000000000000000000000000..94cdb0bf97919b92ed4f16be1e3da9dc
 +} from "@t3tools/contracts";
 +import * as Schema from "effect/Schema";
 +import { useGT } from "gt-react";
-+import { CheckIcon, XIcon } from "lucide-react";
++import { CheckIcon, PlusIcon, TagIcon, XIcon } from "lucide-react";
 +import { type ComponentProps, useState } from "react";
 +
 +import { cn } from "~/lib/utils";
 +import { useThreadShell } from "../state/entities";
-+import { useThreadTagCatalog, useThreadTagCommands } from "../state/threadTags";
++import {
++  useThreadTagCatalog,
++  useThreadTagCommands,
++  useThreadTagSuggestions,
++} from "../state/threadTags";
 +import { THREAD_TAG_COLOR_VALUES, useThreadTagColorLabel } from "./threadTagColors";
 +import { Popover, PopoverPopup } from "./ui/popover";
 +
@@ -442,10 +1472,25 @@ index 0000000000000000000000000000000000000000..94cdb0bf97919b92ed4f16be1e3da9dc
 +  const { setTag, createTag } = useThreadTagCommands();
 +  const [query, setQuery] = useState("");
 +  const [pickedColor, setPickedColor] = useState<ThreadTagColor | null>(null);
-+  const threadKeys = new Set((thread?.tags ?? []).map(threadTagKey));
++  const [dismissedKeys, setDismissedKeys] = useState<ReadonlySet<string>>(() => new Set());
++  const threadTagKeysList = (thread?.tags ?? []).map(threadTagKey);
++  const threadKeys = new Set(threadTagKeysList);
++  const { loading: suggestionsLoading, suggestions } = useThreadTagSuggestions(
++    props.threadRef,
++    catalog,
++    threadTagKeysList,
++  );
 +  const trimmed = query.trim();
 +  const queryKey = threadTagKey(trimmed);
-+  const options = catalog.filter((entry) => queryKey === "" || entry.key.includes(queryKey));
++  const visibleSuggestions =
++    queryKey === "" ? suggestions.filter((entry) => !dismissedKeys.has(entry.key)) : [];
++  const visibleSuggestionKeys = new Set(visibleSuggestions.map((entry) => entry.key));
++  const unappliedSuggestions = visibleSuggestions.filter((entry) => !threadKeys.has(entry.key));
++  const options = catalog.filter(
++    (entry) =>
++      (queryKey === "" && !visibleSuggestionKeys.has(entry.key)) ||
++      (queryKey !== "" && entry.key.includes(queryKey)),
++  );
 +  const exists = catalog.some((entry) => entry.key === queryKey);
 +  const newName = trimmed === "" || exists ? null : decodeTagName(trimmed);
 +  const tooLong = trimmed.length > THREAD_TAG_NAME_MAX_LENGTH;
@@ -455,6 +1500,21 @@ index 0000000000000000000000000000000000000000..94cdb0bf97919b92ed4f16be1e3da9dc
 +    const name = decodeTagName(label);
 +    if (name._tag === "None") return;
 +    void setTag(props.threadRef, name.value, !threadKeys.has(key));
++  };
++  const applyAllSuggested = () => {
++    for (const entry of unappliedSuggestions) {
++      const name = decodeTagName(entry.label);
++      if (name._tag === "Some") {
++        void setTag(props.threadRef, name.value, true);
++      }
++    }
++  };
++  const dismissSuggestion = (key: string) => {
++    setDismissedKeys((current) => {
++      const next = new Set(current);
++      next.add(key);
++      return next;
++    });
 +  };
 +  const create = () => {
 +    if (newName === null || newName._tag === "None") return;
@@ -492,6 +1552,94 @@ index 0000000000000000000000000000000000000000..94cdb0bf97919b92ed4f16be1e3da9dc
 +        }}
 +        className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
 +      />
++      {queryKey === "" && (suggestionsLoading || visibleSuggestions.length > 0) ? (
++        <div
++          data-testid="thread-tags-suggested"
++          className="flex flex-col gap-1 rounded-md border border-border/70 bg-muted/40 p-1.5"
++        >
++          <div className="flex items-center justify-between gap-2 px-1">
++            <span className="inline-flex items-center gap-1 text-2xs font-medium uppercase tracking-wide text-muted-foreground">
++              <TagIcon aria-hidden className="size-3 text-primary" />
++              {suggestionsLoading ? gt`Suggesting tags…` : gt`Suggested`}
++            </span>
++            {!suggestionsLoading && unappliedSuggestions.length > 1 ? (
++              <button
++                type="button"
++                data-testid="thread-tags-add-all"
++                onClick={applyAllSuggested}
++                className="cursor-pointer rounded px-1 py-0.5 text-2xs font-medium text-primary hover:bg-accent"
++              >
++                {gt`Add all`}
++              </button>
++            ) : null}
++          </div>
++          {suggestionsLoading ? (
++            <div aria-busy className="flex flex-col gap-1 px-0.5 py-0.5">
++              <div className="h-7 w-full animate-pulse rounded-md bg-muted" />
++              <div className="h-7 w-4/5 animate-pulse rounded-md bg-muted" />
++            </div>
++          ) : (
++            <div role="group" aria-label={gt`Suggested`} className="flex flex-col gap-1">
++              {visibleSuggestions.map((entry) => {
++                const checked = threadKeys.has(entry.key);
++                return (
++                  <div
++                    key={entry.key}
++                    data-testid="thread-tags-suggestion"
++                    data-tag-key={entry.key}
++                    className="flex items-center gap-1 rounded-md bg-background/80 px-1.5 py-1"
++                  >
++                    <button
++                      type="button"
++                      role="menuitemcheckbox"
++                      aria-checked={checked}
++                      data-testid="thread-tags-option"
++                      data-tag-key={entry.key}
++                      onClick={() => toggle(entry.label, entry.key)}
++                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left focus-visible:outline-none"
++                    >
++                      <ThreadTagDot color={entry.color} className="size-2.5" />
++                      <span className="min-w-0 flex-1 truncate text-sm font-medium">
++                        {entry.label}
++                      </span>
++                      <span
++                        className={cn(
++                          "inline-flex shrink-0 items-center gap-0.5 rounded px-1.5 py-0.5 text-2xs font-medium",
++                          checked
++                            ? "bg-primary/15 text-primary"
++                            : "bg-muted text-foreground hover:bg-accent",
++                        )}
++                      >
++                        {checked ? (
++                          <>
++                            <CheckIcon aria-hidden className="size-3" />
++                            {gt`Added`}
++                          </>
++                        ) : (
++                          <>
++                            <PlusIcon aria-hidden className="size-3" />
++                            {gt`Add`}
++                          </>
++                        )}
++                      </span>
++                    </button>
++                    {!checked ? (
++                      <button
++                        type="button"
++                        aria-label={gt`Dismiss suggestion ${{ tag: entry.label }}`}
++                        onClick={() => dismissSuggestion(entry.key)}
++                        className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
++                      >
++                        <XIcon aria-hidden className="size-3" />
++                      </button>
++                    ) : null}
++                  </div>
++                );
++              })}
++            </div>
++          )}
++        </div>
++      ) : null}
 +      {options.length > 0 ? (
 +        <div role="group" aria-label={gt`Tags`} className="flex max-h-48 flex-col overflow-y-auto">
 +          {options.map((entry) => {
@@ -1716,10 +2864,10 @@ index 7ac9dbec761701bdf03548d6cfbca0b116a2211b..23a5788e56017dfa215658f7323e8066
      { tag: "line", attrs: { x1: "10", x2: "14", y1: "2", y2: "2" } },
      { tag: "line", attrs: { x1: "12", x2: "15", y1: "14", y2: "11" } },
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index 0a7e684c9d402e9c42cea34285591af868140fe1..54b856bf1ff7976b5287758806a91726eb7c6ce4 100644
+index 0a7e684c9d402e9c42cea34285591af868140fe1..a762c928490e255f6a0b0a714960e6cd49089b00 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
-@@ -19118,6 +19118,29 @@
+@@ -19118,6 +19118,33 @@
    "34e6a30e96e3a25c": "Projektgruppierung",
    "c1ad7ceaf68ebad5": "Projektreihenfolge",
    "557a6e22489fb58d": "Bereich „In Arbeit“",
@@ -1746,14 +2894,18 @@ index 0a7e684c9d402e9c42cea34285591af868140fe1..54b856bf1ff7976b5287758806a91726
 +  "a32ab8b5af84efde": "tags seitenleiste kompakt normal schmal karte zeilen aufklappen",
 +  "31c7c4bab4449e00": "Thread-Details ausblenden",
 +  "9b6cf113432ce154": "Thread-Details anzeigen",
++  "f34c9c4419d3c2c0": "Tags werden vorgeschlagen…",
++  "e7c5095532619ab5": "Vorgeschlagen",
++  "148fcf561d690127": "Alle hinzufügen",
++  "07783087f46f8274": ["Vorschlag verwerfen ", ["tag"]],
    "2cbe9321e5d8acd4": "Inaktive Threads automatisch erledigen",
    "388f38e8ab00ab3f": "Threads mit PR behalten",
    "b30df6c651944a20": "Gemergte Threads automatisch erledigen",
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index 70386b719d93777e9aafdd7c8bcd5761cb936b4e..6f61eb848509b3dcb1a25ee6b45187942353a8c0 100644
+index 70386b719d93777e9aafdd7c8bcd5761cb936b4e..fbbfedf73b89ff47a3e6af750810d77df7f406dc 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
-@@ -18834,6 +18834,29 @@
+@@ -18834,6 +18834,33 @@
    "34e6a30e96e3a25c": "Project Grouping",
    "c1ad7ceaf68ebad5": "Project order",
    "557a6e22489fb58d": "Working section",
@@ -1780,14 +2932,18 @@ index 70386b719d93777e9aafdd7c8bcd5761cb936b4e..6f61eb848509b3dcb1a25ee6b4518794
 +  "a32ab8b5af84efde": "tags sidebar compact normal slim card rows expand",
 +  "31c7c4bab4449e00": "Hide thread details",
 +  "9b6cf113432ce154": "Show thread details",
++  "f34c9c4419d3c2c0": "Suggesting tags…",
++  "e7c5095532619ab5": "Suggested",
++  "148fcf561d690127": "Add all",
++  "07783087f46f8274": ["Dismiss suggestion ", ["tag"]],
    "2cbe9321e5d8acd4": "Auto-settle inactive threads",
    "388f38e8ab00ab3f": "Keep threads with a PR",
    "b30df6c651944a20": "Auto-settle merged threads",
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index 5c1f1324549cbe9cdc1b821c5c22ffd0f35377a0..ffd081a27bcd0706d9e504f91d7b6a1bb1108a95 100644
+index 5c1f1324549cbe9cdc1b821c5c22ffd0f35377a0..9b0ada7a00474eeade10e711e8099d6e8fac6210 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
-@@ -19053,6 +19053,33 @@
+@@ -19053,6 +19053,37 @@
    "34e6a30e96e3a25c": "Agrupación de proyectos",
    "c1ad7ceaf68ebad5": "Orden de proyectos",
    "557a6e22489fb58d": "Sección En curso",
@@ -1818,14 +2974,18 @@ index 5c1f1324549cbe9cdc1b821c5c22ffd0f35377a0..ffd081a27bcd0706d9e504f91d7b6a1b
 +  "a32ab8b5af84efde": "etiquetas barra lateral compacto normal fino tarjeta filas expandir",
 +  "31c7c4bab4449e00": "Ocultar detalles del hilo",
 +  "9b6cf113432ce154": "Mostrar detalles del hilo",
++  "f34c9c4419d3c2c0": "Sugiriendo etiquetas…",
++  "e7c5095532619ab5": "Sugeridas",
++  "148fcf561d690127": "Añadir todas",
++  "07783087f46f8274": ["Descartar sugerencia ", ["tag"]],
    "2cbe9321e5d8acd4": "Resolver automáticamente los hilos inactivos",
    "388f38e8ab00ab3f": "Mantener los hilos con PR",
    "b30df6c651944a20": "Resolver automáticamente los hilos fusionados",
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index 898296fe1f0f5266c0044fdea984145f379f939c..f17c6d45ccef962a0f274d5224f85465f89e355f 100644
+index 898296fe1f0f5266c0044fdea984145f379f939c..59eddb075174f81fd0016054fbaddd1612f09328 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
-@@ -19153,6 +19153,29 @@
+@@ -19153,6 +19153,33 @@
    "34e6a30e96e3a25c": "Regroupement des projets",
    "c1ad7ceaf68ebad5": "Ordre des projets",
    "557a6e22489fb58d": "Section En cours",
@@ -1852,14 +3012,18 @@ index 898296fe1f0f5266c0044fdea984145f379f939c..f17c6d45ccef962a0f274d5224f85465
 +  "a32ab8b5af84efde": "étiquettes barre latérale compact normal fin carte lignes déplier",
 +  "31c7c4bab4449e00": "Masquer les détails du fil",
 +  "9b6cf113432ce154": "Afficher les détails du fil",
++  "f34c9c4419d3c2c0": "Suggestion de tags…",
++  "e7c5095532619ab5": "Suggérés",
++  "148fcf561d690127": "Tout ajouter",
++  "07783087f46f8274": ["Ignorer la suggestion ", ["tag"]],
    "2cbe9321e5d8acd4": "Clore automatiquement les fils inactifs",
    "388f38e8ab00ab3f": "Garder les fils avec une PR",
    "b30df6c651944a20": "Clore automatiquement les fils fusionnés",
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index 6451ad0f99ed4d6760430aec8afed2876adbc6aa..92f1aa80e73053a152b6b25cefdfb1a70d4229b4 100644
+index 6451ad0f99ed4d6760430aec8afed2876adbc6aa..5272ab982ac25bfc4fc02423ac7d792880b49954 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
-@@ -18173,6 +18173,29 @@
+@@ -18173,6 +18173,33 @@
    "34e6a30e96e3a25c": "プロジェクトのグループ化",
    "c1ad7ceaf68ebad5": "プロジェクトの並び順",
    "557a6e22489fb58d": "「作業中」セクション",
@@ -1886,14 +3050,18 @@ index 6451ad0f99ed4d6760430aec8afed2876adbc6aa..92f1aa80e73053a152b6b25cefdfb1a7
 +  "a32ab8b5af84efde": "タグ サイドバー コンパクト 標準 スリム カード 行 展開",
 +  "31c7c4bab4449e00": "スレッドの詳細を隠す",
 +  "9b6cf113432ce154": "スレッドの詳細を表示",
++  "f34c9c4419d3c2c0": "タグを提案中…",
++  "e7c5095532619ab5": "提案",
++  "148fcf561d690127": "すべて追加",
++  "07783087f46f8274": [["tag"], " の提案を閉じる"],
    "2cbe9321e5d8acd4": "非アクティブなスレッドを自動的に対応済みにする",
    "388f38e8ab00ab3f": "PR のあるスレッドは残す",
    "b30df6c651944a20": "マージされたスレッドを自動的に対応済みにする",
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index cd0a9a9ffe1025763493a5c9d42562f1620f4d69..10531a579cd22c112b3bf4ef69e1b7f196b094cc 100644
+index cd0a9a9ffe1025763493a5c9d42562f1620f4d69..26c9cbc74f7773f36342c378ffdafc0c65bf2274 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
-@@ -18056,6 +18056,29 @@
+@@ -18056,6 +18056,33 @@
    "34e6a30e96e3a25c": "프로젝트 그룹화",
    "c1ad7ceaf68ebad5": "프로젝트 순서",
    "557a6e22489fb58d": "작업 중 섹션",
@@ -1920,14 +3088,18 @@ index cd0a9a9ffe1025763493a5c9d42562f1620f4d69..10531a579cd22c112b3bf4ef69e1b7f1
 +  "a32ab8b5af84efde": "태그 사이드바 간결 보통 슬림 카드 행 펼치기",
 +  "31c7c4bab4449e00": "스레드 세부 정보 숨기기",
 +  "9b6cf113432ce154": "스레드 세부 정보 표시",
++  "f34c9c4419d3c2c0": "태그 추천 중…",
++  "e7c5095532619ab5": "추천",
++  "148fcf561d690127": "모두 추가",
++  "07783087f46f8274": [["tag"], " 추천 닫기"],
    "2cbe9321e5d8acd4": "비활성 스레드 자동 정리",
    "388f38e8ab00ab3f": "PR이 있는 스레드 유지",
    "b30df6c651944a20": "병합된 스레드 자동 정리",
 diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
-index 60d1d3979b6a413b71804d885fb5a70337618d5d..a99bed1c606287708e818d3ca4ab7974461f60fc 100644
+index 60d1d3979b6a413b71804d885fb5a70337618d5d..8d2e3195e7f8e61c091ad796875658b96571eca7 100644
 --- a/apps/web/src/i18n/translations/pl.json
 +++ b/apps/web/src/i18n/translations/pl.json
-@@ -20496,6 +20496,29 @@
+@@ -20496,6 +20496,33 @@
    "34e6a30e96e3a25c": "Grupowanie projektów",
    "c1ad7ceaf68ebad5": "Kolejność projektów",
    "557a6e22489fb58d": "Sekcja robocza",
@@ -1954,14 +3126,18 @@ index 60d1d3979b6a413b71804d885fb5a70337618d5d..a99bed1c606287708e818d3ca4ab7974
 +  "a32ab8b5af84efde": "tagi pasek boczny kompaktowe normalne wąskie karta wiersze rozwiń",
 +  "31c7c4bab4449e00": "Ukryj szczegóły wątku",
 +  "9b6cf113432ce154": "Pokaż szczegóły wątku",
++  "f34c9c4419d3c2c0": "Sugerowanie tagów…",
++  "e7c5095532619ab5": "Sugerowane",
++  "148fcf561d690127": "Dodaj wszystkie",
++  "07783087f46f8274": ["Odrzuć sugestię ", ["tag"]],
    "2cbe9321e5d8acd4": "Automatyczne dokańczanie nieaktywnych wątków",
    "388f38e8ab00ab3f": "Zostawiaj wątki z pull requestem",
    "b30df6c651944a20": "Automatyczne dokańczanie scalonych wątków",
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index 21069416ec2cc3ec3f7f3d5005066b46c61098bc..9747a589636775fee3289c028d64f76af991e15a 100644
+index 21069416ec2cc3ec3f7f3d5005066b46c61098bc..47d0473b53ae5fa9ca43b2e7316802b03770390c 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
-@@ -19083,6 +19083,29 @@
+@@ -19083,6 +19083,33 @@
    "34e6a30e96e3a25c": "Agrupamento de projetos",
    "c1ad7ceaf68ebad5": "Ordem dos projetos",
    "557a6e22489fb58d": "Seção Trabalhando",
@@ -1988,14 +3164,18 @@ index 21069416ec2cc3ec3f7f3d5005066b46c61098bc..9747a589636775fee3289c028d64f76a
 +  "a32ab8b5af84efde": "tags barra lateral compacto normal fino cartão linhas expandir",
 +  "31c7c4bab4449e00": "Ocultar detalhes da conversa",
 +  "9b6cf113432ce154": "Mostrar detalhes da conversa",
++  "f34c9c4419d3c2c0": "Sugerindo tags…",
++  "e7c5095532619ab5": "Sugeridas",
++  "148fcf561d690127": "Adicionar todas",
++  "07783087f46f8274": ["Dispensar sugestão ", ["tag"]],
    "2cbe9321e5d8acd4": "Concluir automaticamente threads inativas",
    "388f38e8ab00ab3f": "Manter threads com PR",
    "b30df6c651944a20": "Concluir automaticamente threads mescladas",
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index e2f383e516a875f0dc6bd755e51411a36a4a21a8..9728b8e62105616cc6e57669e6766643323ad87f 100644
+index e2f383e516a875f0dc6bd755e51411a36a4a21a8..3ade4bb7a50bf23aff09a63c10ba0e4ee365a500 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
-@@ -20315,6 +20315,29 @@
+@@ -20315,6 +20315,33 @@
    "34e6a30e96e3a25c": "Группировка проектов",
    "c1ad7ceaf68ebad5": "Порядок проектов",
    "557a6e22489fb58d": "Раздел «В работе»",
@@ -2022,14 +3202,18 @@ index e2f383e516a875f0dc6bd755e51411a36a4a21a8..9728b8e62105616cc6e57669e6766643
 +  "a32ab8b5af84efde": "теги боковая панель компактные обычные узкие карточка строки развернуть",
 +  "31c7c4bab4449e00": "Скрыть сведения о треде",
 +  "9b6cf113432ce154": "Показать сведения о треде",
++  "f34c9c4419d3c2c0": "Подбор тегов…",
++  "e7c5095532619ab5": "Предложенные",
++  "148fcf561d690127": "Добавить все",
++  "07783087f46f8274": ["Скрыть предложение ", ["tag"]],
    "2cbe9321e5d8acd4": "Авторазбор неактивных тредов",
    "388f38e8ab00ab3f": "Сохранять треды с PR",
    "b30df6c651944a20": "Авторазбор слитых тредов",
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index 5ad4290b3a902d8c9492dfd71f1ac4561893f0ca..6d974be4ffaedc2be520710b60a50acec3de55a2 100644
+index 5ad4290b3a902d8c9492dfd71f1ac4561893f0ca..28e3fb60ab3eb6c8a3869455e069d75bd1e27804 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
-@@ -18948,6 +18948,29 @@
+@@ -18948,6 +18948,33 @@
    "34e6a30e96e3a25c": "Projektgruppering",
    "c1ad7ceaf68ebad5": "Projektordning",
    "557a6e22489fb58d": "Avsnittet Arbetar",
@@ -2056,14 +3240,18 @@ index 5ad4290b3a902d8c9492dfd71f1ac4561893f0ca..6d974be4ffaedc2be520710b60a50ace
 +  "a32ab8b5af84efde": "taggar sidofält kompakt normal smal kort rader expandera",
 +  "31c7c4bab4449e00": "Dölj tråddetaljer",
 +  "9b6cf113432ce154": "Visa tråddetaljer",
++  "f34c9c4419d3c2c0": "Föreslår taggar…",
++  "e7c5095532619ab5": "Föreslagna",
++  "148fcf561d690127": "Lägg till alla",
++  "07783087f46f8274": ["Avfärda förslag ", ["tag"]],
    "2cbe9321e5d8acd4": "Markera inaktiva trådar som klara automatiskt",
    "388f38e8ab00ab3f": "Behåll trådar med en PR",
    "b30df6c651944a20": "Markera mergade trådar som klara automatiskt",
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index 7f0bbb5e4bd2a704d631b6443bf82b62d89e1149..2573a06f6675a60efd44c0edcf7327ec75d5a70a 100644
+index 7f0bbb5e4bd2a704d631b6443bf82b62d89e1149..109da89992c80b451fc2454492ac91d78fe75b9f 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
-@@ -17745,6 +17745,29 @@
+@@ -17745,6 +17745,33 @@
    "34e6a30e96e3a25c": "项目分组",
    "c1ad7ceaf68ebad5": "项目排序",
    "557a6e22489fb58d": "工作中分组",
@@ -2090,15 +3278,19 @@ index 7f0bbb5e4bd2a704d631b6443bf82b62d89e1149..2573a06f6675a60efd44c0edcf7327ec
 +  "a32ab8b5af84efde": "标签 侧边栏 紧凑 标准 精简 卡片 行 展开",
 +  "31c7c4bab4449e00": "隐藏线程详情",
 +  "9b6cf113432ce154": "显示线程详情",
++  "f34c9c4419d3c2c0": "正在推荐标签…",
++  "e7c5095532619ab5": "推荐",
++  "148fcf561d690127": "全部添加",
++  "07783087f46f8274": ["忽略推荐 ", ["tag"]],
    "2cbe9321e5d8acd4": "自动将不活跃的会话标为已搞定",
    "388f38e8ab00ab3f": "保留有关联 PR 的会话",
    "b30df6c651944a20": "合并后自动将会话标为已搞定",
 diff --git a/apps/web/src/state/threadTags.ts b/apps/web/src/state/threadTags.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..9acb1c540d3752c121ad0fe136cfc9aaa8c7b46c
+index 0000000000000000000000000000000000000000..e72a440365a6fc72d72acd9ed8a7f3b6cedca115
 --- /dev/null
 +++ b/apps/web/src/state/threadTags.ts
-@@ -0,0 +1,135 @@
+@@ -0,0 +1,266 @@
 +import { useAtomValue } from "@effect/atom-react";
 +import {
 +  type EnvironmentId,
@@ -2106,12 +3298,17 @@ index 0000000000000000000000000000000000000000..9acb1c540d3752c121ad0fe136cfc9aa
 +  type ServerSettings,
 +  type ThreadTagColor,
 +  type ThreadTagColors,
-+  type ThreadTagName,
++  ThreadTagName,
++  type ThreadTagSuggestResult,
++  type ThreadTagSuggestion,
++  type ThreadTagSuggestionCandidate,
 +  threadTagKey,
 +} from "@t3tools/contracts";
 +import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 +import * as Equal from "effect/Equal";
-+import { Atom } from "effect/reactivity";
++import * as Schema from "effect/Schema";
++import { AsyncResult, Atom } from "effect/reactivity";
++import { useState, useSyncExternalStore } from "react";
 +
 +import {
 +  pendingScopedWritesAtom,
@@ -2167,12 +3364,86 @@ index 0000000000000000000000000000000000000000..9acb1c540d3752c121ad0fe136cfc9aa
 +  readonly key: string;
 +  readonly label: string;
 +  readonly color: ThreadTagColor;
++  readonly exampleTitles: ReadonlyArray<string>;
++}
++
++const decodeTagName = Schema.decodeUnknownOption(ThreadTagName);
++
++interface TagSuggestionStoreEntry {
++  readonly loading: boolean;
++  readonly suggestions: ReadonlyArray<ThreadTagSuggestion>;
++}
++
++const EMPTY_SUGGESTION_ENTRY: TagSuggestionStoreEntry = { loading: false, suggestions: [] };
++const LOADING_SUGGESTION_ENTRY: TagSuggestionStoreEntry = { loading: true, suggestions: [] };
++const tagSuggestionsEntries = new Map<string, TagSuggestionStoreEntry>();
++const tagSuggestionsInFlight = new Set<string>();
++const tagSuggestionsListeners = new Set<() => void>();
++
++function notifyTagSuggestions() {
++  for (const listener of tagSuggestionsListeners) {
++    listener();
++  }
++}
++
++function subscribeTagSuggestions(listener: () => void) {
++  tagSuggestionsListeners.add(listener);
++  return () => {
++    tagSuggestionsListeners.delete(listener);
++  };
++}
++
++type SuggestTagsRunner = (target: {
++  readonly environmentId: EnvironmentId;
++  readonly input: {
++    readonly threadId: ScopedThreadRef["threadId"];
++    readonly availableTags: ReadonlyArray<ThreadTagSuggestionCandidate>;
++  };
++}) => Promise<AsyncResult.AsyncResult<ThreadTagSuggestResult, unknown>>;
++
++function requestTagSuggestions(
++  cacheKey: string,
++  threadRef: ScopedThreadRef,
++  candidates: ReadonlyArray<ThreadTagSuggestionCandidate>,
++  runSuggest: SuggestTagsRunner,
++) {
++  if (tagSuggestionsEntries.has(cacheKey) || tagSuggestionsInFlight.has(cacheKey)) return;
++  tagSuggestionsInFlight.add(cacheKey);
++  void runSuggest({
++    environmentId: threadRef.environmentId,
++    input: {
++      threadId: threadRef.threadId,
++      availableTags: candidates,
++    },
++  })
++    .then((result) => {
++      tagSuggestionsInFlight.delete(cacheKey);
++      const next = AsyncResult.isSuccess(result) ? result.value.suggestions : [];
++      tagSuggestionsEntries.set(cacheKey, { loading: false, suggestions: next });
++      notifyTagSuggestions();
++    })
++    .catch(() => {
++      tagSuggestionsInFlight.delete(cacheKey);
++      tagSuggestionsEntries.set(cacheKey, EMPTY_SUGGESTION_ENTRY);
++      notifyTagSuggestions();
++    });
 +}
 +
 +/** Every tag on a thread in any connected environment, merged by name. */
 +export function useThreadTagCatalog(enabled: boolean): ReadonlyArray<ThreadTagCatalogEntry> {
 +  const shells = useThreadShells(enabled);
 +  const colorRegistries = useThreadTagColorRegistries();
++  const exampleTitlesByKey = new Map<string, Array<string>>();
++  for (const shell of shells) {
++    for (const rawTag of shell.tags ?? []) {
++      const key = threadTagKey(rawTag);
++      const list = exampleTitlesByKey.get(key) ?? [];
++      if (list.length < 3 && shell.title && !list.includes(shell.title)) {
++        list.push(shell.title);
++      }
++      exampleTitlesByKey.set(key, list);
++    }
++  }
 +  return buildSidebarTagLayout({
 +    statusGroups: [
 +      {
@@ -2184,7 +3455,59 @@ index 0000000000000000000000000000000000000000..9acb1c540d3752c121ad0fe136cfc9aa
 +      },
 +    ],
 +    colorRegistries,
-+  }).tags.map(({ key, label, color }) => ({ key, label, color }));
++  }).tags.map(({ key, label, color }) => ({
++    key,
++    label,
++    color,
++    exampleTitles: exampleTitlesByKey.get(key) ?? [],
++  }));
++}
++
++export interface ResolvedThreadTagSuggestion extends ThreadTagCatalogEntry {
++  readonly score: number;
++}
++
++export function useThreadTagSuggestions(
++  threadRef: ScopedThreadRef,
++  catalog: ReadonlyArray<ThreadTagCatalogEntry>,
++  initialAppliedKeys: ReadonlyArray<string>,
++): {
++  readonly loading: boolean;
++  readonly suggestions: ReadonlyArray<ResolvedThreadTagSuggestion>;
++} {
++  const suggestCommand = useAtomCommand(threadEnvironment.suggestTags, { reportFailure: false });
++  const [appliedAtOpen] = useState<ReadonlySet<string>>(() => new Set(initialAppliedKeys));
++
++  const candidates = catalog.flatMap((entry) => {
++    if (appliedAtOpen.has(entry.key)) return [];
++    const parsed = decodeTagName(entry.label);
++    if (parsed._tag === "None") return [];
++    return [{ label: parsed.value, exampleTitles: entry.exampleTitles }];
++  });
++
++  const cacheKey = `${threadRef.environmentId}:${threadRef.threadId}:${candidates.map((c) => threadTagKey(c.label)).join(",")}`;
++  const entry = useSyncExternalStore(
++    (listener) => {
++      const unsubscribe = subscribeTagSuggestions(listener);
++      if (candidates.length > 0) {
++        requestTagSuggestions(cacheKey, threadRef, candidates, suggestCommand);
++      }
++      return unsubscribe;
++    },
++    () =>
++      candidates.length === 0
++        ? EMPTY_SUGGESTION_ENTRY
++        : (tagSuggestionsEntries.get(cacheKey) ?? LOADING_SUGGESTION_ENTRY),
++    () => EMPTY_SUGGESTION_ENTRY,
++  );
++
++  const byKey = new Map(catalog.map((item) => [item.key, item] as const));
++  const suggestions = entry.suggestions.flatMap((suggestion) => {
++    const matched = byKey.get(threadTagKey(suggestion.tag));
++    return matched ? [{ ...matched, score: suggestion.score }] : [];
++  });
++
++  return { loading: entry.loading, suggestions };
 +}
 +
 +export function useThreadTagCommands() {
@@ -2291,7 +3614,7 @@ index 4aed594e056bac5d3660aa3b2de6874085a78f29..87748b87f0dd7ba69c353ed33ab31229
        ? {}
        : { lastVisitedAt: nullableIso(thread.lastVisitedAt) }),
 diff --git a/packages/client-runtime/src/state/threadCommands.ts b/packages/client-runtime/src/state/threadCommands.ts
-index 5080c55e99b54e070ad17348827d47c91f89387d..ce9c5a897c5eb265d49cd14b458388b4868875eb 100644
+index 5080c55e99b54e070ad17348827d47c91f89387d..043f9056617a06f3f49710e6b324540e6b1860c8 100644
 --- a/packages/client-runtime/src/state/threadCommands.ts
 +++ b/packages/client-runtime/src/state/threadCommands.ts
 @@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
@@ -2323,7 +3646,18 @@ index 5080c55e99b54e070ad17348827d47c91f89387d..ce9c5a897c5eb265d49cd14b458388b4
      reorderActive: createEnvironmentCommand(runtime, {
        label: "environment-data:commands:thread:reorder-active",
        execute: withShellReceipt(reorderActiveThread),
-@@ -704,6 +712,10 @@ export function createThreadEnvironmentAtoms<R, E>(
+@@ -586,6 +594,10 @@ export function createThreadEnvironmentAtoms<R, E>(
+           bumpMcpGatewayRevision(registry, environmentId);
+         }),
+     }),
++    suggestTags: createEnvironmentRpcCommand(runtime, {
++      label: "environment-data:commands:thread:suggest-tags",
++      tag: WS_METHODS.threadTagsSuggest,
++    }),
+   };
+   const commands = {
+     ...sent,
+@@ -704,6 +716,10 @@ export function createThreadEnvironmentAtoms<R, E>(
        })),
        "snooze",
      ),
@@ -2369,6 +3703,47 @@ index 250856016e958364d5c160d98eaf4aaef09a4c48..ada87a8bfa4616aa6e0d334184f085b8
      tagged: Schema.Boolean,
    }),
    Schema.Struct({
+diff --git a/packages/contracts/src/rpc.ts b/packages/contracts/src/rpc.ts
+index 44f1921dcf2572dd6daa97cf13fdb5b1241dc70d..431a4c07e6e831eeaf06044749619481eded19c2 100644
+--- a/packages/contracts/src/rpc.ts
++++ b/packages/contracts/src/rpc.ts
+@@ -6,6 +6,7 @@ import {
+   OrchestrationV2SearchThreadsResult,
+ } from "./orchestrationV2.ts";
+ import { OrchestrationDispatchCommandError } from "./orchestrationDispatch.ts";
++import { ThreadTagSuggestInput, ThreadTagSuggestResult } from "./threadTags.ts";
+ import {
+   AgentMcpServers,
+   AgentToolsList,
+@@ -651,6 +652,7 @@ export const WS_METHODS = {
+   threadHandoffStart: "threadHandoff.start",
+   threadHandoffCancel: "threadHandoff.cancel",
+   threadHandoffAdopt: "threadHandoff.adopt",
++  threadTagsSuggest: "threadTags.suggest",
+   peerLinksLink: "peerLinks.link",
+   peerLinksUnlink: "peerLinks.unlink",
+   peerLinksAnswerRequest: "peerLinks.answerRequest",
+@@ -1061,6 +1063,12 @@ const WsThreadHandoffOptionsRpc = Rpc.make(WS_METHODS.threadHandoffOptions, {
+   error: Schema.Union([ThreadHandoffError, EnvironmentAuthorizationError]),
+ });
+ 
++const WsThreadTagsSuggestRpc = Rpc.make(WS_METHODS.threadTagsSuggest, {
++  payload: ThreadTagSuggestInput,
++  success: ThreadTagSuggestResult,
++  error: EnvironmentAuthorizationError,
++});
++
+ const WsThreadHandoffStartRpc = Rpc.make(WS_METHODS.threadHandoffStart, {
+   payload: Schema.Struct({
+     threadId: ThreadId,
+@@ -2789,6 +2797,7 @@ export const WsRpcGroup = RpcGroup.make(
+   WsThreadHandoffStartRpc,
+   WsThreadHandoffCancelRpc,
+   WsThreadHandoffAdoptRpc,
++  WsThreadTagsSuggestRpc,
+   WsPeerLinksLinkRpc,
+   WsPeerLinksUnlinkRpc,
+   WsPeerLinksAnswerRequestRpc,
 diff --git a/packages/contracts/src/settings.ts b/packages/contracts/src/settings.ts
 index e37a63ec8fa947fdf4a1a7de98a4b2dae1409ce7..6a993f4eaf08fec8ad90459d1d4843c1ff3d1fd7 100644
 --- a/packages/contracts/src/settings.ts
@@ -2516,17 +3891,20 @@ index 0000000000000000000000000000000000000000..9590cf511d1e9c689af2c0c57433b845
 +  });
 +});
 diff --git a/packages/contracts/src/threadTags.ts b/packages/contracts/src/threadTags.ts
-index ec6d8285c1aed8ff7e741e59d982765f1a6bcce8..e757b71ed8086112e798650b78654aa4e5405b0c 100644
+index ec6d8285c1aed8ff7e741e59d982765f1a6bcce8..ea3a05f9dadbddbc2704b13c285d7415f73332a9 100644
 --- a/packages/contracts/src/threadTags.ts
 +++ b/packages/contracts/src/threadTags.ts
-@@ -1,5 +1,6 @@
+@@ -1,7 +1,8 @@
  import * as Effect from "effect/Effect";
  import * as Schema from "effect/Schema";
 +import * as SchemaTransformation from "effect/SchemaTransformation";
  
- import { TrimmedNonEmptyString } from "./baseSchemas.ts";
+-import { TrimmedNonEmptyString } from "./baseSchemas.ts";
++import { ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
  
-@@ -12,7 +13,70 @@ export const ThreadTag = TrimmedNonEmptyString.check(
+ /** Tags match by exact spelling and case after trimming. */
+ export const ThreadTag = TrimmedNonEmptyString.check(
+@@ -12,7 +13,94 @@ export const ThreadTag = TrimmedNonEmptyString.check(
  );
  export type ThreadTag = typeof ThreadTag.Type;
  
@@ -2597,6 +3975,30 @@ index ec6d8285c1aed8ff7e741e59d982765f1a6bcce8..e757b71ed8086112e798650b78654aa4
 +  ),
 +);
 +export type ThreadTagColors = typeof ThreadTagColors.Type;
++
++export const ThreadTagSuggestionCandidate = Schema.Struct({
++  label: ThreadTagName,
++  exampleTitles: Schema.optional(Schema.Array(Schema.String)),
++});
++export type ThreadTagSuggestionCandidate = typeof ThreadTagSuggestionCandidate.Type;
++
++export const ThreadTagSuggestInput = Schema.Struct({
++  threadId: ThreadId,
++  availableTags: Schema.Array(ThreadTagSuggestionCandidate),
++});
++export type ThreadTagSuggestInput = typeof ThreadTagSuggestInput.Type;
++
++export const ThreadTagSuggestion = Schema.Struct({
++  tag: Schema.String,
++  score: Schema.Number,
++});
++export type ThreadTagSuggestion = typeof ThreadTagSuggestion.Type;
++
++export const ThreadTagSuggestResult = Schema.Struct({
++  suggestions: Schema.Array(ThreadTagSuggestion),
++  source: Schema.Literals(["jev", "unavailable"]),
++});
++export type ThreadTagSuggestResult = typeof ThreadTagSuggestResult.Type;
 diff --git a/packages/shared/src/threadTagColors.test.ts b/packages/shared/src/threadTagColors.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..3ce132ad6e5e3b187f901c7d2df1a4286188ca0f
@@ -2632,15 +4034,16 @@ index 0000000000000000000000000000000000000000..3ce132ad6e5e3b187f901c7d2df1a428
 +});
 diff --git a/patcher/journeys/thread-tags.mjs b/patcher/journeys/thread-tags.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..b1d0299af7a24db65615ac62412959a09071fc57
+index 0000000000000000000000000000000000000000..53d5a43c595126482bd60aa9539380e824e5fed3
 --- /dev/null
 +++ b/patcher/journeys/thread-tags.mjs
-@@ -0,0 +1,422 @@
+@@ -0,0 +1,508 @@
 +// Journey: tag sections below the status sections, a tag added and removed lands in the database
 +// (bumping updated_at) and survives a reload, and Compact rows expand in place.
 +//   T3_PATCHER_APP=<built .app> T3_PATCHER_EVIDENCE=<dir> node patcher/journeys/thread-tags.mjs
 +// T3_THREAD_TAGS_THEME=<theme .json> also installs and selects that custom theme.
 +import * as NodeFS from "node:fs";
++import * as NodeHttp from "node:http";
 +import * as NodeOS from "node:os";
 +import * as NodePath from "node:path";
 +import * as NodeSqlite from "node:sqlite";
@@ -2843,6 +4246,34 @@ index 0000000000000000000000000000000000000000..b1d0299af7a24db65615ac62412959a0
 +  }
 +}
 +
++// Local deterministic Jev stub so the journey proves the full renderer -> WS RPC -> server
++// ThreadTagSuggester -> HTTP /v1/systemone -> Suggested UI flow without external network flake.
++const jevRequests = [];
++const jevServer = NodeHttp.createServer((req, res) => {
++  if (req.method !== "POST" || req.url !== "/v1/systemone") {
++    res.writeHead(404);
++    res.end();
++    return;
++  }
++  const chunks = [];
++  req.on("data", (chunk) => chunks.push(chunk));
++  req.on("end", () => {
++    const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
++    jevRequests.push({ auth: req.headers.authorization, body });
++    const answers = {};
++    for (const [id, question] of Object.entries(body.questions ?? {})) {
++      const text = String(question?.instructions ?? "");
++      const score = text.includes('"Release"') ? 0.92 : text.includes('"Desktop"') ? 0.81 : 0.12;
++      answers[id] = { type: "noul", noul: score };
++    }
++    res.writeHead(200, { "content-type": "application/json" });
++    res.end(JSON.stringify({ model: "jev-1.14.0", answers }));
++  });
++});
++await new Promise((resolve) => jevServer.listen(0, "127.0.0.1", resolve));
++const jevAddress = jevServer.address();
++const jevBaseUrl = `http://127.0.0.1:${jevAddress.port}`;
++
 +try {
 +  await journey(
 +    "thread-tags",
@@ -2908,14 +4339,63 @@ index 0000000000000000000000000000000000000000..b1d0299af7a24db65615ac62412959a0
 +        `thread-tags: tag sections gap ${collapsedGap}px collapsed, ${expandedGap}px expanded`,
 +      );
 +
-+      step("adding a tag from the chat header's Add tag popover");
++      step(
++        "verifying automatic Jev tag suggestions and adding a new tag from the chat header's Add tag popover",
++      );
 +      // The row menu's Tags… opens this same popover; Electron's native menu can't be clicked over CDP.
 +      const beforeAdd = readThreadRow(SECOND_TITLE);
 +      await statusRow(page, SECOND_TITLE).locator("[data-sidebar-row]").click();
 +      await page.getByTestId("thread-tags-add").click();
 +      const popover = page.getByTestId("thread-tags-popover");
 +      await popover.waitFor({ timeout: STEP_TIMEOUT_MS });
++      const suggestedBlock = popover.getByTestId("thread-tags-suggested");
++      await suggestedBlock.waitFor({ timeout: STEP_TIMEOUT_MS });
++      await popover
++        .locator('[data-testid="thread-tags-suggestion"][data-tag-key="release"]')
++        .waitFor({ timeout: STEP_TIMEOUT_MS });
++      await popover
++        .locator('[data-testid="thread-tags-suggestion"][data-tag-key="desktop"]')
++        .waitFor({ timeout: STEP_TIMEOUT_MS });
++      expectEqual(
++        await popover.getByTestId("thread-tags-add-all").count(),
++        1,
++        "Add all button shown for 2+ suggested tags",
++      );
++      expectEqual(jevRequests.length >= 1, true, "server called Jev /v1/systemone");
++      expectEqual(jevRequests[0].auth, "Bearer journey-test-key", "Jev bearer auth header");
++      await screenshot("02a-tag-popover-suggested");
++
++      // Apply one suggested tag in-place and confirm the row flips to Added without disappearing.
++      const desktopSuggestion = popover.locator(
++        '[data-testid="thread-tags-suggestion"][data-tag-key="desktop"]',
++      );
++      await desktopSuggestion.locator('[data-testid="thread-tags-option"]').click();
++      await until("Desktop suggestion flips to Added", async () => ({
++        ok:
++          (await desktopSuggestion
++            .locator('[data-testid="thread-tags-option"]')
++            .getAttribute("aria-checked")) === "true",
++      }));
++      await until("Desktop section count increments to 2", async () => {
++        const state = await readTagSections(page);
++        const desktop = state.sections.find((section) => section.key === "desktop");
++        return { ok: desktop?.count === "2", desktop };
++      });
++      await screenshot("02b-tag-popover-suggested-added");
++      // Toggle Desktop back off so the rest of the journey checks the exact seeded counts.
++      await desktopSuggestion.locator('[data-testid="thread-tags-option"]').click();
++      await until("Desktop section count returns to 1", async () => {
++        const state = await readTagSections(page);
++        const desktop = state.sections.find((section) => section.key === "desktop");
++        return { ok: desktop?.count === "1", desktop };
++      });
++
 +      await popover.getByTestId("thread-tags-search").fill("Perf");
++      expectEqual(
++        await popover.getByTestId("thread-tags-suggested").count(),
++        0,
++        "Suggested block hides while searching/creating a tag",
++      );
 +      await popover.locator('[data-testid="thread-tags-swatch"][data-tag-color="mint"]').click();
 +      await screenshot("02-tag-popover-create");
 +      await popover.getByTestId("thread-tags-create").click();
@@ -3053,8 +4533,16 @@ index 0000000000000000000000000000000000000000..b1d0299af7a24db65615ac62412959a0
 +      }));
 +      await screenshot("07-compact-row-expanded");
 +    },
-+    { seed: false, env: { T3CODE_HOME: t3Home } },
++    {
++      seed: false,
++      env: {
++        T3CODE_HOME: t3Home,
++        TYPESAFE_BASE_URL: jevBaseUrl,
++        TYPESAFE_API_KEY: "journey-test-key",
++      },
++    },
 +  );
 +} finally {
++  jevServer.close();
 +  NodeFS.rmSync(base, { recursive: true, force: true, maxRetries: 5 });
 +}
