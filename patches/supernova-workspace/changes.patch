@@ -1,43 +1,16 @@
 diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
-index 54b496891029dc319ee3b092f2eb4b0740ccb973..ba0673167847a9895b98fe84d14edc91c7cd74d4 100644
+index 54b496891029dc319ee3b092f2eb4b0740ccb973..41b95faa35c099d11059d6787062a9e409abe690 100644
 --- a/apps/web/src/components/ChatView.tsx
 +++ b/apps/web/src/components/ChatView.tsx
-@@ -377,6 +377,9 @@ import {
+@@ -377,6 +377,7 @@ import {
    ThreadPanelHeaderControl,
    WorkspaceTitlebarControls,
  } from "./chat/PanelLayoutControls";
-+import { NextNeedsYouLink } from "../supernova/NextNeedsYouLink";
-+import { useThreadFilter } from "../supernova/workspaceState";
 +import { WorkspaceModeToggle } from "../supernova/WorkspaceModeToggle";
  import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
  import { ThreadDetailsPanel } from "./chat/ThreadDetailsPanel";
  import { NoActiveThreadState } from "./NoActiveThreadState";
-@@ -1276,6 +1279,8 @@ export default function ChatView(props: ChatViewProps) {
-   })();
-   const activeThreadRef = useActiveThreadRef(activeThread);
-   const activeThreadKey = activeThreadRef ? scopedThreadKey(activeThreadRef) : null;
-+  const [threadFilter] = useThreadFilter();
-+  const showNextNeedsYou = !embedded && threadFilter === "needs";
-   const activeEnvironmentServerBrowser = useEnvironmentSupportsServerBrowser(
-     activeThreadRef?.environmentId ?? null,
-   );
-@@ -3789,6 +3794,7 @@ export default function ChatView(props: ChatViewProps) {
-   // The end of the timeline holds the thread's present and next turns: what it is doing now,
-   // its lifecycle status, guest messages awaiting you, then your queued messages.
-   const timelineFooter =
-+    !showNextNeedsYou &&
-     pendingHandoff === null &&
-     !hasThreadNow &&
-     threadStatusLine === null &&
-@@ -3796,6 +3802,7 @@ export default function ChatView(props: ChatViewProps) {
-     !hasQueuedTurns &&
-     missingWorkspace === null ? null : (
-       <>
-+        {showNextNeedsYou ? <NextNeedsYouLink threadKey={activeThreadKey} /> : null}
-         {pendingHandoff === null ? null : (
-           <div className="chat-content-lane">
-             <HandoffRow
-@@ -3958,10 +3965,26 @@ export default function ChatView(props: ChatViewProps) {
+@@ -3958,10 +3959,26 @@ export default function ChatView(props: ChatViewProps) {
      "rightPanel.toggleMaximized",
    );
    const panelToggleControls = (
@@ -69,7 +42,7 @@ index 54b496891029dc319ee3b092f2eb4b0740ccb973..ba0673167847a9895b98fe84d14edc91
    const threadPanelHeaderControl = <ThreadPanelHeaderControl {...panelToggleControlProps} />;
    const panelLayoutControls = (
 diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
-index f100579a384d2aeb00f90c607fd1ff2b00783e70..5b70e198c8f719b0382a6fa352561513d32aea20 100644
+index bcb28c624e0a2f916dad0776a99f31fabbf561f0..cd5e7eb30de7ab7514d066b67c08825e1e8f0e3d 100644
 --- a/apps/web/src/components/Sidebar.tsx
 +++ b/apps/web/src/components/Sidebar.tsx
 @@ -268,6 +268,9 @@ import {
@@ -82,7 +55,7 @@ index f100579a384d2aeb00f90c607fd1ff2b00783e70..5b70e198c8f719b0382a6fa352561513
  import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
  import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
  import { onNavigationBlocked } from "../lib/navigationBlockers";
-@@ -538,7 +541,7 @@ function useSidebarThreads(input: {
+@@ -544,7 +547,7 @@ function useSidebarThreads(input: {
        ? settledTail.count
        : THREAD_LIST_SETTLED_INITIAL_COUNT;
  
@@ -91,7 +64,7 @@ index f100579a384d2aeb00f90c607fd1ff2b00783e70..5b70e198c8f719b0382a6fa352561513
      threads,
      scopedProjectKeys,
      delegatedUnderParent,
-@@ -549,6 +552,14 @@ function useSidebarThreads(input: {
+@@ -555,6 +558,14 @@ function useSidebarThreads(input: {
      sortActiveBySend: folderGroups !== null,
      clockKey: `${nowMinute}:${snoozeWakeClock}:${inboxReturnsVersion}`,
    });
@@ -106,10 +79,11 @@ index f100579a384d2aeb00f90c607fd1ff2b00783e70..5b70e198c8f719b0382a6fa352561513
  
    const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
      partition;
-@@ -629,14 +640,16 @@ function useSidebarThreads(input: {
+@@ -638,14 +649,17 @@ function useSidebarThreads(input: {
      for (const thread of list) sectionByThreadKey.set(threadShellKey(thread), section);
    }
    return {
++    threadFilter,
 +    filterCounts,
      ...partition,
      threads,
@@ -128,22 +102,87 @@ index f100579a384d2aeb00f90c607fd1ff2b00783e70..5b70e198c8f719b0382a6fa352561513
      ],
      settledVisibleCount,
      settledCount,
-@@ -1346,6 +1359,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -661,6 +675,7 @@ function useSidebarThreads(input: {
+     snoozedShelfExpanded,
+     toggleSnoozedShelf: () => setSnoozedShelfExpanded((value) => !value),
+     workingShelfExpanded,
++    setWorkingShelfExpanded,
+     toggleWorkingShelf: () => setWorkingShelfExpanded((value) => !value),
+     activeShelfExpanded,
+     toggleActiveShelf: () => setActiveShelfExpanded((value) => !value),
+@@ -1358,6 +1373,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
    );
  
    const {
++    threadFilter,
 +    filterCounts,
      pinnedThreads,
      draggableThreadKeys,
      activeThreads,
-@@ -3550,6 +3564,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1376,6 +1393,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+     snoozedShelfExpanded,
+     toggleSnoozedShelf,
+     workingShelfExpanded,
++    setWorkingShelfExpanded,
+     toggleWorkingShelf,
+     activeShelfExpanded,
+     toggleActiveShelf,
+@@ -2276,6 +2294,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+   // Subscribe to draft content only when an otherwise empty sidebar could toggle its empty state.
+   const canShowEmptyState =
+     !isSearchingThreads &&
++    threadFilter === "all" &&
+     !hasProjectFolders &&
+     pinnedThreads.length + activeThreads.length + workingThreads.length + snoozedThreads.length ===
+       0 &&
+@@ -2324,6 +2343,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+           },
+         ];
+       });
++    if (threadFilter === "tags") {
++      return [];
++    }
++    if (threadFilter === "running") {
++      if (projectFolders !== null) {
++        if (activeThreads.length === 0) return [];
++        const items: SidebarListItem[] = [];
++        items.push({ kind: "marker", marker: "active-placeholder" });
++        items.push(...rowsOf(activeThreads, "active"));
++        return items;
++      }
++      if (workingThreads.length === 0) return [];
++      return [
++        { kind: "marker", marker: "working-header" },
++        ...rowsOf(visibleWorkingThreads, "working"),
++      ];
++    }
+     // Boring mode keeps a pinned open project or one the user filtered to, so it can start a thread.
+     if (
+       !hasProjectFolders &&
+@@ -3566,6 +3602,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                activeSearchResultIndex={activeSearchResultIndex}
                onClearSearch={clearThreadSearch}
              />
-+            {isSearchingThreads ? null : <SidebarThreadFilters counts={filterCounts} />}
++            {isSearchingThreads ? null : (
++              <SidebarThreadFilters
++                counts={filterCounts}
++                onSelectFilter={(next) => {
++                  if (next === "running") setWorkingShelfExpanded(true);
++                }}
++              />
++            )}
            </SidebarGroup>
          }
        >
+@@ -4081,7 +4125,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+                             <SidebarSectionHeader
+                               key="working-shelf-header"
+                               marker="working-header"
+-                              className="mt-auto"
++                              className={cn(threadFilter !== "running" && "mt-auto")}
+                               label={gt({ context: "sidebar section" })`Working`}
+                               count={workingThreads.length}
+                               toggle={{
 diff --git a/apps/web/src/components/chat/ChatHeader.tsx b/apps/web/src/components/chat/ChatHeader.tsx
 index c1f1adfd63636d2171df878bbc354ec5304c7d69..43e6221f5f35e173b472d6310330d0ac3e24b510 100644
 --- a/apps/web/src/components/chat/ChatHeader.tsx
@@ -181,26 +220,118 @@ index 210c56e4dc6d0f09e8c3349e513a852ca1bc7cce..589e6fad12eda3259b73a6ee8572de0c
          {!row.showAssistantMeta &&
          !row.assistantMetaBelow &&
          row.projectedItem?.item.status === "interrupted" ? (
+diff --git a/apps/web/src/components/settings/SupernovaPreview.browser.test.tsx b/apps/web/src/components/settings/SupernovaPreview.browser.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..e79de5751f96b082e42bbc7444a9c528df4629ef
+--- /dev/null
++++ b/apps/web/src/components/settings/SupernovaPreview.browser.test.tsx
+@@ -0,0 +1,37 @@
++import "~/index.css";
++import { expect, it } from "vite-plus/test";
++import { render } from "../../../test/render";
++import { STANDARD_THEME_CARDS, ThemePreviewCircles } from "./ThemePreviewCircles";
++
++it("shows distinct loaded Prism arcs only for Supernova and preserves light and dark selection", async () => {
++  const choices: string[] = [];
++  const previews = STANDARD_THEME_CARDS.flatMap((card) => card.previews);
++  await using screen = await render(
++    <div>
++      {["supernova", "another"].map((id) => (
++        <ThemePreviewCircles
++          key={id}
++          themeId={id}
++          label="Supernova · Parallax"
++          activeModes={["dark"]}
++          onSelectMode={(mode) => choices.push(mode)}
++          previews={previews}
++        />
++      ))}
++    </div>,
++  );
++  const images = Array.from(screen.container.querySelectorAll("img"));
++  await Promise.all(images.map((image) => image.decode()));
++  expect(
++    images.map((image) => [
++      image.clientWidth,
++      image.closest("button")?.getAttribute("aria-pressed"),
++    ]),
++  ).toEqual([
++    [52, "false"],
++    [52, "true"],
++  ]);
++  expect(new Set(images.map((image) => image.src)).size).toEqual(2);
++  for (const image of images) image.click();
++  expect(choices).toEqual(["light", "dark"]);
++});
+diff --git a/apps/web/src/components/settings/ThemePreviewCircles.tsx b/apps/web/src/components/settings/ThemePreviewCircles.tsx
+index dfad78a7f7b5210b0690024e0ec0f7738b415433..37acb031072c463a5d013d5fa9ed9c5973f8eab1 100644
+--- a/apps/web/src/components/settings/ThemePreviewCircles.tsx
++++ b/apps/web/src/components/settings/ThemePreviewCircles.tsx
+@@ -12,6 +12,8 @@ import {
+   type ThemeAppearance,
+   type ThemeDefinition,
+ } from "../../themePalette";
++import prismLight from "../../supernova/prism-light.svg?url";
++import prismDark from "../../supernova/prism-dark.svg?url";
+ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+ 
+ const THEME_PREVIEW_ROLES = [
+@@ -150,11 +152,13 @@ export function ThemePreviewCircle({
+ }
+ 
+ export function ThemePreviewCircles({
++  themeId,
+   label,
+   activeModes,
+   onSelectMode,
+   previews,
+ }: {
++  themeId: string;
+   label: string;
+   activeModes: ReadonlyArray<ThemeMode>;
+   onSelectMode: (mode: ThemeMode) => void;
+@@ -187,7 +191,15 @@ export function ThemePreviewCircles({
+                 }}
+                 type="button"
+               >
+-                <ThemePreviewCircle colors={preview.colors} mode={mode} />
++                {themeId === "supernova" ? (
++                  <img
++                    alt=""
++                    className="size-14 rounded-full border-2 border-background"
++                    src={mode === "light" ? prismLight : prismDark}
++                  />
++                ) : (
++                  <ThemePreviewCircle colors={preview.colors} mode={mode} />
++                )}
+                 {isPicked ? (
+                   <>
+                     <span
+diff --git a/apps/web/src/components/settings/ThemeSettings.tsx b/apps/web/src/components/settings/ThemeSettings.tsx
+index 6e8fd10a91abe7f5423babb47472120a7391d9c6..5d7c804545f9587340e1f789de3730b2ea0b0e90 100644
+--- a/apps/web/src/components/settings/ThemeSettings.tsx
++++ b/apps/web/src/components/settings/ThemeSettings.tsx
+@@ -320,6 +320,7 @@ function ThemeLibraryCard({
+               </div>
+             ) : (
+               <ThemePreviewCircles
++                themeId={theme.id}
+                 label={theme.label}
+                 activeModes={activeModes}
+                 onSelectMode={onUseMode}
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index 7da6ec110ca97eb277c3a6220b92a821ca175c33..906b801cc7daf43fd36781e72d5940ecce92a58b 100644
+index 7da6ec110ca97eb277c3a6220b92a821ca175c33..0a7e684c9d402e9c42cea34285591af868140fe1 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
-@@ -23952,5 +23952,46 @@
+@@ -23952,5 +23952,39 @@
    "d8c91b9d8fccf2d7": "Picks löschen",
    "01bbf965fd409b44": "Die Antwort konnte nicht gespeichert werden.",
    "4ffa270ae9f660d3": "Die Notizen sind zu lang zum Senden. Kürze einige und klicke erneut auf „Auswahl senden“.",
 -  "5a326344603dc2e7": "Die Auswahl konnte nicht abgeschlossen werden."
 +  "5a326344603dc2e7": "Die Auswahl konnte nicht abgeschlossen werden.",
-+  "7f021726efde5ab1": [
-+    "Weiter · ",
-+    {
-+      "i": 1,
-+      "v": "v"
-+    }
-+  ],
 +  "e0843c4aaaf429aa": "Threads anzeigen",
 +  "a65ad03dda72be9a": "Alle",
-+  "1b7c524fccf06537": "Wartet auf dich",
++  "fc05d4fb26dd6f1a": "Tags",
 +  "4471685e1ac421e2": ["Änderungen an ", ["_gt_1"]],
 +  "efcd54fcb1555ad6": "Ergebnis-Code anzeigen",
 +  "86080e12f73f5646": "Ergebnis-Code anzeigen",
@@ -234,25 +365,18 @@ index 7da6ec110ca97eb277c3a6220b92a821ca175c33..906b801cc7daf43fd36781e72d5940ec
 +  ]
  }
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index a3e5434e2b7f1d97c0f4ae6bcbc42b3e36ae0b3f..baeb7f4ceafc0f75dca976d735c95f5d03ae4b0e 100644
+index a3e5434e2b7f1d97c0f4ae6bcbc42b3e36ae0b3f..70386b719d93777e9aafdd7c8bcd5761cb936b4e 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
-@@ -23572,5 +23572,46 @@
+@@ -23572,5 +23572,39 @@
    "d8c91b9d8fccf2d7": "Delete picks",
    "01bbf965fd409b44": "The answer could not be saved.",
    "4ffa270ae9f660d3": "The notes are too long to send. Shorten some and press Send picks again.",
 -  "5a326344603dc2e7": "The picks could not be finished."
 +  "5a326344603dc2e7": "The picks could not be finished.",
-+  "7f021726efde5ab1": [
-+    "Next · ",
-+    {
-+      "i": 1,
-+      "v": "v"
-+    }
-+  ],
 +  "e0843c4aaaf429aa": "Show threads",
 +  "a65ad03dda72be9a": "All",
-+  "1b7c524fccf06537": "Needs you",
++  "fc05d4fb26dd6f1a": "Tags",
 +  "4471685e1ac421e2": ["Changes to ", ["_gt_1"]],
 +  "efcd54fcb1555ad6": "View resulting code",
 +  "86080e12f73f5646": "View resulting code",
@@ -286,25 +410,18 @@ index a3e5434e2b7f1d97c0f4ae6bcbc42b3e36ae0b3f..baeb7f4ceafc0f75dca976d735c95f5d
 +  ]
  }
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index ae89c992a2fb9792b99465ab0e5c5db7a13f2dbd..2e60c9b4ba545c036515096b619ec34d305f4ce3 100644
+index ae89c992a2fb9792b99465ab0e5c5db7a13f2dbd..5c1f1324549cbe9cdc1b821c5c22ffd0f35377a0 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
-@@ -23874,5 +23874,46 @@
+@@ -23874,5 +23874,39 @@
    "d8c91b9d8fccf2d7": "Eliminar picks",
    "01bbf965fd409b44": "No se pudo guardar la respuesta.",
    "4ffa270ae9f660d3": "Las notas son demasiado largas para enviarlas. Acorta algunas y vuelve a pulsar Enviar selecciones.",
 -  "5a326344603dc2e7": "No se pudieron finalizar las selecciones."
 +  "5a326344603dc2e7": "No se pudieron finalizar las selecciones.",
-+  "7f021726efde5ab1": [
-+    "Siguiente · ",
-+    {
-+      "i": 1,
-+      "v": "v"
-+    }
-+  ],
 +  "e0843c4aaaf429aa": "Mostrar hilos",
 +  "a65ad03dda72be9a": "Todos",
-+  "1b7c524fccf06537": "Te necesita",
++  "fc05d4fb26dd6f1a": "Etiquetas",
 +  "4471685e1ac421e2": ["Cambios en ", ["_gt_1"]],
 +  "efcd54fcb1555ad6": "Ver el código resultante",
 +  "86080e12f73f5646": "Ver el código resultante",
@@ -338,25 +455,18 @@ index ae89c992a2fb9792b99465ab0e5c5db7a13f2dbd..2e60c9b4ba545c036515096b619ec34d
 +  ]
  }
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index 79ce69fec65757598bd4941bbf2fe87ddaad3aac..aa9eb859429f407f061b39619a9ba4f67a188ed4 100644
+index 79ce69fec65757598bd4941bbf2fe87ddaad3aac..898296fe1f0f5266c0044fdea984145f379f939c 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
-@@ -23986,5 +23986,46 @@
+@@ -23986,5 +23986,39 @@
    "d8c91b9d8fccf2d7": "Supprimer les picks",
    "01bbf965fd409b44": "Impossible d’enregistrer la réponse.",
    "4ffa270ae9f660d3": "Les notes sont trop longues pour être envoyées. Raccourcissez-les puis cliquez à nouveau sur Envoyer les choix.",
 -  "5a326344603dc2e7": "Impossible de finaliser les choix."
 +  "5a326344603dc2e7": "Impossible de finaliser les choix.",
-+  "7f021726efde5ab1": [
-+    "Suivant · ",
-+    {
-+      "i": 1,
-+      "v": "v"
-+    }
-+  ],
 +  "e0843c4aaaf429aa": "Afficher les fils",
 +  "a65ad03dda72be9a": "Tous",
-+  "1b7c524fccf06537": "Vous attend",
++  "fc05d4fb26dd6f1a": "Tags",
 +  "4471685e1ac421e2": ["Modifications de ", ["_gt_1"]],
 +  "efcd54fcb1555ad6": "Voir le code obtenu",
 +  "86080e12f73f5646": "Voir le code obtenu",
@@ -390,25 +500,18 @@ index 79ce69fec65757598bd4941bbf2fe87ddaad3aac..aa9eb859429f407f061b39619a9ba4f6
 +  ]
  }
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index 3067c3bff31505c623daccb5db35a569e125b1e8..61f84f6403085ba9ca3d53792285280cfe6fc051 100644
+index 3067c3bff31505c623daccb5db35a569e125b1e8..6451ad0f99ed4d6760430aec8afed2876adbc6aa 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
-@@ -22834,5 +22834,46 @@
+@@ -22834,5 +22834,39 @@
    "d8c91b9d8fccf2d7": "ピックを削除",
    "01bbf965fd409b44": "回答を保存できませんでした。",
    "4ffa270ae9f660d3": "メモが長すぎるため送信できません。短くしてからもう一度「選択を送信」を押してください。",
 -  "5a326344603dc2e7": "選択の送信を完了できませんでした。"
 +  "5a326344603dc2e7": "選択の送信を完了できませんでした。",
-+  "7f021726efde5ab1": [
-+    "次へ · ",
-+    {
-+      "i": 1,
-+      "v": "v"
-+    }
-+  ],
 +  "e0843c4aaaf429aa": "表示するスレッド",
 +  "a65ad03dda72be9a": "すべて",
-+  "1b7c524fccf06537": "要対応",
++  "fc05d4fb26dd6f1a": "タグ",
 +  "4471685e1ac421e2": ["変更: ", ["_gt_1"]],
 +  "efcd54fcb1555ad6": "変更後のコードを表示",
 +  "86080e12f73f5646": "変更後のコードを表示",
@@ -442,25 +545,18 @@ index 3067c3bff31505c623daccb5db35a569e125b1e8..61f84f6403085ba9ca3d53792285280c
 +  ]
  }
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index dee9ee3e21ebe677886127bb3ce76a950c18a6ac..4dd747671a3e3f6bdb4df8a9828680202a80391d 100644
+index dee9ee3e21ebe677886127bb3ce76a950c18a6ac..cd0a9a9ffe1025763493a5c9d42562f1620f4d69 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
-@@ -22658,5 +22658,46 @@
+@@ -22658,5 +22658,39 @@
    "d8c91b9d8fccf2d7": "픽 삭제",
    "01bbf965fd409b44": "응답을 저장할 수 없습니다.",
    "4ffa270ae9f660d3": "메모가 너무 길어 전송할 수 없습니다. 일부를 줄인 뒤 선택 전송을 다시 누르세요.",
 -  "5a326344603dc2e7": "선택 제출을 완료할 수 없습니다."
 +  "5a326344603dc2e7": "선택 제출을 완료할 수 없습니다.",
-+  "7f021726efde5ab1": [
-+    "다음 · ",
-+    {
-+      "i": 1,
-+      "v": "v"
-+    }
-+  ],
 +  "e0843c4aaaf429aa": "스레드 표시",
 +  "a65ad03dda72be9a": "전체",
-+  "1b7c524fccf06537": "확인 필요",
++  "fc05d4fb26dd6f1a": "태그",
 +  "4471685e1ac421e2": ["변경 사항: ", ["_gt_1"]],
 +  "efcd54fcb1555ad6": "결과 코드 보기",
 +  "86080e12f73f5646": "결과 코드 보기",
@@ -494,25 +590,18 @@ index dee9ee3e21ebe677886127bb3ce76a950c18a6ac..4dd747671a3e3f6bdb4df8a982868020
 +  ]
  }
 diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
-index 0667910710ddc7dc45648f3ab68f89c305518891..41268c379695628d4d90f59ea10246480a7e6dd5 100644
+index 0667910710ddc7dc45648f3ab68f89c305518891..60d1d3979b6a413b71804d885fb5a70337618d5d 100644
 --- a/apps/web/src/i18n/translations/pl.json
 +++ b/apps/web/src/i18n/translations/pl.json
-@@ -25528,5 +25528,46 @@
+@@ -25528,5 +25528,39 @@
    "d8c91b9d8fccf2d7": "Usuń wybory",
    "01bbf965fd409b44": "Nie udało się zapisać odpowiedzi.",
    "4ffa270ae9f660d3": "Notatki są zbyt długie do wysłania. Skróć część z nich i kliknij Wyślij wybory ponownie.",
 -  "5a326344603dc2e7": "Nie udało się zakończyć wyborów."
 +  "5a326344603dc2e7": "Nie udało się zakończyć wyborów.",
-+  "7f021726efde5ab1": [
-+    "Dalej · ",
-+    {
-+      "i": 1,
-+      "v": "v"
-+    }
-+  ],
 +  "e0843c4aaaf429aa": "Pokaż wątki",
 +  "a65ad03dda72be9a": "Wszystkie",
-+  "1b7c524fccf06537": "Czeka na ciebie",
++  "fc05d4fb26dd6f1a": "Tagi",
 +  "4471685e1ac421e2": ["Zmiany w ", ["_gt_1"]],
 +  "efcd54fcb1555ad6": "Pokaż wynikowy kod",
 +  "86080e12f73f5646": "Pokaż wynikowy kod",
@@ -546,25 +635,18 @@ index 0667910710ddc7dc45648f3ab68f89c305518891..41268c379695628d4d90f59ea1024648
 +  ]
  }
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index 71a0524b32a223c714a51c828c765ea8694d3305..524a57cab01f197a9dedf3bac4721670a91bd382 100644
+index 71a0524b32a223c714a51c828c765ea8694d3305..21069416ec2cc3ec3f7f3d5005066b46c61098bc 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
-@@ -23882,5 +23882,46 @@
+@@ -23882,5 +23882,39 @@
    "d8c91b9d8fccf2d7": "Excluir picks",
    "01bbf965fd409b44": "Não foi possível salvar a resposta.",
    "4ffa270ae9f660d3": "As notas são longas demais para enviar. Encurte algumas e pressione Enviar escolhas novamente.",
 -  "5a326344603dc2e7": "Não foi possível concluir as escolhas."
 +  "5a326344603dc2e7": "Não foi possível concluir as escolhas.",
-+  "7f021726efde5ab1": [
-+    "Próximo · ",
-+    {
-+      "i": 1,
-+      "v": "v"
-+    }
-+  ],
 +  "e0843c4aaaf429aa": "Mostrar threads",
 +  "a65ad03dda72be9a": "Todos",
-+  "1b7c524fccf06537": "Precisa de você",
++  "fc05d4fb26dd6f1a": "Tags",
 +  "4471685e1ac421e2": ["Alterações em ", ["_gt_1"]],
 +  "efcd54fcb1555ad6": "Ver o código resultante",
 +  "86080e12f73f5646": "Ver o código resultante",
@@ -598,25 +680,18 @@ index 71a0524b32a223c714a51c828c765ea8694d3305..524a57cab01f197a9dedf3bac4721670
 +  ]
  }
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index 25965763f76b848d14332c4761fdbb9d3819cdb6..41812daab5fd9659dbd0da61213ef21669db6adb 100644
+index 25965763f76b848d14332c4761fdbb9d3819cdb6..e2f383e516a875f0dc6bd755e51411a36a4a21a8 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
-@@ -25359,5 +25359,46 @@
+@@ -25359,5 +25359,39 @@
    "d8c91b9d8fccf2d7": "Удалить пики",
    "01bbf965fd409b44": "Не удалось сохранить ответ.",
    "4ffa270ae9f660d3": "Заметки слишком длинные для отправки. Сократите их и снова нажмите «Отправить выбор».",
 -  "5a326344603dc2e7": "Не удалось завершить отправку выборов."
 +  "5a326344603dc2e7": "Не удалось завершить отправку выборов.",
-+  "7f021726efde5ab1": [
-+    "Далее · ",
-+    {
-+      "i": 1,
-+      "v": "v"
-+    }
-+  ],
 +  "e0843c4aaaf429aa": "Показать треды",
 +  "a65ad03dda72be9a": "Все",
-+  "1b7c524fccf06537": "Ждёт вас",
++  "fc05d4fb26dd6f1a": "Теги",
 +  "4471685e1ac421e2": ["Изменения в ", ["_gt_1"]],
 +  "efcd54fcb1555ad6": "Показать итоговый код",
 +  "86080e12f73f5646": "Показать итоговый код",
@@ -650,25 +725,18 @@ index 25965763f76b848d14332c4761fdbb9d3819cdb6..41812daab5fd9659dbd0da61213ef216
 +  ]
  }
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index 5aaee39ff66415182c3acc9d6706a7b267e4d59e..d42a1ad99ee0377e6cc521e2947356d217570c05 100644
+index 5aaee39ff66415182c3acc9d6706a7b267e4d59e..5ad4290b3a902d8c9492dfd71f1ac4561893f0ca 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
-@@ -23709,5 +23709,46 @@
+@@ -23709,5 +23709,39 @@
    "d8c91b9d8fccf2d7": "Ta bort picks",
    "01bbf965fd409b44": "Svaret kunde inte sparas.",
    "4ffa270ae9f660d3": "Anteckningarna är för långa för att skickas. Korta ner dem och tryck på Skicka val igen.",
 -  "5a326344603dc2e7": "Valen kunde inte slutföras."
 +  "5a326344603dc2e7": "Valen kunde inte slutföras.",
-+  "7f021726efde5ab1": [
-+    "Nästa · ",
-+    {
-+      "i": 1,
-+      "v": "v"
-+    }
-+  ],
 +  "e0843c4aaaf429aa": "Visa trådar",
 +  "a65ad03dda72be9a": "Alla",
-+  "1b7c524fccf06537": "Väntar på dig",
++  "fc05d4fb26dd6f1a": "Taggar",
 +  "4471685e1ac421e2": ["Ändringar i ", ["_gt_1"]],
 +  "efcd54fcb1555ad6": "Visa resulterande kod",
 +  "86080e12f73f5646": "Visa resulterande kod",
@@ -702,25 +770,18 @@ index 5aaee39ff66415182c3acc9d6706a7b267e4d59e..d42a1ad99ee0377e6cc521e2947356d2
 +  ]
  }
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index c1f4a96a3b055530cfaf77d758f4e58d33c6e9f0..d8eaeeb9d65c4d43033e89a598dd95c036985fc9 100644
+index c1f4a96a3b055530cfaf77d758f4e58d33c6e9f0..7f0bbb5e4bd2a704d631b6443bf82b62d89e1149 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
-@@ -22262,5 +22262,46 @@
+@@ -22262,5 +22262,39 @@
    "d8c91b9d8fccf2d7": "删除 picks",
    "01bbf965fd409b44": "无法保存回答。",
    "4ffa270ae9f660d3": "备注过长无法发送，请精简后再点击“发送选择”。",
 -  "5a326344603dc2e7": "无法完成选择提交。"
 +  "5a326344603dc2e7": "无法完成选择提交。",
-+  "7f021726efde5ab1": [
-+    "下一个 · ",
-+    {
-+      "i": 1,
-+      "v": "v"
-+    }
-+  ],
 +  "e0843c4aaaf429aa": "显示会话",
 +  "a65ad03dda72be9a": "全部",
-+  "1b7c524fccf06537": "待你处理",
++  "fc05d4fb26dd6f1a": "标签",
 +  "4471685e1ac421e2": ["更改：", ["_gt_1"]],
 +  "efcd54fcb1555ad6": "查看最终代码",
 +  "86080e12f73f5646": "查看最终代码",
@@ -753,76 +814,31 @@ index c1f4a96a3b055530cfaf77d758f4e58d33c6e9f0..d8eaeeb9d65c4d43033e89a598dd95c0
 +    " 个测试通过"
 +  ]
  }
-diff --git a/apps/web/src/supernova/NextNeedsYouLink.tsx b/apps/web/src/supernova/NextNeedsYouLink.tsx
-new file mode 100644
-index 0000000000000000000000000000000000000000..84a8cc70547cc47403a8b662c2bf71fbcedd0d73
---- /dev/null
-+++ b/apps/web/src/supernova/NextNeedsYouLink.tsx
-@@ -0,0 +1,45 @@
-+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-+import { useRouter } from "@tanstack/react-router";
-+import { ChevronRightIcon } from "lucide-react";
-+import { T, Var } from "gt-react";
-+
-+import { useNowMinute } from "../hooks/useNowMinute";
-+import { useQuietThreadShells } from "../state/entities";
-+import { buildThreadRouteParams } from "../threadRoutes";
-+import { nextThreadNeedingYou } from "./workspace.logic";
-+
-+const keyOf = (thread: Pick<EnvironmentThreadShell, "environmentId" | "id">) =>
-+  scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
-+
-+/**
-+ * In the Needs you view, a thread that waits on you links to the next one that does, so the owner
-+ * can work through approvals and failures without going back to the sidebar.
-+ */
-+export function NextNeedsYouLink({ threadKey }: { threadKey: string | null }) {
-+  const router = useRouter();
-+  const threads = useQuietThreadShells();
-+  const nowMinute = useNowMinute();
-+  const next = nextThreadNeedingYou(threads, threadKey, keyOf, `${nowMinute}:00.000Z`);
-+  if (next === null) return null;
-+  return (
-+    <div className="chat-content-lane flex justify-end pb-1">
-+      <button
-+        type="button"
-+        className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-primary hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
-+        data-testid="supernova-next-needs-you"
-+        onClick={() =>
-+          void router.navigate({
-+            to: "/$environmentId/$threadId",
-+            params: buildThreadRouteParams(scopeThreadRef(next.environmentId, next.id)),
-+          })
-+        }
-+      >
-+        <T>
-+          Next · <Var>{next.title}</Var>
-+        </T>
-+        <ChevronRightIcon aria-hidden="true" className="size-3.5" />
-+      </button>
-+    </div>
-+  );
-+}
 diff --git a/apps/web/src/supernova/SidebarThreadFilters.tsx b/apps/web/src/supernova/SidebarThreadFilters.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..1d081b2b33743c728b15c4afb509bde521da476a
+index 0000000000000000000000000000000000000000..3d5edb7c329748314c5efff61ef32fcb7e989f43
 --- /dev/null
 +++ b/apps/web/src/supernova/SidebarThreadFilters.tsx
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,61 @@
 +import { T, useGT } from "gt-react";
 +
 +import { cn } from "../lib/utils";
 +import type { ThreadFilter, ThreadFilterCounts } from "./workspace.logic";
 +import { useThreadFilter } from "./workspaceState";
 +
-+/** All, Needs you and Running views of the open threads, each with its count. */
-+export function SidebarThreadFilters({ counts }: { counts: ThreadFilterCounts }) {
++/** All, Tags and Running views of the sidebar threads, each with its count. */
++export function SidebarThreadFilters({
++  counts,
++  onSelectFilter,
++}: {
++  counts: ThreadFilterCounts;
++  onSelectFilter?: (filter: ThreadFilter) => void;
++}) {
 +  const gt = useGT();
 +  const [filter, setFilter] = useThreadFilter();
 +  const options: ReadonlyArray<{ value: ThreadFilter; label: React.ReactNode; count: number }> = [
 +    { value: "all", label: <T>All</T>, count: counts.all },
-+    { value: "needs", label: <T>Needs you</T>, count: counts.needs },
++    { value: "tags", label: <T>Tags</T>, count: counts.tags },
 +    { value: "running", label: <T>Running</T>, count: counts.running },
 +  ];
 +  return (
@@ -840,7 +856,10 @@ index 0000000000000000000000000000000000000000..1d081b2b33743c728b15c4afb509bde5
 +          aria-pressed={filter === option.value}
 +          data-testid={`supernova-thread-filter-${option.value}`}
 +          data-filter={option.value}
-+          onClick={() => setFilter(option.value)}
++          onClick={() => {
++            setFilter(option.value);
++            onSelectFilter?.(option.value);
++          }}
 +          className={cn(
 +            "relative inline-flex h-8 items-center gap-1 rounded-sm px-1.5 text-xs text-sidebar-muted-foreground hover:text-sidebar-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
 +            filter === option.value &&
@@ -851,7 +870,7 @@ index 0000000000000000000000000000000000000000..1d081b2b33743c728b15c4afb509bde5
 +          <b
 +            className={cn(
 +              "font-mono text-3xs font-medium tabular-nums",
-+              option.value === "needs" && option.count > 0 && "text-warning",
++              option.value === "tags" && option.count > 0 && "text-primary",
 +              option.value === "running" && option.count > 0 && "text-info",
 +            )}
 +          >
@@ -1226,6 +1245,188 @@ index 0000000000000000000000000000000000000000..f819def763628befbe9abdf2dcb0e80d
 +    </div>
 +  );
 +}
+diff --git a/apps/web/src/supernova/prism-dark.svg b/apps/web/src/supernova/prism-dark.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..762a911c978bc2209c3d9afd4d0d2c2115f3d616
+--- /dev/null
++++ b/apps/web/src/supernova/prism-dark.svg
+@@ -0,0 +1,85 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" aria-hidden="true">
++<defs>
++<clipPath id="p1_clip">
++<circle cx="60" cy="60" r="60"/>
++</clipPath>
++<linearGradient id="p1_g" x2="1" y2=".3">
++<stop offset="0" stop-color="#74e4ff"/>
++<stop offset="0.25" stop-color="#4393ff"/>
++<stop offset="0.5" stop-color="#c4a7ff"/>
++<stop offset="0.75" stop-color="#ec92bf"/>
++<stop offset="1" stop-color="#ffae89"/>
++</linearGradient>
++<radialGradient id="p1_sky" cx=".3" cy=".35" r=".8">
++<stop offset="0" stop-color="#263c74"/>
++<stop offset="0.33" stop-color="#141c42"/>
++<stop offset="0.67" stop-color="#080c1c"/>
++<stop offset="1" stop-color="#070a14"/>
++</radialGradient>
++<filter id="p1_blur" x="-80%" y="-80%" width="260%" height="260%">
++<feGaussianBlur stdDeviation="4"/>
++</filter>
++</defs>
++<g clip-path="url(#p1_clip)">
++<circle cx="60" cy="60" r="60" fill="url(#p1_sky)"/>
++<circle cx="71.9" cy="31.7" r="0.48" fill="#b5ceff"/>
++<circle cx="23.8" cy="9.8" r="0.48" fill="#b5ceff"/>
++<circle cx="95.7" cy="51.3" r="0.48" fill="#b5ceff"/>
++<circle cx="47.6" cy="39.2" r="0.48" fill="#b5ceff"/>
++<circle cx="119.5" cy="90.5" r="1" fill="#b5ceff"/>
++<circle cx="71.4" cy="88.2" r="0.48" fill="#b5ceff"/>
++<circle cx="23.3" cy="32.3" r="0.48" fill="#b5ceff"/>
++<circle cx="95.2" cy="39.8" r="0.48" fill="#b5ceff"/>
++<circle cx="47.1" cy="110.7" r="0.48" fill="#b5ceff"/>
++<circle cx="119" cy="11" r="1" fill="#b5ceff"/>
++<circle cx="70.9" cy="91.7" r="0.48" fill="#b5ceff"/>
++<circle cx="22.8" cy="1.8" r="0.48" fill="#b5ceff"/>
++<circle cx="94.7" cy="92.3" r="0.48" fill="#b5ceff"/>
++<circle cx="46.6" cy="12.2" r="0.48" fill="#b5ceff"/>
++<circle cx="118.5" cy="112.5" r="1" fill="#b5ceff"/>
++<circle cx="70.4" cy="42.2" r="0.48" fill="#b5ceff"/>
++<circle cx="22.3" cy="35.3" r="0.48" fill="#b5ceff"/>
++<circle cx="94.2" cy="91.8" r="0.48" fill="#b5ceff"/>
++<circle cx="46.1" cy="94.7" r="0.48" fill="#b5ceff"/>
++<circle cx="118" cy="44" r="1" fill="#b5ceff"/>
++<circle cx="69.9" cy="56.7" r="0.48" fill="#b5ceff"/>
++<circle cx="21.8" cy="15.8" r="0.48" fill="#b5ceff"/>
++<circle cx="93.7" cy="38.3" r="0.48" fill="#b5ceff"/>
++<circle cx="45.6" cy="7.2" r="0.48" fill="#b5ceff"/>
++<circle cx="117.5" cy="39.5" r="1" fill="#b5ceff"/>
++<circle cx="69.4" cy="18.2" r="0.48" fill="#b5ceff"/>
++<circle cx="21.3" cy="60.3" r="0.48" fill="#b5ceff"/>
++<circle cx="93.2" cy="48.8" r="0.48" fill="#b5ceff"/>
++<circle cx="45.1" cy="100.7" r="0.48" fill="#b5ceff"/>
++<circle cx="117" cy="99" r="1" fill="#b5ceff"/>
++<circle cx="68.9" cy="43.7" r="0.48" fill="#b5ceff"/>
++<circle cx="20.8" cy="51.8" r="0.48" fill="#b5ceff"/>
++<circle cx="92.7" cy="6.3" r="0.48" fill="#b5ceff"/>
++<circle cx="44.6" cy="24.2" r="0.48" fill="#b5ceff"/>
++<circle cx="116.5" cy="105.5" r="1" fill="#b5ceff"/>
++<circle cx="68.4" cy="16.2" r="0.48" fill="#b5ceff"/>
++<circle cx="20.3" cy="107.3" r="0.48" fill="#b5ceff"/>
++<g filter="url(#p1_blur)">
++<path d="M-14 107 Q25 10 140 36" fill="none" stroke="url(#p1_g)" stroke-width="13" opacity="0.72"/>
++</g>
++<path d="M-14 96 Q25 4 140 28" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="1"/>
++<path d="M-14 98.5 Q26.4 4.9 140 30.7" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.945"/>
++<path d="M-14 101 Q27.8 5.8 140 33.4" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.89"/>
++<path d="M-14 103.5 Q29.2 6.7 140 36.1" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.835"/>
++<path d="M-14 106 Q30.6 7.6 140 38.8" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.78"/>
++<path d="M-14 108.5 Q32 8.5 140 41.5" fill="none" stroke="url(#p1_g)" stroke-width="4" opacity="0.725"/>
++<path d="M-14 111 Q33.4 9.4 140 44.2" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.67"/>
++<path d="M-14 113.5 Q34.8 10.3 140 46.9" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.615"/>
++<path d="M-14 116 Q36.2 11.2 140 49.6" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.56"/>
++<path d="M-14 118.5 Q37.6 12.1 140 52.3" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.505"/>
++<path d="M-14 121 Q39 13 140 55" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.45"/>
++<path d="M-14 123.5 Q40.4 13.9 140 57.7" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.395"/>
++<path d="M-14 126 Q41.8 14.8 140 60.4" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.34"/>
++<path d="M-14 128.5 Q43.2 15.7 140 63.1" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.29"/>
++<path d="M-14 131 Q44.6 16.6 140 65.8" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.23"/>
++<path d="M-14 107 Q25 10 140 36" fill="none" stroke="white" stroke-width="1.6" opacity="1"/>
++<path d="M-8 106 Q36 43 133 91 Q51 50 -8 120Z" fill="url(#p1_g)" opacity=".9"/>
++<path d="M-5 112 Q38 53 126 86" fill="none" stroke="#ffffff" stroke-width="0.8" opacity="0.72"/>
++</g>
++<circle cx="60" cy="60" r="59.35" fill="none" stroke="#ffffff33" stroke-width="1.3"/>
++</svg>
+diff --git a/apps/web/src/supernova/prism-light.svg b/apps/web/src/supernova/prism-light.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..7b340594bd9a0180bdbd33852c150836985eb33d
+--- /dev/null
++++ b/apps/web/src/supernova/prism-light.svg
+@@ -0,0 +1,85 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" aria-hidden="true">
++<defs>
++<clipPath id="p0_clip">
++<circle cx="60" cy="60" r="60"/>
++</clipPath>
++<linearGradient id="p0_g" x2="1" y2=".3">
++<stop offset="0" stop-color="#008ebc"/>
++<stop offset="0.25" stop-color="#6dc4f9"/>
++<stop offset="0.5" stop-color="#6844b6"/>
++<stop offset="0.75" stop-color="#b34d9c"/>
++<stop offset="1" stop-color="#ed753c"/>
++</linearGradient>
++<radialGradient id="p0_sky" cx=".3" cy=".35" r=".8">
++<stop offset="0" stop-color="#ffffff"/>
++<stop offset="0.33" stop-color="#eff8ff"/>
++<stop offset="0.67" stop-color="#e1dffa"/>
++<stop offset="1" stop-color="#fff3ee"/>
++</radialGradient>
++<filter id="p0_blur" x="-80%" y="-80%" width="260%" height="260%">
++<feGaussianBlur stdDeviation="4"/>
++</filter>
++</defs>
++<g clip-path="url(#p0_clip)">
++<circle cx="60" cy="60" r="60" fill="url(#p0_sky)"/>
++<circle cx="71.9" cy="31.7" r="0.48" fill="#a19aca"/>
++<circle cx="23.8" cy="9.8" r="0.48" fill="#a19aca"/>
++<circle cx="95.7" cy="51.3" r="0.48" fill="#a19aca"/>
++<circle cx="47.6" cy="39.2" r="0.48" fill="#a19aca"/>
++<circle cx="119.5" cy="90.5" r="1" fill="#a19aca"/>
++<circle cx="71.4" cy="88.2" r="0.48" fill="#a19aca"/>
++<circle cx="23.3" cy="32.3" r="0.48" fill="#a19aca"/>
++<circle cx="95.2" cy="39.8" r="0.48" fill="#a19aca"/>
++<circle cx="47.1" cy="110.7" r="0.48" fill="#a19aca"/>
++<circle cx="119" cy="11" r="1" fill="#a19aca"/>
++<circle cx="70.9" cy="91.7" r="0.48" fill="#a19aca"/>
++<circle cx="22.8" cy="1.8" r="0.48" fill="#a19aca"/>
++<circle cx="94.7" cy="92.3" r="0.48" fill="#a19aca"/>
++<circle cx="46.6" cy="12.2" r="0.48" fill="#a19aca"/>
++<circle cx="118.5" cy="112.5" r="1" fill="#a19aca"/>
++<circle cx="70.4" cy="42.2" r="0.48" fill="#a19aca"/>
++<circle cx="22.3" cy="35.3" r="0.48" fill="#a19aca"/>
++<circle cx="94.2" cy="91.8" r="0.48" fill="#a19aca"/>
++<circle cx="46.1" cy="94.7" r="0.48" fill="#a19aca"/>
++<circle cx="118" cy="44" r="1" fill="#a19aca"/>
++<circle cx="69.9" cy="56.7" r="0.48" fill="#a19aca"/>
++<circle cx="21.8" cy="15.8" r="0.48" fill="#a19aca"/>
++<circle cx="93.7" cy="38.3" r="0.48" fill="#a19aca"/>
++<circle cx="45.6" cy="7.2" r="0.48" fill="#a19aca"/>
++<circle cx="117.5" cy="39.5" r="1" fill="#a19aca"/>
++<circle cx="69.4" cy="18.2" r="0.48" fill="#a19aca"/>
++<circle cx="21.3" cy="60.3" r="0.48" fill="#a19aca"/>
++<circle cx="93.2" cy="48.8" r="0.48" fill="#a19aca"/>
++<circle cx="45.1" cy="100.7" r="0.48" fill="#a19aca"/>
++<circle cx="117" cy="99" r="1" fill="#a19aca"/>
++<circle cx="68.9" cy="43.7" r="0.48" fill="#a19aca"/>
++<circle cx="20.8" cy="51.8" r="0.48" fill="#a19aca"/>
++<circle cx="92.7" cy="6.3" r="0.48" fill="#a19aca"/>
++<circle cx="44.6" cy="24.2" r="0.48" fill="#a19aca"/>
++<circle cx="116.5" cy="105.5" r="1" fill="#a19aca"/>
++<circle cx="68.4" cy="16.2" r="0.48" fill="#a19aca"/>
++<circle cx="20.3" cy="107.3" r="0.48" fill="#a19aca"/>
++<g filter="url(#p0_blur)">
++<path d="M-14 107 Q25 10 140 36" fill="none" stroke="url(#p0_g)" stroke-width="13" opacity="0.72"/>
++</g>
++<path d="M-14 96 Q25 4 140 28" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="1"/>
++<path d="M-14 98.5 Q26.4 4.9 140 30.7" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.945"/>
++<path d="M-14 101 Q27.8 5.8 140 33.4" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.89"/>
++<path d="M-14 103.5 Q29.2 6.7 140 36.1" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.835"/>
++<path d="M-14 106 Q30.6 7.6 140 38.8" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.78"/>
++<path d="M-14 108.5 Q32 8.5 140 41.5" fill="none" stroke="url(#p0_g)" stroke-width="4" opacity="0.725"/>
++<path d="M-14 111 Q33.4 9.4 140 44.2" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.67"/>
++<path d="M-14 113.5 Q34.8 10.3 140 46.9" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.615"/>
++<path d="M-14 116 Q36.2 11.2 140 49.6" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.56"/>
++<path d="M-14 118.5 Q37.6 12.1 140 52.3" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.505"/>
++<path d="M-14 121 Q39 13 140 55" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.45"/>
++<path d="M-14 123.5 Q40.4 13.9 140 57.7" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.395"/>
++<path d="M-14 126 Q41.8 14.8 140 60.4" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.34"/>
++<path d="M-14 128.5 Q43.2 15.7 140 63.1" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.29"/>
++<path d="M-14 131 Q44.6 16.6 140 65.8" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.23"/>
++<path d="M-14 107 Q25 10 140 36" fill="none" stroke="white" stroke-width="1.6" opacity="1"/>
++<path d="M-8 106 Q36 43 133 91 Q51 50 -8 120Z" fill="url(#p0_g)" opacity=".9"/>
++<path d="M-5 112 Q38 53 126 86" fill="none" stroke="#422389" stroke-width="0.8" opacity="0.72"/>
++</g>
++<circle cx="60" cy="60" r="59.35" fill="none" stroke="#46537e33" stroke-width="1.3"/>
++</svg>
 diff --git a/apps/web/src/supernova/turnReview.logic.test.ts b/apps/web/src/supernova/turnReview.logic.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..93a7c88c2968284b5477b1530a983a8d8806776d
@@ -1608,20 +1809,14 @@ index 0000000000000000000000000000000000000000..d1d45f75fb0a201305beb3c8c0bb51b4
 +}
 diff --git a/apps/web/src/supernova/workspace.logic.test.ts b/apps/web/src/supernova/workspace.logic.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..845085a9c71f302fa3eef9667e57dc4070de136d
+index 0000000000000000000000000000000000000000..03fecdbc48ae6bbc96043ebb2c9fccf64d9d8a56
 --- /dev/null
 +++ b/apps/web/src/supernova/workspace.logic.test.ts
-@@ -0,0 +1,150 @@
+@@ -0,0 +1,81 @@
 +import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-+import { MessageId, RunId } from "@t3tools/contracts";
 +import { describe, expect, it } from "vite-plus/test";
 +
-+import {
-+  countThreadFilters,
-+  filterSidebarPartition,
-+  nextThreadNeedingYou,
-+  threadNeedsYou,
-+} from "./workspace.logic";
++import { countThreadFilters, filterSidebarPartition } from "./workspace.logic";
 +
 +type Thread = Pick<
 +  EnvironmentThreadShell,
@@ -1647,38 +1842,14 @@ index 0000000000000000000000000000000000000000..845085a9c71f302fa3eef9667e57dc40
 +};
 +const approval: Thread = { ...idle, id: "approval", hasPendingApprovals: true };
 +const question: Thread = { ...idle, id: "question", hasPendingUserInput: true };
-+const failed: Thread = {
-+  ...idle,
-+  id: "failed",
-+  latestRun: {
-+    runId: RunId.make("run-1"),
-+    status: "failed",
-+    requestedAt: null,
-+    startedAt: null,
-+    completedAt: null,
-+    assistantMessageId: MessageId.make("message-1"),
-+  },
-+};
 +const running: Thread = { ...idle, id: "running", remoteWorking: true };
 +const done: Thread = { ...idle, id: "done" };
 +
-+describe("threadNeedsYou", () => {
-+  it("counts approvals, questions and failed runs, not running or finished threads", () => {
-+    expect([approval, question, failed, running, done].map(threadNeedsYou)).toEqual([
-+      true,
-+      true,
-+      true,
-+      false,
-+      false,
-+    ]);
-+  });
-+});
-+
 +describe("countThreadFilters", () => {
-+  it("counts every open thread, those needing you, and those running", () => {
-+    expect(countThreadFilters([approval, failed, running, done])).toEqual({
-+      all: 4,
-+      needs: 2,
++  it("counts every open thread, tagged threads, and running threads", () => {
++    expect(countThreadFilters([approval, running, done], 2)).toEqual({
++      all: 3,
++      tags: 2,
 +      running: 1,
 +    });
 +  });
@@ -1687,11 +1858,11 @@ index 0000000000000000000000000000000000000000..845085a9c71f302fa3eef9667e57dc40
 +describe("filterSidebarPartition", () => {
 +  const partition = {
 +    pinnedThreads: [approval],
-+    activeThreads: [failed, done],
++    activeThreads: [done],
 +    workingThreads: [running],
 +    snoozedThreads: [question],
 +    settledThreads: [done],
-+    visibleThreads: [approval, failed, done, running, question, done],
++    visibleThreads: [approval, done, running, question, done],
 +    extra: "kept",
 +  };
 +
@@ -1699,14 +1870,14 @@ index 0000000000000000000000000000000000000000..845085a9c71f302fa3eef9667e57dc40
 +    expect(filterSidebarPartition(partition, "all")).toEqual(partition);
 +  });
 +
-+  it("keeps only open threads that need you, and parks nothing", () => {
-+    expect(filterSidebarPartition(partition, "needs")).toEqual({
-+      pinnedThreads: [approval],
-+      activeThreads: [failed],
++  it("empties status sections for Tags so only tag sections render", () => {
++    expect(filterSidebarPartition(partition, "tags")).toEqual({
++      pinnedThreads: [],
++      activeThreads: [],
 +      workingThreads: [],
 +      snoozedThreads: [],
 +      settledThreads: [],
-+      visibleThreads: [approval, failed],
++      visibleThreads: [],
 +      extra: "kept",
 +    });
 +  });
@@ -1723,51 +1894,12 @@ index 0000000000000000000000000000000000000000..845085a9c71f302fa3eef9667e57dc40
 +    });
 +  });
 +});
-+
-+describe("nextThreadNeedingYou", () => {
-+  const open = {
-+    archivedAt: null,
-+    deletedAt: null,
-+    delegatedFrom: null,
-+    settledOverride: null,
-+    snoozedUntil: null,
-+    latestUserMessageAt: null,
-+  };
-+  const at = (thread: Thread, updatedAt: string) => ({ ...thread, ...open, updatedAt });
-+  const now = "2026-12-11T12:00:00.000Z";
-+  const keyOf = (thread: { readonly id: string }) => thread.id;
-+  const list = [
-+    at(done, "2026-12-11T11:59:00.000Z"),
-+    at(approval, "2026-12-11T11:58:00.000Z"),
-+    at(running, "2026-12-11T11:57:00.000Z"),
-+    at(failed, "2026-12-11T11:56:00.000Z"),
-+    { ...at(question, "2026-12-11T11:55:00.000Z"), snoozedUntil: "2026-12-12T00:00:00.000Z" },
-+    {
-+      ...at({ ...approval, id: "settled" }, "2026-12-11T11:54:00.000Z"),
-+      settledOverride: "settled" as const,
-+    },
-+  ];
-+
-+  it("moves to the next open thread that needs you, latest first, wrapping around", () => {
-+    expect([
-+      nextThreadNeedingYou(list, "approval", keyOf, now)?.id,
-+      nextThreadNeedingYou(list, "failed", keyOf, now)?.id,
-+    ]).toEqual(["failed", "approval"]);
-+  });
-+
-+  it("finds nothing for a thread that does not need you or when no other does", () => {
-+    expect([
-+      nextThreadNeedingYou(list, "done", keyOf, now),
-+      nextThreadNeedingYou(list.slice(0, 3), "approval", keyOf, now),
-+    ]).toEqual([null, null]);
-+  });
-+});
 diff --git a/apps/web/src/supernova/workspace.logic.ts b/apps/web/src/supernova/workspace.logic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..0702753b5d810c7b04508468657374c1486f2111
+index 0000000000000000000000000000000000000000..09e1e0fc3c0188be232e4581f5c30b429a154e84
 --- /dev/null
 +++ b/apps/web/src/supernova/workspace.logic.ts
-@@ -0,0 +1,128 @@
+@@ -0,0 +1,84 @@
 +import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 +import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 +import * as Schema from "effect/Schema";
@@ -1775,7 +1907,7 @@ index 0000000000000000000000000000000000000000..0702753b5d810c7b04508468657374c1
 +export const WorkspaceMode = Schema.Literals(["studio", "focus"]);
 +export type WorkspaceMode = typeof WorkspaceMode.Type;
 +
-+export const ThreadFilter = Schema.Literals(["all", "needs", "running"]);
++export const ThreadFilter = Schema.Literals(["all", "tags", "running"]);
 +export type ThreadFilter = typeof ThreadFilter.Type;
 +
 +type FilterInput = Pick<
@@ -1790,36 +1922,21 @@ index 0000000000000000000000000000000000000000..0702753b5d810c7b04508468657374c1
 +  | "remoteWorking"
 +>;
 +
-+/** Waits on the owner: an approval or question, or a run that failed and has not been retried. */
-+export function threadNeedsYou(thread: FilterInput): boolean {
-+  return (
-+    thread.hasPendingApprovals ||
-+    thread.hasPendingUserInput ||
-+    thread.pendingSubagentRequest != null ||
-+    (thread.latestRun?.status === "failed" && !isThreadWorking(thread))
-+  );
-+}
-+
-+function matchesThreadFilter(filter: ThreadFilter, thread: FilterInput): boolean {
-+  if (filter === "needs") return threadNeedsYou(thread);
-+  if (filter === "running") return isThreadWorking(thread);
-+  return true;
-+}
-+
 +export interface ThreadFilterCounts {
 +  readonly all: number;
-+  readonly needs: number;
++  readonly tags: number;
 +  readonly running: number;
 +}
 +
-+export function countThreadFilters(threads: ReadonlyArray<FilterInput>): ThreadFilterCounts {
-+  let needs = 0;
++export function countThreadFilters(
++  threads: ReadonlyArray<FilterInput>,
++  taggedCount = 0,
++): ThreadFilterCounts {
 +  let running = 0;
 +  for (const thread of threads) {
-+    if (threadNeedsYou(thread)) needs += 1;
 +    if (isThreadWorking(thread)) running += 1;
 +  }
-+  return { all: threads.length, needs, running };
++  return { all: threads.length, tags: taggedCount, running };
 +}
 +
 +interface SidebarPartition<T> {
@@ -1832,15 +1949,28 @@ index 0000000000000000000000000000000000000000..0702753b5d810c7b04508468657374c1
 +}
 +
 +/**
-+ * Narrows the open sections to the filter. Snoozed and settled threads are parked, so a
-+ * narrowed view leaves them out, as it leaves out threads that neither need you nor run.
++ * Narrows the sidebar status sections to the chosen filter.
++ * - "all": leaves every section whole.
++ * - "running": keeps only running threads (and drops snoozed/settled).
++ * - "tags": leaves status sections empty so only tag sections render.
 + */
 +export function filterSidebarPartition<T extends FilterInput, P extends SidebarPartition<T>>(
 +  partition: P,
 +  filter: ThreadFilter,
 +): P {
 +  if (filter === "all") return partition;
-+  const keep = (thread: T) => matchesThreadFilter(filter, thread);
++  if (filter === "tags") {
++    return {
++      ...partition,
++      pinnedThreads: [],
++      activeThreads: [],
++      workingThreads: [],
++      snoozedThreads: [],
++      settledThreads: [],
++      visibleThreads: [],
++    };
++  }
++  const keep = (thread: T) => isThreadWorking(thread);
 +  const pinnedThreads = partition.pinnedThreads.filter(keep);
 +  const activeThreads = partition.activeThreads.filter(keep);
 +  const workingThreads = partition.workingThreads.filter(keep);
@@ -1853,48 +1983,6 @@ index 0000000000000000000000000000000000000000..0702753b5d810c7b04508468657374c1
 +    settledThreads: [],
 +    visibleThreads: [...pinnedThreads, ...activeThreads, ...workingThreads],
 +  };
-+}
-+
-+type QueueInput = FilterInput &
-+  Pick<
-+    EnvironmentThreadShell,
-+    | "archivedAt"
-+    | "deletedAt"
-+    | "delegatedFrom"
-+    | "settledOverride"
-+    | "snoozedUntil"
-+    | "updatedAt"
-+    | "latestUserMessageAt"
-+  >;
-+
-+/**
-+ * The open thread after `currentKey` that needs you, latest first and wrapping around; null when no
-+ * other thread does. Archived, settled, snoozed and delegated threads are not in the queue.
-+ */
-+export function nextThreadNeedingYou<T extends QueueInput>(
-+  threads: ReadonlyArray<T>,
-+  currentKey: string | null,
-+  keyOf: (thread: T) => string,
-+  nowIso: string,
-+): T | null {
-+  const queue = threads
-+    .filter(
-+      (thread) =>
-+        thread.archivedAt === null &&
-+        thread.deletedAt === null &&
-+        thread.delegatedFrom === null &&
-+        thread.settledOverride !== "settled" &&
-+        (thread.snoozedUntil === null || thread.snoozedUntil <= nowIso) &&
-+        threadNeedsYou(thread),
-+    )
-+    .toSorted((left, right) =>
-+      (right.latestUserMessageAt ?? right.updatedAt).localeCompare(
-+        left.latestUserMessageAt ?? left.updatedAt,
-+      ),
-+    );
-+  const index = queue.findIndex((thread) => keyOf(thread) === currentKey);
-+  if (index < 0 || queue.length < 2) return null;
-+  return queue[(index + 1) % queue.length] ?? null;
 +}
 diff --git a/apps/web/src/supernova/workspaceState.ts b/apps/web/src/supernova/workspaceState.ts
 new file mode 100644
@@ -2184,10 +2272,10 @@ index 0000000000000000000000000000000000000000..b5735e7e3cfed3bbdd423d9ab221ca2a
 +});
 diff --git a/patcher/journeys/supernova-workspace.mjs b/patcher/journeys/supernova-workspace.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..a152eb1a83649e73cce7c6de3f83cd60914ea659
+index 0000000000000000000000000000000000000000..7442ee93a53dad72a3bb535ac0d699ce16412e1c
 --- /dev/null
 +++ b/patcher/journeys/supernova-workspace.mjs
-@@ -0,0 +1,324 @@
+@@ -0,0 +1,293 @@
 +// Journey: a fixture agent leaves a reviewed edit, an approval, a failure, a running and a long turn;
 +// the owner reviews diff vs resulting code and tests, works Needs you with Next, filters Running,
 +// and switches Studio/Focus keeping draft and scroll, in dark and light.
@@ -2395,54 +2483,23 @@ index 0000000000000000000000000000000000000000..a152eb1a83649e73cce7c6de3f83cd60
 +      await screenshot("01-review-resulting-code-and-tests");
 +      await toggle.click();
 +
-+      step("counting and filtering threads that need you or are running");
++      step("counting and filtering threads by Running and Tags");
 +      const filterText = async (id) =>
 +        (await page.getByTestId(`supernova-thread-filter-${id}`).innerText())
 +          .replace(/\s+/g, " ")
 +          .trim();
 +      await page.waitForFunction(
 +        () =>
-+          document.querySelector('[data-testid="supernova-thread-filter-needs"] b')?.textContent ===
-+          "2",
++          document.querySelector('[data-testid="supernova-thread-filter-running"] b')
++            ?.textContent === "1",
 +        undefined,
 +        { timeout: STEP_TIMEOUT_MS },
 +      );
 +      expectEqual(
-+        [await filterText("needs"), await filterText("running")],
-+        ["Needs you 2", "Running 1"],
++        [await filterText("tags"), await filterText("running")],
++        ["Tags 0", "Running 1"],
 +        "filter counts",
 +      );
-+      await page.getByTestId("supernova-thread-filter-needs").click();
-+      expectEqual(
-+        (await sidebarRows(page)).toSorted(),
-+        ["Map tile cache", "Refresh fixtures"],
-+        "Needs you rows",
-+      );
-+
-+      step("working the queue with Next from the pending approval");
-+      await openThread(page, "Refresh fixtures");
-+      await page
-+        .locator('[data-v2-item-type="approval_request"]')
-+        .waitFor({ timeout: STEP_TIMEOUT_MS });
-+      const next = page.getByTestId("supernova-next-needs-you");
-+      expectEqual((await next.innerText()).trim(), "Next · Map tile cache", "Next link");
-+      await screenshot("02-needs-you-approval-next");
-+      await next.click();
-+      await page.waitForFunction(
-+        () =>
-+          document
-+            .querySelector('[data-testid="sidebar-row-folder"][aria-current="page"]')
-+            ?.getAttribute("aria-label")
-+            ?.startsWith("Map tile cache"),
-+        undefined,
-+        { timeout: STEP_TIMEOUT_MS },
-+      );
-+      expectEqual(
-+        (await page.getByTestId("supernova-next-needs-you").innerText()).trim(),
-+        "Next · Refresh fixtures",
-+        "Next wraps around",
-+      );
-+      await screenshot("03-needs-you-failure-next");
 +      await page.getByTestId("supernova-thread-filter-running").click();
 +      expectEqual(await sidebarRows(page), ["Weather alerts"], "Running rows");
 +
@@ -2497,11 +2554,11 @@ index 0000000000000000000000000000000000000000..a152eb1a83649e73cce7c6de3f83cd60
 +      await screenshot("06-studio-light");
 +
 +      step("the chosen filter survives a reload");
-+      await page.getByTestId("supernova-thread-filter-needs").click();
++      await page.getByTestId("supernova-thread-filter-running").click();
 +      await page.reload();
 +      await page.getByTestId("supernova-thread-filters").waitFor({ timeout: STEP_TIMEOUT_MS });
 +      expectEqual(
-+        await page.getByTestId("supernova-thread-filter-needs").getAttribute("aria-pressed"),
++        await page.getByTestId("supernova-thread-filter-running").getAttribute("aria-pressed"),
 +        "true",
 +        "filter after reload",
 +      );
@@ -2512,266 +2569,3 @@ index 0000000000000000000000000000000000000000..a152eb1a83649e73cce7c6de3f83cd60
 +} finally {
 +  NodeFS.rmSync(base, { recursive: true, force: true, maxRetries: 5 });
 +}
-diff --git a/apps/web/src/components/settings/SupernovaPreview.browser.test.tsx b/apps/web/src/components/settings/SupernovaPreview.browser.test.tsx
-new file mode 100644
-index 0000000000000000000000000000000000000000..e79de5751f96b082e42bbc7444a9c528df4629ef
---- /dev/null
-+++ b/apps/web/src/components/settings/SupernovaPreview.browser.test.tsx
-@@ -0,0 +1,37 @@
-+import "~/index.css";
-+import { expect, it } from "vite-plus/test";
-+import { render } from "../../../test/render";
-+import { STANDARD_THEME_CARDS, ThemePreviewCircles } from "./ThemePreviewCircles";
-+
-+it("shows distinct loaded Prism arcs only for Supernova and preserves light and dark selection", async () => {
-+  const choices: string[] = [];
-+  const previews = STANDARD_THEME_CARDS.flatMap((card) => card.previews);
-+  await using screen = await render(
-+    <div>
-+      {["supernova", "another"].map((id) => (
-+        <ThemePreviewCircles
-+          key={id}
-+          themeId={id}
-+          label="Supernova · Parallax"
-+          activeModes={["dark"]}
-+          onSelectMode={(mode) => choices.push(mode)}
-+          previews={previews}
-+        />
-+      ))}
-+    </div>,
-+  );
-+  const images = Array.from(screen.container.querySelectorAll("img"));
-+  await Promise.all(images.map((image) => image.decode()));
-+  expect(
-+    images.map((image) => [
-+      image.clientWidth,
-+      image.closest("button")?.getAttribute("aria-pressed"),
-+    ]),
-+  ).toEqual([
-+    [52, "false"],
-+    [52, "true"],
-+  ]);
-+  expect(new Set(images.map((image) => image.src)).size).toEqual(2);
-+  for (const image of images) image.click();
-+  expect(choices).toEqual(["light", "dark"]);
-+});
-diff --git a/apps/web/src/components/settings/ThemePreviewCircles.tsx b/apps/web/src/components/settings/ThemePreviewCircles.tsx
-index dfad78a7f7b5210b0690024e0ec0f7738b415433..37acb031072c463a5d013d5fa9ed9c5973f8eab1 100644
---- a/apps/web/src/components/settings/ThemePreviewCircles.tsx
-+++ b/apps/web/src/components/settings/ThemePreviewCircles.tsx
-@@ -14,2 +14,4 @@ import {
- } from "../../themePalette";
-+import prismLight from "../../supernova/prism-light.svg?url";
-+import prismDark from "../../supernova/prism-dark.svg?url";
- import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-@@ -152,2 +154,3 @@ export function ThemePreviewCircle({
- export function ThemePreviewCircles({
-+  themeId,
-   label,
-@@ -157,2 +160,3 @@ export function ThemePreviewCircles({
- }: {
-+  themeId: string;
-   label: string;
-@@ -189,3 +193,11 @@ export function ThemePreviewCircles({
-               >
--                <ThemePreviewCircle colors={preview.colors} mode={mode} />
-+                {themeId === "supernova" ? (
-+                  <img
-+                    alt=""
-+                    className="size-14 rounded-full border-2 border-background"
-+                    src={mode === "light" ? prismLight : prismDark}
-+                  />
-+                ) : (
-+                  <ThemePreviewCircle colors={preview.colors} mode={mode} />
-+                )}
-                 {isPicked ? (
-diff --git a/apps/web/src/components/settings/ThemeSettings.tsx b/apps/web/src/components/settings/ThemeSettings.tsx
-index 6e8fd10a91abe7f5423babb47472120a7391d9c6..5d7c804545f9587340e1f789de3730b2ea0b0e90 100644
---- a/apps/web/src/components/settings/ThemeSettings.tsx
-+++ b/apps/web/src/components/settings/ThemeSettings.tsx
-@@ -322,2 +322,3 @@ function ThemeLibraryCard({
-               <ThemePreviewCircles
-+                themeId={theme.id}
-                 label={theme.label}
-diff --git a/apps/web/src/supernova/prism-dark.svg b/apps/web/src/supernova/prism-dark.svg
-new file mode 100644
-index 0000000000000000000000000000000000000000..762a911c978bc2209c3d9afd4d0d2c2115f3d616
---- /dev/null
-+++ b/apps/web/src/supernova/prism-dark.svg
-@@ -0,0 +1,85 @@
-+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" aria-hidden="true">
-+<defs>
-+<clipPath id="p1_clip">
-+<circle cx="60" cy="60" r="60"/>
-+</clipPath>
-+<linearGradient id="p1_g" x2="1" y2=".3">
-+<stop offset="0" stop-color="#74e4ff"/>
-+<stop offset="0.25" stop-color="#4393ff"/>
-+<stop offset="0.5" stop-color="#c4a7ff"/>
-+<stop offset="0.75" stop-color="#ec92bf"/>
-+<stop offset="1" stop-color="#ffae89"/>
-+</linearGradient>
-+<radialGradient id="p1_sky" cx=".3" cy=".35" r=".8">
-+<stop offset="0" stop-color="#263c74"/>
-+<stop offset="0.33" stop-color="#141c42"/>
-+<stop offset="0.67" stop-color="#080c1c"/>
-+<stop offset="1" stop-color="#070a14"/>
-+</radialGradient>
-+<filter id="p1_blur" x="-80%" y="-80%" width="260%" height="260%">
-+<feGaussianBlur stdDeviation="4"/>
-+</filter>
-+</defs>
-+<g clip-path="url(#p1_clip)">
-+<circle cx="60" cy="60" r="60" fill="url(#p1_sky)"/>
-+<circle cx="71.9" cy="31.7" r="0.48" fill="#b5ceff"/>
-+<circle cx="23.8" cy="9.8" r="0.48" fill="#b5ceff"/>
-+<circle cx="95.7" cy="51.3" r="0.48" fill="#b5ceff"/>
-+<circle cx="47.6" cy="39.2" r="0.48" fill="#b5ceff"/>
-+<circle cx="119.5" cy="90.5" r="1" fill="#b5ceff"/>
-+<circle cx="71.4" cy="88.2" r="0.48" fill="#b5ceff"/>
-+<circle cx="23.3" cy="32.3" r="0.48" fill="#b5ceff"/>
-+<circle cx="95.2" cy="39.8" r="0.48" fill="#b5ceff"/>
-+<circle cx="47.1" cy="110.7" r="0.48" fill="#b5ceff"/>
-+<circle cx="119" cy="11" r="1" fill="#b5ceff"/>
-+<circle cx="70.9" cy="91.7" r="0.48" fill="#b5ceff"/>
-+<circle cx="22.8" cy="1.8" r="0.48" fill="#b5ceff"/>
-+<circle cx="94.7" cy="92.3" r="0.48" fill="#b5ceff"/>
-+<circle cx="46.6" cy="12.2" r="0.48" fill="#b5ceff"/>
-+<circle cx="118.5" cy="112.5" r="1" fill="#b5ceff"/>
-+<circle cx="70.4" cy="42.2" r="0.48" fill="#b5ceff"/>
-+<circle cx="22.3" cy="35.3" r="0.48" fill="#b5ceff"/>
-+<circle cx="94.2" cy="91.8" r="0.48" fill="#b5ceff"/>
-+<circle cx="46.1" cy="94.7" r="0.48" fill="#b5ceff"/>
-+<circle cx="118" cy="44" r="1" fill="#b5ceff"/>
-+<circle cx="69.9" cy="56.7" r="0.48" fill="#b5ceff"/>
-+<circle cx="21.8" cy="15.8" r="0.48" fill="#b5ceff"/>
-+<circle cx="93.7" cy="38.3" r="0.48" fill="#b5ceff"/>
-+<circle cx="45.6" cy="7.2" r="0.48" fill="#b5ceff"/>
-+<circle cx="117.5" cy="39.5" r="1" fill="#b5ceff"/>
-+<circle cx="69.4" cy="18.2" r="0.48" fill="#b5ceff"/>
-+<circle cx="21.3" cy="60.3" r="0.48" fill="#b5ceff"/>
-+<circle cx="93.2" cy="48.8" r="0.48" fill="#b5ceff"/>
-+<circle cx="45.1" cy="100.7" r="0.48" fill="#b5ceff"/>
-+<circle cx="117" cy="99" r="1" fill="#b5ceff"/>
-+<circle cx="68.9" cy="43.7" r="0.48" fill="#b5ceff"/>
-+<circle cx="20.8" cy="51.8" r="0.48" fill="#b5ceff"/>
-+<circle cx="92.7" cy="6.3" r="0.48" fill="#b5ceff"/>
-+<circle cx="44.6" cy="24.2" r="0.48" fill="#b5ceff"/>
-+<circle cx="116.5" cy="105.5" r="1" fill="#b5ceff"/>
-+<circle cx="68.4" cy="16.2" r="0.48" fill="#b5ceff"/>
-+<circle cx="20.3" cy="107.3" r="0.48" fill="#b5ceff"/>
-+<g filter="url(#p1_blur)">
-+<path d="M-14 107 Q25 10 140 36" fill="none" stroke="url(#p1_g)" stroke-width="13" opacity="0.72"/>
-+</g>
-+<path d="M-14 96 Q25 4 140 28" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="1"/>
-+<path d="M-14 98.5 Q26.4 4.9 140 30.7" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.945"/>
-+<path d="M-14 101 Q27.8 5.8 140 33.4" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.89"/>
-+<path d="M-14 103.5 Q29.2 6.7 140 36.1" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.835"/>
-+<path d="M-14 106 Q30.6 7.6 140 38.8" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.78"/>
-+<path d="M-14 108.5 Q32 8.5 140 41.5" fill="none" stroke="url(#p1_g)" stroke-width="4" opacity="0.725"/>
-+<path d="M-14 111 Q33.4 9.4 140 44.2" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.67"/>
-+<path d="M-14 113.5 Q34.8 10.3 140 46.9" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.615"/>
-+<path d="M-14 116 Q36.2 11.2 140 49.6" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.56"/>
-+<path d="M-14 118.5 Q37.6 12.1 140 52.3" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.505"/>
-+<path d="M-14 121 Q39 13 140 55" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.45"/>
-+<path d="M-14 123.5 Q40.4 13.9 140 57.7" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.395"/>
-+<path d="M-14 126 Q41.8 14.8 140 60.4" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.34"/>
-+<path d="M-14 128.5 Q43.2 15.7 140 63.1" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.29"/>
-+<path d="M-14 131 Q44.6 16.6 140 65.8" fill="none" stroke="url(#p1_g)" stroke-width="1.3" opacity="0.23"/>
-+<path d="M-14 107 Q25 10 140 36" fill="none" stroke="white" stroke-width="1.6" opacity="1"/>
-+<path d="M-8 106 Q36 43 133 91 Q51 50 -8 120Z" fill="url(#p1_g)" opacity=".9"/>
-+<path d="M-5 112 Q38 53 126 86" fill="none" stroke="#ffffff" stroke-width="0.8" opacity="0.72"/>
-+</g>
-+<circle cx="60" cy="60" r="59.35" fill="none" stroke="#ffffff33" stroke-width="1.3"/>
-+</svg>
-diff --git a/apps/web/src/supernova/prism-light.svg b/apps/web/src/supernova/prism-light.svg
-new file mode 100644
-index 0000000000000000000000000000000000000000..7b340594bd9a0180bdbd33852c150836985eb33d
---- /dev/null
-+++ b/apps/web/src/supernova/prism-light.svg
-@@ -0,0 +1,85 @@
-+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" aria-hidden="true">
-+<defs>
-+<clipPath id="p0_clip">
-+<circle cx="60" cy="60" r="60"/>
-+</clipPath>
-+<linearGradient id="p0_g" x2="1" y2=".3">
-+<stop offset="0" stop-color="#008ebc"/>
-+<stop offset="0.25" stop-color="#6dc4f9"/>
-+<stop offset="0.5" stop-color="#6844b6"/>
-+<stop offset="0.75" stop-color="#b34d9c"/>
-+<stop offset="1" stop-color="#ed753c"/>
-+</linearGradient>
-+<radialGradient id="p0_sky" cx=".3" cy=".35" r=".8">
-+<stop offset="0" stop-color="#ffffff"/>
-+<stop offset="0.33" stop-color="#eff8ff"/>
-+<stop offset="0.67" stop-color="#e1dffa"/>
-+<stop offset="1" stop-color="#fff3ee"/>
-+</radialGradient>
-+<filter id="p0_blur" x="-80%" y="-80%" width="260%" height="260%">
-+<feGaussianBlur stdDeviation="4"/>
-+</filter>
-+</defs>
-+<g clip-path="url(#p0_clip)">
-+<circle cx="60" cy="60" r="60" fill="url(#p0_sky)"/>
-+<circle cx="71.9" cy="31.7" r="0.48" fill="#a19aca"/>
-+<circle cx="23.8" cy="9.8" r="0.48" fill="#a19aca"/>
-+<circle cx="95.7" cy="51.3" r="0.48" fill="#a19aca"/>
-+<circle cx="47.6" cy="39.2" r="0.48" fill="#a19aca"/>
-+<circle cx="119.5" cy="90.5" r="1" fill="#a19aca"/>
-+<circle cx="71.4" cy="88.2" r="0.48" fill="#a19aca"/>
-+<circle cx="23.3" cy="32.3" r="0.48" fill="#a19aca"/>
-+<circle cx="95.2" cy="39.8" r="0.48" fill="#a19aca"/>
-+<circle cx="47.1" cy="110.7" r="0.48" fill="#a19aca"/>
-+<circle cx="119" cy="11" r="1" fill="#a19aca"/>
-+<circle cx="70.9" cy="91.7" r="0.48" fill="#a19aca"/>
-+<circle cx="22.8" cy="1.8" r="0.48" fill="#a19aca"/>
-+<circle cx="94.7" cy="92.3" r="0.48" fill="#a19aca"/>
-+<circle cx="46.6" cy="12.2" r="0.48" fill="#a19aca"/>
-+<circle cx="118.5" cy="112.5" r="1" fill="#a19aca"/>
-+<circle cx="70.4" cy="42.2" r="0.48" fill="#a19aca"/>
-+<circle cx="22.3" cy="35.3" r="0.48" fill="#a19aca"/>
-+<circle cx="94.2" cy="91.8" r="0.48" fill="#a19aca"/>
-+<circle cx="46.1" cy="94.7" r="0.48" fill="#a19aca"/>
-+<circle cx="118" cy="44" r="1" fill="#a19aca"/>
-+<circle cx="69.9" cy="56.7" r="0.48" fill="#a19aca"/>
-+<circle cx="21.8" cy="15.8" r="0.48" fill="#a19aca"/>
-+<circle cx="93.7" cy="38.3" r="0.48" fill="#a19aca"/>
-+<circle cx="45.6" cy="7.2" r="0.48" fill="#a19aca"/>
-+<circle cx="117.5" cy="39.5" r="1" fill="#a19aca"/>
-+<circle cx="69.4" cy="18.2" r="0.48" fill="#a19aca"/>
-+<circle cx="21.3" cy="60.3" r="0.48" fill="#a19aca"/>
-+<circle cx="93.2" cy="48.8" r="0.48" fill="#a19aca"/>
-+<circle cx="45.1" cy="100.7" r="0.48" fill="#a19aca"/>
-+<circle cx="117" cy="99" r="1" fill="#a19aca"/>
-+<circle cx="68.9" cy="43.7" r="0.48" fill="#a19aca"/>
-+<circle cx="20.8" cy="51.8" r="0.48" fill="#a19aca"/>
-+<circle cx="92.7" cy="6.3" r="0.48" fill="#a19aca"/>
-+<circle cx="44.6" cy="24.2" r="0.48" fill="#a19aca"/>
-+<circle cx="116.5" cy="105.5" r="1" fill="#a19aca"/>
-+<circle cx="68.4" cy="16.2" r="0.48" fill="#a19aca"/>
-+<circle cx="20.3" cy="107.3" r="0.48" fill="#a19aca"/>
-+<g filter="url(#p0_blur)">
-+<path d="M-14 107 Q25 10 140 36" fill="none" stroke="url(#p0_g)" stroke-width="13" opacity="0.72"/>
-+</g>
-+<path d="M-14 96 Q25 4 140 28" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="1"/>
-+<path d="M-14 98.5 Q26.4 4.9 140 30.7" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.945"/>
-+<path d="M-14 101 Q27.8 5.8 140 33.4" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.89"/>
-+<path d="M-14 103.5 Q29.2 6.7 140 36.1" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.835"/>
-+<path d="M-14 106 Q30.6 7.6 140 38.8" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.78"/>
-+<path d="M-14 108.5 Q32 8.5 140 41.5" fill="none" stroke="url(#p0_g)" stroke-width="4" opacity="0.725"/>
-+<path d="M-14 111 Q33.4 9.4 140 44.2" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.67"/>
-+<path d="M-14 113.5 Q34.8 10.3 140 46.9" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.615"/>
-+<path d="M-14 116 Q36.2 11.2 140 49.6" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.56"/>
-+<path d="M-14 118.5 Q37.6 12.1 140 52.3" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.505"/>
-+<path d="M-14 121 Q39 13 140 55" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.45"/>
-+<path d="M-14 123.5 Q40.4 13.9 140 57.7" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.395"/>
-+<path d="M-14 126 Q41.8 14.8 140 60.4" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.34"/>
-+<path d="M-14 128.5 Q43.2 15.7 140 63.1" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.29"/>
-+<path d="M-14 131 Q44.6 16.6 140 65.8" fill="none" stroke="url(#p0_g)" stroke-width="1.3" opacity="0.23"/>
-+<path d="M-14 107 Q25 10 140 36" fill="none" stroke="white" stroke-width="1.6" opacity="1"/>
-+<path d="M-8 106 Q36 43 133 91 Q51 50 -8 120Z" fill="url(#p0_g)" opacity=".9"/>
-+<path d="M-5 112 Q38 53 126 86" fill="none" stroke="#422389" stroke-width="0.8" opacity="0.72"/>
-+</g>
-+<circle cx="60" cy="60" r="59.35" fill="none" stroke="#46537e33" stroke-width="1.3"/>
-+</svg>

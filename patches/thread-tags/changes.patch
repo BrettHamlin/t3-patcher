@@ -87,7 +87,7 @@ index 5d3f12c505434f901d621a1e19b45c256cce3462..063a724b29e02b040fceac1d68419225
  
        const group = { id: "handoff", name: "Remote work" };
 diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
-index 5b70e198c8f719b0382a6fa352561513d32aea20..b2b57773dcc5f5099577f0193cc1fa5ffe7e1d5f 100644
+index cd5e7eb30de7ab7514d066b67c08825e1e8f0e3d..ade3eeb22dcf714192b65fe82b06b02b0df38880 100644
 --- a/apps/web/src/components/Sidebar.tsx
 +++ b/apps/web/src/components/Sidebar.tsx
 @@ -285,10 +285,16 @@ import {
@@ -115,8 +115,43 @@ index 5b70e198c8f719b0382a6fa352561513d32aea20..b2b57773dcc5f5099577f0193cc1fa5f
 +const TagSectionKeys = Schema.Array(Schema.String);
  const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
  const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
+ const ACTIVE_SHELF_EXPANDED_KEY = "t3code:sidebar:active-expanded";
+@@ -564,7 +572,17 @@ function useSidebarThreads(input: {
+     ...fullPartition.activeThreads,
+     ...fullPartition.workingThreads,
+   ];
+-  const filterCounts = countThreadFilters(openThreads);
++  const allPartitionThreads = [
++    ...fullPartition.pinnedThreads,
++    ...fullPartition.activeThreads,
++    ...fullPartition.workingThreads,
++    ...fullPartition.snoozedThreads,
++    ...fullPartition.settledThreads,
++  ];
++  const taggedThreadCount = allPartitionThreads.filter(
++    (thread) => (thread.tags?.length ?? 0) > 0,
++  ).length;
++  const filterCounts = countThreadFilters(openThreads, taggedThreadCount);
+   const partition = filterSidebarPartition(fullPartition, threadFilter);
  
-@@ -1413,6 +1421,39 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+   const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
+@@ -650,6 +668,7 @@ function useSidebarThreads(input: {
+   }
+   return {
+     threadFilter,
++    fullPartition,
+     filterCounts,
+     ...partition,
+     threads,
+@@ -1374,6 +1393,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+ 
+   const {
+     threadFilter,
++    fullPartition,
+     filterCounts,
+     pinnedThreads,
+     draggableThreadKeys,
+@@ -1432,6 +1452,39 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
      keepEmptyFolders: (group) =>
        scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
    });
@@ -137,11 +172,11 @@ index 5b70e198c8f719b0382a6fa352561513d32aea20..b2b57773dcc5f5099577f0193cc1fa5f
 +  const tagLayout = buildSidebarTagLayout({
 +    statusGroups: (
 +      [
-+        ["pinned", pinnedThreads],
-+        ["active", activeThreads],
-+        ["working", workingThreads],
-+        ["snoozed", snoozedThreads],
-+        ["settled", settledThreads],
++        ["pinned", fullPartition.pinnedThreads],
++        ["active", fullPartition.activeThreads],
++        ["working", fullPartition.workingThreads],
++        ["snoozed", fullPartition.snoozedThreads],
++        ["settled", fullPartition.settledThreads],
 +      ] as const
 +    ).map(([section, threads]) => ({
 +      section,
@@ -156,7 +191,7 @@ index 5b70e198c8f719b0382a6fa352561513d32aea20..b2b57773dcc5f5099577f0193cc1fa5f
  
    const setThreadGroups = useSetThreadGroups();
    const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
-@@ -3203,6 +3244,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -3241,6 +3294,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                ...(threadKey === routeThreadKey
                  ? { shortcutLabel: (command) => shortcutLabelForCommand(keybindings, command) }
                  : {}),
@@ -166,7 +201,7 @@ index 5b70e198c8f719b0382a6fa352561513d32aea20..b2b57773dcc5f5099577f0193cc1fa5f
                supports: {
                  settlement: configLoaded,
                  snooze: configLoaded,
-@@ -3284,6 +3328,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -3322,6 +3378,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
            case "rename":
              startThreadRename(threadRef, thread.title);
              return;
@@ -182,7 +217,7 @@ index 5b70e198c8f719b0382a6fa352561513d32aea20..b2b57773dcc5f5099577f0193cc1fa5f
            case "share-guest":
              openGuestShareDialog(threadRef);
              return;
-@@ -3515,6 +3568,89 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -3553,6 +3618,89 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
        ? shortcutLabelForCommand(keybindings, "chat.newLocal")
        : undefined);
    const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
@@ -272,7 +307,16 @@ index 5b70e198c8f719b0382a6fa352561513d32aea20..b2b57773dcc5f5099577f0193cc1fa5f
    return (
      <SidebarFolderDrop>
        <SidebarChromeHeader isElectron={isElectron} />
-@@ -3720,7 +3856,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -3739,7 +3887,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+               )}
+             </div>
+           ) : null}
+-          {!isSearchingThreads ? (
++          {!isSearchingThreads && threadFilter !== "tags" ? (
+             <DndContext
+               sensors={dndSensors}
+               autoScroll={isContextDrag ? false : SIDEBAR_AUTO_SCROLL}
+@@ -3765,7 +3913,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                    role="presentation"
                    className={cn(
                      "relative flex flex-col gap-px",
@@ -282,11 +326,11 @@ index 5b70e198c8f719b0382a6fa352561513d32aea20..b2b57773dcc5f5099577f0193cc1fa5f
                      actionSweep !== null && "**:pointer-events-none",
                      // Projected rows (two boundary labels, two hints) extend the scroll range; a range that
                      // shrinks as the target changes clamps scrollTop and flips the target under a still pointer.
-@@ -4182,9 +4319,34 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4231,9 +4380,34 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                </SidebarSortableContext>
              </DndContext>
            ) : null}
-+          {!isSearchingThreads ? (
++          {!isSearchingThreads && threadFilter !== "running" ? (
 +            <SidebarTagSections
 +              sections={tagLayout.tags.map((section) => ({
 +                key: section.key,
@@ -1672,7 +1716,7 @@ index 7ac9dbec761701bdf03548d6cfbca0b116a2211b..23a5788e56017dfa215658f7323e8066
      { tag: "line", attrs: { x1: "10", x2: "14", y1: "2", y2: "2" } },
      { tag: "line", attrs: { x1: "12", x2: "15", y1: "14", y2: "11" } },
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index 906b801cc7daf43fd36781e72d5940ecce92a58b..06e2c6e0cc2f189a66b600632e3c637de0c1c2d1 100644
+index 0a7e684c9d402e9c42cea34285591af868140fe1..54b856bf1ff7976b5287758806a91726eb7c6ce4 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
 @@ -19118,6 +19118,29 @@
@@ -1706,7 +1750,7 @@ index 906b801cc7daf43fd36781e72d5940ecce92a58b..06e2c6e0cc2f189a66b600632e3c637d
    "388f38e8ab00ab3f": "Threads mit PR behalten",
    "b30df6c651944a20": "Gemergte Threads automatisch erledigen",
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index baeb7f4ceafc0f75dca976d735c95f5d03ae4b0e..160babcead71dc03db9ea0b7603786a6cd03f98c 100644
+index 70386b719d93777e9aafdd7c8bcd5761cb936b4e..6f61eb848509b3dcb1a25ee6b45187942353a8c0 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
 @@ -18834,6 +18834,29 @@
@@ -1740,7 +1784,7 @@ index baeb7f4ceafc0f75dca976d735c95f5d03ae4b0e..160babcead71dc03db9ea0b7603786a6
    "388f38e8ab00ab3f": "Keep threads with a PR",
    "b30df6c651944a20": "Auto-settle merged threads",
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index 2e60c9b4ba545c036515096b619ec34d305f4ce3..8431f7f42e23fc720926b9af5895aae27655eb4f 100644
+index 5c1f1324549cbe9cdc1b821c5c22ffd0f35377a0..ffd081a27bcd0706d9e504f91d7b6a1bb1108a95 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
 @@ -19053,6 +19053,33 @@
@@ -1778,7 +1822,7 @@ index 2e60c9b4ba545c036515096b619ec34d305f4ce3..8431f7f42e23fc720926b9af5895aae2
    "388f38e8ab00ab3f": "Mantener los hilos con PR",
    "b30df6c651944a20": "Resolver automáticamente los hilos fusionados",
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index aa9eb859429f407f061b39619a9ba4f67a188ed4..3ec3ff8c7b7158915fa1b62dc532f8f2a7961ee0 100644
+index 898296fe1f0f5266c0044fdea984145f379f939c..f17c6d45ccef962a0f274d5224f85465f89e355f 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
 @@ -19153,6 +19153,29 @@
@@ -1812,7 +1856,7 @@ index aa9eb859429f407f061b39619a9ba4f67a188ed4..3ec3ff8c7b7158915fa1b62dc532f8f2
    "388f38e8ab00ab3f": "Garder les fils avec une PR",
    "b30df6c651944a20": "Clore automatiquement les fils fusionnés",
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index 61f84f6403085ba9ca3d53792285280cfe6fc051..b4f4663846972a43b8b5eb617f3f1250da96c1e2 100644
+index 6451ad0f99ed4d6760430aec8afed2876adbc6aa..92f1aa80e73053a152b6b25cefdfb1a70d4229b4 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
 @@ -18173,6 +18173,29 @@
@@ -1846,7 +1890,7 @@ index 61f84f6403085ba9ca3d53792285280cfe6fc051..b4f4663846972a43b8b5eb617f3f1250
    "388f38e8ab00ab3f": "PR のあるスレッドは残す",
    "b30df6c651944a20": "マージされたスレッドを自動的に対応済みにする",
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index 4dd747671a3e3f6bdb4df8a9828680202a80391d..36c16facb6a7420ebc7ccfdfea92c8fd6ecb67a3 100644
+index cd0a9a9ffe1025763493a5c9d42562f1620f4d69..10531a579cd22c112b3bf4ef69e1b7f196b094cc 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
 @@ -18056,6 +18056,29 @@
@@ -1880,7 +1924,7 @@ index 4dd747671a3e3f6bdb4df8a9828680202a80391d..36c16facb6a7420ebc7ccfdfea92c8fd
    "388f38e8ab00ab3f": "PR이 있는 스레드 유지",
    "b30df6c651944a20": "병합된 스레드 자동 정리",
 diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
-index 41268c379695628d4d90f59ea10246480a7e6dd5..a1a093e02ed2df1da64d216e3c7c3cdc5d9ab69d 100644
+index 60d1d3979b6a413b71804d885fb5a70337618d5d..a99bed1c606287708e818d3ca4ab7974461f60fc 100644
 --- a/apps/web/src/i18n/translations/pl.json
 +++ b/apps/web/src/i18n/translations/pl.json
 @@ -20496,6 +20496,29 @@
@@ -1914,7 +1958,7 @@ index 41268c379695628d4d90f59ea10246480a7e6dd5..a1a093e02ed2df1da64d216e3c7c3cdc
    "388f38e8ab00ab3f": "Zostawiaj wątki z pull requestem",
    "b30df6c651944a20": "Automatyczne dokańczanie scalonych wątków",
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index 524a57cab01f197a9dedf3bac4721670a91bd382..88424ed06cbdb03c9f08fd4eb9a4eb161e0e0925 100644
+index 21069416ec2cc3ec3f7f3d5005066b46c61098bc..9747a589636775fee3289c028d64f76af991e15a 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
 @@ -19083,6 +19083,29 @@
@@ -1948,7 +1992,7 @@ index 524a57cab01f197a9dedf3bac4721670a91bd382..88424ed06cbdb03c9f08fd4eb9a4eb16
    "388f38e8ab00ab3f": "Manter threads com PR",
    "b30df6c651944a20": "Concluir automaticamente threads mescladas",
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index 41812daab5fd9659dbd0da61213ef21669db6adb..847d8993c42cc85a8d7e6bfd5c20f4e261b89c0d 100644
+index e2f383e516a875f0dc6bd755e51411a36a4a21a8..9728b8e62105616cc6e57669e6766643323ad87f 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
 @@ -20315,6 +20315,29 @@
@@ -1982,7 +2026,7 @@ index 41812daab5fd9659dbd0da61213ef21669db6adb..847d8993c42cc85a8d7e6bfd5c20f4e2
    "388f38e8ab00ab3f": "Сохранять треды с PR",
    "b30df6c651944a20": "Авторазбор слитых тредов",
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index d42a1ad99ee0377e6cc521e2947356d217570c05..bb49a3c42f8292ff566e93d7eccec496d6f7e2ec 100644
+index 5ad4290b3a902d8c9492dfd71f1ac4561893f0ca..6d974be4ffaedc2be520710b60a50acec3de55a2 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
 @@ -18948,6 +18948,29 @@
@@ -2016,7 +2060,7 @@ index d42a1ad99ee0377e6cc521e2947356d217570c05..bb49a3c42f8292ff566e93d7eccec496
    "388f38e8ab00ab3f": "Behåll trådar med en PR",
    "b30df6c651944a20": "Markera mergade trådar som klara automatiskt",
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index d8eaeeb9d65c4d43033e89a598dd95c036985fc9..6380c55d45bd28ecf648b56e05dd249cd63b15bb 100644
+index 7f0bbb5e4bd2a704d631b6443bf82b62d89e1149..2573a06f6675a60efd44c0edcf7327ec75d5a70a 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
 @@ -17745,6 +17745,29 @@

@@ -1,9 +1,9 @@
 {
   "id": "supernova-workspace",
   "title": "Supernova workspace",
-  "summary": "Adds a Studio / Focus switch beside the chat panel toggles (Focus hides the sidebar and the thread details and right panels and sets larger reading type; switching never remounts the conversation, so the draft and scroll position stay put, and opening the sidebar any other way reads as Studio), All / Needs you / Running filters with live counts under the sidebar search (Needs you: pending approvals or questions and failed runs; Running: working threads; the choice persists, search still reaches every thread), a 'Next · <thread>' link in the conversation footer that walks the open threads needing you while Needs you is on, and under each finished turn's answer the turn's real file edits inline with a toggle between the diff and the resulting code (copyable) plus each test command's result (XCTest, Swift Testing, Vitest/Jest, pytest, cargo, go) with expandable cases, read from the turn's file_change and command_execution items. Web and desktop only; includes the Supernova · Parallax theme with light and dark Appearance previews. Installing it keeps your current theme selected.",
-  "version": 3,
   "themePreset": "supernova",
+  "summary": "Adds a Studio / Focus switch beside the chat panel toggles (Focus hides the sidebar and the thread details and right panels and sets larger reading type; switching never remounts the conversation, so the draft and scroll position stay put, and opening the sidebar any other way reads as Studio), All / Tags / Running filters with live counts under the sidebar search (Tags: shows only tag headers and their threads; Running: shows only the Working header and its running threads; the choice persists, search still reaches every thread), and under each finished turn’s answer the turn’s real file edits inline with a toggle between the diff and the resulting code (copyable) plus each test command’s result (XCTest, Swift Testing, Vitest/Jest, pytest, cargo, go) with expandable cases, read from the turn’s file_change and command_execution items. Web and desktop only; includes the Supernova · Parallax theme with light and dark Appearance previews. Installing it keeps your current theme selected.",
+  "version": 4,
   "base": {
     "version": "0.1.16",
     "commit": "64fe9a63cd58b36bf61ef950796c1a2f7fcfcbff"
@@ -25,7 +25,7 @@
   "journeys": [
     {
       "name": "supernova_workspace",
-      "proves": "A fixture ACP agent leaves a reviewed edit with a test run, a pending approval, a failed run, a running turn and a long answer in the built desktop app's folder sidebar; the owner sees the turn's diff lines inline, switches to the resulting code and back, expands the three passing test cases, sees Needs you 2 and Running 1, filters Needs you to the approval and the failure, follows Next from the approval to the failure and sees it wrap back, filters Running to the working thread, types a draft and scrolls a long answer, switches to Focus (sidebar collapsed, reading type, draft and scroll kept) in dark and light and back to Studio (sidebar restored, draft and scroll kept), and finds the Needs you filter still chosen after a reload.",
+      "proves": "A fixture ACP agent leaves a reviewed edit with a test run, a running turn and a long answer in the built desktop app’s folder sidebar; the owner sees the turn’s diff lines inline, switches to the resulting code and back, expands the three passing test cases, sees Tags 0 and Running 1, filters Running to the working thread, types a draft and scrolls a long answer, switches to Focus (sidebar collapsed, reading type, draft and scroll kept) in dark and light and back to Studio (sidebar restored, draft and scroll kept), and finds the Running filter still chosen after a reload.",
       "run": ". \"$T3_PATCHER_ENV\" && node patcher/journeys/supernova-workspace.mjs"
     }
   ]

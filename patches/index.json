@@ -51,8 +51,8 @@
     {
       "id": "sticky-section-headers",
       "title": "Sticky section headers",
-      "summary": "Adds sticky section headers for Active, Working, Snoozed, and Settled thread groups in the mobile thread list (both Expo mobile and mobile-nitro) with green Active and red Settled status dots and tinted count pills, pinned scroll offsets, and localized active-thread counts, renders the desktop Active section header row and thread count matching Working, Snoozed, and Settled, and includes Archduke as a built-in stock theme with its light/dark palettes, sidebar colors, and Signal Badges sidebar CSS.",
-      "version": 3
+      "summary": "Adds sticky section headers for Active, Working, Snoozed, and Settled thread groups in the mobile thread list (both Expo mobile and mobile-nitro) with green Active and red Settled status dots and tinted count pills, pinned scroll offsets, and localized active-thread counts, renders the collapsible desktop Active section header row and thread count matching Working, Snoozed, and Settled, and includes Archduke as a built-in stock theme with its light/dark palettes, sidebar colors, and Signal Badges sidebar CSS.",
+      "version": 4
     },
     {
       "id": "supernova-mobile",
@@ -63,8 +63,8 @@
     {
       "id": "supernova-workspace",
       "title": "Supernova workspace",
-      "summary": "Adds a Studio / Focus switch beside the chat panel toggles (Focus hides the sidebar and the thread details and right panels and sets larger reading type; switching never remounts the conversation, so the draft and scroll position stay put, and opening the sidebar any other way reads as Studio), All / Needs you / Running filters with live counts under the sidebar search (Needs you: pending approvals or questions and failed runs; Running: working threads; the choice persists, search still reaches every thread), a 'Next · <thread>' link in the conversation footer that walks the open threads needing you while Needs you is on, and under each finished turn's answer the turn's real file edits inline with a toggle between the diff and the resulting code (copyable) plus each test command's result (XCTest, Swift Testing, Vitest/Jest, pytest, cargo, go) with expandable cases, read from the turn's file_change and command_execution items. Web and desktop only; includes the Supernova · Parallax theme with light and dark Appearance previews. Installing it keeps your current theme selected.",
-      "version": 3
+      "summary": "Adds a Studio / Focus switch beside the chat panel toggles (Focus hides the sidebar and the thread details and right panels and sets larger reading type; switching never remounts the conversation, so the draft and scroll position stay put, and opening the sidebar any other way reads as Studio), All / Tags / Running filters with live counts under the sidebar search (Tags: shows only tag headers and their threads; Running: shows only the Working header and its running threads; the choice persists, search still reaches every thread), and under each finished turn’s answer the turn’s real file edits inline with a toggle between the diff and the resulting code (copyable) plus each test command’s result (XCTest, Swift Testing, Vitest/Jest, pytest, cargo, go) with expandable cases, read from the turn’s file_change and command_execution items. Web and desktop only; includes the Supernova · Parallax theme with light and dark Appearance previews. Installing it keeps your current theme selected.",
+      "version": 4
     },
     {
       "id": "thread-move",
@@ -76,7 +76,7 @@
       "id": "thread-tags",
       "title": "Thread tags",
       "summary": "Tag threads and see one collapsible section per tag below the desktop sidebar's status sections, with tag chips and an Add tag popover in the chat header and Tags… in the thread menu. Tags live on the server's thread (thread.tag.set, matched ignoring case, bumping updatedAt) and tag colors in each environment's server settings, so every client and linked environment sees the same tags and colors; sections merge by name across environments. Settings → Sidebar adds Tag section rows: Normal / Compact, where Compact rows expand in place.",
-      "version": 2
+      "version": 3
     },
     {
       "id": "thread-visibility",
