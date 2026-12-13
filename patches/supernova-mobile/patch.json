@@ -1,8 +1,8 @@
 {
   "id": "supernova-mobile",
   "title": "Supernova mobile (tags & bookmarks)",
-  "summary": "Brings the Supernova · Parallax theme (First Light light & Afterglow dark with Prism arc previews and tinted status bands for Active, Working, Snoozed and Settled), the All / Needs you / Running + Tag filter bar, server-synced mobile thread tags (colored tag pills on rows and chat headers plus a tag editor sheet with 6-color picker), and server-synced mobile turn bookmarks (per-turn bookmark button and header jump sheet) to the native mobile app across folded and unfolded layouts.",
-  "version": 1,
+  "summary": "Brings the Supernova · Parallax theme (First Light light & Afterglow dark with Prism arc previews and tinted status bands for Active, Working, Snoozed and Settled), the All / Needs you / Running + Tag filter bar, server-synced mobile thread tags (colored tag pills on rows and chat headers plus a tag editor sheet with 6-color picker), and server-synced mobile turn bookmarks (per-turn bookmark button and header jump sheet) to the native mobile app across folded and unfolded layouts, keeping supernova publishable as an environment theme on desktop and web.",
+  "version": 2,
   "base": {
     "version": "0.1.16",
     "commit": "64fe9a63cd58b36bf61ef950796c1a2f7fcfcbff"
