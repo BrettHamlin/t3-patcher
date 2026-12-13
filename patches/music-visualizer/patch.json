@@ -1,8 +1,8 @@
 {
   "id": "music-visualizer",
   "title": "Music visualizer",
-  "summary": "Turns the composer into a live 32-band visualizer. Undertow’s flowing spectrum, Plasma’s glowing ribbons, Pulse grid’s falling peaks and Event Horizon’s liquid metal core react to your music. Vocal aurora follows your voice in Mic mode. Includes light and dark palettes, album colors, reactive glass controls, smooth transitions, reduced motion and Off. Typing keeps the same brightness and the animation settles when audio stops.",
-  "version": 11,
+  "summary": "Turns the composer into a live 32-band visualizer. Undertow sweeps through a wider range, Plasma rises and falls faster, and Event Horizon’s larger liquid metal core pulses smoothly even under sustained bass. Pulse grid shows individual bands and falling peaks. Vocal aurora follows your voice in Mic mode. Includes light and dark palettes, album colors, reactive glass controls, smooth transitions, reduced motion and Off. Typing keeps the same brightness and the animation settles when audio stops.",
+  "version": 12,
   "base": {
     "version": "0.1.16",
     "commit": "64fe9a63cd58b36bf61ef950796c1a2f7fcfcbff"
