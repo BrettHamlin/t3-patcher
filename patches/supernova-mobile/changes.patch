@@ -1,5 +1,5 @@
 diff --git a/apps/mobile/generated-uniwind-theme-names.json b/apps/mobile/generated-uniwind-theme-names.json
-index ba45e9bd70a3ac985c6a381413af2b134ae1b69f..67cc29ad4a1c8cd3c6056046ae63de4eebec7ecd 100644
+index ba45e9bd70..67cc29ad4a 100644
 --- a/apps/mobile/generated-uniwind-theme-names.json
 +++ b/apps/mobile/generated-uniwind-theme-names.json
 @@ -10,5 +10,7 @@
@@ -12,7 +12,7 @@ index ba45e9bd70a3ac985c6a381413af2b134ae1b69f..67cc29ad4a1c8cd3c6056046ae63de4e
 +  "supernova-dark"
  ]
 diff --git a/apps/mobile/generated-uniwind-themes.css b/apps/mobile/generated-uniwind-themes.css
-index 68714a890c946ddb209bc64451ff90efa447a446..43ecb2ac23e63dcbb3ba378bc02847228e309709 100644
+index 68714a890c..dc30e8d875 100644
 --- a/apps/mobile/generated-uniwind-themes.css
 +++ b/apps/mobile/generated-uniwind-themes.css
 @@ -2282,5 +2282,331 @@
@@ -38,8 +38,8 @@ index 68714a890c946ddb209bc64451ff90efa447a446..43ecb2ac23e63dcbb3ba378bc0284722
 +      --color-composer-surface: rgba(232, 237, 248, 0.94);
 +      --color-composer-border: rgba(207, 216, 234, 0.8);
 +      --color-foreground: #18223b;
-+      --color-foreground-secondary: #4f5d78;
-+      --color-foreground-muted: #4f5d78;
++      --color-foreground-secondary: #495873;
++      --color-foreground-muted: #495873;
 +      --color-foreground-tertiary: #4f5d78;
 +      --color-border: #cfd8ea;
 +      --color-focus: #04647d;
@@ -62,7 +62,7 @@ index 68714a890c946ddb209bc64451ff90efa447a446..43ecb2ac23e63dcbb3ba378bc0284722
 +      --color-switch-active-track: #006687;
 +      --color-switch-active-thumb: #ffffff;
 +      --color-switch-inactive-track: #e8edf8;
-+      --color-switch-inactive-thumb: #4f5d78;
++      --color-switch-inactive-thumb: #495873;
 +      --color-warning: #fbf3e4;
 +      --color-warning-border: rgba(150, 90, 4, 0.32);
 +      --color-warning-foreground: #965a04;
@@ -74,9 +74,9 @@ index 68714a890c946ddb209bc64451ff90efa447a446..43ecb2ac23e63dcbb3ba378bc0284722
 +      --color-input: #fafbff;
 +      --color-input-border: #d3dbec;
 +      --color-sidebar-search: #fafbff;
-+      --color-placeholder: #5f6c86;
++      --color-placeholder: #556581;
 +      --color-icon: #18223b;
-+      --color-icon-muted: #5d6b86;
++      --color-icon-muted: #52617c;
 +      --color-icon-subtle: #4f5d78;
 +      --color-header: rgba(238, 242, 251, 0.97);
 +      --color-header-foreground: #18223b;
@@ -107,9 +107,9 @@ index 68714a890c946ddb209bc64451ff90efa447a446..43ecb2ac23e63dcbb3ba378bc0284722
 +      --color-drawer-foreground-muted: #4f5d78;
 +      --color-drawer-border: #d3dbec;
 +      --color-drawer-shadow: rgba(0, 0, 0, 0.12);
-+      --color-dot-separator: rgba(79, 93, 120, 0.35);
++      --color-dot-separator: rgba(73, 88, 115, 0.35);
 +      --color-wordmark: #18223b;
-+      --color-chevron: rgba(79, 93, 120, 0.42);
++      --color-chevron: rgba(73, 88, 115, 0.42);
 +      --color-adaptive-amber-50-950-a40: oklch(98.7% 0.022 95.277);
 +      --color-adaptive-amber-200-900-a60: oklch(92.4% 0.12 95.746);
 +      --color-adaptive-amber-500-a12-a16: oklch(76.9% 0.188 70.08 / 12%);
@@ -202,7 +202,7 @@ index 68714a890c946ddb209bc64451ff90efa447a446..43ecb2ac23e63dcbb3ba378bc0284722
 +      --color-composer-border: rgba(38, 48, 74, 0.8);
 +      --color-foreground: #e8edf9;
 +      --color-foreground-secondary: #a5b3cf;
-+      --color-foreground-muted: #a5b3cf;
++      --color-foreground-muted: #b2bed7;
 +      --color-foreground-tertiary: #a5b3cf;
 +      --color-border: #26304a;
 +      --color-focus: #6be3fa;
@@ -225,7 +225,7 @@ index 68714a890c946ddb209bc64451ff90efa447a446..43ecb2ac23e63dcbb3ba378bc0284722
 +      --color-switch-active-track: #74e4ff;
 +      --color-switch-active-thumb: #0b1430;
 +      --color-switch-inactive-track: #151d33;
-+      --color-switch-inactive-thumb: #a5b3cf;
++      --color-switch-inactive-thumb: #b2bed7;
 +      --color-warning: #2a2117;
 +      --color-warning-border: rgba(255, 202, 120, 0.32);
 +      --color-warning-foreground: #ffca78;
@@ -237,9 +237,9 @@ index 68714a890c946ddb209bc64451ff90efa447a446..43ecb2ac23e63dcbb3ba378bc0284722
 +      --color-input: #0d1324;
 +      --color-input-border: #2a3552;
 +      --color-sidebar-search: #131c32;
-+      --color-placeholder: #8794b0;
++      --color-placeholder: #a5b3cf;
 +      --color-icon: #e8edf9;
-+      --color-icon-muted: #93a1bf;
++      --color-icon-muted: #9fadca;
 +      --color-icon-subtle: #a5b3cf;
 +      --color-header: rgba(11, 17, 34, 0.97);
 +      --color-header-foreground: #e8edf9;
@@ -260,7 +260,7 @@ index 68714a890c946ddb209bc64451ff90efa447a446..43ecb2ac23e63dcbb3ba378bc0284722
 +      --color-md-user-fence-bg: rgba(0, 0, 0, 0.28);
 +      --color-md-user-fence-text: #e8edf9;
 +      --color-md-hr: #26304a;
-+      --color-user-bubble: #18213a;
++      --color-user-bubble: #202941;
 +      --color-user-bubble-foreground: #e8edf9;
 +      --color-user-bubble-foreground-muted: rgba(232, 237, 249, 0.78);
 +      --color-user-bubble-skill-foreground: #74e4ff;
@@ -348,10 +348,22 @@ index 68714a890c946ddb209bc64451ff90efa447a446..43ecb2ac23e63dcbb3ba378bc0284722
    }
  }
 diff --git a/apps/mobile/src/components/ComposerSurface.tsx b/apps/mobile/src/components/ComposerSurface.tsx
-index 5500c2d15d6fbde63281cae7f18500d7b6a38049..1d46c2076addca202e936b667ce8d34b68dfe83c 100644
+index 5500c2d15d..67a50ea3b8 100644
 --- a/apps/mobile/src/components/ComposerSurface.tsx
 +++ b/apps/mobile/src/components/ComposerSurface.tsx
-@@ -25,6 +25,7 @@ import type { ScaledTextRole } from "../features/settings/appearance/useScaledTe
+@@ -14,7 +14,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
+ 
+ import { useAdaptiveWorkspaceLayout } from "../features/layout/AdaptiveWorkspaceLayout";
+ import { useSidebarWorkspaceTabs } from "../features/layout/workspace/useSystemWorkspaceTabBar";
+-import { useAndroidFloatingTabs } from "../features/settings/appearance/AppearancePreferencesProvider";
++import {
++  useAndroidFloatingTabs,
++  useAppearancePreferences,
++} from "../features/settings/appearance/AppearancePreferencesProvider";
+ import { compactEditorInsets } from "../features/threads/compactEditorInsets";
+ import {
+   useDeviceType,
+@@ -25,6 +28,7 @@ import type { ScaledTextRole } from "../features/settings/appearance/useScaledTe
  import { MOBILE_TYPOGRAPHY } from "../lib/typography";
  import { useUniwindTheme } from "../lib/useUniwindTheme";
  import { GlassSurface } from "./ui/GlassSurface";
@@ -359,7 +371,32 @@ index 5500c2d15d6fbde63281cae7f18500d7b6a38049..1d46c2076addca202e936b667ce8d34b
  
  const COLLAPSED_EDITOR_DEFAULT_INSET = 6;
  // iOS puts line-height slack above glyphs. DM Sans's lowercase midline is
-@@ -233,6 +234,7 @@ export function ComposerSurface(props: {
+@@ -181,6 +185,13 @@ export function ComposerSurface(props: {
+   readonly tone?: "warning";
+ }) {
+   const colors = useUniwindTheme();
++  const { themeId, themeAppearance } = useAppearancePreferences();
++  const isSupernova = themeId === "supernova";
++  const composerSurfaceColor = isSupernova
++    ? themeAppearance === "dark"
++      ? "#151E34"
++      : "#FCFDFF"
++    : colors["--color-composer-surface"];
+   const targetBorderRadius =
+     typeof props.style.borderRadius === "number" ? props.style.borderRadius : 0;
+   const shouldAnimate = props.animateLayout !== false && Platform.OS !== "android";
+@@ -215,8 +226,8 @@ export function ComposerSurface(props: {
+     >
+       <AnimatedGlassSurface
+         chrome="none"
+-        fallbackColor={colors["--color-composer-surface"]}
+-        fallbackClassName="border border-composer-border"
++        fallbackColor={composerSurfaceColor}
++        fallbackClassName={isSupernova ? undefined : "border border-composer-border"}
+         glassEffectStyle="regular"
+         pointerEvents="none"
+         tintColor="transparent"
+@@ -233,6 +244,7 @@ export function ComposerSurface(props: {
        >
          {props.children}
        </Animated.View>
@@ -368,7 +405,7 @@ index 5500c2d15d6fbde63281cae7f18500d7b6a38049..1d46c2076addca202e936b667ce8d34b
    );
  }
 diff --git a/apps/mobile/src/components/ui/AppSymbol.android.tsx b/apps/mobile/src/components/ui/AppSymbol.android.tsx
-index 08ce436d6415f8073fcd05aa44ceb07422ac75eb..2120d8a4c288989d5768c99e396ce69874de7edc 100644
+index 08ce436d64..2120d8a4c2 100644
 --- a/apps/mobile/src/components/ui/AppSymbol.android.tsx
 +++ b/apps/mobile/src/components/ui/AppSymbol.android.tsx
 @@ -44,6 +44,8 @@ import IconCircleDot from "@tabler/icons-react-native/IconCircleDot";
@@ -390,7 +427,7 @@ index 08ce436d6415f8073fcd05aa44ceb07422ac75eb..2120d8a4c288989d5768c99e396ce698
    ticket: IconTicket,
    cloud: IconCloud,
 diff --git a/apps/mobile/src/features/home/HomeScreen.tsx b/apps/mobile/src/features/home/HomeScreen.tsx
-index e9ba0f383d4f917799ba15a45321db51df3b5ad8..4a89226589c309cfdd8bbd92e2cbbac4aae252a3 100644
+index e9ba0f383d..4a89226589 100644
 --- a/apps/mobile/src/features/home/HomeScreen.tsx
 +++ b/apps/mobile/src/features/home/HomeScreen.tsx
 @@ -126,6 +126,14 @@ import {
@@ -472,7 +509,7 @@ index e9ba0f383d4f917799ba15a45321db51df3b5ad8..4a89226589c309cfdd8bbd92e2cbbac4
            ref={bindContainer}
            className={cn("flex-1", Platform.OS !== "android" && contentBackground)}
 diff --git a/apps/mobile/src/features/layout/WorkspaceEmptyDetail.tsx b/apps/mobile/src/features/layout/WorkspaceEmptyDetail.tsx
-index 12770efc27195f68f8be90dc4ec249b899b47479..fd0d473aa620057a160d2d8f109a26bb888a05c0 100644
+index 12770efc27..fd0d473aa6 100644
 --- a/apps/mobile/src/features/layout/WorkspaceEmptyDetail.tsx
 +++ b/apps/mobile/src/features/layout/WorkspaceEmptyDetail.tsx
 @@ -7,6 +7,8 @@ import { NewThreadButton } from "../../components/NewThreadButton";
@@ -523,28 +560,8 @@ index 12770efc27195f68f8be90dc4ec249b899b47479..fd0d473aa620057a160d2d8f109a26bb
              <Text className="text-center text-xl font-t3-bold">
                {settings
                  ? gt`Select a setting`
-diff --git a/apps/mobile/src/features/layout/workspace/WorkspaceRootScreen.android.tsx b/apps/mobile/src/features/layout/workspace/WorkspaceRootScreen.android.tsx
-index ded93575f5978b5c4693b4a20a19e1d0472b5bd7..c48a90fa06884637f1bfc6cd5182fbb3db8a99e1 100644
---- a/apps/mobile/src/features/layout/workspace/WorkspaceRootScreen.android.tsx
-+++ b/apps/mobile/src/features/layout/workspace/WorkspaceRootScreen.android.tsx
-@@ -33,6 +33,7 @@ import { AndroidWorkspaceSidebar } from "./AndroidWorkspaceSidebar.android";
- import { workspaceUsesColumns, type WorkspaceTab } from "./workspace-tabs-state";
- import { useSelectWorkspaceTab } from "./useSelectWorkspaceTab";
- import { useHardwareBack } from "../../../lib/backHandler";
-+import { SupernovaPrismBackdrop } from "../../supernova/SupernovaPrismArt";
- 
- const TABS: readonly WorkspaceTab[] = NAVIGATION_TAB_ORDER;
- 
-@@ -119,6 +120,7 @@ function WorkspaceRoot() {
-   return (
-     <WorkspaceTabsContext value={paneContext}>
-       <View className={layout.usesSplitView ? "flex-1 bg-screen" : "flex-1 bg-header"}>
-+        <SupernovaPrismBackdrop />
-         {!layout.usesSplitView ? (
-           <NativeStackScreenOptions options={{ headerShown: false }} />
-         ) : null}
 diff --git a/apps/mobile/src/features/settings/appearance/sections/ThemeAppearanceSection.tsx b/apps/mobile/src/features/settings/appearance/sections/ThemeAppearanceSection.tsx
-index c030608cb3ced300a4a17b460994f720928757b3..c2232ce48e63f0253c6366988a80cb848f0daaa6 100644
+index c030608cb3..c2232ce48e 100644
 --- a/apps/mobile/src/features/settings/appearance/sections/ThemeAppearanceSection.tsx
 +++ b/apps/mobile/src/features/settings/appearance/sections/ThemeAppearanceSection.tsx
 @@ -1,7 +1,7 @@
@@ -618,7 +635,7 @@ index c030608cb3ced300a4a17b460994f720928757b3..c2232ce48e63f0253c6366988a80cb84
        ? { canvas: palette.surface, accent: palette.primary, messageAction: palette.tertiary }
 diff --git a/apps/mobile/src/features/supernova/SupernovaFilterBar.tsx b/apps/mobile/src/features/supernova/SupernovaFilterBar.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..12ec3c97a5975a3f78ad8b6a82ab54616eacca5e
+index 0000000000..ba6613f9bf
 --- /dev/null
 +++ b/apps/mobile/src/features/supernova/SupernovaFilterBar.tsx
 @@ -0,0 +1,159 @@
@@ -783,13 +800,12 @@ index 0000000000000000000000000000000000000000..12ec3c97a5975a3f78ad8b6a82ab5461
 +}
 diff --git a/apps/mobile/src/features/supernova/SupernovaPrismArt.tsx b/apps/mobile/src/features/supernova/SupernovaPrismArt.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..6d01624ac6c24f01dcc094041a0a365696f8a3e8
+index 0000000000..39c0ab2aa3
 --- /dev/null
 +++ b/apps/mobile/src/features/supernova/SupernovaPrismArt.tsx
-@@ -0,0 +1,117 @@
-+import { Image } from "expo-image";
-+import { memo, useId } from "react";
-+import { StyleSheet, View } from "react-native";
+@@ -0,0 +1,269 @@
++import { memo, useId, useState } from "react";
++import { Image, StyleSheet, View, type LayoutChangeEvent } from "react-native";
 +import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 +
 +import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
@@ -802,22 +818,147 @@ index 0000000000000000000000000000000000000000..6d01624ac6c24f01dcc094041a0a3656
 +  PRISM_UP_LIGHT,
 +} from "./prismArtData";
 +
++export type SupernovaPrismPlacement = "viewport" | "header" | "composer";
++
++const HEADER_FADE_DARK = [
++  { offset: "0%", opacity: 0.06 },
++  { offset: "22%", opacity: 0.12 },
++  { offset: "48%", opacity: 0.65 },
++  { offset: "75%", opacity: 0.94 },
++  { offset: "100%", opacity: 1 },
++] as const;
++
++const HEADER_FADE_LIGHT = [
++  { offset: "0%", opacity: 0.18 },
++  { offset: "22%", opacity: 0.32 },
++  { offset: "48%", opacity: 0.78 },
++  { offset: "75%", opacity: 0.97 },
++  { offset: "100%", opacity: 1 },
++] as const;
++
++const COMPOSER_FADE = [
++  { offset: "0%", opacity: 1 },
++  { offset: "30%", opacity: 1 },
++  { offset: "58%", opacity: 0.84 },
++  { offset: "82%", opacity: 0.42 },
++  { offset: "100%", opacity: 0.18 },
++] as const;
++
 +/**
-+ * Static bent-light prism artwork along the top and bottom edges of the viewport.
-+ * Renders only when the Supernova · Parallax theme is active.
++ * Static bent-light prism artwork along the perimeter of Supernova surfaces.
++ * Uses react-native Image (not expo-image) so Vitest React suites stay free of expo runtime globals.
 + */
 +export const SupernovaPrismBackdrop = memo(function SupernovaPrismBackdrop(props: {
++  readonly placement?: SupernovaPrismPlacement;
 +  readonly showBottom?: boolean;
 +}) {
 +  const { themeId, themeAppearance } = useAppearancePreferences();
++  const idPrefix = useId().replaceAll(":", "");
 +  if (themeId !== "supernova") return null;
 +
 +  const isDark = themeAppearance === "dark";
++  const placement = props.placement ?? "viewport";
++  const scrimColor = isDark ? "#070A14" : "#F5F7FD";
++
++  if (placement === "header") {
++    const stops = isDark ? HEADER_FADE_DARK : HEADER_FADE_LIGHT;
++    const gradientId = `${idPrefix}-prism-header-scrim`;
++    return (
++      <View
++        pointerEvents="none"
++        style={{
++          position: "absolute",
++          top: 0,
++          left: 0,
++          right: 0,
++          height: 84,
++          overflow: "hidden",
++        }}
++      >
++        <Image
++          source={{ uri: isDark ? PRISM_UP_DARK : PRISM_UP_LIGHT }}
++          resizeMode="stretch"
++          style={{
++            position: "absolute",
++            top: 0,
++            left: 0,
++            right: 0,
++            width: "100%",
++            height: 84,
++            opacity: isDark ? 0.8 : 0.42,
++          }}
++        />
++        <Svg height="100%" width="100%" style={StyleSheet.absoluteFill}>
++          <Defs>
++            <LinearGradient id={gradientId} x1="0%" x2="0%" y1="0%" y2="100%">
++              {stops.map((stop) => (
++                <Stop
++                  key={stop.offset}
++                  offset={stop.offset}
++                  stopColor={scrimColor}
++                  stopOpacity={stop.opacity}
++                />
++              ))}
++            </LinearGradient>
++          </Defs>
++          <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${gradientId})`} />
++        </Svg>
++      </View>
++    );
++  }
++
++  if (placement === "composer") {
++    const height = isDark ? 96 : 88;
++    const gradientId = `${idPrefix}-prism-composer-scrim`;
++    return (
++      <View
++        pointerEvents="none"
++        style={{
++          position: "absolute",
++          bottom: 0,
++          left: 0,
++          right: 0,
++          height,
++          overflow: "hidden",
++        }}
++      >
++        <Image
++          source={{ uri: isDark ? PRISM_LOW_DARK : PRISM_LOW_LIGHT }}
++          resizeMode="stretch"
++          style={{
++            position: "absolute",
++            bottom: 0,
++            left: 0,
++            right: 0,
++            width: "100%",
++            height,
++            opacity: isDark ? 0.34 : 0.2,
++          }}
++        />
++        <Svg height="100%" width="100%" style={StyleSheet.absoluteFill}>
++          <Defs>
++            <LinearGradient id={gradientId} x1="0%" x2="0%" y1="0%" y2="100%">
++              {COMPOSER_FADE.map((stop) => (
++                <Stop
++                  key={stop.offset}
++                  offset={stop.offset}
++                  stopColor={scrimColor}
++                  stopOpacity={stop.opacity}
++                />
++              ))}
++            </LinearGradient>
++          </Defs>
++          <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${gradientId})`} />
++        </Svg>
++      </View>
++    );
++  }
++
 +  return (
 +    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
 +      <Image
 +        source={{ uri: isDark ? PRISM_UP_DARK : PRISM_UP_LIGHT }}
-+        contentFit="cover"
++        resizeMode="cover"
 +        style={{
 +          position: "absolute",
 +          top: 0,
@@ -831,7 +972,7 @@ index 0000000000000000000000000000000000000000..6d01624ac6c24f01dcc094041a0a3656
 +      {props.showBottom !== false ? (
 +        <Image
 +          source={{ uri: isDark ? PRISM_LOW_DARK : PRISM_LOW_LIGHT }}
-+          contentFit="cover"
++          resizeMode="cover"
 +          style={{
 +            position: "absolute",
 +            bottom: 0,
@@ -857,7 +998,7 @@ index 0000000000000000000000000000000000000000..6d01624ac6c24f01dcc094041a0a3656
 +    <View className="mb-3 w-full items-center overflow-hidden" pointerEvents="none">
 +      <Image
 +        source={{ uri: isDark ? PRISM_EMPTY_DARK : PRISM_EMPTY_LIGHT }}
-+        contentFit="contain"
++        resizeMode="contain"
 +        style={{
 +          width: 340,
 +          height: 150,
@@ -868,45 +1009,73 @@ index 0000000000000000000000000000000000000000..6d01624ac6c24f01dcc094041a0a3656
 +  );
 +});
 +
-+/** Prismatic cyan -> violet -> coral hairline border for floating Supernova composer cards. */
++/** Prismatic cyan -> violet -> coral 1dp hairline border for floating Supernova composer cards. */
 +export const SupernovaPrismBorder = memo(function SupernovaPrismBorder(props: {
 +  readonly radius?: number;
 +}) {
 +  const { themeId, themeAppearance } = useAppearancePreferences();
 +  const idPrefix = useId().replaceAll(":", "");
++  const [size, setSize] = useState<{ readonly width: number; readonly height: number }>({
++    width: 0,
++    height: 0,
++  });
++
 +  if (themeId !== "supernova") return null;
 +
++  const handleLayout = (event: LayoutChangeEvent) => {
++    const { width, height } = event.nativeEvent.layout;
++    setSize((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
++  };
++
 +  const isDark = themeAppearance === "dark";
-+  const r = props.radius ?? 26;
++  const stroke = 1;
++  const inset = stroke / 2;
++  const r = Math.max(0, (props.radius ?? 26) - inset);
 +  const gradientId = `${idPrefix}-prism-border`;
++  const strokeOpacity = isDark ? 0.78 : 0.6;
++
 +  return (
-+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-+      <Svg height="100%" width="100%">
-+        <Defs>
-+          <LinearGradient id={gradientId} x1="0%" x2="100%" y1="0%" y2="100%">
-+            <Stop offset="0%" stopColor={isDark ? "#74e4ff" : "#006687"} stopOpacity={0.75} />
-+            <Stop offset="50%" stopColor={isDark ? "#c4a7ff" : "#5440bd"} stopOpacity={0.7} />
-+            <Stop offset="100%" stopColor={isDark ? "#ffae89" : "#9a461f"} stopOpacity={0.75} />
-+          </LinearGradient>
-+        </Defs>
-+        <Rect
-+          x="0.75"
-+          y="0.75"
-+          width="99%"
-+          height="99%"
-+          rx={r}
-+          ry={r}
-+          fill="none"
-+          stroke={`url(#${gradientId})`}
-+          strokeWidth={1.5}
-+        />
-+      </Svg>
++    <View onLayout={handleLayout} pointerEvents="none" style={StyleSheet.absoluteFill}>
++      {size.width > stroke && size.height > stroke ? (
++        <Svg height={size.height} width={size.width}>
++          <Defs>
++            <LinearGradient id={gradientId} x1="0%" x2="100%" y1="0%" y2="100%">
++              <Stop
++                offset="0%"
++                stopColor={isDark ? "#74e4ff" : "#006687"}
++                stopOpacity={strokeOpacity}
++              />
++              <Stop
++                offset="50%"
++                stopColor={isDark ? "#c4a7ff" : "#5440bd"}
++                stopOpacity={strokeOpacity}
++              />
++              <Stop
++                offset="100%"
++                stopColor={isDark ? "#ffae89" : "#9a461f"}
++                stopOpacity={strokeOpacity}
++              />
++            </LinearGradient>
++          </Defs>
++          <Rect
++            x={inset}
++            y={inset}
++            width={size.width - stroke}
++            height={size.height - stroke}
++            rx={r}
++            ry={r}
++            fill="none"
++            stroke={`url(#${gradientId})`}
++            strokeWidth={stroke}
++          />
++        </Svg>
++      ) : null}
 +    </View>
 +  );
 +});
 diff --git a/apps/mobile/src/features/supernova/ThreadBookmarksSheet.tsx b/apps/mobile/src/features/supernova/ThreadBookmarksSheet.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..aa0abd16608e2c19148480461552ee074091b5ad
+index 0000000000..aa0abd1660
 --- /dev/null
 +++ b/apps/mobile/src/features/supernova/ThreadBookmarksSheet.tsx
 @@ -0,0 +1,118 @@
@@ -1030,7 +1199,7 @@ index 0000000000000000000000000000000000000000..aa0abd16608e2c19148480461552ee07
 +}
 diff --git a/apps/mobile/src/features/supernova/ThreadTagPills.tsx b/apps/mobile/src/features/supernova/ThreadTagPills.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..f17b87186411d5dca70a79d783efb070b121e181
+index 0000000000..f17b871864
 --- /dev/null
 +++ b/apps/mobile/src/features/supernova/ThreadTagPills.tsx
 @@ -0,0 +1,75 @@
@@ -1111,7 +1280,7 @@ index 0000000000000000000000000000000000000000..f17b87186411d5dca70a79d783efb070
 +});
 diff --git a/apps/mobile/src/features/supernova/ThreadTagsSheet.tsx b/apps/mobile/src/features/supernova/ThreadTagsSheet.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..20dcbe90e7a3cf0ad4313d9253fa9cf60260b1e6
+index 0000000000..f6522e2f54
 --- /dev/null
 +++ b/apps/mobile/src/features/supernova/ThreadTagsSheet.tsx
 @@ -0,0 +1,210 @@
@@ -1327,7 +1496,7 @@ index 0000000000000000000000000000000000000000..20dcbe90e7a3cf0ad4313d9253fa9cf6
 +}
 diff --git a/apps/mobile/src/features/supernova/mobileThreadTags.logic.test.ts b/apps/mobile/src/features/supernova/mobileThreadTags.logic.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..2f1033875a9da0c7d46bac73c4bcbe69816b33da
+index 0000000000..2f1033875a
 --- /dev/null
 +++ b/apps/mobile/src/features/supernova/mobileThreadTags.logic.test.ts
 @@ -0,0 +1,32 @@
@@ -1365,7 +1534,7 @@ index 0000000000000000000000000000000000000000..2f1033875a9da0c7d46bac73c4bcbe69
 +});
 diff --git a/apps/mobile/src/features/supernova/mobileThreadTags.logic.ts b/apps/mobile/src/features/supernova/mobileThreadTags.logic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..6855cc033112228bd36fb3ae7cde323b7e0b0e1e
+index 0000000000..6855cc0331
 --- /dev/null
 +++ b/apps/mobile/src/features/supernova/mobileThreadTags.logic.ts
 @@ -0,0 +1,156 @@
@@ -1527,7 +1696,7 @@ index 0000000000000000000000000000000000000000..6855cc033112228bd36fb3ae7cde323b
 +}
 diff --git a/apps/mobile/src/features/supernova/mobileTurnBookmarks.logic.test.ts b/apps/mobile/src/features/supernova/mobileTurnBookmarks.logic.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..1f987872661d9c2174de329981c053e46cb5d886
+index 0000000000..1f98787266
 --- /dev/null
 +++ b/apps/mobile/src/features/supernova/mobileTurnBookmarks.logic.test.ts
 @@ -0,0 +1,40 @@
@@ -1573,7 +1742,7 @@ index 0000000000000000000000000000000000000000..1f987872661d9c2174de329981c053e4
 +});
 diff --git a/apps/mobile/src/features/supernova/mobileTurnBookmarks.logic.ts b/apps/mobile/src/features/supernova/mobileTurnBookmarks.logic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..6d74cafa13805ba540b95750b28f7b2e71d41c3d
+index 0000000000..6d74cafa13
 --- /dev/null
 +++ b/apps/mobile/src/features/supernova/mobileTurnBookmarks.logic.ts
 @@ -0,0 +1,35 @@
@@ -1614,7 +1783,7 @@ index 0000000000000000000000000000000000000000..6d74cafa13805ba540b95750b28f7b2e
 +}
 diff --git a/apps/mobile/src/features/supernova/prismArtData.ts b/apps/mobile/src/features/supernova/prismArtData.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..12afa8f58ba08db7d7e645cd3505bad601e17f6d
+index 0000000000..12afa8f58b
 --- /dev/null
 +++ b/apps/mobile/src/features/supernova/prismArtData.ts
 @@ -0,0 +1,14 @@
@@ -1634,7 +1803,7 @@ index 0000000000000000000000000000000000000000..12afa8f58ba08db7d7e645cd3505bad6
 +  "data:image/webp;base64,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";
 diff --git a/apps/mobile/src/features/supernova/supernovaWorkspace.logic.test.ts b/apps/mobile/src/features/supernova/supernovaWorkspace.logic.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c9088676f7ec017638fa8af8dbc92a014c1cbff5
+index 0000000000..c9088676f7
 --- /dev/null
 +++ b/apps/mobile/src/features/supernova/supernovaWorkspace.logic.test.ts
 @@ -0,0 +1,88 @@
@@ -1728,7 +1897,7 @@ index 0000000000000000000000000000000000000000..c9088676f7ec017638fa8af8dbc92a01
 +});
 diff --git a/apps/mobile/src/features/supernova/supernovaWorkspace.logic.ts b/apps/mobile/src/features/supernova/supernovaWorkspace.logic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..598894e4e343c7265aa8813017df3d12319a64f4
+index 0000000000..598894e4e3
 --- /dev/null
 +++ b/apps/mobile/src/features/supernova/supernovaWorkspace.logic.ts
 @@ -0,0 +1,151 @@
@@ -1884,7 +2053,7 @@ index 0000000000000000000000000000000000000000..598894e4e343c7265aa8813017df3d12
 +  });
 +}
 diff --git a/apps/mobile/src/features/threads/ThreadDetailScreen.tsx b/apps/mobile/src/features/threads/ThreadDetailScreen.tsx
-index 108cf0115c2fb15ffad714155c79afaca04aa783..814dd2b2ffe6c2dbe9577b4fbe3897015779b251 100644
+index 108cf0115c..dab250eda1 100644
 --- a/apps/mobile/src/features/threads/ThreadDetailScreen.tsx
 +++ b/apps/mobile/src/features/threads/ThreadDetailScreen.tsx
 @@ -1,4 +1,5 @@
@@ -1893,16 +2062,18 @@ index 108cf0115c2fb15ffad714155c79afaca04aa783..814dd2b2ffe6c2dbe9577b4fbe389701
  import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
  import { useOpenThreadInspector } from "./thread-inspector-navigation";
  import { useSidebarWorkspaceTabs } from "../layout/workspace/useSystemWorkspaceTabBar";
-@@ -1674,6 +1675,7 @@ function ThreadDetailBody(
-                 : "absolute inset-0 bg-screen"
-             }
-           />
-+          <SupernovaPrismBackdrop />
-           <RenderErrorBoundary
-             key={selectedThreadKey}
-             resetKeys={[props.threadCwd]}
+@@ -1803,6 +1804,9 @@ function ThreadDetailBody(
+             popoverHeight={composerPopoverHeight}
+             inFlow={questionInFlow}
+           >
++            {!isKeyboardVisible && !questionInFlow ? (
++              <SupernovaPrismBackdrop placement="composer" />
++            ) : null}
+             {/* The fixed sticky host gives this bottom-anchored child a stable
+               coordinate space. Its top and height can then animate together
+               instead of the auto-sized host jumping to Yoga's destination. */}
 diff --git a/apps/mobile/src/features/threads/ThreadFeed.tsx b/apps/mobile/src/features/threads/ThreadFeed.tsx
-index 302cf64a403bd361d193f714ca92e5923f631e4e..e2388f96a2854e7899c6f368804dc07beb5c3367 100644
+index 302cf64a40..a3576d7065 100644
 --- a/apps/mobile/src/features/threads/ThreadFeed.tsx
 +++ b/apps/mobile/src/features/threads/ThreadFeed.tsx
 @@ -242,6 +242,7 @@ import {
@@ -1913,7 +2084,42 @@ index 302cf64a403bd361d193f714ca92e5923f631e4e..e2388f96a2854e7899c6f368804dc07b
  import { Menu } from "../../components/ui/Menu";
  import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
  import { useBarInset, useContentTopInset } from "../../components/ui/useBarInset";
-@@ -2164,6 +2165,12 @@ function renderFeedEntry(
+@@ -1691,16 +1692,24 @@ function MarkdownDetailsFold(props: {
+ }
+ 
+ function useMarkdownStyles(): MarkdownStyleSets {
+-  const { appearance, fontFamilies, monoFontFamily } = useAppearancePreferences();
++  const { appearance, fontFamilies, monoFontFamily, themeId, themeAppearance } =
++    useAppearancePreferences();
+   const nativeMarkdownTypography = resolveNativeMarkdownTypography(appearance.baseFontSize);
+   const theme = useUniwindTheme();
++  const isSupernova = themeId === "supernova";
++  const isDark = themeAppearance === "dark";
+   const markdownBodyColor = theme["--color-md-body"];
+   const markdownStrongColor = theme["--color-md-strong"];
+   const markdownLinkColor = theme["--color-md-link"];
+   const markdownBlockquoteBorder = theme["--color-md-blockquote-border"];
+   const markdownCodeBg = theme["--color-md-code-bg"];
+   const markdownCodeText = theme["--color-md-code-text"];
+-  const markdownInlineCodeText = theme["--color-foreground-secondary"];
++  const markdownInlineCodeText = isSupernova
++    ? isDark
++      ? "#E0E7FF"
++      : "#352B78"
++    : theme["--color-foreground-secondary"];
++  const markdownInlineCodeBg = isSupernova ? (isDark ? "#202B46" : "#E5EAF9") : undefined;
+   const markdownHrColor = theme["--color-md-hr"];
+   // Native chip drawing parses opaque hex only, and this role is translucent.
+   const contextChipBorderColor = flattenThemeColor(
+@@ -1746,6 +1755,7 @@ function useMarkdownStyles(): MarkdownStyleSets {
+         mutedColor: markdownBodyColor,
+         linkColor: markdownLinkColor,
+         inlineCodeColor: markdownInlineCodeText,
++        ...(markdownInlineCodeBg ? { inlineCodeBackgroundColor: markdownInlineCodeBg } : undefined),
+         codeColor: markdownCodeText,
+         codeBackgroundColor: markdownCodeBg,
+         codeBlockBackgroundColor: markdownCodeBg,
+@@ -2164,6 +2174,12 @@ function renderFeedEntry(
      readonly threadTitle: string;
      readonly workflowOpening: WorkflowOpening | null;
      readonly userMessageGrouping: GroupedThreadFeedRow["userMessageGrouping"];
@@ -1926,7 +2132,7 @@ index 302cf64a403bd361d193f714ca92e5923f631e4e..e2388f96a2854e7899c6f368804dc07b
      readonly m: ReturnType<typeof useMessages>;
    },
  ) {
-@@ -2917,6 +2924,39 @@ function renderFeedEntry(
+@@ -2917,6 +2933,39 @@ function renderFeedEntry(
                buttonSize={props.replyActionSize.button}
                iconSize={props.replyActionSize.icon}
              />
@@ -1966,7 +2172,7 @@ index 302cf64a403bd361d193f714ca92e5923f631e4e..e2388f96a2854e7899c6f368804dc07b
              <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
                {props.formatMessageTime(message.updatedAt)}
              </Text>
-@@ -4321,6 +4361,12 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
+@@ -4321,6 +4370,12 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
      // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Jumping to a different message whose row index is unchanged must still land the jump.
    }, [jumpToMessageId, jumpIndex]);
  
@@ -1979,7 +2185,7 @@ index 302cf64a403bd361d193f714ca92e5923f631e4e..e2388f96a2854e7899c6f368804dc07b
    const viewportRef = useRef<ViewInstance>(null);
    // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this feed so read aloud can scroll the word it reads into view
    useEffect(
-@@ -5019,6 +5065,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
+@@ -5019,6 +5074,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
              skills: props.skills,
              workspaceRoot: props.workspaceRoot,
              workflowOpening,
@@ -1989,7 +2195,7 @@ index 302cf64a403bd361d193f714ca92e5923f631e4e..e2388f96a2854e7899c6f368804dc07b
            {props.worktreeSetup && info.index === setupAnchorIndex ? (
              <WorktreeSetupCard
 diff --git a/apps/mobile/src/features/threads/ThreadHeader.tsx b/apps/mobile/src/features/threads/ThreadHeader.tsx
-index 90381d4333c385b8b53a571e801857ffd711db5f..f5d736c131105052203e9c2743c23affabc1125c 100644
+index 90381d4333..f5d736c131 100644
 --- a/apps/mobile/src/features/threads/ThreadHeader.tsx
 +++ b/apps/mobile/src/features/threads/ThreadHeader.tsx
 @@ -37,6 +37,10 @@ export function ThreadHeader(props: {
@@ -2033,7 +2239,7 @@ index 90381d4333c385b8b53a571e801857ffd711db5f..f5d736c131105052203e9c2743c23aff
      actions.push({
        accessibilityLabel: gt`Agents`,
 diff --git a/apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx b/apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx
-index 4198b78be8d4dfc0c431d70024ab3374f195c58f..213cb3ef7f949452b2593cacf745d6a321259307 100644
+index 4198b78be8..213cb3ef7f 100644
 --- a/apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx
 +++ b/apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx
 @@ -41,6 +41,13 @@ import {
@@ -2110,12 +2316,13 @@ index 4198b78be8d4dfc0c431d70024ab3374f195c58f..213cb3ef7f949452b2593cacf745d6a3
            <View className="flex-1 items-center justify-center">{listEmpty}</View>
          ) : (
 diff --git a/apps/mobile/src/features/threads/ThreadRouteScreen.tsx b/apps/mobile/src/features/threads/ThreadRouteScreen.tsx
-index afbbccd44f4629d82bdd3be277d51ef15138804c..b2e446cd0edf3429fe5bbe5b9c9f9c4094c4fdc6 100644
+index afbbccd44f..a98d918798 100644
 --- a/apps/mobile/src/features/threads/ThreadRouteScreen.tsx
 +++ b/apps/mobile/src/features/threads/ThreadRouteScreen.tsx
-@@ -1,4 +1,9 @@
+@@ -1,4 +1,10 @@
  import * as Dialog from "../../components/ui/Dialog";
 +import { useMobileThreadTurnBookmarks } from "../../state/turn-bookmarks";
++import { SupernovaPrismBackdrop } from "../supernova/SupernovaPrismArt";
 +import { ThreadBookmarksSheet } from "../supernova/ThreadBookmarksSheet";
 +import { ThreadTagPills } from "../supernova/ThreadTagPills";
 +import { ThreadTagsSheet } from "../supernova/ThreadTagsSheet";
@@ -2123,7 +2330,7 @@ index afbbccd44f4629d82bdd3be277d51ef15138804c..b2e446cd0edf3429fe5bbe5b9c9f9c40
  import { type EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
  import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
  import { useRememberThreadProject } from "./useRememberThreadProject";
-@@ -743,6 +748,9 @@ function ThreadRouteContent(
+@@ -743,6 +749,9 @@ function ThreadRouteContent(
      workspaceMissing: missingWorkspace !== null,
    });
    const gitState = useSelectedThreadGitState();
@@ -2133,7 +2340,7 @@ index afbbccd44f4629d82bdd3be277d51ef15138804c..b2e446cd0edf3429fe5bbe5b9c9f9c40
    const gitActions = useSelectedThreadGitActions();
    const requests = useSelectedThreadRequests();
    useThreadStatusAnnouncements({
-@@ -1516,22 +1524,37 @@ function ThreadRouteContent(
+@@ -1516,22 +1525,38 @@ function ThreadRouteContent(
        <ThreadScreenBinding
          header={
            props.inspectorPresentation ? null : (
@@ -2153,7 +2360,8 @@ index afbbccd44f4629d82bdd3be277d51ef15138804c..b2e446cd0edf3429fe5bbe5b9c9f9c40
 -              onOpenAgentsInspector={handleOpenAgentsInspector}
 -              onReturnToThread={props.onReturnToThread}
 -            />
-+            <View>
++            <View style={{ overflow: "hidden" }}>
++              <SupernovaPrismBackdrop placement="header" />
 +              <ThreadRouteHeader
 +                title={selectedThread.title}
 +                project={selectedThreadProject}
@@ -2187,7 +2395,7 @@ index afbbccd44f4629d82bdd3be277d51ef15138804c..b2e446cd0edf3429fe5bbe5b9c9f9c40
            )
          }
          canOperateThread={canOperateThread}
-@@ -1628,6 +1651,25 @@ function ThreadRouteContent(
+@@ -1628,6 +1653,25 @@ function ThreadRouteContent(
          onSubmitUserInput={requests.onSubmitUserInput}
          onDismissUserInput={requests.onDismissUserInput}
        />
@@ -2214,7 +2422,7 @@ index afbbccd44f4629d82bdd3be277d51ef15138804c..b2e446cd0edf3429fe5bbe5b9c9f9c40
    );
  }
 diff --git a/apps/mobile/src/features/threads/thread-list-v2-items.tsx b/apps/mobile/src/features/threads/thread-list-v2-items.tsx
-index 2a1bfdd4d4e04aef0158bd206c7913243498a35e..0111dc4770d8ff5eca7af729c4e213b2d364eb43 100644
+index 2a1bfdd4d4..f1a11afba1 100644
 --- a/apps/mobile/src/features/threads/thread-list-v2-items.tsx
 +++ b/apps/mobile/src/features/threads/thread-list-v2-items.tsx
 @@ -118,6 +118,9 @@ import {
@@ -2227,7 +2435,7 @@ index 2a1bfdd4d4e04aef0158bd206c7913243498a35e..0111dc4770d8ff5eca7af729c4e213b2
  import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
  import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
  import {
-@@ -430,7 +433,10 @@ export const ThreadListV2ActiveHeader = memo(function ThreadListV2ActiveHeader(p
+@@ -430,34 +433,66 @@ export const ThreadListV2ActiveHeader = memo(function ThreadListV2ActiveHeader(p
    readonly pane?: "screen" | "sidebar";
  }) {
    const m = useMessages();
@@ -2237,56 +2445,83 @@ index 2a1bfdd4d4e04aef0158bd206c7913243498a35e..0111dc4770d8ff5eca7af729c4e213b2
 +    themeId === "supernova" ? SUPERNOVA_STATUS_BANDS[themeAppearance].active : null;
    return (
      <View
-       accessibilityLabel={m(ACTIVE_HEADER_COPY.count({ count: props.count }))}
-@@ -439,9 +445,29 @@ export const ThreadListV2ActiveHeader = memo(function ThreadListV2ActiveHeader(p
-         "min-h-12 flex-row items-center gap-2.5 pb-2 pt-3",
-         sidebarPane ? "bg-drawer px-3" : "bg-screen px-5",
-       )}
-+      style={
-+        supernovaBand
-+          ? {
-+              backgroundColor: supernovaBand.wash,
-+              borderTopWidth: 1,
-+              borderRightWidth: 1,
-+              borderLeftWidth: 2,
-+              borderTopColor: supernovaBand.border,
-+              borderRightColor: supernovaBand.border,
-+              borderLeftColor: supernovaBand.accent,
-+              borderRadius: 12,
-+              marginHorizontal: sidebarPane ? 6 : 12,
-+              marginTop: 8,
-+              paddingHorizontal: 12,
-+            }
-+          : undefined
-+      }
+-      accessibilityLabel={m(ACTIVE_HEADER_COPY.count({ count: props.count }))}
+-      accessibilityRole="header"
+-      className={cn(
+-        "min-h-12 flex-row items-center gap-2.5 pb-2 pt-3",
+-        sidebarPane ? "bg-drawer px-3" : "bg-screen px-5",
+-      )}
++      className={supernovaBand ? (sidebarPane ? "bg-drawer" : "bg-screen") : undefined}
++      style={supernovaBand ? { paddingHorizontal: sidebarPane ? 6 : 12, paddingTop: 8 } : undefined}
      >
-       <View className="h-4 w-4 shrink-0 items-center justify-center">
+-      <View className="h-4 w-4 shrink-0 items-center justify-center">
 -        <View className="h-2.5 w-2.5 rounded-full bg-adaptive-emerald-600-400" />
-+        <View
-+          className="h-2.5 w-2.5 rounded-full bg-adaptive-emerald-600-400"
-+          style={supernovaBand ? { backgroundColor: supernovaBand.accent } : undefined}
-+        />
-       </View>
-       <Text
+-      </View>
+-      <Text
++      <View
++        accessibilityLabel={m(ACTIVE_HEADER_COPY.count({ count: props.count }))}
++        accessibilityRole="header"
          className={cn(
-@@ -452,8 +478,14 @@ export const ThreadListV2ActiveHeader = memo(function ThreadListV2ActiveHeader(p
+-          "shrink-0 text-lg font-t3-bold",
+-          sidebarPane ? "text-drawer-foreground" : "text-foreground",
++          "min-h-12 flex-row items-center gap-2.5 pb-2 pt-3",
++          sidebarPane ? "bg-drawer px-3" : "bg-screen px-5",
+         )}
+-        numberOfLines={1}
++        style={
++          supernovaBand
++            ? {
++                backgroundColor: supernovaBand.wash,
++                borderTopWidth: 1,
++                borderRightWidth: 1,
++                borderLeftWidth: 2,
++                borderTopColor: supernovaBand.border,
++                borderRightColor: supernovaBand.border,
++                borderLeftColor: supernovaBand.accent,
++                borderRadius: 12,
++                paddingHorizontal: 12,
++              }
++            : undefined
++        }
        >
-         {m(ACTIVE_HEADER_COPY.label)}
-       </Text>
+-        {m(ACTIVE_HEADER_COPY.label)}
+-      </Text>
 -      <View className="shrink-0 rounded-full bg-adaptive-emerald-500-a12-a16 px-2.5 py-0.5">
 -        <Text className="text-xs font-t3-bold tabular-nums text-adaptive-emerald-700-300">
-+      <View
-+        className="shrink-0 rounded-full bg-adaptive-emerald-500-a12-a16 px-2.5 py-0.5"
-+        style={supernovaBand ? { backgroundColor: supernovaBand.badgeBg } : undefined}
-+      >
+-          {props.count}
++        <View className="h-4 w-4 shrink-0 items-center justify-center">
++          <View
++            className="h-2.5 w-2.5 rounded-full bg-adaptive-emerald-600-400"
++            style={supernovaBand ? { backgroundColor: supernovaBand.accent } : undefined}
++          />
++        </View>
 +        <Text
-+          className="text-xs font-t3-bold tabular-nums text-adaptive-emerald-700-300"
-+          style={supernovaBand ? { color: supernovaBand.badgeText } : undefined}
++          className={cn(
++            "shrink-0 text-lg font-t3-bold",
++            sidebarPane ? "text-drawer-foreground" : "text-foreground",
++          )}
++          numberOfLines={1}
 +        >
-           {props.count}
++          {m(ACTIVE_HEADER_COPY.label)}
          </Text>
++        <View
++          className="shrink-0 rounded-full bg-adaptive-emerald-500-a12-a16 px-2.5 py-0.5"
++          style={supernovaBand ? { backgroundColor: supernovaBand.badgeBg } : undefined}
++        >
++          <Text
++            className="text-xs font-t3-bold tabular-nums text-adaptive-emerald-700-300"
++            style={supernovaBand ? { color: supernovaBand.badgeText } : undefined}
++          >
++            {props.count}
++          </Text>
++        </View>
++        <View className={cn("h-px flex-1", sidebarPane ? "bg-drawer-border" : "bg-border")} />
        </View>
-@@ -518,11 +550,14 @@ function ThreadListV2ShelfHeader(
+-      <View className={cn("h-px flex-1", sidebarPane ? "bg-drawer-border" : "bg-border")} />
+     </View>
+   );
+ });
+@@ -518,85 +553,116 @@ function ThreadListV2ShelfHeader(
    props: ThreadListV2ShelfHeaderProps & { readonly kind: keyof typeof SHELF_COPY },
  ) {
    const m = useMessages();
@@ -2299,67 +2534,174 @@ index 2a1bfdd4d4e04aef0158bd206c7913243498a35e..0111dc4770d8ff5eca7af729c4e213b2
 +  const supernovaBand =
 +    themeId === "supernova" ? SUPERNOVA_STATUS_BANDS[themeAppearance][props.kind] : null;
    return (
-     <Pressable
-       accessibilityHint={m(props.expanded ? copy.collapse : copy.expand)}
-@@ -538,11 +573,31 @@ function ThreadListV2ShelfHeader(
-       )}
-       disabled={props.disabled}
-       onPress={props.onToggle}
+-    <Pressable
+-      accessibilityHint={m(props.expanded ? copy.collapse : copy.expand)}
+-      accessibilityLabel={m(copy.count({ count: props.count }))}
+-      accessibilityRole="button"
+-      accessibilityState={{
+-        disabled: props.disabled,
+-        expanded: props.expanded,
+-      }}
+-      className={cn(
+-        "min-h-12 flex-row items-center gap-2.5 pb-2 pt-3.5",
+-        sidebarPane ? "bg-drawer px-3" : "bg-screen px-5",
+-      )}
+-      disabled={props.disabled}
+-      onPress={props.onToggle}
 -      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
-+      style={({ pressed }) => ({
-+        opacity: pressed ? 0.6 : 1,
-+        ...(supernovaBand
-+          ? {
-+              backgroundColor: supernovaBand.wash,
-+              borderTopWidth: 1,
-+              borderRightWidth: 1,
-+              borderLeftWidth: 2,
-+              borderTopColor: supernovaBand.border,
-+              borderRightColor: supernovaBand.border,
-+              borderLeftColor: supernovaBand.accent,
-+              borderRadius: 12,
-+              marginHorizontal: sidebarPane ? 6 : 12,
-+              marginTop: 10,
-+              paddingHorizontal: 12,
-+            }
-+          : {}),
-+      })}
++    <View
++      className={supernovaBand ? (sidebarPane ? "bg-drawer" : "bg-screen") : undefined}
++      style={
++        supernovaBand ? { paddingHorizontal: sidebarPane ? 6 : 12, paddingTop: 10 } : undefined
++      }
      >
-       {isWorking ? (
-         <View className="h-4 w-4 shrink-0 items-center justify-center rounded-full bg-adaptive-sky-500-a25-400-a25">
+-      {isWorking ? (
+-        <View className="h-4 w-4 shrink-0 items-center justify-center rounded-full bg-adaptive-sky-500-a25-400-a25">
 -          <View className="h-2.5 w-2.5 rounded-full bg-adaptive-sky-600-400" />
-+          <View
-+            className="h-2.5 w-2.5 rounded-full bg-adaptive-sky-600-400"
-+            style={supernovaBand ? { backgroundColor: supernovaBand.accent } : undefined}
-+          />
-         </View>
-       ) : (
-         <View className="h-4 w-4 shrink-0 items-center justify-center">
-@@ -551,6 +606,7 @@ function ThreadListV2ShelfHeader(
-               "h-2.5 w-2.5 rounded-full",
-               isSnoozed ? "bg-warning-foreground" : "bg-danger-foreground",
-             )}
-+            style={supernovaBand ? { backgroundColor: supernovaBand.accent } : undefined}
-           />
-         </View>
-       )}
-@@ -568,6 +624,7 @@ function ThreadListV2ShelfHeader(
-           "shrink-0 rounded-full px-2.5 py-0.5",
-           isWorking ? "bg-adaptive-sky-500-a12-a16" : isSettled ? "bg-danger" : "bg-subtle",
+-        </View>
+-      ) : (
+-        <View className="h-4 w-4 shrink-0 items-center justify-center">
+-          <View
+-            className={cn(
+-              "h-2.5 w-2.5 rounded-full",
+-              isSnoozed ? "bg-warning-foreground" : "bg-danger-foreground",
+-            )}
+-          />
+-        </View>
+-      )}
+-      <Text
++      <Pressable
++        accessibilityHint={m(props.expanded ? copy.collapse : copy.expand)}
++        accessibilityLabel={m(copy.count({ count: props.count }))}
++        accessibilityRole="button"
++        accessibilityState={{
++          disabled: props.disabled,
++          expanded: props.expanded,
++        }}
+         className={cn(
+-          "shrink-0 text-lg font-t3-bold",
+-          sidebarPane ? "text-drawer-foreground" : "text-foreground",
++          "min-h-12 flex-row items-center gap-2.5 pb-2 pt-3.5",
++          sidebarPane ? "bg-drawer px-3" : "bg-screen px-5",
          )}
-+        style={supernovaBand ? { backgroundColor: supernovaBand.badgeBg } : undefined}
+-        numberOfLines={1}
++        disabled={props.disabled}
++        onPress={props.onToggle}
++        style={({ pressed }) => ({
++          opacity: pressed ? (supernovaBand ? 0.85 : 0.6) : 1,
++          ...(supernovaBand
++            ? {
++                backgroundColor: supernovaBand.wash,
++                borderTopWidth: 1,
++                borderRightWidth: 1,
++                borderLeftWidth: 2,
++                borderTopColor: supernovaBand.border,
++                borderRightColor: supernovaBand.border,
++                borderLeftColor: supernovaBand.accent,
++                borderRadius: 12,
++                paddingHorizontal: 12,
++              }
++            : {}),
++        })}
        >
+-        {m(copy.label)}
+-      </Text>
+-      <View
+-        className={cn(
+-          "shrink-0 rounded-full px-2.5 py-0.5",
+-          isWorking ? "bg-adaptive-sky-500-a12-a16" : isSettled ? "bg-danger" : "bg-subtle",
++        {isWorking ? (
++          <View className="h-4 w-4 shrink-0 items-center justify-center rounded-full bg-adaptive-sky-500-a25-400-a25">
++            <View
++              className="h-2.5 w-2.5 rounded-full bg-adaptive-sky-600-400"
++              style={supernovaBand ? { backgroundColor: supernovaBand.accent } : undefined}
++            />
++          </View>
++        ) : (
++          <View className="h-4 w-4 shrink-0 items-center justify-center">
++            <View
++              className={cn(
++                "h-2.5 w-2.5 rounded-full",
++                isSnoozed ? "bg-warning-foreground" : "bg-danger-foreground",
++              )}
++              style={supernovaBand ? { backgroundColor: supernovaBand.accent } : undefined}
++            />
++          </View>
+         )}
+-      >
          <Text
            className={cn(
-@@ -580,6 +637,7 @@ function ThreadListV2ShelfHeader(
-                   ? "text-drawer-foreground-muted"
-                   : "text-foreground-muted",
+-            "text-xs font-t3-bold tabular-nums",
+-            isWorking
+-              ? "text-adaptive-sky-700-300"
+-              : isSettled
+-                ? "text-danger-foreground"
+-                : sidebarPane
+-                  ? "text-drawer-foreground-muted"
+-                  : "text-foreground-muted",
++            "shrink-0 text-lg font-t3-bold",
++            sidebarPane ? "text-drawer-foreground" : "text-foreground",
            )}
-+          style={supernovaBand ? { color: supernovaBand.badgeText } : undefined}
++          numberOfLines={1}
          >
-           {props.count}
+-          {props.count}
++          {m(copy.label)}
          </Text>
-@@ -2056,13 +2114,22 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
+-      </View>
+-      <View className={cn("h-px flex-1", sidebarPane ? "bg-drawer-border" : "bg-border")} />
+-      <View className="h-7 w-7 shrink-0 items-center justify-center rounded-full bg-subtle">
+-        <SymbolView
+-          name="chevron.down"
+-          size={13}
+-          tintColorClassName={
+-            sidebarPane ? "accent-drawer-foreground-muted" : "accent-foreground-secondary"
+-          }
+-          type="monochrome"
+-          style={{ transform: [{ rotate: props.expanded ? "0deg" : "-90deg" }] }}
+-        />
+-      </View>
+-    </Pressable>
++        <View
++          className={cn(
++            "shrink-0 rounded-full px-2.5 py-0.5",
++            isWorking ? "bg-adaptive-sky-500-a12-a16" : isSettled ? "bg-danger" : "bg-subtle",
++          )}
++          style={supernovaBand ? { backgroundColor: supernovaBand.badgeBg } : undefined}
++        >
++          <Text
++            className={cn(
++              "text-xs font-t3-bold tabular-nums",
++              isWorking
++                ? "text-adaptive-sky-700-300"
++                : isSettled
++                  ? "text-danger-foreground"
++                  : sidebarPane
++                    ? "text-drawer-foreground-muted"
++                    : "text-foreground-muted",
++            )}
++            style={supernovaBand ? { color: supernovaBand.badgeText } : undefined}
++          >
++            {props.count}
++          </Text>
++        </View>
++        <View className={cn("h-px flex-1", sidebarPane ? "bg-drawer-border" : "bg-border")} />
++        <View className="h-7 w-7 shrink-0 items-center justify-center rounded-full bg-subtle">
++          <SymbolView
++            name="chevron.down"
++            size={13}
++            tintColorClassName={
++              sidebarPane ? "accent-drawer-foreground-muted" : "accent-foreground-secondary"
++            }
++            type="monochrome"
++            style={{ transform: [{ rotate: props.expanded ? "0deg" : "-90deg" }] }}
++          />
++        </View>
++      </Pressable>
++    </View>
+   );
+ }
+ 
+@@ -2056,13 +2122,22 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
        }
        status={statusNode}
        belowTitle={
@@ -2390,7 +2732,7 @@ index 2a1bfdd4d4e04aef0158bd206c7913243498a35e..0111dc4770d8ff5eca7af729c4e213b2
        }
      />
 diff --git a/apps/mobile/src/i18n/translations/de.json b/apps/mobile/src/i18n/translations/de.json
-index b56105e6aaef58c6fbdfa6889d8ff0351b5927ff..b522c926eaf7ad0462799971ddf76b4e2133eadb 100644
+index b56105e6aa..b522c926ea 100644
 --- a/apps/mobile/src/i18n/translations/de.json
 +++ b/apps/mobile/src/i18n/translations/de.json
 @@ -1,6 +1,4 @@
@@ -5033,7 +5375,7 @@ index b56105e6aaef58c6fbdfa6889d8ff0351b5927ff..b522c926eaf7ad0462799971ddf76b4e
 +  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt."
  }
 diff --git a/apps/mobile/src/i18n/translations/en.json b/apps/mobile/src/i18n/translations/en.json
-index edbb4c9722b51daf0f8de0c4814dda93f932591e..2e1a8ad562904c031055e361addd589b5cac43e3 100644
+index edbb4c9722..2e1a8ad562 100644
 --- a/apps/mobile/src/i18n/translations/en.json
 +++ b/apps/mobile/src/i18n/translations/en.json
 @@ -1,6 +1,4 @@
@@ -7666,7 +8008,7 @@ index edbb4c9722b51daf0f8de0c4814dda93f932591e..2e1a8ad562904c031055e361addd589b
 +  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show."
  }
 diff --git a/apps/mobile/src/i18n/translations/es.json b/apps/mobile/src/i18n/translations/es.json
-index 23ba868ae4e47a72fa99269db4d29d1bc8b494b4..b59217a75fab7298e5215d286821f8efa155984c 100644
+index 23ba868ae4..b59217a75f 100644
 --- a/apps/mobile/src/i18n/translations/es.json
 +++ b/apps/mobile/src/i18n/translations/es.json
 @@ -1,6 +1,4 @@
@@ -10497,7 +10839,7 @@ index 23ba868ae4e47a72fa99269db4d29d1bc8b494b4..b59217a75fab7298e5215d286821f8ef
 +  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran."
  }
 diff --git a/apps/mobile/src/i18n/translations/fr.json b/apps/mobile/src/i18n/translations/fr.json
-index 0231f30e0305a3fcc301b3ae65b1b5bd013cfb8b..a3a3e252d138a15f7e0b3b09bc25bddb256692e0 100644
+index 0231f30e03..a3a3e252d1 100644
 --- a/apps/mobile/src/i18n/translations/fr.json
 +++ b/apps/mobile/src/i18n/translations/fr.json
 @@ -1,6 +1,4 @@
@@ -13134,7 +13476,7 @@ index 0231f30e0305a3fcc301b3ae65b1b5bd013cfb8b..a3a3e252d138a15f7e0b3b09bc25bddb
 +  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours."
  }
 diff --git a/apps/mobile/src/i18n/translations/ja.json b/apps/mobile/src/i18n/translations/ja.json
-index aafbef48965c3035f96144e83774c6f1a544eed7..0efedff2ebba550b56ab09924bdbc1ccc0d1bf39 100644
+index aafbef4896..0efedff2eb 100644
 --- a/apps/mobile/src/i18n/translations/ja.json
 +++ b/apps/mobile/src/i18n/translations/ja.json
 @@ -1,6 +1,4 @@
@@ -15659,7 +16001,7 @@ index aafbef48965c3035f96144e83774c6f1a544eed7..0efedff2ebba550b56ab09924bdbc1cc
 +  "8d545d54c0a9e950": "エージェントが実行するコマンド、編集、検索を非表示にします。「成功したものを非表示」では失敗は表示されます。Zen では最終的な回答だけを表示します。承認、質問、エラーは常に表示されます。"
  }
 diff --git a/apps/mobile/src/i18n/translations/ko.json b/apps/mobile/src/i18n/translations/ko.json
-index f5cdd21a8658c547a1f57ff2dba81c2870501884..ba8dcfe56c5f098f9b120b9499fbeafae12200fd 100644
+index f5cdd21a86..ba8dcfe56c 100644
 --- a/apps/mobile/src/i18n/translations/ko.json
 +++ b/apps/mobile/src/i18n/translations/ko.json
 @@ -1,6 +1,4 @@
@@ -18209,7 +18551,7 @@ index f5cdd21a8658c547a1f57ff2dba81c2870501884..ba8dcfe56c5f098f9b120b9499fbeafa
 +  "8d545d54c0a9e950": "에이전트가 실행하는 명령, 편집, 검색을 숨깁니다. 성공한 항목 숨기기는 실패를 남겨 둡니다. Zen은 최종 답변만 표시합니다. 승인, 질문, 오류는 항상 표시됩니다."
  }
 diff --git a/apps/mobile/src/i18n/translations/pl.json b/apps/mobile/src/i18n/translations/pl.json
-index f775d4c08a9919c02461455144f5fca9667fffdb..462c819220ee7d1c2542ae7ac18d2739b19990f3 100644
+index f775d4c08a..462c819220 100644
 --- a/apps/mobile/src/i18n/translations/pl.json
 +++ b/apps/mobile/src/i18n/translations/pl.json
 @@ -1,6 +1,4 @@
@@ -21050,7 +21392,7 @@ index f775d4c08a9919c02461455144f5fca9667fffdb..462c819220ee7d1c2542ae7ac18d2739
 +  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne."
  }
 diff --git a/apps/mobile/src/i18n/translations/pt-BR.json b/apps/mobile/src/i18n/translations/pt-BR.json
-index 75833b2f531f5580593a08902f24d9d721269fb9..796ecf4d0503a2b0594b9804f1931e14fbe38d2a 100644
+index 75833b2f53..796ecf4d05 100644
 --- a/apps/mobile/src/i18n/translations/pt-BR.json
 +++ b/apps/mobile/src/i18n/translations/pt-BR.json
 @@ -1,6 +1,4 @@
@@ -23690,7 +24032,7 @@ index 75833b2f531f5580593a08902f24d9d721269fb9..796ecf4d0503a2b0594b9804f1931e14
 +  "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem."
  }
 diff --git a/apps/mobile/src/i18n/translations/ru.json b/apps/mobile/src/i18n/translations/ru.json
-index 8ab431454f727aa76c981ffbd7bfb554aefa998a..d8a6c39c694c027470bd695313c3281457c1c801 100644
+index 8ab431454f..d8a6c39c69 100644
 --- a/apps/mobile/src/i18n/translations/ru.json
 +++ b/apps/mobile/src/i18n/translations/ru.json
 @@ -1,6 +1,4 @@
@@ -26525,7 +26867,7 @@ index 8ab431454f727aa76c981ffbd7bfb554aefa998a..d8a6c39c694c027470bd695313c32814
 +  "8d545d54c0a9e950": "Скрывать команды, правки и поиски, которые выполняют агенты. «Скрывать успешные» оставляет ошибки. «Дзен» показывает только итоговые ответы. Запросы подтверждения, вопросы и ошибки показываются всегда."
  }
 diff --git a/apps/mobile/src/i18n/translations/sv.json b/apps/mobile/src/i18n/translations/sv.json
-index aa34c9872ccbcd82d63cbecd41bbb3e0d3d641dc..3dc287d292cd31b3576a3ec832805f3f1a52a2d6 100644
+index aa34c9872c..3dc287d292 100644
 --- a/apps/mobile/src/i18n/translations/sv.json
 +++ b/apps/mobile/src/i18n/translations/sv.json
 @@ -1,6 +1,4 @@
@@ -29322,7 +29664,7 @@ index aa34c9872ccbcd82d63cbecd41bbb3e0d3d641dc..3dc287d292cd31b3576a3ec832805f3f
 +  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid."
  }
 diff --git a/apps/mobile/src/i18n/translations/zh.json b/apps/mobile/src/i18n/translations/zh.json
-index ddf4ca49189f1074631b132c127def0e16122243..574b6751f343550c5ef4de79aded053291ef834a 100644
+index ddf4ca4918..574b6751f3 100644
 --- a/apps/mobile/src/i18n/translations/zh.json
 +++ b/apps/mobile/src/i18n/translations/zh.json
 @@ -1,6 +1,4 @@
@@ -31838,9 +32180,37 @@ index ddf4ca49189f1074631b132c127def0e16122243..574b6751f343550c5ef4de79aded0532
 -  ]
 +  "8d545d54c0a9e950": "隐藏智能体执行的命令、编辑和搜索。“隐藏成功的调用”仍保留失败项；“专注模式”仅显示最终回答。审批、提问和错误始终显示。"
  }
+diff --git a/apps/mobile/src/native/EnrichedMarkdownText.tsx b/apps/mobile/src/native/EnrichedMarkdownText.tsx
+index 21c80349cb..aea60369e1 100644
+--- a/apps/mobile/src/native/EnrichedMarkdownText.tsx
++++ b/apps/mobile/src/native/EnrichedMarkdownText.tsx
+@@ -105,9 +105,9 @@ function enrichedStyle(
+     code: {
+       fontFamily: monospace,
+       color: style.inlineCodeColor,
+-      backgroundColor: "transparent",
++      backgroundColor: style.inlineCodeBackgroundColor ?? "transparent",
+       borderColor: "transparent",
+-      fontSize: style.fontSize * 0.9,
++      fontSize: style.fontSize * (style.inlineCodeBackgroundColor ? 0.93 : 0.9),
+     },
+     codeBlock: {
+       ...body,
+diff --git a/apps/mobile/src/native/SelectableMarkdownText.types.ts b/apps/mobile/src/native/SelectableMarkdownText.types.ts
+index 757c5c3f01..d844b73b7d 100644
+--- a/apps/mobile/src/native/SelectableMarkdownText.types.ts
++++ b/apps/mobile/src/native/SelectableMarkdownText.types.ts
+@@ -6,6 +6,7 @@ export interface NativeMarkdownTextStyle {
+   readonly mutedColor: string;
+   readonly linkColor: string;
+   readonly inlineCodeColor: string;
++  readonly inlineCodeBackgroundColor?: string;
+   readonly codeColor: string;
+   readonly codeBackgroundColor: string;
+   readonly codeBlockBackgroundColor: string;
 diff --git a/apps/mobile/src/state/thread-tags.ts b/apps/mobile/src/state/thread-tags.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3c0f532a7bb9bcbb24c02f1e82c3f413b0828222
+index 0000000000..aaa89e2a5c
 --- /dev/null
 +++ b/apps/mobile/src/state/thread-tags.ts
 @@ -0,0 +1,84 @@
@@ -31930,7 +32300,7 @@ index 0000000000000000000000000000000000000000..3c0f532a7bb9bcbb24c02f1e82c3f413
 +}
 diff --git a/apps/mobile/src/state/turn-bookmarks.ts b/apps/mobile/src/state/turn-bookmarks.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..cd9262ac0a65c39fc6268ba2f6b22ca1a73f5232
+index 0000000000..01833f6540
 --- /dev/null
 +++ b/apps/mobile/src/state/turn-bookmarks.ts
 @@ -0,0 +1,134 @@
@@ -32069,7 +32439,7 @@ index 0000000000000000000000000000000000000000..cd9262ac0a65c39fc6268ba2f6b22ca1
 +  };
 +}
 diff --git a/apps/mobile/uniwind-types.d.ts b/apps/mobile/uniwind-types.d.ts
-index 594486207f722bccd7888c94a0665ac11b35ed9f..84faed30c65f832b6de42b7cc417d1fa0976c542 100644
+index 594486207f..84faed30c6 100644
 --- a/apps/mobile/uniwind-types.d.ts
 +++ b/apps/mobile/uniwind-types.d.ts
 @@ -3,7 +3,7 @@
@@ -32082,7 +32452,7 @@ index 594486207f722bccd7888c94a0665ac11b35ed9f..84faed30c65f832b6de42b7cc417d1fa
  }
  
 diff --git a/packages/shared/src/themePalettes.ts b/packages/shared/src/themePalettes.ts
-index aaffb2c6edba0d05bc650d479bca4663beba24af..60a6f4bbc2fc089da103c97067acaf7279d04a8a 100644
+index aaffb2c6ed..b66f81cb0c 100644
 --- a/packages/shared/src/themePalettes.ts
 +++ b/packages/shared/src/themePalettes.ts
 @@ -5,6 +5,7 @@ export const BUILT_IN_THEME_IDS = [
@@ -32119,10 +32489,10 @@ index aaffb2c6edba0d05bc650d479bca4663beba24af..60a6f4bbc2fc089da103c97067acaf72
 +  secondary: "#151d33",
 +  secondaryForeground: "#e8edf9",
 +  muted: "#151d33",
-+  mutedForeground: "#a5b3cf",
-+  placeholder: "#8794b0",
++  mutedForeground: "#b2bed7",
++  placeholder: "#a5b3cf",
 +  secondaryLabel: "#a5b3cf",
-+  iconMuted: "#93a1bf",
++  iconMuted: "#9fadca",
 +  error: "#ff938a",
 +  errorForeground: "#ff938a",
 +  errorSurface: "#2c1722",
@@ -32134,7 +32504,7 @@ index aaffb2c6edba0d05bc650d479bca4663beba24af..60a6f4bbc2fc089da103c97067acaf72
 +  updateSurface: "#14273c",
 +  accentSurface: "#1e2843",
 +  accentSurfaceForeground: "#dfe6ff",
-+  messageSurface: "#18213a",
++  messageSurface: "#202941",
 +  messageForeground: "#e8edf9",
 +  messageAction: "#74e4ff",
 +  messageActionForeground: "#0b1430",
@@ -32174,7 +32544,7 @@ index aaffb2c6edba0d05bc650d479bca4663beba24af..60a6f4bbc2fc089da103c97067acaf72
 +  surfaceRaised: "#fcfdff",
 +  surfaceOverlay: "#fcfdff",
 +  text: "#18223b",
-+  textMuted: "#4f5d78",
++  textMuted: "#495873",
 +  border: "#cfd8ea",
 +  input: "#d3dbec",
 +  focus: "#04647d",
@@ -32183,10 +32553,10 @@ index aaffb2c6edba0d05bc650d479bca4663beba24af..60a6f4bbc2fc089da103c97067acaf72
 +  secondary: "#e8edf8",
 +  secondaryForeground: "#18223b",
 +  muted: "#e8edf8",
-+  mutedForeground: "#4f5d78",
-+  placeholder: "#66738f",
++  mutedForeground: "#495873",
++  placeholder: "#556581",
 +  secondaryLabel: "#4f5d78",
-+  iconMuted: "#5d6b86",
++  iconMuted: "#52617c",
 +  error: "#b63834",
 +  errorForeground: "#b63834",
 +  errorSurface: "#fcebec",
