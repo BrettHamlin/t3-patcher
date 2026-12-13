@@ -1651,7 +1651,7 @@ index 0000000000000000000000000000000000000000..01a037b7c5a6367c79eab72da39f6d72
 +});
 diff --git a/apps/web/src/components/chat/musicVisualizer/eventHorizon.ts b/apps/web/src/components/chat/musicVisualizer/eventHorizon.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..98b139bd5447b074ed9107b330966de69072cf3c
+index 0000000000000000000000000000000000000000..a5169c538d03feb055a8cee2e65be43bd314834c
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/eventHorizon.ts
 @@ -0,0 +1,270 @@
@@ -1903,7 +1903,7 @@ index 0000000000000000000000000000000000000000..98b139bd5447b074ed9107b330966de6
 +    gl.uniform1i(light, isDark ? 0 : 1);
 +    gl.uniform1f(time, sim.simTime);
 +    gl.uniform1f(flow, sim.gasPhase);
-+    gl.uniform1f(kick, sim.response?.pulse ?? sim.beatPulse);
++    gl.uniform1f(kick, sim.response?.horizonPulse ?? sim.beatPulse);
 +    gl.uniform1f(power, sim.lensPower);
 +    gl.uniform1f(tilt, (Math.PI / 10) * Math.sin((sim.simTime * Math.PI) / 80 - 0.77));
 +    gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1927,10 +1927,10 @@ index 0000000000000000000000000000000000000000..98b139bd5447b074ed9107b330966de6
 +}
 diff --git a/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.test.ts b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..98cc3d9a8fe7e0143651fd10c1c27d5e3580f048
+index 0000000000000000000000000000000000000000..1fd8f34aa6b55c150981388f0caaa722b2d5d4c4
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.test.ts
-@@ -0,0 +1,254 @@
+@@ -0,0 +1,275 @@
 +import { describe, expect, it, vi } from "vite-plus/test";
 +
 +import {
@@ -2099,6 +2099,27 @@ index 0000000000000000000000000000000000000000..98cc3d9a8fe7e0143651fd10c1c27d5e
 +    expect(sim.response).toBeUndefined();
 +  });
 +
++  it("moves the visible Event Horizon rim linearly on both legs while Spectrum stays eased", () => {
++    const sim = new MusicAudioSim();
++    const bands = new Float32Array(BANDS).fill(1, 0, 7);
++    function step(frames: number) {
++      for (let i = 0; i < frames; i++) sim.updateFromLiveFft(0.00825, bands, 1, false);
++      let radius = 1;
++      for (let i = 0; i < 64; i++)
++        radius = 1 + sim.lensPower * (Math.exp((-radius * radius) / 6.8) - 0.012);
++      return radius;
++    }
++    const rest = step(400);
++    bands.fill(0.9, 7, 28);
++    const quarter = step(6);
++    expect(sim.response?.pulse).toBeCloseTo(0.15625, 5);
++    const peak = step(15);
++    const halfwayBack = step(19);
++    expect(quarter).toBeCloseTo(rest + (peak - rest) * 0.25, 5);
++    expect(halfwayBack).toBeCloseTo((rest + peak) / 2, 5);
++    expect(step(19)).toBeCloseTo(rest, 5);
++  });
++
 +  it("drives bands, spectral-flux beatPulse, shockwaves, and tempo estimation from live FFT frames", () => {
 +    const sim = new MusicAudioSim();
 +    const quiet = new Float32Array(BANDS);
@@ -2187,10 +2208,10 @@ index 0000000000000000000000000000000000000000..98cc3d9a8fe7e0143651fd10c1c27d5e
 +});
 diff --git a/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3d262409887e23ef930d5cd43f25c3fb10051e6a
+index 0000000000000000000000000000000000000000..593c6bd1339e157c07fe39460ee921da5fb76eb8
 --- /dev/null
 +++ b/apps/web/src/components/chat/musicVisualizer/musicVisualizerEngine.ts
-@@ -0,0 +1,1151 @@
+@@ -0,0 +1,1181 @@
 +import { renderEventHorizon } from "./eventHorizon";
 +import type { MusicNowPlaying, MusicVisualizerMode } from "./musicVisualizerTypes";
 +
@@ -2305,6 +2326,22 @@ index 0000000000000000000000000000000000000000..3d262409887e23ef930d5cd43f25c3fb
 +  }
 +}
 +
++// The shader maps the visible rim back to unit radius. Interpolate in screen space
++// because a linear change in lens power would slow the rim near its peak.
++function lensFalloff(radius: number) {
++  return Math.exp((-radius * radius) / 6.8) - 0.012;
++}
++
++function horizonRadius(power: number) {
++  let radius = 1;
++  for (let i = 0; i < 4; i++) {
++    const falloff = lensFalloff(radius);
++    const slope = 1 + (power * (falloff + 0.012) * radius) / 3.4;
++    radius -= (radius - 1 - power * falloff) / slope;
++  }
++  return radius;
++}
++
 +class MusicResponse {
 +  readonly spectrum = new Float32Array(BANDS);
 +  readonly waves = new BandFilter(0.027);
@@ -2314,7 +2351,9 @@ index 0000000000000000000000000000000000000000..3d262409887e23ef930d5cd43f25c3fb
 +  private readonly previous = new Float32Array(BANDS);
 +  private previousRms = 0;
 +  private readonly hits: { age: number; strength: number }[] = [];
-+  bass = 0;
++  private bass = 0;
++  horizonPulse = 0;
++  radius = 1;
 +  pulse = 0;
 +  wavePulse = 0;
 +
@@ -2362,14 +2401,25 @@ index 0000000000000000000000000000000000000000..3d262409887e23ef930d5cd43f25c3fb
 +    const last = this.hits.at(-1);
 +    if (hit > 0.24 && (!last || last.age >= 0.275)) this.hits.push({ age: 0, strength: hit });
 +    else if (last && last.age < 0.034) last.strength = Math.max(last.strength, hit);
++    const restingPower = 0.16 + 0.32 * this.bass;
++    const restingRadius = horizonRadius(restingPower);
++    let travel = 0,
++      horizonEnergy = 0;
 +    let energy = 0,
 +      waveEnergy = 0;
 +    for (const pulse of this.hits) {
++      const phase =
++        pulse.age < 0.165 ? pulse.age / 0.165 : Math.max(0, 1 - (pulse.age - 0.165) / 0.3135);
++      const peak = horizonRadius(restingPower + 1.47 * pulse.strength);
++      travel += ((peak - restingRadius) * phase) ** 4;
++      horizonEnergy += (phase * pulse.strength) ** 4;
 +      energy += (easedPulse(pulse.age, 0.165, 0.3135) * pulse.strength) ** 4;
 +      waveEnergy += (easedPulse(pulse.age, 0.105, 0.195) * pulse.strength) ** 4;
 +      pulse.age += dt;
 +    }
 +    if ((this.hits[0]?.age ?? 0) >= 0.48) this.hits.shift();
++    this.radius = restingRadius + travel ** 0.25;
++    this.horizonPulse = horizonEnergy ** 0.25;
 +    this.pulse = Math.min(1, energy ** 0.25);
 +    this.wavePulse = waveEnergy ** 0.25;
 +    for (let i = 0; i < BANDS; i++)
@@ -2403,7 +2453,7 @@ index 0000000000000000000000000000000000000000..3d262409887e23ef930d5cd43f25c3fb
 +  response: MusicResponse | undefined;
 +
 +  get lensPower() {
-+    if (this.response) return 0.16 + 0.32 * this.response.bass + 1.47 * this.response.pulse;
++    if (this.response) return (this.response.radius - 1) / lensFalloff(this.response.radius);
 +    return 1.16 * this.beatEnergy + 0.31 * this.beatPulse;
 +  }
 +
@@ -2782,7 +2832,8 @@ index 0000000000000000000000000000000000000000..3d262409887e23ef930d5cd43f25c3fb
 +
 +function renderAura({ ctx: c, width: w, height: h, sim, isDark }: VisualizerRenderContext) {
 +  const t = sim.simTime;
-+  const r = Math.min(w * 0.13, h * 0.22225, 68) * (1 + 0.46 * sim.lensPower);
++  const r =
++    Math.min(w * 0.13, h * 0.22225, 68) * (sim.response?.radius ?? 1 + 0.46 * sim.lensPower);
 +  c.translate(w * 0.57, h * 0.51);
 +  c.rotate(isDark ? -0.105 + 0.034 * Math.sin(t * 0.65) : -0.13 + 0.075 * Math.sin(t * 0.9));
 +  if (!isDark) {
