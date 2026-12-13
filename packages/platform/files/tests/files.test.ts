@@ -345,7 +345,7 @@ describe("settings", () => {
           },
           mobile: {
             ios: {
-              checks: [{ name: "mobile typecheck", run: `. "$T3_PATCHER_ENV" && pnpm --dir apps/mobile run typecheck` }],
+              checks: [{ name: "mobile typecheck", run: `. "$T3_PATCHER_ENV" && pnpm --dir apps/mobile exec effect-tsgo tsc --noEmit` }],
               build: [
                 {
                   name: "ios build",
@@ -365,7 +365,7 @@ describe("settings", () => {
               },
             },
             android: {
-              checks: [{ name: "mobile typecheck", run: `. "$T3_PATCHER_ENV" && pnpm --dir apps/mobile run typecheck` }],
+              checks: [{ name: "mobile typecheck", run: `. "$T3_PATCHER_ENV" && pnpm --dir apps/mobile exec effect-tsgo tsc --noEmit` }],
               build: [
                 {
                   name: "android apk",

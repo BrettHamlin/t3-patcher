@@ -2161,25 +2161,28 @@ index 6a59e4443b4d01708e95478986de181351c5282a..de0053247b6a7dea9c9a22de8901753f
      isActionActive: Effect.succeed(false),
      isInstallActive: Effect.succeed(false),
 diff --git a/apps/mobile/app.config.test.ts b/apps/mobile/app.config.test.ts
-index 518875bc2dc384370461328f97910f03a4179fb9..4642f53790006a24e9022d17666df1581c36d115 100644
+index 518875bc2dc384370461328f97910f03a4179fb9..440908a600240b4e36be35657d0c1a3dc7f1e653 100644
 --- a/apps/mobile/app.config.test.ts
 +++ b/apps/mobile/app.config.test.ts
-@@ -6,7 +6,13 @@ import assetLinks from "../web/public/.well-known/assetlinks.json";
+@@ -6,7 +6,16 @@ import assetLinks from "../web/public/.well-known/assetlinks.json";
  
  // Keep config parsing independent of local env files and build credentials.
  vi.mock("../../scripts/lib/public-config.ts", () => ({
 -  loadRepoEnv: () => ({ APP_VARIANT: process.env.APP_VARIANT }),
-+  loadRepoEnv: () => ({
-+    APP_VARIANT: process.env.APP_VARIANT,
-+    T3CODE_ALLOW_UNCONFIGURED_MOBILE: process.env.T3CODE_ALLOW_UNCONFIGURED_MOBILE,
-+    T3CODE_RELAY_URL: process.env.T3CODE_RELAY_URL,
-+    EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY,
-+    EXPO_PUBLIC_CLERK_JWT_TEMPLATE: process.env.EXPO_PUBLIC_CLERK_JWT_TEMPLATE,
-+  }),
++  loadRepoEnv: () =>
++    Object.fromEntries(
++      [
++        ["APP_VARIANT", process.env.APP_VARIANT],
++        ["T3CODE_ALLOW_UNCONFIGURED_MOBILE", process.env.T3CODE_ALLOW_UNCONFIGURED_MOBILE],
++        ["T3CODE_RELAY_URL", process.env.T3CODE_RELAY_URL],
++        ["EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY", process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY],
++        ["EXPO_PUBLIC_CLERK_JWT_TEMPLATE", process.env.EXPO_PUBLIC_CLERK_JWT_TEMPLATE],
++      ].filter((entry): entry is [string, string] => entry[1] !== undefined),
++    ),
  }));
  
  afterEach(() => {
-@@ -43,3 +49,30 @@ it.each([
+@@ -43,3 +52,34 @@ it.each([
    ]);
    expect(assetLinks.map((link) => link.target.package_name)).toContain(identifier);
  });
@@ -2190,6 +2193,10 @@ index 518875bc2dc384370461328f97910f03a4179fb9..4642f53790006a24e9022d17666df158
 +  delete process.env.VITEST;
 +  try {
 +    vi.stubEnv("APP_VARIANT", "production");
++    vi.stubEnv("T3CODE_ALLOW_UNCONFIGURED_MOBILE", "");
++    vi.stubEnv("T3CODE_RELAY_URL", "");
++    vi.stubEnv("EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY", "");
++    vi.stubEnv("EXPO_PUBLIC_CLERK_JWT_TEMPLATE", "");
 +    await expect(import("./app.config.ts")).rejects.toThrow(
 +      "Production mobile builds require T3 Connect public configuration",
 +    );
@@ -2268,6 +2275,7 @@ index 21768cc7bbe72c63d3f9a05bc7a4e714bf76685e..6e46a6bb5783428774132a368ce5e07d
 +}
 +
  export default config;
+
 diff --git a/apps/mobile/modules/t3-apk-updater/android/build.gradle b/apps/mobile/modules/t3-apk-updater/android/build.gradle
 new file mode 100644
 index 0000000000000000000000000000000000000000..7c16e1a96d2d70ec630bc402e6e144a79a1b6fb8
